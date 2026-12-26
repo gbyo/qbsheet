@@ -12,23 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { chooseScoringLayout } from './support/scoringLayout';
 
 /**
- * The homepage's promotional banner, which is the casual door into the arcade.
- *
- * Device Settings used to be a door and is not any more, so the cases below that only need *an*
- * arcade come through here — it is one click from a cold load, and it is the route a room waiting
- * between rounds actually takes. The Game-menu route is exercised separately, further down, because
- * both entry points are supported and only one of them is on a live scoresheet.
- */
-async function openArcadeFromHomepage(page: Page): Promise<void> {
-  await page.goto('/');
-  const promo = page.getByRole('heading', { name: 'Want a break?' }).locator('..').locator('..');
-  await expect(promo).toBeVisible();
-  await page.getByRole('button', { name: 'Play Arcade' }).click();
-  await expect(page.getByRole('button', { name: /QBBird/ })).toBeVisible();
-}
-
-/**
- * A scoresheet with something on it, which is the arcade's other door.
+ * A scoresheet with something on it, which is where the arcade's Game-menu door is.
  *
  * Factored out because it is six form fields that none of these tests are about.
  */
@@ -46,9 +30,17 @@ async function startGame(page: Page, label = 'Arcade break'): Promise<void> {
 
 /** Take a break from the scoresheet the way a scorekeeper does, and wait for the chunk to land. */
 async function takeABreak(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Game', exact: true }).click();
+  // By id rather than by name: the trigger reads "Game" on a wide screen and "More" on a phone.
+  await page.locator('#scorer-game-menu-button').click();
   await page.getByRole('menuitem', { name: 'Take a break…' }).click();
   await expect(page.getByRole('button', { name: /QBBird/ })).toBeVisible();
+}
+
+/** The arcade from a cold load, for the cases below that only need *an* arcade. */
+async function openArcade(page: Page): Promise<void> {
+  await page.goto('/');
+  await startGame(page);
+  await takeABreak(page);
 }
 
 /** The board's painted size, and whether anything was actually painted on it. */
@@ -97,7 +89,7 @@ async function boardSignature(page: Page, label: RegExp): Promise<string> {
 }
 
 test('the picker offers both games, and each one draws a real board', async ({ page }) => {
-  await openArcadeFromHomepage(page);
+  await openArcade(page);
 
   const dialog = page.getByRole('dialog', { name: 'Arcade' });
   await expect(dialog.getByRole('button', { name: /QBBird/ })).toBeVisible();
@@ -124,7 +116,7 @@ test('the picker offers both games, and each one draws a real board', async ({ p
 });
 
 test('Space flaps the bird and does not scroll the dialog it is inside', async ({ page }) => {
-  await openArcadeFromHomepage(page);
+  await openArcade(page);
   await page.getByRole('button', { name: /QBBird/ }).click();
 
   const board = page.getByLabel(/QBBird play area/);
@@ -164,7 +156,7 @@ test('the arcade fetches nothing from off this origin, and nothing at all once i
     if (!request.url().startsWith('http://127.0.0.1:4173')) external.push(request.url());
   });
 
-  await openArcadeFromHomepage(page);
+  await openArcade(page);
 
   /*
    * From here, nothing the arcade does may be a data request.
@@ -226,80 +218,22 @@ test('a game reached from the scoresheet leaves the scoresheet exactly as it was
   expect(await sheet.innerText()).toBe(before);
 });
 
-test.describe('the homepage banner', () => {
-  test('it is dismissible, stays dismissed across a reload, and keeps the Game menu intact', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Want a break?' })).toBeVisible();
-
-    await page.getByRole('button', { name: 'Dismiss Arcade suggestion' }).click();
-    await expect(page.getByRole('heading', { name: 'Want a break?' })).toBeHidden();
-    expect(await page.evaluate(() => window.localStorage.getItem('qbsheet.arcade-promo.dismissed.v1'))).toBe(
-      '1',
-    );
-
-    await page.reload();
-    await expect(page.getByRole('heading', { name: 'Want a break?' })).toBeHidden();
-
-    // The arcade itself is untouched: the scoresheet's own entry still opens it.
-    await startGame(page);
-    await takeABreak(page);
-    await expect(page.getByRole('dialog', { name: 'Arcade' })).toBeVisible();
-  });
-
-  test('an unfinished game takes the banner off the homepage entirely', async ({ page }) => {
-    await page.goto('/');
-    await startGame(page, 'Interrupted');
-    await page.getByRole('button', { name: 'Sarah Correct', exact: true }).click();
-
-    // A device that reloaded mid-round: Resume is the only thing that should be competing for
-    // attention here.
-    await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Want a break?' })).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Play Arcade' })).toBeHidden();
-  });
-
-  test.describe('on a phone', () => {
-    test.use({ viewport: { width: 320, height: 568 } });
-
-    test('the banner wraps rather than pushing the page sideways', async ({ page }) => {
-      await page.goto('/');
-      const promo = page.locator('.arcade-promo');
-      await expect(promo).toBeVisible();
-
-      const layout = await promo.evaluate((element) => ({
-        right: element.getBoundingClientRect().right,
-        scrollWidth: element.scrollWidth,
-        clientWidth: element.clientWidth,
-        documentScrollWidth: document.documentElement.scrollWidth,
-        documentClientWidth: document.documentElement.clientWidth,
-      }));
-      expect(layout.right).toBeLessThanOrEqual(320);
-      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
-      // Nothing in it pushed the page itself sideways either.
-      expect(layout.documentScrollWidth).toBeLessThanOrEqual(layout.documentClientWidth);
-
-      // Both controls are still real, reachable targets rather than a squeezed row.
-      await expect(page.getByRole('button', { name: 'Play Arcade' })).toBeInViewport();
-      await expect(page.getByRole('button', { name: 'Dismiss Arcade suggestion' })).toBeInViewport();
-      await page.getByRole('button', { name: 'Play Arcade' }).click();
-      await expect(page.getByRole('button', { name: /QBBird/ })).toBeVisible();
-    });
-  });
+test('the homepage offers no arcade', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Start scoring' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Want a break?' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Play Arcade' })).toBeHidden();
 });
 
 test.describe('dark mode', () => {
   test('the board is drawn in the appearance the scorekeeper chose', async ({ page }) => {
-    await openArcadeFromHomepage(page);
+    await openArcade(page);
     await page.getByRole('button', { name: /Snake/ }).click();
     const light = await boardState(page, /Snake play area/);
 
     // Back to the home screen, where device Settings lives. Appearance is a subview of it now, so
-    // the choice is made one door in, and then the banner is used again.
-    await page.getByRole('button', { name: 'Back to Arcade' }).click();
-    await page.getByRole('button', { name: 'Close dialog' }).click();
+    // the choice is made one door in, and then the game is resumed for another break.
+    await page.goto('/');
     await page.getByRole('button', { name: 'Settings' }).click();
     await page
       .getByRole('dialog', { name: 'Settings' })
@@ -312,7 +246,8 @@ test.describe('dark mode', () => {
       .getByRole('button', { name: 'Close dialog' })
       .click();
 
-    await page.getByRole('button', { name: 'Play Arcade' }).click();
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await takeABreak(page);
     await page.getByRole('button', { name: /Snake/ }).click();
     const dark = await boardState(page, /Snake play area/);
 
@@ -326,7 +261,7 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 320, height: 568 } });
 
   test('the arcade fits the viewport and the controls stay reachable', async ({ page }) => {
-    await openArcadeFromHomepage(page);
+    await openArcade(page);
     await page.getByRole('button', { name: /QBBird/ }).click();
 
     const dialog = page.getByRole('dialog', { name: 'QBBird' });

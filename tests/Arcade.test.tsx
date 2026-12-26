@@ -3,14 +3,13 @@
  */
 
 /**
- * The two doors into the arcade, and the promise that the room behind them is sealed.
+ * The scoresheet's door into the arcade, and the promise that the room behind it is sealed.
  *
  * # What is actually being checked
  *
- * The homepage's promotional banner and the scoresheet's Game menu open the *same* arcade — one
- * dialog, one pair of games — and device Settings opens no arcade at all, because a preferences
- * screen that is also a feature launcher is the thing that stopped being true here. The banner has
- * its own claims besides: it stays out of the way of an unfinished game, and it stays dismissed.
+ * The scoresheet's Game menu opens the arcade, and the homepage and device Settings do not: neither
+ * a front page nor a preferences screen is a feature launcher. The other door, the waiting room's
+ * promotional banner, is covered with the rest of that screen in `ConnectedRoomStatus.test.tsx`.
  * And then the part that matters more than any of the rest of this feature: a scorekeeper's keys. Space
  * records an unanswered tossup in QBSheet. QBBird flaps on Space. The test below plays a real game
  * on a real scoresheet, opens the arcade, presses Space at it, and asserts that the scoresheet did
@@ -27,11 +26,7 @@ import scoringRulesToScorekeeperFormat, { CommonRuleSets, ScoringRules } from '.
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
 import { openApp } from './appHarness';
 import { writeOperatorNameAsked } from '../src/app/OperatorIdentity';
-import { arcadePromoDismissedStorageKey, readArcadePromoDismissed } from '../src/app/ArcadePromo';
-import { setupFromPackage } from '../src/app/App';
-import { gameRecordVersion, GameStore, IStoredGameRecord } from '../src/game/GameStore';
-import { openRecordStore } from '../src/persistence/GameDatabase';
-import { validPackage } from './packages';
+import { arcadePromoDismissedStorageKey } from '../src/app/ArcadePromo';
 import { stubArcadeCanvas } from './arcadeCanvas';
 
 const leftTeam = { name: 'Ninety Six', players: [{ name: 'Sarah Mitchell' }, { name: 'James Robinson' }] };
@@ -84,31 +79,6 @@ function chooseFromGameMenu(label: string) {
 /** The arcade, once its chunk has arrived. It is loaded on demand; see `ArcadeLauncher`. */
 async function arcadePicker(): Promise<HTMLElement> {
   return (await screen.findByRole('button', { name: /QBBird/ })).closest('dialog') as HTMLElement;
-}
-
-/** The homepage's promotional banner, as its own element rather than as loose text on the page. */
-async function homepagePromo(): Promise<HTMLElement> {
-  const heading = await screen.findByRole('heading', { name: 'Want a break?' });
-  return heading.closest('section') as HTMLElement;
-}
-
-/** A game this device was in the middle of, which is the thing the banner must stay out of. */
-async function seedUnfinishedGame(): Promise<IStoredGameRecord> {
-  const packageValue = validPackage();
-  const store = new GameStore(await openRecordStore<IStoredGameRecord>());
-  return store.create({ package: packageValue, setup: setupFromPackage(packageValue), connected: false });
-}
-
-/**
- * A saved game this build will not open, which raises the homepage's loudest warning.
- *
- * Deliberately not an unfinished one: an unreadable record is not in `records`, so this leaves the
- * banner rendered and the question is only what order the two appear in.
- */
-async function seedUnreadableGame(): Promise<void> {
-  const saved = await seedUnfinishedGame();
-  const records = await openRecordStore<IStoredGameRecord>();
-  await records.put({ ...saved, version: gameRecordVersion + 99 });
 }
 
 beforeEach(() => {
@@ -181,59 +151,6 @@ describe('the Game menu entry', () => {
     expect(screen.queryByLabelText(/QBBird play area/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Snake/ })).toBeNull();
   });
-});
-
-describe('the homepage banner', () => {
-  test('an idle homepage offers a break, and the button opens the same picker the Game menu does', async () => {
-    writeOperatorNameAsked();
-    await openApp();
-
-    const promo = await homepagePromo();
-    expect(within(promo).getByRole('heading', { name: 'Want a break?' })).toBeInTheDocument();
-    expect(promo).toHaveTextContent('QBBird and Snake are waiting.');
-    // Promotional content, not an announcement: nothing here should be read out unasked.
-    expect(promo.getAttribute('role')).toBeNull();
-    expect(promo.getAttribute('aria-live')).toBeNull();
-    expect(promo.closest('[role="alert"], [aria-live]')).toBeNull();
-    // The banner is not itself a target; the two things in it are.
-    expect(promo.tagName).toBe('SECTION');
-
-    fireEvent.click(within(promo).getByRole('button', { name: 'Play Arcade' }));
-    const dialog = await arcadePicker();
-    expect(within(dialog).getByRole('button', { name: /QBBird/ })).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: /Snake/ })).toBeInTheDocument();
-  });
-
-  test('closing the arcade puts the homepage back exactly as it was', async () => {
-    writeOperatorNameAsked();
-    await openApp();
-    const before = (await homepagePromo()).closest('main')?.textContent;
-
-    fireEvent.click(within(await homepagePromo()).getByRole('button', { name: 'Play Arcade' }));
-    await arcadePicker();
-    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
-
-    expect(screen.queryByRole('button', { name: /QBBird/ })).toBeNull();
-    const promo = await homepagePromo();
-    expect(promo).toBeInTheDocument();
-    expect(promo.closest('main')?.textContent).toBe(before);
-  });
-
-  test('dismissing it takes it off this load and every later one, by a versioned key', async () => {
-    writeOperatorNameAsked();
-    await openApp();
-
-    const promo = await homepagePromo();
-    fireEvent.click(within(promo).getByRole('button', { name: 'Dismiss Arcade suggestion' }));
-    expect(screen.queryByRole('heading', { name: 'Want a break?' })).toBeNull();
-    expect(window.localStorage.getItem(arcadePromoDismissedStorageKey)).toBe('1');
-    expect(readArcadePromoDismissed()).toBe(true);
-
-    // A reload is a fresh mount reading the same storage, and it stays gone.
-    cleanup();
-    await openApp();
-    expect(screen.queryByRole('heading', { name: 'Want a break?' })).toBeNull();
-  });
 
   test('a dismissed banner takes nothing away from the scoresheet’s own entry', async () => {
     window.localStorage.setItem(arcadePromoDismissedStorageKey, '1');
@@ -243,37 +160,18 @@ describe('the homepage banner', () => {
     const dialog = await arcadePicker();
     expect(within(dialog).getByRole('button', { name: /QBBird/ })).toBeInTheDocument();
   });
-
-  test('an unfinished game keeps the whole banner off the screen', async () => {
-    writeOperatorNameAsked();
-    await seedUnfinishedGame();
-    await openApp();
-
-    expect(await screen.findByText('Unfinished game')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Want a break?' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Play Arcade' })).toBeNull();
-  });
-
-  test('warnings keep their place above it, and it sits above the ordinary scoring routes', async () => {
-    writeOperatorNameAsked();
-    await seedUnreadableGame();
-    await openApp();
-
-    const warning = await screen.findByRole('alert');
-    expect(warning).toHaveTextContent(/newer version|cannot be opened/i);
-    const promo = await homepagePromo();
-    // Document order, which is what decides what a screen reader and a scrolling eye reach first:
-    // the warning above the banner, and the banner above Start scoring.
-    expect(warning.compareDocumentPosition(promo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const startScoring = screen.getByRole('heading', { name: 'Start scoring' });
-    expect(promo.compareDocumentPosition(startScoring) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // And it is not itself a warning, however loud it looks.
-    expect(within(promo).queryByRole('alert')).toBeNull();
-  });
 });
 
-describe('what Settings does not offer', () => {
+describe('what the homepage and Settings do not offer', () => {
+  test('an idle homepage has no door to the arcade', async () => {
+    writeOperatorNameAsked();
+    await openApp();
+
+    expect(await screen.findByRole('heading', { name: 'Start scoring' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Want a break?' })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/arcade|qbbird|snake/i);
+  });
+
   test('device Settings is a preferences surface, with no door to the arcade in it', async () => {
     writeOperatorNameAsked();
     await openApp();
