@@ -17,7 +17,6 @@ import scoringRulesToScorekeeperFormat from './rules';
 import { CommonRuleSets, ScoringRules } from './rules';
 import AnswerType from './AnswerType';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { rememberScoringLayoutChoice } from '../src/scorer/scoringLayoutPrompt';
 import { operationNoticeMs, recoveryNoticeMs } from '../src/scorer/Scorer';
 import type { IScorerSubmitResult } from '../src/scorer/Scorer';
 import { saveGame } from '../src/scorer/GameSession';
@@ -90,7 +89,6 @@ function renderScorer(
     vi.fn<(qbj: object) => Promise<IScorerSubmitResult>>().mockResolvedValue({ ok: true, message: 'Sent' });
   gameCounter += 1;
   const gameKey = gameKeyOverride ?? `test-game-${gameCounter}`;
-  rememberScoringLayoutChoice(gameKey);
   if (recovered) {
     saveGame(
       gameKey,
@@ -213,16 +211,14 @@ function swapSides() {
  * Flag is the one entry point now: the Game menu used to carry a second copy of this and of
  * Protests, which meant a scorekeeper mid-round had two places to look for the same workflow.
  */
-function openIssue(category = 'Question / packet issue') {
+function openIssue(category = 'Problem with a question') {
   fireEvent.click(screen.getByRole('button', { name: 'Flag' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Flag' })).getByText(category));
 }
 
 function openProtests() {
   fireEvent.click(screen.getByRole('button', { name: 'Flag' }));
-  fireEvent.click(
-    within(screen.getByRole('dialog', { name: 'Flag' })).getByText('Protest / disputed ruling'),
-  );
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Flag' })).getByText('Protest a ruling'));
 }
 
 /** Every control the screen offers, footer and Game menu together. */
@@ -357,7 +353,7 @@ describe('what the header says', () => {
     expect(screen.getByText('Tossup 1 of 20')).toBeTruthy();
   });
 
-  test('the hidden progress copy reserves the digits missing from the painted counter', () => {
+  test('the question number takes only the room its own digits need', () => {
     renderScorer(formatFor());
 
     const layoutCopy = document.querySelector('.scorer-progress-copy') as HTMLElement;
@@ -365,8 +361,8 @@ describe('what the header says', () => {
       '.scorer-progress-visual .qbsheet-motion-number',
     ) as HTMLElement;
     expect(layoutCopy).toHaveTextContent('Tossup 1 of 20');
-    expect(layoutCopy.style.getPropertyValue('--scorer-progress-missing-digit-width')).toBe('1ch');
-    expect(paintedNumber.style.getPropertyValue('--qbsheet-number-digits')).toBe('2');
+    expect(layoutCopy.style.getPropertyValue('--scorer-progress-missing-digit-width')).toBe('0ch');
+    expect(paintedNumber.style.getPropertyValue('--qbsheet-number-digits')).toBe('1');
   });
 });
 
@@ -385,7 +381,7 @@ describe('scoring buttons come from the format', () => {
     expect(buttonsFor('Sarah Mitchell').map((button) => button.textContent)).toEqual([
       '+15',
       '+10',
-      '-5',
+      '−5',
       wrong,
     ]);
   });
@@ -393,7 +389,7 @@ describe('scoring buttons come from the format', () => {
   test('a format with no powers gives two', () => {
     renderScorer(formatFor((rules) => rules.applyRuleSet(CommonRuleSets.Acf)));
 
-    expect(buttonsFor('Sarah Mitchell').map((button) => button.textContent)).toEqual(['+10', '-5', wrong]);
+    expect(buttonsFor('Sarah Mitchell').map((button) => button.textContent)).toEqual(['+10', '−5', wrong]);
   });
 
   test('a 7-point format with a -3 shows exactly that', () => {
@@ -404,7 +400,7 @@ describe('scoring buttons come from the format', () => {
       }),
     );
 
-    expect(buttonsFor('Sarah Mitchell').map((button) => button.textContent)).toEqual(['+7', '-3', wrong]);
+    expect(buttonsFor('Sarah Mitchell').map((button) => button.textContent)).toEqual(['+7', '−3', wrong]);
   });
 
   test('two power tiers and two negs all appear', () => {
@@ -424,8 +420,8 @@ describe('scoring buttons come from the format', () => {
       '+20',
       '+15',
       '+10',
-      '-5',
-      '-10',
+      '−5',
+      '−10',
       wrong,
     ]);
   });
@@ -576,7 +572,7 @@ describe('a bounceback bonus', () => {
     // The format explained once, as a sentence under the title, naming both teams.
     expect(within(prompt).getByText('Greenwood can score any part Ninety Six misses.')).toBeTruthy();
     // What a part is worth, said once rather than on nine buttons.
-    expect(within(prompt).getByText(/3 parts, 10 each/)).toBeTruthy();
+    expect(within(prompt).getByText(/3 parts, 10 points each/)).toBeTruthy();
 
     // Nothing is written until this is pressed, and it cannot be pressed on a part-answered bonus.
     expect(within(prompt).getByRole('button', { name: 'Record bonus' })).toBeDisabled();
@@ -926,7 +922,7 @@ describe('a tossup that is not over yet', () => {
 
     fireEvent.click(buttonsFor('Sarah Mitchell')[2]); // -5
 
-    expect(scoreOf('Ninety Six')).toBe('-5');
+    expect(scoreOf('Ninety Six')).toBe('−5');
     expect(screen.getByText(/Greenwood may still answer/)).toBeTruthy();
     expect(screen.getByText('Tossup 1 of 20')).toBeTruthy();
   });
@@ -945,7 +941,7 @@ describe('a tossup that is not over yet', () => {
 
     fireEvent.click(buttonsFor('Emma Turner')[1]);
 
-    expect(scoreOf('Ninety Six')).toBe('-5');
+    expect(scoreOf('Ninety Six')).toBe('−5');
     expect(screen.getByLabelText('Bonus')).toBeTruthy();
   });
 });
@@ -1237,7 +1233,7 @@ describe('the game menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Flag' }));
 
     expect(screen.getByRole('dialog', { name: 'Flag' })).toBeTruthy();
-    fireEvent.click(screen.getByText('Protest / disputed ruling'));
+    fireEvent.click(screen.getByText('Protest a ruling'));
     expect(screen.getByText('Record protest and keep playing')).toBeTruthy();
   });
 
@@ -1250,9 +1246,9 @@ describe('the game menu', () => {
     for (const tool of [
       /players/i,
       /flag/i,
-      /scoresheet review/i,
-      /export \/ backup/i,
-      /recover from qbj/i,
+      /review every question/i,
+      /save a copy/i,
+      /restore from a saved file/i,
     ]) {
       expect(
         controls.some((control) => tool.test(control)),
@@ -1271,11 +1267,11 @@ describe('the game menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Game' }));
 
     expect(screen.queryByRole('menuitem', { name: 'Protests' })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: 'Issue / tournament control' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Report a problem' })).toBeNull();
     // The things that are not duplicates stay exactly where they were.
     expect(screen.getByRole('menuitem', { name: 'Notes' })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: 'Game details' })).toBeTruthy();
-    expect(screen.getByRole('menuitem', { name: 'Full scoresheet review' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Review every question' })).toBeTruthy();
   });
 
   test('Flag still reaches both workflows', () => {
@@ -1287,7 +1283,7 @@ describe('the game menu', () => {
     );
 
     openIssue();
-    expect(screen.getByRole('dialog', { name: 'Issue / tournament control' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Report a problem' })).toBeTruthy();
   });
 
   test('quiet rules separate the groups, and nothing can land on one', () => {
@@ -1634,7 +1630,7 @@ describe('the game menu', () => {
   test('reviewing the scoresheet can correct an earlier ruling', () => {
     renderScorer(formatFor());
     fireEvent.click(buttonsFor('Sarah Mitchell')[1]); // +10
-    pressControl('Full scoresheet review');
+    pressControl('Review every question');
     fireEvent.click(screen.getByText('Edit question'));
 
     chooseEditorRuling('Power (+15)');
@@ -1651,7 +1647,7 @@ describe('the game menu', () => {
     );
     chooseStarters(['Sarah Mitchell', 'Emma Turner']);
     fireEvent.click(buttonsFor('Sarah Mitchell')[1]);
-    pressControl('Full scoresheet review');
+    pressControl('Review every question');
     // The starting lineups are events on question one too, so pick the buzz by what it says.
     editReviewEvent('Sarah Mitchell +10');
 
@@ -1664,7 +1660,7 @@ describe('the game menu', () => {
     renderScorer(formatFor());
     fireEvent.click(buttonsFor('Sarah Mitchell')[1]);
     fireEvent.click(within(screen.getByLabelText('Bonus')).getByText('20'));
-    pressControl('Full scoresheet review');
+    pressControl('Review every question');
     fireEvent.click(screen.getByText('Edit question'));
 
     const totals = within(screen.getByRole('group', { name: 'Bonus points' })).getAllByRole('button');
@@ -1689,7 +1685,7 @@ describe('the game menu', () => {
     fireEvent.click(buttonsFor('Sarah Mitchell')[1]);
     fireEvent.change(screen.getByLabelText('Ninety Six bonus points'), { target: { value: '20' } });
     fireEvent.click(within(screen.getByLabelText('Bonus')).getByText('Record bonus'));
-    pressControl('Full scoresheet review');
+    pressControl('Review every question');
     fireEvent.click(screen.getByText('Edit question'));
 
     // Scoped to the editor: the bonus prompt this correction is about is still on its way off the
@@ -1713,7 +1709,7 @@ describe('the game menu', () => {
     fireEvent.click(buttonsFor('Sarah Mitchell')[1]);
     fireEvent.change(screen.getByLabelText('Ninety Six bonus points'), { target: { value: '20' } });
     fireEvent.click(within(screen.getByLabelText('Bonus')).getByText('Record bonus'));
-    pressControl('Full scoresheet review');
+    pressControl('Review every question');
     fireEvent.click(screen.getByText('Edit question'));
 
     const editor = document.querySelector('.scorer-question-editor') as HTMLElement;
@@ -1730,7 +1726,7 @@ describe('the game menu', () => {
     fireEvent.click(buttonsFor('Sarah Mitchell')[2]); // a neg for Ninety Six
     fireEvent.click(buttonsFor('Emma Turner')[1]); // Greenwood answers second
     fireEvent.click(within(screen.getByLabelText('Bonus')).getByText('20'));
-    pressControl('Full scoresheet review');
+    pressControl('Review every question');
     fireEvent.click(screen.getByText('Edit question'));
 
     const teamOf = (attempt: number) =>
@@ -1751,7 +1747,7 @@ describe('the game menu', () => {
   test('the question editor can remove an attempt and replace it atomically', () => {
     renderScorer(formatFor());
     fireEvent.click(buttonsFor('Sarah Mitchell')[1]);
-    pressControl('Full scoresheet review');
+    pressControl('Review every question');
 
     fireEvent.click(screen.getByText('Edit question'));
     fireEvent.click(screen.getByText('Remove'));
@@ -1765,7 +1761,7 @@ describe('the game menu', () => {
   test('the focused question editor can open the existing replacement workflow', () => {
     renderScorer(formatFor());
     fireEvent.click(buttonsFor('Sarah Mitchell')[1]);
-    pressControl('Full scoresheet review');
+    pressControl('Review every question');
     fireEvent.click(screen.getByText('Edit question'));
     // The replacement workflow is secondary information, so it lives behind the disclosure.
     fireEvent.click(screen.getByText('Correction details'));
@@ -1828,7 +1824,7 @@ describe('the game menu', () => {
         expect.arrayContaining([
           expect.objectContaining({
             type: 'note',
-            text: 'Question / packet issue: The room lost Wi-Fi.',
+            text: 'Problem with a question: The room lost Wi-Fi.',
             flagged: true,
           }),
         ]),
@@ -1862,7 +1858,7 @@ describe('the game menu', () => {
     );
 
     openIssue();
-    expect(screen.getByRole('dialog', { name: 'Issue / tournament control' })).toHaveTextContent(
+    expect(screen.getByRole('dialog', { name: 'Report a problem' })).toHaveTextContent(
       'Tournament control has already been requested.',
     );
     expect(screen.queryByLabelText('Ask tournament control to come')).toBeNull();
@@ -1871,7 +1867,7 @@ describe('the game menu', () => {
     await vi.waitFor(() =>
       expect(latestEvents).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ type: 'note', text: 'Question / packet issue: A second issue.' }),
+          expect.objectContaining({ type: 'note', text: 'Problem with a question: A second issue.' }),
         ]),
       ),
     );
@@ -1930,7 +1926,7 @@ describe('the game menu', () => {
     openIssue();
     expect(screen.getAllByText('Tournament control was not reached.').length).toBeGreaterThan(0);
     fireEvent.click(
-      within(screen.getByRole('dialog', { name: 'Issue / tournament control' })).getByRole('button', {
+      within(screen.getByRole('dialog', { name: 'Report a problem' })).getByRole('button', {
         name: 'Try request again',
       }),
     );
@@ -1963,7 +1959,7 @@ describe('the game menu', () => {
     await vi.waitFor(() =>
       expect(latestEvents).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ type: 'note', text: 'Question / packet issue: The packet is damaged.' }),
+          expect.objectContaining({ type: 'note', text: 'Problem with a question: The packet is damaged.' }),
         ]),
       ),
     );
@@ -2010,7 +2006,7 @@ describe('finishing', () => {
     playRegulation();
 
     expect(screen.getByText('Game complete')).toBeTruthy();
-    expect(screen.getByText('Final score')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Check the final score' })).toBeTruthy();
     expect(document.querySelector('.scorer-complete')).toHaveClass('is-newly-complete');
     expect(document.querySelector('.scorer-complete')).toHaveAttribute('data-completion-token');
     // The per-player lines are the point of the check: this is where a misattributed buzz shows up.
@@ -2123,7 +2119,7 @@ describe('recovering a game', () => {
     );
 
     expect(screen.getByText('Tossup 2 of 20')).toBeTruthy();
-    expect(screen.getByText('Recovered the in-progress game saved on this device.')).toBeTruthy();
+    expect(screen.getByText('Your game is back, just as you left it.')).toBeTruthy();
   });
 
   test('a valid fast journal still takes precedence over its durable mirror', () => {
@@ -2197,7 +2193,7 @@ describe('a wrong answer that costs nothing', () => {
   test('the first team still has the neg available', () => {
     renderScorer(formatFor());
 
-    expect(buttonsFor('Sarah Mitchell').map((button) => button.textContent)).toContain('-5');
+    expect(buttonsFor('Sarah Mitchell').map((button) => button.textContent)).toContain('−5');
   });
 });
 
@@ -2558,17 +2554,17 @@ describe('undo and redo say what they changed', () => {
  * One question about what kind of issue this is, asked once.
  *
  * Flag exists to ask it, and the Issue dialog used to open with a complete category selector as its
- * first field — so a scorekeeper who had just pressed "Question / packet issue" was immediately
+ * first field — so a scorekeeper who had just pressed "Problem with a question" was immediately
  * asked which kind of issue this was. Reasonably, some of them concluded the first press had not
  * taken.
  */
 describe('the issue category carries forward from Flag', () => {
   test('the chosen category is stated rather than asked again', () => {
     renderScorer(formatFor());
-    openIssue('Equipment / technical issue');
+    openIssue('Equipment problem');
 
-    const dialog = screen.getByRole('dialog', { name: 'Issue / tournament control' });
-    expect(within(dialog).getByText('Equipment / technical issue')).toBeTruthy();
+    const dialog = screen.getByRole('dialog', { name: 'Report a problem' });
+    expect(within(dialog).getByText('Equipment problem')).toBeTruthy();
     expect(within(dialog).queryByLabelText('Issue')).toBeNull();
     // And the thing it actually wants is right there.
     expect(within(dialog).getByLabelText('What happened?')).toBeTruthy();
@@ -2577,7 +2573,7 @@ describe('the issue category carries forward from Flag', () => {
   test('it is the category the issue is saved under', async () => {
     const requestControl = vi.fn().mockResolvedValue({ kind: 'accepted', request: {} } as HelpRequestResult);
     renderScorer(formatFor(), undefined, requestControl);
-    openIssue('Equipment / technical issue');
+    openIssue('Equipment problem');
     fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: 'The buzzers cut out.' } });
     fireEvent.click(screen.getByText('Save and request control'));
 
@@ -2588,8 +2584,8 @@ describe('the issue category carries forward from Flag', () => {
 
   test('Change type reveals the chooser without losing anything already entered', () => {
     renderScorer(formatFor(), undefined, vi.fn());
-    openIssue('Equipment / technical issue');
-    const dialog = screen.getByRole('dialog', { name: 'Issue / tournament control' });
+    openIssue('Equipment problem');
+    const dialog = screen.getByRole('dialog', { name: 'Report a problem' });
     fireEvent.change(within(dialog).getByLabelText('What happened?'), {
       target: { value: 'Half a sentence so far' },
     });
@@ -2612,7 +2608,7 @@ describe('the issue category carries forward from Flag', () => {
   test('a corrected category is the one that is used', async () => {
     const requestControl = vi.fn().mockResolvedValue({ kind: 'accepted', request: {} } as HelpRequestResult);
     renderScorer(formatFor(), undefined, requestControl);
-    openIssue('Equipment / technical issue');
+    openIssue('Equipment problem');
     fireEvent.click(screen.getByRole('button', { name: 'Change type' }));
     fireEvent.change(screen.getByLabelText('Issue'), { target: { value: 'rules-question' } });
     fireEvent.change(screen.getByLabelText('What happened?'), {
@@ -2704,7 +2700,7 @@ describe('operation notices', () => {
   test('the local recovery notice can be closed with its X', () => {
     renderScorer(formatFor(), undefined, undefined, undefined, undefined, {}, {}, true);
 
-    expect(screen.getByText('Recovered the in-progress game saved on this device.')).toBeTruthy();
+    expect(screen.getByText('Your game is back, just as you left it.')).toBeTruthy();
     const dismiss = screen.getByRole('button', { name: 'Dismiss recovery notice' });
     // The × is drawn by .scorer-notice-dismiss::before, so it is a class here rather than text.
     expect(dismiss.classList.contains('scorer-notice-dismiss')).toBe(true);
@@ -2712,7 +2708,7 @@ describe('operation notices', () => {
 
     fireEvent.click(dismiss);
 
-    expect(screen.queryByText('Recovered the in-progress game saved on this device.')).toBeNull();
+    expect(screen.queryByText('Your game is back, just as you left it.')).toBeNull();
   });
 
   test('the local recovery notice dismisses itself after fifteen seconds', () => {
@@ -2723,12 +2719,12 @@ describe('operation notices', () => {
       act(() => {
         vi.advanceTimersByTime(recoveryNoticeMs - 1);
       });
-      expect(screen.getByText('Recovered the in-progress game saved on this device.')).toBeTruthy();
+      expect(screen.getByText('Your game is back, just as you left it.')).toBeTruthy();
 
       act(() => {
         vi.advanceTimersByTime(1);
       });
-      expect(screen.queryByText('Recovered the in-progress game saved on this device.')).toBeNull();
+      expect(screen.queryByText('Your game is back, just as you left it.')).toBeNull();
     } finally {
       vi.useRealTimers();
     }

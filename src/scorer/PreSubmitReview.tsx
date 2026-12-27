@@ -11,6 +11,7 @@
  * forensic information remain available without competing with the one decision the room is making:
  * is this the result we mean to send?
  */
+import { showPoints } from '../scoring/signedPoints';
 import { useState } from 'react';
 import { LeftOrRight } from '../scoring/types';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
@@ -84,8 +85,8 @@ export interface IPreSubmitReviewProps {
   onDownload: () => void;
   /** Opens the auditable question/event editor. */
   onReview: () => void;
-  /** Reopens a game whose explicit terminal event can safely be undone. */
-  onResume?: () => void;
+  /** Takes back the early finish or forfeit that ended the game. */
+  onResume: () => void;
   /** Canonical spreadsheet copy, when the host has a durable game package to export. */
   spreadsheetTsv?: string;
   spreadsheetGameLabel?: string;
@@ -145,37 +146,27 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
     unsyncedRosterAdditions.length > 0;
   const reversibleFinish =
     game.phase.kind === 'complete' && (game.phase.reason === 'forfeit' || game.phase.reason === 'short');
-  const finalScoreLabel =
-    game.phase.kind === 'complete' && game.phase.reason === 'forfeit'
-      ? 'Final score — forfeit'
-      : game.phase.kind === 'complete' && game.phase.reason === 'short'
-        ? 'Final score — game ended early'
-        : 'Final score';
-
   return (
     <div className="scorer-presubmit scorer-review-submit">
       <header className="scorer-review-submit-head">
         <div>
-          <p className="scorer-review-submit-eyebrow">Review &amp; submit</p>
-          <h2 className="scorer-review-submit-title">Confirm the result</h2>
+          <h2 className="scorer-review-submit-title">Check the final score</h2>
           <p className="scorer-review-submit-state">
-            You can still edit this game here. Submit sends the score shown below; if you opened a result that
-            was already sent, submit again only after making a correction.
+            Read it to both teams, then submit it. If something is wrong, edit the game first.
           </p>
         </div>
-        <p className="scorer-complete-title scorer-review-submit-phase">{finalScoreLabel}</p>
       </header>
 
       <section className="scorer-review-score" aria-label="Final score">
         <div className="scorer-review-score-team">
           <span className="scorer-review-score-name">{game[displaySides.left].name}</span>
-          <strong className="scorer-review-score-number">{displayedScore.left}</strong>
+          <strong className="scorer-review-score-number">{showPoints(displayedScore.left)}</strong>
         </div>
         <span className="scorer-review-score-separator" aria-hidden="true">
-          —
+          {Math.min(displayedScore.left, displayedScore.right) < 0 ? 'to' : '–'}
         </span>
         <div className="scorer-review-score-team is-right">
-          <strong className="scorer-review-score-number">{displayedScore.right}</strong>
+          <strong className="scorer-review-score-number">{showPoints(displayedScore.right)}</strong>
           <span className="scorer-review-score-name">{game[displaySides.right].name}</span>
         </div>
       </section>
@@ -183,48 +174,24 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
       <p className="scorer-review-score-detail">
         {totalTuh} tossup{totalTuh === 1 ? '' : 's'} heard
         {game.overtimeTossupsRead > 0 && <>, {game.overtimeTossupsRead} in overtime</>}
-        {game.endedEarly && <> · ended early: {game.endedEarly.reason}</>}
+        {game.endedEarly && <> · Ended early: {game.endedEarly.reason}</>}
+        {game.phase.kind === 'complete' && game.phase.reason === 'forfeit' && <> · Forfeit</>}
       </p>
 
-      <div className="scorer-review-edit-actions">
-        <button
-          type="button"
-          className="scorer-action scorer-review-edit"
-          onClick={onReview}
-          disabled={submitting}
-        >
-          Edit game
-        </button>
-        {reversibleFinish && (
-          <button
-            type="button"
-            className="scorer-action"
-            onClick={onResume ?? onReview}
-            disabled={submitting}
-            aria-describedby={onResume ? undefined : 'scorer-review-resume-note'}
-          >
-            {onResume ? 'Resume scoring' : 'Resume scoring…'}
+      {reversibleFinish && (
+        <div className="scorer-review-edit-actions">
+          <button type="button" className="scorer-action" onClick={onResume} disabled={submitting}>
+            Keep playing
           </button>
-        )}
-        <span className="scorer-review-edit-note">
-          Corrections recalculate the score and player statistics automatically.
-          {reversibleFinish && !onResume && (
-            <>
-              {' '}
-              <span id="scorer-review-resume-note">
-                To continue play, open the review and remove the game-ending event.
-              </span>
-            </>
-          )}
-        </span>
-      </div>
+        </div>
+      )}
 
       {hasAttention && (
         <section className="scorer-review-attention" aria-labelledby="scorer-review-attention-title">
           <div className="scorer-review-attention-head">
             <h3 id="scorer-review-attention-title">Needs attention</h3>
             <button type="button" className="scorer-text-action" onClick={onReview} disabled={submitting}>
-              Fix in scoresheet
+              Fix it
             </button>
           </div>
 
@@ -315,7 +282,7 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
         </p>
         <div className="scorer-review-export-actions">
           <button type="button" className="scorer-action" onClick={onDownload}>
-            Download QBJ backup
+            Download a backup
           </button>
         </div>
         {spreadsheetTsv !== undefined && spreadsheetGameLabel && (
@@ -355,9 +322,7 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
           </button>
         </div>
         {blockers.length > 0 && (
-          <p className="scorer-review-submit-blocked">
-            Fix the blocking scoresheet problem above before submitting.
-          </p>
+          <p className="scorer-review-submit-blocked">Fix what is listed above first.</p>
         )}
       </section>
     </div>

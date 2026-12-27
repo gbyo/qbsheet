@@ -1,0 +1,137 @@
+.director-room h1 {
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.director-room h2 {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.director-room p {
+  margin: 0;
+}
+.director-room .director-room-end {
+  margin-top: 28px;
+  font-size: 1.625rem;
+  font-weight: 600;
+}
+.director-room-actions .shell-button {
+  min-height: 40px;
+  color: var(--room-accent);
+}
+.director-room section {
+  margin-top: 28px;
+}
+.director-room-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.director-room .director-room-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--room-border-strong);
+  background: var(--room-surface-sunken);
+}
+.director-room-status .shell-button {
+  flex: none;
+}
+.director-room-status.connected {
+  border-color: var(--qbs-success-solid);
+}
+.director-room-status.refused,
+.director-room-status.version {
+  border-color: var(--room-warning-border);
+  background: var(--room-warning-bg);
+  color: var(--room-warning);
+}
+.director-room-next h2 {
+  font-size: 1.625rem;
+}
+.director-room-next > p {
+  margin-top: 12px;
+}
+.director-room-next > .shell-button {
+  min-height: 48px;
+  margin-top: 16px;
+  padding: 0 24px;
+}
+.director-room-teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.director-room-teams strong {
+  font-size: 1.125rem;
+}
+.director-room-teams label {
+  display: block;
+  margin-top: 8px;
+  color: var(--room-muted);
+  font-size: 0.8125rem;
+}
+.director-room-teams textarea {
+  margin-top: 4px;
+  color: var(--room-text);
+  /* Smaller than 16px makes an iPad zoom the page in when the box is tapped. */
+  font-size: 1rem;
+}
+.director-room-games {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--room-border);
+  list-style: none;
+}
+.director-room-games li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--room-border);
+}
+.director-room-games li > span:first-child {
+  flex: 0 0 76px;
+  color: var(--room-muted);
+}
+.director-room-games li > span:nth-child(2) {
+  flex: 1 1 200px;
+}
+.director-room-games small {
+  display: block;
+  color: var(--room-muted);
+}
+.director-room footer {
+  /* Its quiet buttons have no edge to see, so their words line up with the rest of the page. */
+  margin-inline: -8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 32px;
+}
+.director-room-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--room-border);
+  background: var(--room-surface-sunken);
+}
+/* Names sit above each other on a phone, so a long one is not squeezed. */
+@media (max-width: 480px) {
+  .director-room-teams {
+    grid-template-columns: 1fr;
+  }
+  .director-room-status {
+    flex-wrap: wrap;
+  }
+}

@@ -13,6 +13,8 @@ import { registerServiceWorker } from './pwa/registerServiceWorker';
 import { watchForErrors } from './app/ErrorLog';
 import { startDisplayPreferences } from './app/displayPreference';
 import { capturePairingLaunch } from './app/PairingLaunch';
+import { watchForScannedLinks } from './app/ScannedQbsheetCode';
+import { captureRoomCard } from './director-link/useRoomLink';
 // This is the only stylesheet loaded before the bootstrap chooses a mode. It contains the standalone
 // Recovery Mode and crash fallback rules; the normal shell/scorer styles are loaded only below.
 import './app/recovery.css';
@@ -27,6 +29,7 @@ async function loadNormalApplication() {
   await import('@fontsource/ibm-plex-sans/latin-600.css');
   await import('@fontsource/ibm-plex-sans/latin-700.css');
   await import('./app/app-shell.css');
+  await import('./app/touch.css');
   await import('./app/readiness.css');
   await import('./scorer/scorer.css');
   await import('./scorer/scorer-dialogs.css');
@@ -64,6 +67,9 @@ async function loadNormalApplication() {
 // bar of a device somebody is holding up in a room. Nothing below this line ever sees the fragment.
 // See `PairingLaunch`.
 capturePairingLaunch();
+// A Director room card is a secret in the same place and leaves the address for the same reason.
+captureRoomCard();
+watchForScannedLinks();
 
 // Installed before the application renders, so an error thrown on the way up is still recorded.
 // This only writes things down; it never changes what the room sees. See `ErrorLog`.

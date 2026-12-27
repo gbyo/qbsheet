@@ -412,6 +412,7 @@ export default function PracticeScreen({
         onSubmit={finish}
         onDownload={() => undefined}
         onEventsChanged={observe}
+        onLeave={onHome}
         alerts={[]}
         recovery={{ automaticDelivery: false, tournamentControl: false }}
       />

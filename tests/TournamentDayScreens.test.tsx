@@ -211,7 +211,7 @@ describe('a browser that stops saving mid-game', () => {
       const banner = await screen.findByText(/Event journal save failed/);
       expect(banner).toBeInTheDocument();
       // And a way out that does not need the network or the failed storage.
-      expect(screen.getAllByRole('button', { name: /Download QBJ backup/ }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: /Download a backup/ }).length).toBeGreaterThan(0);
       // Scoring did not stop. The game on screen is still the authority.
       await waitFor(() => expect(screen.getByText('70')).toBeInTheDocument());
     } finally {

@@ -29,7 +29,30 @@
     <title>QBSheet</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown only if the page has not started after a few seconds. The application replaces it. -->
+    <style>
+      @keyframes boot-wait {
+        to {
+          visibility: visible;
+        }
+      }
+      .boot-wait {
+        visibility: hidden;
+        max-width: 32rem;
+        margin: 15vh auto 0;
+        padding: 0 16px;
+        font:
+          1.125rem/1.5 system-ui,
+          sans-serif;
+        animation: boot-wait 0s 8s forwards;
+      }
+    </style>
+    <div id="root">
+      <div class="boot-wait">
+        <p>QBSheet has not opened yet. Any games on this device are still saved.</p>
+        <p>Check that this device is online, then <a href="">reload the page</a>.</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

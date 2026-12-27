@@ -14,6 +14,7 @@ export type ControlIconName =
   | 'pause'
   | 'replace'
   | 'stop'
+  | 'leave'
   | 'download'
   | 'upload'
   | 'adjust'
@@ -100,6 +101,7 @@ const paths: Record<ControlIconName, React.ReactNode> = {
       <path d="M20 19v-4h-4" />
     </>
   ),
+  leave: <path d="M14 5H6v14h8M11 12h9M17 9l3 3-3 3" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="1.5" />,
   download: (
     <>

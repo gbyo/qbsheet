@@ -21,7 +21,7 @@ import { IScorekeeperAnswerType, IScorekeeperFormat } from '../scoring/Scorekeep
 import { IDerivedTeam } from '../scoring/deriveGame';
 import { orderBySeating } from './PlayerSeating';
 import { lineupMoveMs, lineupSettleMs } from './LineupMotion';
-import { availableAnswerTypes, powerCorrect } from './tossupRulings';
+import { availableAnswerTypes, powerCorrect, rulingLabel } from './tossupRulings';
 import ControlIcon from './ControlIcon';
 
 /**
@@ -36,6 +36,8 @@ export const seatChangeEmphasisMs = lineupMoveMs + lineupSettleMs;
 export interface ITeamPanelProps {
   format: IScorekeeperFormat;
   team: IDerivedTeam;
+  /** Who can answer this tossup, when a change already made starts at the next one. */
+  playing?: readonly string[];
   reaction?: ScoreReaction;
   /** False while the other team is on a bonus, or the game is over. */
   scoringEnabled: boolean;
@@ -100,13 +102,6 @@ export interface ITeamPanelProps {
   substitutionQuestionNumber?: number;
 }
 
-/** "+15" / "-5". The sign is the fastest thing to read, so it is always shown. */
-function buttonLabel(answerType: IScorekeeperAnswerType): string {
-  // A format that gave this type a real label means it; only fall back to the number.
-  if (answerType.shortLabel !== String(answerType.value)) return answerType.shortLabel;
-  return answerType.value > 0 ? `+${answerType.value}` : String(answerType.value);
-}
-
 function answerButtonClass(format: IScorekeeperFormat, answerType: IScorekeeperAnswerType): string {
   if (answerType.isNeg) return 'scorer-answer scorer-answer-neg';
   // `isPower` is a value-derived compatibility flag (`value > 10`), not proof that this format
@@ -121,6 +116,7 @@ export default function TeamPanel(props: ITeamPanelProps) {
   const {
     format,
     team,
+    playing = team.activePlayers,
     reaction,
     scoringEnabled,
     eligible,
@@ -176,6 +172,8 @@ export default function TeamPanel(props: ITeamPanelProps) {
     if (substituting === null) return undefined;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat) return;
+      // With a dialog over the scoresheet, the key is for the dialog.
+      if (document.querySelector('dialog[open]')) return;
       event.preventDefault();
       setSubstituting(null);
       substitutionTrigger.current?.focus();
@@ -199,7 +197,7 @@ export default function TeamPanel(props: ITeamPanelProps) {
     setRecorded({ playerName, answerTypeIndex, isNeg, token: recordedSequence.current });
   };
   const active = orderBySeating(
-    team.players.filter((player) => team.activePlayers.includes(player.name)),
+    team.players.filter((player) => playing.includes(player.name)),
     seatOrder ?? [],
     (player) => player.name,
   );
@@ -214,6 +212,8 @@ export default function TeamPanel(props: ITeamPanelProps) {
   const answerTypes = availableAnswerTypes(format, negsAvailable);
   // One extra column for the zero, so the values stay in the same place down every row.
   const columns = answerTypes.length + 1;
+  /** Coming on at the next tossup, for a change made after somebody had answered this one. */
+  const comingOn = team.activePlayers.filter((name) => !playing.includes(name));
   // The row the picker belongs to can leave the floor — by the substitution itself, or by a change
   // made in the Players dialog — and an open picker attached to nobody must not stay on screen.
   // Closed as the render that would have drawn it happens, so it is never painted orphaned.
@@ -238,6 +238,12 @@ export default function TeamPanel(props: ITeamPanelProps) {
       {onSubstitute && !substitutionAllowed && (
         <p id={substitutionReasonId} className="scorer-substitution-note">
           {substitutionBlockedReason ?? 'Lineup changes are not available in this phase.'}
+        </p>
+      )}
+
+      {comingOn.length > 0 && (
+        <p className="scorer-substitution-note">
+          {comingOn.join(', ')} {comingOn.length === 1 ? 'comes' : 'come'} on at the next tossup.
         </p>
       )}
 
@@ -290,7 +296,7 @@ export default function TeamPanel(props: ITeamPanelProps) {
               thing on the line that has to be read at a glance, which is the name. The accessible name
               and the tooltip still spell it out for anyone the icon does not reach.
             */}
-            {onSubstitute && (
+            {onSubstitute && team.activePlayers.includes(player.name) && (
               <button
                 type="button"
                 className={substituting === player.name ? 'scorer-sub-action is-open' : 'scorer-sub-action'}
@@ -324,7 +330,7 @@ export default function TeamPanel(props: ITeamPanelProps) {
                   }}
                   aria-label={`${player.name} ${answerType.label}`}
                 >
-                  {buttonLabel(answerType)}
+                  {rulingLabel(answerType, format)}
                 </button>
               ))}
               {/*

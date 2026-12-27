@@ -6,6 +6,7 @@
  * `IScorekeeperFormat` and calculates nothing: the columns are the format's answer types, in the
  * format's order, so a game with no neg has no neg column and a 20/15/10/-5 game has four.
  */
+import { showPoints, signedPoints } from '../scoring/signedPoints';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IDerivedTeam } from '../scoring/deriveGame';
 import { signedAnswerValue } from '../scoring/statsSheet';
@@ -20,7 +21,7 @@ export default function TeamStatLines(props: { format: IScorekeeperFormat; team:
   return (
     <section className="scorer-check-team" aria-label={`${team.name} players`}>
       <h3 className="scorer-check-team-name">
-        {team.name} <span className="scorer-check-team-score">{team.points}</span>
+        {team.name} <span className="scorer-check-team-score">{showPoints(team.points)}</span>
       </h3>
       <table className="scorer-check-table">
         <caption className="visually-hidden">{team.name} player statistics</caption>
@@ -30,7 +31,7 @@ export default function TeamStatLines(props: { format: IScorekeeperFormat; team:
             <th scope="col">TUH</th>
             {format.answerTypes.map((answerType) => (
               <th key={answerType.index} scope="col">
-                {signed(answerType.value)}
+                {signedPoints(answerType.value)}
               </th>
             ))}
             <th scope="col">Pts</th>
@@ -44,7 +45,7 @@ export default function TeamStatLines(props: { format: IScorekeeperFormat; team:
               {format.answerTypes.map((answerType) => (
                 <td key={answerType.index}>{player.answerCounts.get(answerType.index) ?? 0}</td>
               ))}
-              <td>{player.points}</td>
+              <td>{showPoints(player.points)}</td>
             </tr>
           ))}
           {played.length === 0 && (
@@ -55,7 +56,7 @@ export default function TeamStatLines(props: { format: IScorekeeperFormat; team:
         </tbody>
       </table>
       <p className="scorer-check-breakdown">
-        Tossup points {team.tossupPoints}
+        Tossup points {showPoints(team.tossupPoints)}
         {format.bonus.enabled && <> · Bonus points {team.bonusPoints}</>}
         {team.bonusBouncebackPoints > 0 && <> · Bouncebacks {team.bonusBouncebackPoints}</>}
         {team.lightningPoints > 0 && <> · Lightning {team.lightningPoints}</>}

@@ -18,13 +18,11 @@
  * Chromebook, it is not a property of the tournament, and it must never reach the event history, a
  * QBJ, or tournament control.
  *
- * # This is the *last used* layout, not the layout in force
+ * # This is the *last used* layout, and where the next game starts
  *
- * A new game asks which layout to score it in and preselects what is stored here; see
- * `scoringLayoutPrompt` for why it asks rather than silently inheriting. So this value is a default
- * offered to the next scorekeeper, and the scoresheet default is what somebody who has never chosen
- * is offered first — a room that has scored from ruled rows all season should not find a floor plan
- * in front of it because a version shipped.
+ * A new game opens in the layout stored here, and the switch above the players changes it. A device
+ * that has never chosen gets the scoresheet: a room that has scored from ruled rows all season should
+ * not find a floor plan in front of it because a version shipped.
  *
  * Kept beside `keyboardPreference`, whose shape this follows deliberately, and not aged out for the
  * same reason: somebody who chose the table in the morning has not changed their mind by lunchtime.

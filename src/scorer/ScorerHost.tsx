@@ -106,6 +106,7 @@ export interface IScorerHostProps {
   onDownloadForm?: (game: IDerivedGame, form: 'partial' | 'legacy-match') => void;
   /** Passed straight through to Game details. See `Scorer` and `gameCorrection`. */
   onCorrectGame?: (correction: IGameCorrection) => void | Promise<void>;
+  onLeave?: () => void;
   onProgress?: (qbj: object, questionsPlayed: number) => void;
   /** Asynchronously mirrors the exact QBSheet state into the recovery service. */
   onRecoverySnapshot?: (backup: IQbsheetBackup) => void;
@@ -198,6 +199,7 @@ export default function ScorerHost(props: IScorerHostProps) {
     onDownloadQbsheetBackup,
     onDownloadForm,
     onCorrectGame,
+    onLeave,
     onProgress,
     onRecoverySnapshot,
     qbjPlayerIds,
@@ -326,7 +328,7 @@ export default function ScorerHost(props: IScorerHostProps) {
         const payload = readScorerRecovery(qbj, recoveryIdentity, { allowLegacy: true });
         if (!payload) {
           setServerRecoveryNotice(
-            'Tournament control is holding a snapshot of this game, but it cannot be reopened here automatically. Use Recover from QBJ in the Game menu, or score from the paper scoresheet.',
+            'Tournament control is holding a snapshot of this game, but it cannot be reopened here automatically. Use Restore from a saved file in the Game menu, or score from the paper scoresheet.',
           );
           return undefined;
         }
@@ -416,6 +418,7 @@ export default function ScorerHost(props: IScorerHostProps) {
       onDownloadQbsheetBackup={onDownloadQbsheetBackup}
       onDownloadForm={onDownloadForm}
       onCorrectGame={onCorrectGame}
+      onLeave={onLeave}
       onProgress={onProgress}
       onRecoverySnapshot={onRecoverySnapshot}
       qbjMeta={qbjMeta}

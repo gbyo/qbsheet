@@ -152,33 +152,23 @@ export interface IBuiltInRulePreset {
 }
 
 export function builtInManualRulePresets(): IBuiltInRulePreset[] {
+  const twenty = (id: string, label: string, powerValue?: number, negValue?: number): IBuiltInRulePreset => ({
+    id,
+    label: `${label}, with bonuses, 20 tossups`,
+    rules: basicRulesInput({
+      ...basicScoringRulesDefaults,
+      tossupValue: 10,
+      powerValue,
+      negValue,
+      useBonuses: true,
+      tossupCount: 20,
+    }),
+    options: { ...manualRoundOptionDefaults },
+  });
   return [
-    {
-      id: 'builtin-powers-15-10-no-negs-20',
-      label: '15/10, bonuses, no negs, 20 tossups',
-      rules: basicRulesInput({
-        ...basicScoringRulesDefaults,
-        tossupValue: 10,
-        powerValue: 15,
-        negValue: undefined,
-        useBonuses: true,
-        tossupCount: 20,
-      }),
-      options: { ...manualRoundOptionDefaults },
-    },
-    {
-      id: 'builtin-10-negs-20',
-      label: '10 with negs, bonuses, 20 tossups',
-      rules: basicRulesInput({
-        ...basicScoringRulesDefaults,
-        tossupValue: 10,
-        powerValue: undefined,
-        negValue: -5,
-        useBonuses: true,
-        tossupCount: 20,
-      }),
-      options: { ...manualRoundOptionDefaults },
-    },
+    twenty('builtin-10-negs-20', '10 and −5', undefined, -5),
+    twenty('builtin-powers-15-10-negs-20', '15, 10 and −5', 15, -5),
+    twenty('builtin-powers-15-10-no-negs-20', '15 and 10, no negs', 15),
   ];
 }
 

@@ -369,9 +369,7 @@ describe('dispatching to whichever form is live', () => {
   test('problems and the format come from the branch in hand', () => {
     const bad = basicRulesInput(basic({ tossupValue: 0, negValue: -5 }));
 
-    expect(scoringRulesInputProblems(bad)).toContain(
-      'These scoring rules have no way to score points on a tossup.',
-    );
+    expect(scoringRulesInputProblems(bad)).toEqual(['Correct tossup must be a positive whole number.']);
     expect(scoringRulesInputFormat(bad)).toBeNull();
 
     const good = advancedRulesInput(advancedFromBasic(basic()));

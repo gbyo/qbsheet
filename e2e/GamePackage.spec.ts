@@ -65,7 +65,7 @@ test('a scan is a modal review, cancel creates nothing, and Edit fills the norma
   if (!encoded.ok) throw new Error(encoded.message);
   await camera(page, encoded.text);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Scan QR' }).click();
+  await page.getByRole('button', { name: 'Scan code' }).click();
   let review = page.getByRole('dialog', { name: 'Review game package' });
   await expect(review).toBeVisible();
   await expect(review).toContainText('Nothing has been created yet');
@@ -73,18 +73,18 @@ test('a scan is a modal review, cancel creates nothing, and Edit fills the norma
   await review.getByRole('button', { name: 'Cancel' }).click();
   await page.reload();
   expect(await page.evaluate(() => localStorage.getItem('qbsheet.manual-game-draft.v1'))).toBeNull();
-  await page.getByRole('button', { name: 'Scan QR' }).click();
+  await page.getByRole('button', { name: 'Scan code' }).click();
   review = page.getByRole('dialog', { name: 'Review game package' });
   await review.getByRole('button', { name: 'Edit setup' }).click();
-  await expect(page.getByRole('heading', { name: 'Create a game' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'New game' })).toBeVisible();
   await expect(page.getByLabel('Left team name')).toHaveValue(portableInput().left.name);
 });
 
 test('malformed portable payload keeps the real scanner open with an error', async ({ page }) => {
   await camera(page, 'QBSHEET-SETUP:1:!');
   await page.goto('/');
-  await page.getByRole('button', { name: 'Scan QR' }).click();
-  const scanner = page.getByRole('dialog', { name: 'Scan tournament QR code' });
+  await page.getByRole('button', { name: 'Scan code' }).click();
+  const scanner = page.getByRole('dialog', { name: 'Scan the code' });
   await expect(scanner).toBeVisible();
   await expect(scanner).toContainText('This game package is invalid');
   await expect(page.getByRole('dialog', { name: 'Review game package' })).toHaveCount(0);

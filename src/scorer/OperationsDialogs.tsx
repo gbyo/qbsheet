@@ -1,3 +1,4 @@
+import { showPoints, signedPoints } from '../scoring/signedPoints';
 import { useMemo, useState } from 'react';
 import {
   ControlRequestState,
@@ -159,7 +160,7 @@ export function IssueDialog(props: {
    * Whether the category chooser is on screen.
    *
    * Closed by default, because Flag has just asked this exact question and the answer arrived with
-   * the dialog. A scorekeeper who pressed "Question / packet issue" and was then shown a list whose
+   * the dialog. A scorekeeper who pressed "Problem with a question" and was then shown a list whose
    * first job is to ask which kind of issue this is reasonably concludes the first press did not
    * take — so they answer again, and the dialog has cost two presses to learn one thing.
    *
@@ -195,9 +196,10 @@ export function IssueDialog(props: {
   };
 
   return (
-    <ScorerDialog title="Issue / tournament control" onClose={onClose}>
+    <ScorerDialog title="Report a problem" onClose={onClose}>
       <p className="scorer-dialog-note">
-        Saved on this scoresheet at question {questionNumber}. Scoring can continue while control reviews it.
+        Saved on this scoresheet at question {questionNumber}. Scoring can continue while the director looks
+        at it.
       </p>
       <div className="scorer-note-form">
         {changingType ? (
@@ -280,11 +282,11 @@ export function FlagDialog(props: {
   return (
     <ScorerDialog title="Flag" onClose={onClose}>
       <p className="scorer-dialog-note">
-        Choose what needs attention. The game can keep going while control reviews it.
+        Choose what needs attention. The game can keep going while the director looks at it.
       </p>
       <div className="scorer-flag-options">
         <button type="button" className="scorer-choice" onClick={onProtest}>
-          Protest / disputed ruling
+          Protest a ruling
         </button>
         {issueCategories.map((category) => (
           <button key={category} type="button" className="scorer-choice" onClick={() => onIssue(category)}>
@@ -318,7 +320,7 @@ export function ExportDialog(props: {
   };
 
   return (
-    <ScorerDialog title="Export / backup" onClose={onClose}>
+    <ScorerDialog title="Save a copy" onClose={onClose}>
       <p className="scorer-dialog-note">
         Save a portable copy of this game. Keep the QBJ backup until the result has been received and checked.
       </p>
@@ -329,7 +331,7 @@ export function ExportDialog(props: {
           </button>
         )}
         <button type="button" className="scorer-choice" onClick={() => choose(onDownloadQbjBackup)}>
-          Download QBJ backup
+          Download a backup
         </button>
         {onDownloadPartialQbj && (
           <button type="button" className="scorer-choice" onClick={() => choose(onDownloadPartialQbj)}>
@@ -347,7 +349,7 @@ export function ExportDialog(props: {
 }
 
 function signed(value: number): string {
-  return value > 0 ? `+${value}` : String(value);
+  return signedPoints(value);
 }
 
 export function eventDescription(
@@ -369,7 +371,9 @@ export function eventDescription(
       event.bouncebackPoints ? ` / ${event.bouncebackPoints} bounceback` : ''
     }`;
   if (event.type === 'substitution')
-    return `Before Tossup ${event.questionNumber}, lineup changed: ${event.activePlayers.join(', ')}`;
+    return event.questionNumber === 1
+      ? `${game[event.team].name} starters: ${event.activePlayers.join(', ')}`
+      : `${game[event.team].name} lineup from Tossup ${event.questionNumber}: ${event.activePlayers.join(', ')}`;
   if (event.type === 'roster-add') return `Added player: ${event.playerName}`;
   if (event.type === 'lightning') return `Lightning ${signed(event.points)}`;
   if (event.type === 'adjustment')
@@ -480,6 +484,14 @@ function SubstitutionLineupFields(props: {
     />
   );
 }
+
+/** What the button beside an entry changes, so it cannot be taken for the whole question. */
+const editWords: Partial<Record<ScoreEvent['type'], string>> = {
+  substitution: 'Edit lineup',
+  adjustment: 'Edit adjustment',
+  lightning: 'Edit lightning',
+  note: 'Edit note',
+};
 
 /** The events one press produces that are all part of scoring a cycle. */
 const cycleEventTypes = new Set([
@@ -873,7 +885,7 @@ export function ScoresheetReviewDialog(props: {
   };
   return (
     <ScorerDialog
-      title={editingQuestion === null ? 'Full scoresheet review' : `Edit Question ${editingQuestion}`}
+      title={editingQuestion === null ? 'Review every question' : `Edit Question ${editingQuestion}`}
       onClose={onClose}
       wide
     >
@@ -890,8 +902,9 @@ export function ScoresheetReviewDialog(props: {
       ) : (
         <>
           <p className="scorer-dialog-note">
-            {displayedTeams.left.name} {displayedTeams.left.points} · {displayedTeams.right.name}{' '}
-            {displayedTeams.right.points}. Corrections recalculate every total and player stat.
+            {displayedTeams.left.name} {showPoints(displayedTeams.left.points)} · {displayedTeams.right.name}{' '}
+            {showPoints(displayedTeams.right.points)}. If you change a question, every total is worked out
+            again.
           </p>
           {game.personnelProblems.map((problem) => (
             <p key={problem.eventId} className="scorer-problem">
@@ -981,13 +994,13 @@ export function ScoresheetReviewDialog(props: {
                                   Edit question
                                 </button>
                               )}
-                              {['substitution', 'adjustment', 'lightning', 'note'].includes(event.type) && (
+                              {event.type in editWords && (
                                 <button
                                   type="button"
                                   className="scorer-text-action"
                                   onClick={() => setEditing(event.id)}
                                 >
-                                  Edit
+                                  {editWords[event.type]}
                                 </button>
                               )}
                               {!cycleEvent && (
@@ -1067,7 +1080,7 @@ export function RecoveryDialog(props: {
   };
 
   return (
-    <ScorerDialog title="Recover from QBJ" onClose={onClose}>
+    <ScorerDialog title="Restore from a saved file" onClose={onClose}>
       {review ? (
         <>
           <p className="scorer-problem" role="alert">

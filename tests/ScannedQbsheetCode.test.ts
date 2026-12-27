@@ -11,6 +11,13 @@ test('dispatch preserves the pairing parser and its security checks', () => {
     kind: 'problem',
   });
 });
+test('the code on a room’s door is recognized, whichever address Director printed', () => {
+  expect(parseScannedQbsheetCode('https://qbsheet.com/#j=abc_12-Z')).toEqual({
+    kind: 'room-card',
+    card: 'abc_12-Z',
+  });
+  expect(parseScannedQbsheetCode('https://qbsheet.com/#j=')).toEqual({ kind: 'other' });
+});
 test('dispatch routes a portable setup to review, not pairing', () => {
   const encoded = encodePortableGameSetup(portableInput());
   if (!encoded.ok) throw new Error(encoded.message);

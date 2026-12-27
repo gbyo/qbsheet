@@ -6,9 +6,9 @@
  * checkout is available, proving that the two applications can pair, exchange progress, submit a
  * QBJ result, and leave a durable review record together.
  */
+import { typeAddress } from './support/connect';
 import { expect, test } from '@playwright/test';
 import { rounds } from './support/tournamentControl';
-import { chooseScoringLayout } from './support/scoringLayout';
 import { startYellowFruitControl, yellowFruitHarnessAvailable } from './support/yellowfruitControl';
 
 test.describe('QBSheet against the real YellowFruit QBTCP server', () => {
@@ -73,8 +73,8 @@ test.describe('QBSheet against the real YellowFruit QBTCP server', () => {
       });
 
       await page.goto('/');
-      await page.locator('#control-address').fill(control.origin);
-      await page.locator('.welcome-connect-form button[type="submit"]').click();
+      await typeAddress(page, control.origin);
+      await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
       await expect(page.getByLabel('Pairing code')).toBeVisible();
       await page.getByLabel('Pairing code').fill(control.pairingCode);
@@ -83,7 +83,6 @@ test.describe('QBSheet against the real YellowFruit QBTCP server', () => {
       await expect(page.locator('.assignment-context')).toHaveText('4 · Room 204');
 
       await page.getByRole('button', { name: 'Start scoring' }).click();
-      await chooseScoringLayout(page);
       const lineup = page.getByRole('heading', { name: 'Starting lineup', exact: true });
       if (await lineup.count()) {
         const prompt = page.getByLabel('Starting lineups');

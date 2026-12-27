@@ -105,7 +105,7 @@ describe('the scanner dialog', () => {
     render(<QrScannerDialog onClose={() => undefined} onDecoded={() => null} />);
     await scanOnce();
 
-    expect(screen.getByRole('dialog', { name: 'Scan tournament QR code' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Scan the code' })).toBeInTheDocument();
     // `ideal`, never `exact`: a Chromebook with only a front camera has to work.
     expect(requestedConstraints).toEqual({ video: { facingMode: { ideal: 'environment' } } });
     expect(screen.getByRole('status')).toHaveTextContent('Looking for a QR code');
@@ -167,7 +167,7 @@ describe('the scanner dialog', () => {
     await scanOnce();
 
     expect(screen.getByRole('alert')).toHaveTextContent('That is not a QBSheet pairing code.');
-    expect(screen.getByRole('dialog', { name: 'Scan tournament QR code' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Scan the code' })).toBeInTheDocument();
 
     // And it is not re-offered while the same code is still in shot.
     await act(async () => {

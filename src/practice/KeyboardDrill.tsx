@@ -149,7 +149,7 @@ export default function KeyboardDrill(props: { onBack: () => void; onHome: () =>
             context={{
               kind: 'tossup',
               actions: sequenceLegend(practiceFormat, true),
-              unreachable: unreachableAnswerTypes(practiceFormat).map(rulingLabel),
+              unreachable: unreachableAnswerTypes(practiceFormat).map((a) => rulingLabel(a)),
             }}
           />
           <p className="shell-hint">

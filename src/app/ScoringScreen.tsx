@@ -58,6 +58,8 @@ import FruityServerClient from '../integrations/fruity/FruityServerClient';
 import type { IRosterAddResult, IRosterAmendment } from '../integrations/fruity/FruityServerClient';
 import useConnectedRuntime, { ICredentialRepair } from './useConnectedRuntime';
 import { connectionTimeline } from './ConnectionTimeline';
+import type { GameWriter } from '../director-link/GameWriter';
+import type { IScorerAlert } from '../scorer/ConnectionStatus';
 import { useAppUpdate } from '../pwa/useAppUpdate';
 import { updateDeferredAlert } from '../pwa/UpdateNotice';
 import { ResultDeliveryService } from './ResultDelivery';
@@ -119,6 +121,12 @@ export default function ScoringScreen(props: {
   onConnectionRepaired: (change: Partial<IConnectedSession>) => void;
   /** The room gave up on tournament control for this game. The game continues, offline. */
   onConnectionLost: () => void;
+  /** Close the scoresheet. The game stays on this device. */
+  onLeave: () => void | Promise<void>;
+  /** Said once over the scoresheet, when the game came from somewhere other than this device. */
+  openingNotice?: string;
+  /** Present for a game Director sent. It keeps its own copy and delivers it whenever it can. */
+  director?: { writer: GameWriter; status: string; news: IScorerAlert | null } | null;
 }) {
   const {
     record,
@@ -133,6 +141,9 @@ export default function ScoringScreen(props: {
     onRecordChanged,
     onConnectionRepaired,
     onConnectionLost,
+    onLeave,
+    openingNotice,
+    director = null,
   } = props;
   const [downloadedAt, setDownloadedAt] = useState<string | undefined>(record.qbjBackupDownloadedAt);
   /**
@@ -248,6 +259,16 @@ export default function ScoringScreen(props: {
   const repairClient = live?.client;
 
   /**
+   * A finished game that was reopened to be fixed still shows its submitted score everywhere else, so
+   * leaving with a change in it has to be remembered and said.
+   */
+  const latestEvents = useRef(JSON.stringify(record.events));
+  /** The scoring as it was last finished. Null until it has been, and '' when it has changed since. */
+  const finishedEvents = useRef<string | null>(
+    record.completedAt === undefined ? null : record.unsubmittedChange ? '' : JSON.stringify(record.events),
+  );
+
+  /**
    * The second copy.
    *
    * The scorer has already written this to its own synchronous journal by the time this runs; this
@@ -260,8 +281,15 @@ export default function ScoringScreen(props: {
       // writes it before this effect runs, but this explicit history argument prevents a later
       // mirror/save path from replacing a v2 journal with an event-only v1-shaped write.
       store.saveEvents(record.id, events, setup, history);
+      latestEvents.current = JSON.stringify(events);
+      const changed = finishedEvents.current !== null && latestEvents.current !== finishedEvents.current;
+      void director?.writer.events(events, setup).catch(() => {});
       void store
-        .update(record.id, { events, setup })
+        .update(record.id, {
+          events,
+          setup,
+          unsubmittedChange: changed,
+        })
         .then((updated) => {
           if (!onScreen.current) return;
           setRecordDurablyStored(updated !== null && store.durable && !store.storageDegraded);
@@ -270,7 +298,7 @@ export default function ScoringScreen(props: {
           if (onScreen.current) setRecordDurablyStored(false);
         });
     },
-    [record.id, store, setRecordDurablyStored],
+    [record.id, store, setRecordDurablyStored, director?.writer],
   );
 
   /**
@@ -337,12 +365,14 @@ export default function ScoringScreen(props: {
       // update can return a value without promising it survives a reload. Refuse *before* setting
       // the completion fields, so a room is never told a result was unsafe while the stored record
       // already looks finished to a later reload.
-      if (!store.durable || store.storageDegraded) {
+      // A game from Director is the exception. Its result is on its way out of this device, and the
+      // room screen says to keep the page open until it has arrived.
+      if (!director && (!store.durable || store.storageDegraded)) {
         if (onScreen.current) setRecordDurablyStored(false);
         return {
           ok: false,
           message:
-            'This device could not durably save the finished result. Do not close this tab. Download the QBJ backup now.',
+            'This device could not durably save the finished result. Do not close this tab. Download a backup now, and give the file to the director.',
           durablySaved: false,
         };
       }
@@ -352,16 +382,18 @@ export default function ScoringScreen(props: {
         completedAt,
         finalQbj: portable,
         finalScore: scoreFromQbj(portable),
+        unsubmittedChange: false,
       });
+      finishedEvents.current = latestEvents.current;
       // Completion is different from ordinary progress: moving to the handoff screen would let the
       // room leave behind a final score that existed only in this tab. Keep the scorer open and make
       // the portable backup action available instead.
-      if (!saved || !store.durable || store.storageDegraded) {
+      if (!director && (!saved || !store.durable || store.storageDegraded)) {
         if (onScreen.current) setRecordDurablyStored(false);
         return {
           ok: false,
           message:
-            'This device could not durably save the finished result. Do not close this tab. Download the QBJ backup now.',
+            'This device could not durably save the finished result. Do not close this tab. Download a backup now, and give the file to the director.',
           durablySaved: false,
         };
       }
@@ -387,6 +419,12 @@ export default function ScoringScreen(props: {
         acceptedByTournamentControl = delivered.delivery === 'sent';
       }
 
+      if (director) {
+        const score = scoreFromQbj(portable);
+        // Saved for sending is enough. The room screen says when Director has it.
+        if (score) await director.writer.final(portable, [score.left, score.right]).catch(() => {});
+      }
+
       await onComplete(record.id, acceptedByTournamentControl);
       return {
         ok: true,
@@ -396,7 +434,17 @@ export default function ScoringScreen(props: {
         durablySaved: true,
       };
     },
-    [record.id, record.package, store, resultDelivery, live, runtime, onComplete, setRecordDurablyStored],
+    [
+      record.id,
+      record.package,
+      store,
+      resultDelivery,
+      live,
+      runtime,
+      onComplete,
+      setRecordDurablyStored,
+      director,
+    ],
   );
 
   /**
@@ -489,7 +537,7 @@ export default function ScoringScreen(props: {
         refuse(
           restored
             ? nothingWritten
-            : 'That correction could not be saved, and this device would not put the scoresheet back either. Download the QBJ backup from the Game menu before scoring anything else.',
+            : 'That correction could not be saved, and this device would not put the scoresheet back either. Save a copy from the Game menu before scoring anything else.',
         );
       }
       await onRecordChanged();
@@ -551,9 +599,14 @@ export default function ScoringScreen(props: {
    * connected alert above it is something the room may have to act on now, and a waiting build is
    * something it can act on when the round is over.
    */
+  const news = director?.news;
   const alerts = useMemo(
-    () => [...(live ? runtime.alerts : []), ...(update.available ? [updateDeferredAlert()] : [])],
-    [live, runtime.alerts, update.available],
+    () => [
+      ...(live ? runtime.alerts : []),
+      ...(news ? [news] : []),
+      ...(update.available ? [updateDeferredAlert()] : []),
+    ],
+    [live, runtime.alerts, news, update.available],
   );
 
   return (
@@ -568,7 +621,7 @@ export default function ScoringScreen(props: {
         openingNotice={
           correctionRevision > 0
             ? `${correctionSentence(correctionNotice) || 'The game was corrected'}. Every question has been recalculated.`
-            : undefined
+            : openingNotice
         }
         gameKey={record.gameKey}
         format={record.package.scorekeeperFormat}
@@ -604,7 +657,7 @@ export default function ScoringScreen(props: {
          * out on a USB stick is the single most expensive thing this screen could get wrong. The
          * practice screen already says "Practice" here for exactly this reason.
          */
-        statusLabel={live ? undefined : 'On this device'}
+        statusLabel={live ? undefined : (director?.status ?? 'On this device')}
         recordDurablyStored={recordDurablyStored}
         durableSetup={record.setup}
         durableEvents={record.events}
@@ -612,6 +665,7 @@ export default function ScoringScreen(props: {
         scoringPath={live ? live.client.baseUrl : undefined}
         onSubmit={submit}
         onCorrectGame={correctGame}
+        onLeave={() => void onLeave()}
         onDownload={write}
         onDownloadQbsheetBackup={writeQbsheetBackup}
         onDownloadForm={(game, form) => downloadForm(game, form)}

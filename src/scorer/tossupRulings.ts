@@ -91,9 +91,13 @@ export function unreachableAnswerTypes(format: IScorekeeperFormat): IScorekeeper
   return format.answerTypes.filter((type) => !reachable.has(type.index));
 }
 
-/** "+15" / "−5" / a label the format chose. Shared with the buttons so the legend cannot disagree. */
-export function rulingLabel(answerType: IScorekeeperAnswerType): string {
-  if (answerType.shortLabel !== String(answerType.value)) return answerType.shortLabel;
+/**
+ * "+15" / "−5": what the ruling is worth, which anybody can read. Shared with the buttons so the legend
+ * cannot disagree. Only when two rulings in the format are worth the same does its short label say which.
+ */
+export function rulingLabel(answerType: IScorekeeperAnswerType, format?: IScorekeeperFormat): string {
+  if (format?.answerTypes.some((o) => o.index !== answerType.index && o.value === answerType.value))
+    return answerType.shortLabel;
   // The minus sign rather than a hyphen: this is read, not parsed.
   return answerType.value > 0 ? `+${answerType.value}` : `−${Math.abs(answerType.value)}`;
 }

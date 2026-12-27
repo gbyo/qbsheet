@@ -40,6 +40,7 @@
  * application. It stays a child of the scorer in the React tree, which is what keeps it fed by the
  * same `IDerivedGame` the screen is drawn from.
  */
+import { showPoints, signedPoints } from '../scoring/signedPoints';
 import { createPortal } from 'react-dom';
 import { procedureExceptionLine } from '../scoring/ProcedureExceptions';
 import { IDerivedGame, IDerivedQuestion } from '../scoring/deriveGame';
@@ -58,7 +59,7 @@ export const continuationRows = 12;
 /** One team's answer on a question, as a scoresheet cell: `Alex 15`. */
 function cell(question: IDerivedQuestion, team: LeftOrRight): string {
   const buzz = question.buzzes.find((candidate) => candidate.team === team);
-  if (buzz) return `${buzz.playerName} ${buzz.answerType.value > 0 ? '+' : ''}${buzz.answerType.value}`;
+  if (buzz) return `${buzz.playerName} ${signedPoints(buzz.answerType.value)}`;
   const passed = question.noPenalty.find((candidate) => candidate.team === team);
   if (passed) return passed.playerName ? `${passed.playerName} 0` : '0';
   return '';
@@ -125,7 +126,9 @@ export default function PrintableScoresheet(props: {
     [],
   );
 
-  const answerTypeLegend = format.answerTypes.map((type) => `${type.shortLabel} = ${type.value}`).join(' · ');
+  const answerTypeLegend = format.answerTypes
+    .map((type) => `${type.shortLabel} = ${showPoints(type.value)}`)
+    .join(' · ');
 
   /*
    * The cycle the device's copy stops at, which is not the same as how many rows are above.
@@ -163,8 +166,8 @@ export default function PrintableScoresheet(props: {
       </header>
 
       <p className="printable-score">
-        {game[displaySides.left].name} <strong>{game[displaySides.left].points}</strong> ·{' '}
-        {game[displaySides.right].name} <strong>{game[displaySides.right].points}</strong>
+        {game[displaySides.left].name} <strong>{showPoints(game[displaySides.left].points)}</strong> ·{' '}
+        {game[displaySides.right].name} <strong>{showPoints(game[displaySides.right].points)}</strong>
         {game.tossupsRead > 0 ? ` · after ${game.tossupsRead} tossups` : ''}
       </p>
 
@@ -197,7 +200,7 @@ export default function PrintableScoresheet(props: {
                 {/* Slash-separated rather than the en dash a score line would normally take: a running
                   total can legitimately be negative, and `45–-5` is not a score anybody can read. */}
                 <td>
-                  {displayedLeft} / {displayedRight}
+                  {showPoints(displayedLeft)} / {showPoints(displayedRight)}
                 </td>
               </tr>
             );
@@ -249,7 +252,7 @@ export default function PrintableScoresheet(props: {
                 {format.answerTypes.map((type) => (
                   <td key={type.index}>{player.answerCounts.get(type.index) ?? 0}</td>
                 ))}
-                <td>{player.points}</td>
+                <td>{showPoints(player.points)}</td>
               </tr>
             ))}
             <tr className="printable-total">
@@ -258,7 +261,7 @@ export default function PrintableScoresheet(props: {
               {format.answerTypes.map((type) => (
                 <td key={type.index} />
               ))}
-              <td>{team.points}</td>
+              <td>{showPoints(team.points)}</td>
             </tr>
           </tbody>
         </table>

@@ -33,8 +33,10 @@
   cursor: pointer;
 }
 
-.scorer-rail-open:hover {
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .scorer-rail-open:hover {
+    background: var(--room-surface-sunken);
+  }
 }
 
 /*
@@ -59,7 +61,7 @@
 .scorer-rail-mark {
   display: inline-block;
   margin-left: 4px;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--room-muted);
 }
@@ -71,7 +73,7 @@
 .scorer-rail-running {
   flex-shrink: 0;
   align-self: flex-end;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   color: var(--room-faint);
 }
@@ -113,10 +115,8 @@
 
 .scorer-timeline-heading {
   margin: 0 0 6px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -130,7 +130,7 @@
 
 .scorer-timeline-row {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -138,7 +138,7 @@
 
 .scorer-timeline-more {
   margin: 6px 0 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -159,7 +159,7 @@
   border: 1px solid var(--room-border);
   border-radius: 3px;
   background: var(--room-surface-sunken);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .scorer-keymap.is-inactive {
@@ -168,10 +168,8 @@
 
 .scorer-keymap-title {
   margin: 0;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -205,7 +203,7 @@
 
 .scorer-keymap-seat-number {
   color: var(--room-muted);
-  font-size: 0.625rem;
+  font-size: 0.8125rem;
 }
 
 .scorer-keymap-list {
@@ -239,7 +237,7 @@
   border-radius: 3px;
   background: var(--room-surface);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 
@@ -327,7 +325,7 @@
   border-radius: 999px;
   background: var(--room-text);
   color: var(--room-surface);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   line-height: 1.2;
   box-shadow: var(--room-shadow-strong);
 }
@@ -340,7 +338,7 @@
   border-radius: 4px;
   background: var(--room-inverted-key);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   text-align: center;
 }
@@ -362,7 +360,7 @@
 
 .scorer-keystatus-key {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .scorer-keystatus-ruling {
@@ -378,7 +376,7 @@
 .scorer-keystatus-check {
   flex: none;
   color: var(--room-inverted-success);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 @media (prefers-reduced-motion: no-preference) {

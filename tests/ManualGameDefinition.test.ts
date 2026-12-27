@@ -317,7 +317,7 @@ describe('scoring rules', () => {
 
   test('the detailed complaint is what comes back, not a generic refusal', () => {
     const found = problems({ rules: { ...basicScoringRulesDefaults, tossupValue: 0, negValue: -5 } });
-    expect(found).toContain('These scoring rules have no way to score points on a tossup.');
+    expect(found).toEqual(['Correct tossup must be a positive whole number.']);
     expect(found.join(' ')).not.toContain('Invalid rules');
   });
 

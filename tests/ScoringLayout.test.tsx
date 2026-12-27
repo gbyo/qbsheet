@@ -34,11 +34,6 @@ import {
   scoringViewStorageKey,
   tableOrientationStorageKey,
 } from '../src/scorer/scoringViewPreference';
-import {
-  forgetScoringLayoutChoice,
-  resetScoringLayoutPrompts,
-  scoringLayoutPromptStorageKey,
-} from '../src/scorer/scoringLayoutPrompt';
 
 function installLocalStorage(): void {
   let store: Record<string, string> = {};
@@ -79,7 +74,6 @@ beforeEach(() => {
   saveScoringView('scoresheet');
   saveTableOrientation('across');
   resetScoringView();
-  resetScoringLayoutPrompts();
 });
 
 afterEach(() => {
@@ -87,7 +81,6 @@ afterEach(() => {
   saveScoringView('scoresheet');
   saveTableOrientation('across');
   resetScoringView();
-  resetScoringLayoutPrompts();
 });
 
 const leftTeam = {
@@ -129,13 +122,18 @@ function newGame(preference: ScoringView = 'scoresheet'): string {
 }
 
 function chooser(): HTMLElement | null {
-  return screen.queryByRole('dialog', { name: 'Choose a scoring layout' });
+  return screen.queryByRole('dialog', { name: 'Scoring layout' });
 }
 
+function openChooser(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: 'Game' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Scoring layout…' }));
+  return chooser() as HTMLElement;
+}
+
+/** Answer the dialog when it is open, and use the switch above the players when it is not. */
 function choose(layout: 'Scoresheet' | 'Table'): void {
-  const dialog = chooser();
-  if (!dialog) throw new Error('The scoring-layout chooser is not open.');
-  fireEvent.click(within(dialog).getByRole('radio', { name: layout }));
+  fireEvent.click(within(chooser() ?? document.body).getByRole('radio', { name: layout }));
 }
 
 function savedEvents(gameKey: string): ScoreEvent[] {
@@ -151,80 +149,18 @@ function surfaceAfterBar(): string {
   return layoutBar()?.nextElementSibling?.className ?? '';
 }
 
-describe('the question a new game opens with', () => {
-  test('a genuinely new game asks, and offers both layouts', () => {
-    newGame();
-
-    const dialog = chooser();
-    expect(dialog).toBeTruthy();
-    expect(within(dialog as HTMLElement).getByRole('radio', { name: 'Scoresheet' })).toBeTruthy();
-    expect(within(dialog as HTMLElement).getByRole('radio', { name: 'Table' })).toBeTruthy();
-    // Said out loud, because somebody may never have seen either.
-    expect(within(dialog as HTMLElement).getByText(/Players appear in seating order/)).toBeTruthy();
-  });
-
-  test('it says the choice is about the screen and not about the game', () => {
-    newGame();
-
-    expect(screen.getByText(/doesn’t change the game or recorded scores/)).toBeTruthy();
-  });
-
-  test('what this device used last is already selected', () => {
-    newGame('table');
-
-    const dialog = chooser() as HTMLElement;
-    expect(within(dialog).getByRole('radio', { name: 'Table' }).getAttribute('aria-checked')).toBe('true');
-    expect(within(dialog).getByRole('radio', { name: 'Scoresheet' }).getAttribute('aria-checked')).toBe(
-      'false',
-    );
-  });
-
-  test('choosing Table opens the table, with no second press to confirm it', () => {
-    newGame();
-
-    choose('Table');
-
-    expect(chooser()).toBeNull();
-    expect(document.querySelector('.scorer-table-view')).toBeTruthy();
-    expect(document.querySelector('.scorer-teams')).toBeNull();
-  });
-
-  test('choosing Scoresheet opens the scoresheet', () => {
-    newGame('table');
-
-    choose('Scoresheet');
-
+describe('a new game', () => {
+  test('goes straight to the scoresheet, asking nothing', () => {
+    const gameKey = newGame();
     expect(chooser()).toBeNull();
     expect(document.querySelector('.scorer-teams')).toBeTruthy();
-    expect(document.querySelector('.scorer-table-view')).toBeNull();
+    expect(savedEvents(gameKey)).toEqual([]);
   });
 
-  test('the choice becomes this device’s next default', () => {
-    newGame();
-
-    choose('Table');
-
-    expect(window.localStorage.getItem(scoringViewStorageKey)).toBe('table');
-  });
-
-  test('answering writes nothing to the game', () => {
-    const gameKey = newGame();
-    const before = savedEvents(gameKey);
-
-    choose('Table');
-
-    expect(savedEvents(gameKey)).toEqual(before);
-  });
-
-  test('dismissing it is the preselected answer, not a question left open', () => {
-    const gameKey = newGame('table');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
-
+  test('opens in the layout this device used last', () => {
+    newGame('table');
     expect(chooser()).toBeNull();
     expect(document.querySelector('.scorer-table-view')).toBeTruthy();
-    // And the game has been asked, so a reload does not ask again.
-    expect(window.localStorage.getItem(scoringLayoutPromptStorageKey(gameKey))).toBeTruthy();
   });
 });
 
@@ -239,8 +175,7 @@ describe('the question a new game opens with', () => {
 describe('what the selected card and the layout in force agree about', () => {
   /** Move the selection with the keyboard, from the card that is currently selected. */
   function arrowToOtherLayout(): HTMLElement {
-    const dialog = chooser();
-    if (!dialog) throw new Error('The scoring-layout chooser is not open.');
+    const dialog = openChooser();
     const selected = within(dialog)
       .getAllByRole('radio')
       .find((radio) => radio.getAttribute('aria-checked') === 'true');
@@ -285,7 +220,7 @@ describe('what the selected card and the layout in force agree about', () => {
   test('Home and End reach the ends, and dismissal commits where they landed', () => {
     newGame('scoresheet');
 
-    const dialog = chooser() as HTMLElement;
+    const dialog = openChooser();
     fireEvent.keyDown(within(dialog).getByRole('radio', { name: 'Scoresheet' }), { key: 'End' });
     expect(within(dialog).getByRole('radio', { name: 'Table' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -296,6 +231,7 @@ describe('what the selected card and the layout in force agree about', () => {
   test('a mouse press on a card is still the answer it always was', () => {
     newGame('scoresheet');
 
+    openChooser();
     choose('Table');
 
     expect(chooser()).toBeNull();
@@ -334,66 +270,6 @@ describe('what the selected card and the layout in force agree about', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
 
     expect(savedEvents(gameKey)).toEqual(before);
-    expect(window.localStorage.getItem(scoringLayoutPromptStorageKey(gameKey))).toBeTruthy();
-  });
-});
-
-describe('what it does not ask twice', () => {
-  test('reopening the same game does not ask again', () => {
-    const gameKey = newGame();
-    choose('Table');
-    cleanup();
-
-    renderScorer(gameKey);
-
-    expect(chooser()).toBeNull();
-    expect(document.querySelector('.scorer-table-view')).toBeTruthy();
-  });
-
-  test('a game already in progress is not interrupted, even with no marker at all', () => {
-    // A game scored under a build that predates the question: there is a history and nothing that
-    // says anybody was asked. Interrupting it mid-round would be the worst moment to start.
-    const gameKey = newGame();
-    choose('Scoresheet');
-    fireEvent.click(screen.getByRole('button', { name: 'Gibson 10' }));
-    expect(savedEvents(gameKey).some((event) => event.type === 'tossup-buzz')).toBe(true);
-    cleanup();
-    forgetScoringLayoutChoice(gameKey);
-
-    renderScorer(gameKey);
-
-    expect(chooser()).toBeNull();
-  });
-
-  test('the next game on the same Chromebook is asked again, with the last layout ready', () => {
-    newGame();
-    choose('Table');
-    cleanup();
-
-    gameCounter += 1;
-    renderScorer(`layout-game-${gameCounter}`);
-
-    const dialog = chooser() as HTMLElement;
-    expect(dialog).toBeTruthy();
-    expect(within(dialog).getByRole('radio', { name: 'Table' }).getAttribute('aria-checked')).toBe('true');
-  });
-
-  test('a device whose storage refuses still only asks once', () => {
-    // The marker cannot be written, so the in-memory answer is the only thing standing between the
-    // scorekeeper and a dialog on every re-render.
-    const gameKey = newGame();
-    choose('Table');
-    Object.defineProperty(window, 'localStorage', {
-      configurable: true,
-      get() {
-        throw new Error('denied');
-      },
-    });
-
-    cleanup();
-    renderScorer(gameKey);
-
-    expect(chooser()).toBeNull();
   });
 });
 
@@ -527,14 +403,6 @@ describe('the orientation of the table', () => {
   function orientationGroup(): HTMLElement | null {
     return document.querySelector('.scorer-layout-orientation');
   }
-
-  test('a new game is asked one question, not two', () => {
-    newGame();
-
-    const dialog = chooser() as HTMLElement;
-    expect(within(dialog).queryByRole('radio', { name: 'Across' })).toBeNull();
-    expect(within(dialog).queryByRole('radio', { name: 'Down' })).toBeNull();
-  });
 
   test('it is offered beside the layout, and only where it means anything', () => {
     scoring('Scoresheet');

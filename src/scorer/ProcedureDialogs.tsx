@@ -6,6 +6,7 @@
  * every one is rare enough that the cost of an extra press is nothing next to the cost of a stray
  * tap on it. They live behind the Game menu for the same reason forfeits do.
  */
+import { showPoints } from '../scoring/signedPoints';
 import { useState } from 'react';
 import { ControlRequestState, HelpClearResult, HelpRequestResult } from '../app/HelpRequests';
 import { LeftOrRight } from '../scoring/types';
@@ -395,10 +396,10 @@ export function EndGameEarlyDialog(props: {
       </p>
       <p className="scorer-complete-score">
         <span>
-          {game.left.name} <strong>{game.left.points}</strong>
+          {game.left.name} <strong>{showPoints(game.left.points)}</strong>
         </span>
         <span>
-          {game.right.name} <strong>{game.right.points}</strong>
+          {game.right.name} <strong>{showPoints(game.right.points)}</strong>
         </span>
       </p>
       <form

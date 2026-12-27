@@ -178,4 +178,16 @@ describe('the generated scorer service worker', () => {
     const cachedUrl = harness.cache.put.mock.calls[0]?.[0];
     expect(String(cachedUrl)).toBe('https://qbsheet.com/index.html');
   });
+
+  test('opens the saved page with no connection, however the page was asked for', async () => {
+    const harness = workerHarness({
+      cachedShell: new Response('saved'),
+      fetch: async () => Promise.reject(new Error('offline')),
+    });
+    const { response } = harness.dispatchFetch('https://qbsheet.com/');
+    expect(await (await response)?.text()).toBe('saved');
+    // The server marks its answers as varying by header, and a match that minded found nothing.
+    for (const call of harness.caches.match.mock.calls as unknown[][])
+      expect(call[1]).toMatchObject({ ignoreVary: true });
+  });
 });

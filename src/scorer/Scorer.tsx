@@ -18,6 +18,8 @@
  * the game sitting next to the buttons that score it is a mis-tap away from a half-finished result
  * reaching tournament control.
  */
+import clearestProblems from './clearestProblems';
+import { scorePair, showPoints } from '../scoring/signedPoints';
 import { CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import BrandLogo from '../BrandLogo';
 import CommandLauncher from './secrets/CommandLauncher';
@@ -53,6 +55,7 @@ import deriveGame, {
   IGameSetup,
   lastPlayedQuestion,
   lineupChangeEffectiveQuestion,
+  playingNow,
 } from '../scoring/deriveGame';
 import { serializeDerivedStats } from '../scoring/statsSheet';
 import { IBonusEvent, IBonusPartResult, ScoreEvent } from '../scoring/ScoreEvents';
@@ -148,7 +151,6 @@ import useScoringView, { useTableOrientation } from './useScoringView';
 import ScoringLayoutSwitcher from './ScoringLayoutSwitcher';
 import SegmentedChoice, { ISegmentedOption } from './SegmentedChoice';
 import ScoringLayoutDialog from './ScoringLayoutDialog';
-import { rememberScoringLayoutChoice, scoringLayoutChosen } from './scoringLayoutPrompt';
 import {
   ConnectionDetailDialog,
   IScorerAlert,
@@ -253,6 +255,8 @@ export interface IScorerProps {
    * menu. See `gameCorrection`.
    */
   onCorrectGame?: (correction: IGameCorrection) => void | Promise<void>;
+  /** Close the scoresheet and go back to where it was opened from. Everything recorded stays saved. */
+  onLeave?: () => void;
   /** Called as the game changes, so tournament control can watch progress. */
   onProgress?: (qbj: object, questionsPlayed: number) => void;
   /** Asynchronously mirrors the exact QBSheet state into the recovery service. */
@@ -390,6 +394,8 @@ export const operationNoticeMs = 3000;
 /** How long the local recovery explanation stays before getting out of the way of the scoresheet. */
 export const recoveryNoticeMs = 15_000;
 
+const recoveredMessage = 'Your game is back, just as you left it.';
+
 /**
  * One row of the snapshot of a totals panel: a team's choices and the one that was pressed.
  *
@@ -448,8 +454,10 @@ function BonusExitPrompt({ exit }: { exit: IBonusExit }) {
     >
       <div className="scorer-prompt-content">
         <p className="scorer-prompt-title">
-          <span className="scorer-prompt-team">{exit.title}</span>
-          <span className="scorer-prompt-context">{exit.context}</span>
+          <span>
+            <span className="scorer-prompt-team">{exit.title}</span>{' '}
+            <span className="scorer-prompt-context">{exit.context}</span>
+          </span>
         </p>
         {content.kind === 'choices' && (
           <div className="scorer-bonus-totals">
@@ -692,6 +700,7 @@ export default function Scorer(props: IScorerProps) {
     onDownloadQbsheetBackup,
     onDownloadForm,
     onCorrectGame,
+    onLeave,
     onProgress,
     onRecoverySnapshot,
     qbjMeta,
@@ -774,17 +783,6 @@ export default function Scorer(props: IScorerProps) {
    * the seats or the events.
    */
   const tableOrientationChoice = useTableOrientation();
-  /**
-   * Whether this game still has to be asked which layout to score it in.
-   *
-   * Decided once, from the journal as it was when the scoresheet opened. An empty journal is a game
-   * nobody has scored yet, which is the only moment a modal costs nothing; anything recovered,
-   * reloaded or already in progress is left alone. See `scoringLayoutPrompt` for why the answer is
-   * remembered per game rather than only per device.
-   */
-  const [layoutPromptOpen, setLayoutPromptOpen] = useState(
-    () => events.events.length === 0 && !scoringLayoutChosen(gameKey),
-  );
   /** True while the room is putting the tables in the order it is actually sitting in. */
   const [arrangingTable, setArrangingTable] = useState(false);
   // Arranging is something only the table can do, so leaving the table ends it.
@@ -808,7 +806,7 @@ export default function Scorer(props: IScorerProps) {
           // Not an acknowledgement. It says the events on screen came from somewhere other than this
           // session, which is worth knowing for a little while but should not occupy the scoresheet
           // for the whole game.
-          message: openingNotice ?? 'Recovered the in-progress game saved on this device.',
+          message: openingNotice ?? recoveredMessage,
           tone: 'info',
           transient: false,
           autoDismissMs: recoveryNoticeMs,
@@ -1160,7 +1158,8 @@ export default function Scorer(props: IScorerProps) {
     }
   }, [events.events, gameKey, gamePackage, meta, operatorName, setup, spreadsheetMetadata, stableGameId]);
   const spreadsheetGameLabel = useMemo(
-    () => `${roundName} · ${game.left.name} ${game.left.points}–${game.right.points} ${game.right.name}`,
+    () =>
+      `${roundName} · ${game.left.name} ${scorePair(game.left.points, game.right.points)} ${game.right.name}`,
     [game.left.name, game.left.points, game.right.name, game.right.points, roundName],
   );
   /**
@@ -1721,20 +1720,20 @@ export default function Scorer(props: IScorerProps) {
     () => ({
       left: orderBySeating(
         displayedTeams.left.players.filter((player) =>
-          displayedTeams.left.activePlayers.includes(player.name),
+          playingNow(game, displaySideMapping.left).includes(player.name),
         ),
         seating.seating[displaySideMapping.left],
         (player) => player.name,
       ).map((player) => player.name),
       right: orderBySeating(
         displayedTeams.right.players.filter((player) =>
-          displayedTeams.right.activePlayers.includes(player.name),
+          playingNow(game, displaySideMapping.right).includes(player.name),
         ),
         seating.seating[displaySideMapping.right],
         (player) => player.name,
       ).map((player) => player.name),
     }),
-    [displaySideMapping, displayedTeams, seating.seating],
+    [displaySideMapping, displayedTeams, game, seating.seating],
   );
 
   /**
@@ -1804,31 +1803,13 @@ export default function Scorer(props: IScorerProps) {
 
   /**
    * Whether anything modal currently owns the screen.
-   *
-   * The layout question is not one of the scorer's ordinary dialogs — it opens on its own, from the
-   * state of the game rather than from a menu — but it is a dialog, and everything that has to stand
-   * back for one has to stand back for it: the keyboard layer, the ruling picker, the legend.
    */
-  const layoutChooserOpen = layoutPromptOpen || dialog === 'scoring-layout';
-  const anyDialogOpen = dialog !== null || layoutPromptOpen || secretSurface !== null;
+  const anyDialogOpen = dialog !== null || secretSurface !== null;
 
-  /**
-   * The layout question, answered.
-   *
-   * One press does all of it: the layout changes, the device remembers it for the next game, and
-   * this game is marked as asked so a reload does not ask again. Dismissing is the same answer with
-   * whichever card the dialog is showing as selected — see `ScoringLayoutDialog` — so it arrives
-   * here as an ordinary answer rather than as a separate route that leaves the layout alone.
-   */
-  const answerLayoutPrompt = useCallback(
-    (layout?: ScoringView) => {
-      if (layout) setScoringView(layout);
-      rememberScoringLayoutChoice(gameKey);
-      setLayoutPromptOpen(false);
-      setDialog((current) => (current === 'scoring-layout' ? null : current));
-    },
-    [gameKey],
-  );
+  const chooseLayout = useCallback((layout: ScoringView) => {
+    setScoringView(layout);
+    setDialog((current) => (current === 'scoring-layout' ? null : current));
+  }, []);
 
   /** The seat a keystroke just scored into, flashed briefly and then forgotten. */
   const [keyEcho, setKeyEcho] = useState<{ side: LeftOrRight; seat: number } | null>(null);
@@ -1944,7 +1925,7 @@ export default function Scorer(props: IScorerProps) {
     return {
       kind: 'tossup',
       actions: sequenceLegend(format, anyNegAvailable),
-      unreachable: unreachableAnswerTypes(format).map(rulingLabel),
+      unreachable: unreachableAnswerTypes(format).map((a) => rulingLabel(a)),
     };
   }, [anyDialogOpen, bonusStage, phase.kind, playBlockedByProtest, format, anyNegAvailable]);
 
@@ -1992,22 +1973,16 @@ export default function Scorer(props: IScorerProps) {
   /** Things worth saying before a result is sent, without stopping anybody scoring. */
   const warnings = useMemo(() => {
     const found: string[] = [];
-    const unfinished = game.questions.filter((question) => !question.resolved || question.awaitingBonus);
-    if (unfinished.length > 0) {
-      found.push(
-        `Question ${unfinished[0].questionNumber} is not finished${
-          unfinished.length > 1 ? ` (and ${unfinished.length - 1} more)` : ''
-        }.`,
-      );
-    }
     if (game.regulationComplete && game.left.points === game.right.points) found.push('This game is a tie.');
-    for (const problem of scoresheetValidation.warnings) found.push(problem.message);
+    // An early finish is not listed: the line under the score already says so, with the reason.
+    for (const problem of scoresheetValidation.warnings)
+      if (problem.code !== 'ended-short') found.push(problem.message);
     return found;
   }, [game, scoresheetValidation.warnings]);
 
   /** Problems that stop a result being sent at all, as opposed to ones worth mentioning. */
   const blockers = useMemo(
-    () => scoresheetValidation.blockers.map((problem) => problem.message),
+    () => clearestProblems(scoresheetValidation.blockers).map((problem) => problem.message),
     [scoresheetValidation.blockers],
   );
 
@@ -2066,7 +2041,7 @@ export default function Scorer(props: IScorerProps) {
       prefix: 'Tossup ',
       value: phase.questionNumber,
       suffix: format.regulation.timed ? ' · timed round' : ` of ${format.regulation.tossupCount}`,
-      digits: format.regulation.timed ? 2 : String(format.regulation.tossupCount).length,
+      digits: String(phase.questionNumber).length,
     };
   })();
 
@@ -2304,6 +2279,16 @@ export default function Scorer(props: IScorerProps) {
     if (applied) acknowledge('Overtime struck out. The score is regulation alone.');
   };
 
+  /** Take back an early finish or a forfeit. Everything scored before it stays. */
+  const keepPlaying = () => {
+    if (submitting) return;
+    const last = events.events.at(-1)?.type;
+    if (events.canUndo && (last === 'end-game-early' || last === 'forfeit')) return undoWithFeedback();
+    const next = events.events.filter((event) => event.type !== 'end-game-early' && event.type !== 'forfeit');
+    if (next.length === events.events.length) return;
+    if (events.correctHistory(next)) acknowledge('Carry on scoring. The game is no longer over.');
+  };
+
   /** Open the procedure dialog on whatever was just refused, or on nothing in particular. */
   const openProcedureDialog = (topic?: ProcedureTopic, team?: LeftOrRight) => {
     setProcedureTopic(topic);
@@ -2367,6 +2352,7 @@ export default function Scorer(props: IScorerProps) {
     downloadQbjBackup: downloadQbj,
     downloadPartialQbj: () => onDownloadForm?.(game, 'partial'),
     downloadLegacyQbj: () => onDownloadForm?.(game, 'legacy-match'),
+    onLeave,
     openExport: () => setDialog('export'),
     print,
   });
@@ -2407,7 +2393,7 @@ export default function Scorer(props: IScorerProps) {
         body: 'The complete game record is not currently durable on this device. Download a QBJ backup now and again when the game ends.',
         priority: 0,
         persistent: true,
-        actions: [{ label: 'Download QBJ backup', onSelect: downloadQbj }],
+        actions: [{ label: 'Download a backup', onSelect: downloadQbj }],
       });
     }
     if (!recoveryStatus.localSaveOk) {
@@ -2419,7 +2405,7 @@ export default function Scorer(props: IScorerProps) {
         body: 'The game currently exists only on this screen. Download a QBJ backup now and again when the game ends.',
         priority: 1,
         persistent: true,
-        actions: [{ label: 'Download QBJ backup', onSelect: downloadQbj }],
+        actions: [{ label: 'Download a backup', onSelect: downloadQbj }],
       });
     }
 
@@ -2433,7 +2419,7 @@ export default function Scorer(props: IScorerProps) {
         body: alert.body,
         actions: [
           ...(alert.actions ?? []),
-          ...(alert.offerDownload ? [{ label: 'Download QBJ backup', onSelect: downloadQbj }] : []),
+          ...(alert.offerDownload ? [{ label: 'Download a backup', onSelect: downloadQbj }] : []),
         ],
         priority: alert.tone === 'error' ? 10 : alert.tone === 'warning' ? 20 : 45,
         persistent: true,
@@ -2449,7 +2435,7 @@ export default function Scorer(props: IScorerProps) {
         body: offlineBody(recoveryStatus),
         priority: 40,
         persistent: true,
-        actions: [{ label: 'Download QBJ backup', onSelect: downloadQbj }],
+        actions: [{ label: 'Download a backup', onSelect: downloadQbj }],
       });
     } else if (connection !== RoomConnectionState.Offline && degradedMessage) {
       add({
@@ -2478,7 +2464,7 @@ export default function Scorer(props: IScorerProps) {
     }
 
     if (operationNotice) {
-      const isRecovery = operationNotice.message.startsWith('Recovered the in-progress game');
+      const isRecovery = operationNotice.message === recoveredMessage;
       add({
         id: 'operation',
         fingerprint: `${operationNotice.tone}|${operationNotice.message}|${operationNotice.transient ? 'transient' : 'persistent'}`,
@@ -2808,6 +2794,7 @@ export default function Scorer(props: IScorerProps) {
               onSubmit={submit}
               onDownload={downloadQbj}
               onReview={() => openReviewAt(undefined)}
+              onResume={keepPlaying}
               spreadsheetTsv={spreadsheetTsv}
               spreadsheetGameLabel={spreadsheetGameLabel}
               spreadsheetSuggestedTabName={spreadsheetSuggestedTabName}
@@ -2830,7 +2817,7 @@ export default function Scorer(props: IScorerProps) {
                 <p>{submitResult.message}</p>
                 {!submitResult.ok && (
                   <button type="button" className="scorer-action" onClick={downloadQbj}>
-                    Download QBJ backup
+                    Download a backup
                   </button>
                 )}
               </div>
@@ -2853,7 +2840,7 @@ export default function Scorer(props: IScorerProps) {
             */}
             <div className="scorer-layout-bar">
               <span className="scorer-layout-bar-label" aria-hidden="true">
-                Scoring layout
+                Layout
               </span>
               <ScoringLayoutSwitcher value={scoringLayout} onChange={(layout) => setScoringView(layout)} />
               {/*
@@ -2971,6 +2958,7 @@ export default function Scorer(props: IScorerProps) {
                   key={displaySideMapping.left}
                   format={format}
                   team={displayedTeams.left}
+                  playing={playingNow(game, displaySideMapping.left)}
                   reaction={scoreReactions.get(displayedTeams.left)}
                   seatOrder={seating.seating[displaySideMapping.left]}
                   flashSeat={keyEcho?.side === 'left' ? keyEcho.seat : undefined}
@@ -2997,6 +2985,7 @@ export default function Scorer(props: IScorerProps) {
                   key={displaySideMapping.right}
                   format={format}
                   team={displayedTeams.right}
+                  playing={playingNow(game, displaySideMapping.right)}
                   reaction={scoreReactions.get(displayedTeams.right)}
                   seatOrder={seating.seating[displaySideMapping.right]}
                   flashSeat={keyEcho?.side === 'right' ? keyEcho.seat : undefined}
@@ -3074,11 +3063,13 @@ export default function Scorer(props: IScorerProps) {
                   >
                     {noBuzzLabel}
                   </button>
-                  {phase.eligibleTeams.length === 1 && (
-                    <p className="scorer-hint">
-                      {displayedTeams[displayForCanonical(phase.eligibleTeams[0])].name} may still answer.
-                    </p>
-                  )}
+                  <p className="scorer-hint">
+                    {phase.eligibleTeams.length === 1
+                      ? `${displayedTeams[displayForCanonical(phase.eligibleTeams[0])].name} may still answer.`
+                      : scoringLayout === 'table'
+                        ? 'Tap the player who buzzed, or No buzz if nobody answers.'
+                        : 'Tap the points beside the player who buzzed, or No buzz if nobody answers.'}
+                  </p>
                 </div>
               )}
 
@@ -3089,10 +3080,10 @@ export default function Scorer(props: IScorerProps) {
                   </p>
                   <p className="scorer-complete-score">
                     <span>
-                      {displayedTeams.left.name} <strong>{displayedTeams.left.points}</strong>
+                      {displayedTeams.left.name} <strong>{showPoints(displayedTeams.left.points)}</strong>
                     </span>
                     <span>
-                      {displayedTeams.right.name} <strong>{displayedTeams.right.points}</strong>
+                      {displayedTeams.right.name} <strong>{showPoints(displayedTeams.right.points)}</strong>
                     </span>
                   </p>
                   <p className="scorer-dialog-note">
@@ -3170,7 +3161,6 @@ export default function Scorer(props: IScorerProps) {
                   format={format}
                   controllingTeamName={phase.team === 'left' ? game.left.name : game.right.name}
                   opponentName={phase.team === 'left' ? game.right.name : game.left.name}
-                  questionNumber={phase.questionNumber}
                   onRecord={recordBonus}
                   onRecordParts={recordBonusParts}
                   keyboardEnabled={keyboardEnabled && dialog === null}
@@ -3377,9 +3367,7 @@ export default function Scorer(props: IScorerProps) {
           initialCategory={issueCategory}
           onReport={async (category, details, requestControl) => {
             if (submitting) return undefined;
-            let label = 'Issue';
-            if (category === 'protest') label = 'Protest';
-            else if (category === 'question-packet') label = 'Question / packet issue';
+            const label = helpRequestCategoryLabels[category];
             // The scoresheet is authoritative. Commit the note before any network operation.
             const recorded = record({
               id: newEventId(),
@@ -3650,13 +3638,7 @@ export default function Scorer(props: IScorerProps) {
           onClose={() => setDialog(null)}
         />
       )}
-      {/*
-        Which layout, asked once a game.
-
-        The same dialog from both routes: automatically for a game nobody has scored yet, and from
-        the Game menu whenever somebody wants to read what the two are. See `scoringLayoutPrompt`.
-      */}
-      {layoutChooserOpen && <ScoringLayoutDialog value={scoringLayout} onChoose={answerLayoutPrompt} />}
+      {dialog === 'scoring-layout' && <ScoringLayoutDialog value={scoringLayout} onChoose={chooseLayout} />}
       {dialog === 'export' && (
         <ExportDialog
           onDownloadQbjBackup={downloadQbj}

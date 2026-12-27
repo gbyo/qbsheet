@@ -118,8 +118,8 @@ describe('scoring, and getting the result out', () => {
     await score('Emma Chen', '+10');
     await bonus('10');
 
-    await pressControl('Export / backup…');
-    await pressControl('Download QBJ backup');
+    await pressControl('Save a copy…');
+    await pressControl('Download a backup');
 
     expect(downloads.files).toHaveLength(1);
     expect(downloads.files[0].name).toBe('R07_Room-204_Ninety-Six-A_vs_Greenwood.qbj');
@@ -161,7 +161,7 @@ describe('reload', () => {
     await reload();
 
     expect(screen.queryByText('Unfinished game')).toBeNull();
-    expect(screen.getByText('Connect to tournament control')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Join your tournament' })).toBeInTheDocument();
   });
 });
 

@@ -57,7 +57,6 @@ export interface IBonusPromptProps {
   /** The team that converted the tossup. */
   controllingTeamName: string;
   opponentName: string;
-  questionNumber: number;
   onRecord: (controlledPoints: number, bouncebackPoints?: number) => void;
   /** Record the bonus part by part instead of as a total. Still one bonus event. */
   onRecordParts: (parts: IBonusPartResult[]) => void;
@@ -135,7 +134,6 @@ export default function BonusPrompt(props: IBonusPromptProps) {
     format,
     controllingTeamName,
     opponentName,
-    questionNumber,
     onRecord,
     onRecordParts,
     keyboardEnabled = false,
@@ -416,9 +414,11 @@ export default function BonusPrompt(props: IBonusPromptProps) {
       <section className="scorer-prompt scorer-bonus-prompt" aria-label="Bonus">
         <div className="scorer-prompt-content">
           <p className="scorer-prompt-title">
-            <span className="scorer-prompt-team">{controllingTeamName}</span> bonus
-            <span className="scorer-prompt-context">
-              Q{questionNumber} · {partCount} {partCount === 1 ? 'part' : 'parts'}, {perPart} each
+            <span>
+              <span className="scorer-prompt-team">{controllingTeamName}</span> bonus{' '}
+              <span className="scorer-prompt-context">
+                {partCount} {partCount === 1 ? 'part' : 'parts'}, {perPart} points each
+              </span>
             </span>
             {/*
               Up here with what this panel is, not down among the answers.
@@ -443,7 +443,7 @@ export default function BonusPrompt(props: IBonusPromptProps) {
             which is the one thing about this bonus a scorekeeper new to the format needs told.
           */}
           {bouncesBack && (
-            <p className="scorer-prompt-note">
+            <p className="scorer-prompt-note is-bounceback">
               {opponentName} can score any part {controllingTeamName} misses.
             </p>
           )}
@@ -539,8 +539,10 @@ export default function BonusPrompt(props: IBonusPromptProps) {
     <section className="scorer-prompt scorer-bonus-prompt" aria-label="Bonus">
       <div className="scorer-prompt-content">
         <p className="scorer-prompt-title">
-          <span className="scorer-prompt-team">{controllingTeamName}</span> bonus
-          <span className="scorer-prompt-context">Q{questionNumber}</span>
+          <span>
+            <span className="scorer-prompt-team">{controllingTeamName}</span> bonus{' '}
+            <span className="scorer-prompt-context">How many points did they get?</span>
+          </span>
           {/* The same switch in the same place, so the two ways in are each other's opposite. */}
           {partCount !== null && (
             <button
@@ -560,9 +562,12 @@ export default function BonusPrompt(props: IBonusPromptProps) {
           */
           <div className="scorer-bonus-totals">
             <div className="scorer-bonus-total-row">
-              <span className="scorer-bonus-total-label" aria-hidden="true">
-                {controllingTeamName}
-              </span>
+              {/* The panel's own title already names the only team there is without bouncebacks. */}
+              {bouncesBack && (
+                <span className="scorer-bonus-total-label" aria-hidden="true">
+                  {controllingTeamName}
+                </span>
+              )}
               {/* The group is the buttons, not the row: a row whose only other content is a typed
                   field would give the field and its container the same name. */}
               <fieldset className="scorer-choices">

@@ -62,7 +62,7 @@ describe('human-readable parsed game summaries', () => {
   test('describes the structural format without assuming a named ruleset', () => {
     const summary = formatSummary(format({ name: '' }));
     expect(summary).toContain('20 tossups');
-    expect(summary).toContain('+15 / +10 / -5');
+    expect(summary).toContain('+15 / +10 / −5');
     expect(summary).toContain('4 players');
     expect(summary).toContain('30-point bonuses');
     expect(summary).toContain('untimed');

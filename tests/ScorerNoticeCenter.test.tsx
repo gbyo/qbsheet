@@ -27,9 +27,9 @@ describe('ScorerNoticeCenter', () => {
 
     expect(screen.getByText('Save failed')).toBeTruthy();
     expect(screen.queryByText('Offline — keep scoring.')).toBeNull();
-    expect(screen.getByRole('button', { name: '1 more' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1 more message' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '1 more' }));
+    fireEvent.click(screen.getByRole('button', { name: '1 more message' }));
     expect(screen.getByText('Offline — keep scoring.')).toBeTruthy();
   });
 
@@ -69,16 +69,13 @@ describe('ScorerNoticeCenter', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
     expect(screen.queryByText('Offline — keep scoring.')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Issues 1' })).toBeTruthy();
     expect(container.querySelector('.scorer-notice-slot')).toBeNull();
+    expect(container.querySelector('.scorer-notice-region')?.classList.contains('is-compact')).toBe(true);
 
-    const region = container.querySelector('.scorer-notice-region');
-    expect(region?.classList.contains('is-compact')).toBe(true);
-    expect((region as HTMLElement).style.minHeight).toBe('auto');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Issues 1' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Show notice' }));
+    fireEvent.click(screen.getByRole('button', { name: '1 message' }));
     expect(screen.getByText('Offline — keep scoring.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.queryByText('Offline — keep scoring.')).toBeNull();
   });
 
   test('transient receipts expire without changing focus or leaving a notice region', () => {

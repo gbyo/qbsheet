@@ -177,7 +177,9 @@ function FullLineupEditor(props: {
         order={shownOrder}
         playing={playing}
         maximumActive={maximumActive}
-        detailFor={(name) => `${tossupsHeard.get(name) ?? 0} TUH`}
+        detailFor={(name) =>
+          `${tossupsHeard.get(name) ?? 0} tossup${tossupsHeard.get(name) === 1 ? '' : 's'}`
+        }
         onBench={bench}
         onPutIn={putIn}
       />
@@ -373,7 +375,9 @@ function TeamLineup(props: {
             </button>
           )}
         </span>
-        <span className="scorer-lineup-tuh">{player.tossupsHeard} TUH</span>
+        <span className="scorer-lineup-tuh">
+          {player.tossupsHeard} {player.tossupsHeard === 1 ? 'tossup' : 'tossups'}
+        </span>
         {!reordering && active ? (
           <button
             type="button"
@@ -397,7 +401,7 @@ function TeamLineup(props: {
               )
             }
           >
-            {atCapacity ? 'Replace…' : 'Put in'}
+            Put in
           </button>
         ) : null}
       </li>
@@ -562,7 +566,9 @@ function TeamLineup(props: {
                     onClick={() => setMode({ kind: 'confirm', out: mode.out, incoming: player.name })}
                   >
                     <span>{player.name}</span>
-                    <span className="scorer-lineup-tuh">{player.tossupsHeard} TUH</span>
+                    <span className="scorer-lineup-tuh">
+                      {player.tossupsHeard} {player.tossupsHeard === 1 ? 'tossup' : 'tossups'}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -592,7 +598,9 @@ function TeamLineup(props: {
                   onClick={() => setMode({ kind: 'confirm', out: player.name, incoming: mode.incoming })}
                 >
                   <span>{player.name}</span>
-                  <span className="scorer-lineup-tuh">{player.tossupsHeard} TUH</span>
+                  <span className="scorer-lineup-tuh">
+                    {player.tossupsHeard} {player.tossupsHeard === 1 ? 'tossup' : 'tossups'}
+                  </span>
                 </button>
               </li>
             ))}

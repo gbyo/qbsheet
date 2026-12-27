@@ -68,8 +68,10 @@
   flex: 0 0 auto;
 }
 
-.scorer-menu-item:hover {
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .scorer-menu-item:hover {
+    background: var(--room-surface-sunken);
+  }
 }
 
 .scorer-menu-item:disabled {
@@ -77,8 +79,10 @@
   cursor: default;
 }
 
-.scorer-menu-item:disabled:hover {
-  background: none;
+@media (hover: hover) {
+  .scorer-menu-item:disabled:hover {
+    background: none;
+  }
 }
 
 /*
@@ -97,12 +101,10 @@
 /* A heading helps a quick scan, but remains a separator rather than another menu destination. */
 .scorer-menu-group-label {
   padding: 7px 10px 3px;
-  font-size: 0.625rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.1em;
   line-height: 1.2;
   color: var(--room-muted);
-  text-transform: uppercase;
 }
 
 @media (max-width: 560px) {
@@ -164,7 +166,7 @@
 .scorer-clock-button {
   padding: 2px 6px;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-text);
   background: var(--room-surface);
   border: 1px solid var(--room-border-strong);
@@ -172,8 +174,10 @@
   cursor: pointer;
 }
 
-.scorer-clock-button:hover {
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .scorer-clock-button:hover {
+    background: var(--room-surface-sunken);
+  }
 }
 
 .scorer-dialog::backdrop {
@@ -223,7 +227,7 @@
 }
 
 .scorer-dialog-close-glyph {
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   line-height: 1;
 }
 
@@ -239,7 +243,7 @@
 
 .scorer-dialog-note {
   margin: 0 0 12px;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   color: var(--room-muted);
 }
 
@@ -263,7 +267,7 @@
 
 .scorer-lineup-team {
   margin: 0 0 8px;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
@@ -295,7 +299,7 @@
 
 .scorer-lineup-sync,
 .scorer-inline-add-note {
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   color: var(--room-faint);
 }
 
@@ -308,7 +312,7 @@
  * no box, no pill — because the row is still an ordinary row with an ordinary action on it.
  */
 .scorer-lineup-note {
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   color: var(--room-warning);
 }
 
@@ -316,7 +320,7 @@
   margin: 1px 0 0;
   padding: 0;
   font: inherit;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   color: var(--room-accent);
   background: none;
   border: 0;
@@ -340,10 +344,8 @@
  */
 .scorer-lineup-group {
   margin: 12px 0 4px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -453,7 +455,7 @@
 
 .scorer-lineup-step-title {
   margin: 0 0 4px;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
@@ -480,8 +482,10 @@
   cursor: pointer;
 }
 
-.scorer-replacement-choice:hover {
-  color: var(--room-accent);
+@media (hover: hover) {
+  .scorer-replacement-choice:hover {
+    color: var(--room-accent);
+  }
 }
 
 .scorer-inline-add {
@@ -527,7 +531,7 @@
 }
 
 .scorer-field-error {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-error);
 }
 
@@ -634,6 +638,7 @@
 }
 
 .scorer-checkbox {
+  display: inline-flex;
   flex-direction: row !important;
   align-items: center;
   gap: 8px !important;
@@ -776,7 +781,7 @@
   display: flex;
   gap: 32px;
   margin: 0 0 4px;
-  font-size: 1.25rem;
+  font-size: 1.625rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -808,8 +813,10 @@
   cursor: pointer;
 }
 
-.scorer-submit:hover:not(:disabled) {
-  background: var(--room-accent-hover);
+@media (hover: hover) {
+  .scorer-submit:hover:not(:disabled) {
+    background: var(--room-accent-hover);
+  }
 }
 
 .scorer-submit:disabled {
@@ -918,7 +925,7 @@
   margin: 0 0 16px;
   padding: 0;
   list-style: none;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 
 .scorer-detail-roster li {

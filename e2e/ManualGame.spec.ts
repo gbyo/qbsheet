@@ -10,8 +10,8 @@
  * survives a reload but will not let the room off the completion screen, is a working feature in
  * every unit test and a broken one in the gym.
  */
+import { openRules } from './support/scoringLayout';
 import { expect, test, type Page } from '@playwright/test';
-import { chooseScoringLayout } from './support/scoringLayout';
 
 test.use({ viewport: { width: 1366, height: 768 } });
 
@@ -19,10 +19,10 @@ const leftRoster = ['Sarah', 'James', 'Alex', 'Chris', 'Robin'];
 const rightRoster = ['Emma', 'Jordan'];
 
 async function fillSetupForm(page: Page, label: string): Promise<void> {
-  await page.getByRole('button', { name: 'Create game' }).click();
-  await expect(page.getByRole('heading', { name: 'Create a game' })).toBeVisible();
+  await page.getByRole('button', { name: 'New game' }).click();
+  await expect(page.getByRole('heading', { name: 'New game' })).toBeVisible();
 
-  await page.getByLabel('Game label').fill(label);
+  await page.getByLabel('Name for this game (optional)').fill(label);
   await page.getByLabel('Left team name').fill('Ninety Six');
   await page.getByLabel('Right team name').fill('Greenwood');
   await page.getByLabel('Ninety Six players').fill(leftRoster.join('\n'));
@@ -30,13 +30,13 @@ async function fillSetupForm(page: Page, label: string): Promise<void> {
 
   // Two non-default rules: a power that does not exist by default, and a short regulation so the
   // game can actually be played out. Both have to be visible in the scorer afterwards.
+  await openRules(page);
   await page.getByLabel('Power (blank for none)').fill('15');
   await page.getByLabel('Tossups in regulation').fill('4');
   await page.getByLabel('Players playing at once').fill('4');
 }
 
 async function chooseStarters(page: Page): Promise<void> {
-  await chooseScoringLayout(page);
   await expect(page.getByRole('heading', { name: 'Starting lineup', exact: true })).toBeVisible();
   const prompt = page.getByLabel('Starting lineups');
   const left = prompt.getByLabel('Ninety Six starters');
@@ -100,11 +100,11 @@ test('a practice game is created, scored, reloaded, finished and kept', async ({
 
   // Completion is explicitly a review state, not a trap or a second final screen. Editing is visible
   // before confirmation, while detailed exports stay out of the decision path until requested.
-  await expect(page.getByRole('heading', { name: 'Confirm the result' })).toBeVisible();
-  await expect(page.getByText(/You can still edit this game here/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Check the final score' })).toBeVisible();
+  await expect(page.getByText(/If something is wrong, edit the game first/)).toBeVisible();
   await expect(page.getByLabel('Final score confirmed with both teams')).toBeVisible();
   await page.getByRole('button', { name: 'Edit game' }).first().click();
-  await expect(page.getByRole('dialog', { name: 'Full scoresheet review' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Review every question' })).toBeVisible();
   await page.getByRole('button', { name: 'Close dialog' }).click();
 
   const preSubmitExports = page.locator('details.scorer-review-export');
@@ -133,13 +133,13 @@ test('a practice game is created, scored, reloaded, finished and kept', async ({
   // Nobody is waiting for this file, so nothing is demanded before the screen can be left and
   // nothing optional is on it. The copy is behind the one quiet door, named for what it is.
   await expect(page.getByText('Saved on this device')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Download QBJ/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Download game file/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /handed off the result/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Done' })).toBeEnabled();
 
   await page.getByRole('button', { name: 'Game details' }).click();
   const details = page.getByRole('dialog', { name: 'Game details' });
-  await expect(details.getByRole('button', { name: 'Download QBJ copy' })).toBeVisible();
+  await expect(details.getByRole('button', { name: 'Download a copy' })).toBeVisible();
   await expect(details.getByRole('button', { name: 'Download Excel scoresheet' })).toBeVisible();
   await expect(details.getByRole('button', { name: 'Start a rematch' })).toBeVisible();
   await details.getByRole('button', { name: 'Close dialog' }).click();
@@ -183,7 +183,7 @@ test('reviewing an already submitted result does not claim it is unsent', async 
   await expect(page.locator('.scorer-completion')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit game' }).first()).toBeVisible();
   await expect(page.getByText('Not submitted yet.')).toHaveCount(0);
-  await expect(page.getByText(/if you opened a result that was already sent/i)).toBeVisible();
+  await expect(page.getByText(/If something is wrong, edit the game first/)).toBeVisible();
 });
 
 test('an accidentally ended game can return to live scoring before submission', async ({ page }) => {
@@ -197,22 +197,9 @@ test('an accidentally ended game can return to live scoring before submission', 
   await expect(page.getByText('Tossup 2 of 4', { exact: true })).toBeVisible();
   await endGameEarly(page, 'Ended by mistake');
 
-  await expect(page.getByRole('heading', { name: 'Confirm the result' })).toBeVisible();
-  await expect(page.getByText(/You can still edit this game here/)).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Resume scoring/ })).toBeVisible();
-
-  // Resume uses the same auditable correction surface as every other post-game correction. Removing
-  // the explicit game-ending event recalculates the phase and puts the ordinary scoresheet back.
-  await page.getByRole('button', { name: /^Resume scoring/ }).click();
-  const review = page.getByRole('dialog', { name: 'Full scoresheet review' });
-  await expect(review).toBeVisible();
-  const finish = review.locator('.scorer-review-event').filter({
-    hasText: 'Game ended early after 1 tossups: Ended by mistake',
-  });
-  await expect(finish).toBeVisible();
-  page.once('dialog', async (dialog) => dialog.accept());
-  await finish.getByRole('button', { name: 'Remove' }).click();
-  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(page.getByRole('heading', { name: 'Check the final score' })).toBeVisible();
+  await expect(page.getByText(/If something is wrong, edit the game first/)).toBeVisible();
+  await page.getByRole('button', { name: 'Keep playing' }).click();
 
   await expect(page.locator('.scorer-completion')).toHaveCount(0);
   await expect(page.getByText('Tossup 2 of 4', { exact: true })).toBeVisible();
@@ -274,8 +261,8 @@ test('a second practice between the same two teams is a second game', async ({ p
  */
 test('a refused Start game leaves the complaint where it can be read', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Create game' }).click();
-  await expect(page.getByRole('heading', { name: 'Create a game' })).toBeVisible();
+  await page.getByRole('button', { name: 'New game' }).click();
+  await expect(page.getByRole('heading', { name: 'New game' })).toBeVisible();
 
   const errors = page.locator('.shell-errors').first();
   const bar = page.locator('.manual-actions');

@@ -79,9 +79,7 @@ describe('Settings recovery section', () => {
 
     // The root carries one compact, truthful summary and nothing else about recovery.
     const dialog = screen.getByRole('dialog', { name: 'Settings' });
-    expect(
-      within(dialog).getByRole('button', { name: 'Recovery Protected · Not configured' }),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Recovery Protected' })).toBeInTheDocument();
     expect(within(dialog).queryByText('Automatic protection')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Set up external backup…' })).toBeNull();
 

@@ -5,6 +5,7 @@ import { IPairingLaunchIntent, parsePairingLaunchUrl } from './PairingLaunch';
 export type ScannedQbsheetCode =
   | { kind: 'pairing'; intent: IPairingLaunchIntent }
   | { kind: 'game-setup'; input: IManualGameInput }
+  | { kind: 'room-card'; card: string }
   | { kind: 'problem'; message: string }
   | { kind: 'other' };
 
@@ -15,12 +16,21 @@ export function parseScannedQbsheetCode(text: string): ScannedQbsheetCode {
       ? { kind: 'game-setup', input: parsed.input }
       : { kind: 'problem', message: parsed.message };
   }
+  // The code on a door, printed by Director. See `captureRoomCard`.
+  const card = /^https?:\/\/\S+#j=([\w-]+)$/.exec(text.trim());
+  if (card) return { kind: 'room-card', card: card[1] };
   const pairing = parsePairingLaunchUrl(text);
   return pairing.kind === 'intent'
     ? { kind: 'pairing', intent: pairing.intent }
     : pairing.kind === 'problem'
       ? pairing
       : { kind: 'other' };
+}
+
+/** Joining a room starts the page again with the card in its address, the way a scanned link opens it. */
+function openRoomCard(card: string): void {
+  window.location.hash = `j=${card}`;
+  window.location.reload();
 }
 
 export function readScannedQbsheetCode(
@@ -32,9 +42,22 @@ export function readScannedQbsheetCode(
   const result = parseScannedQbsheetCode(text);
   if (result.kind === 'problem') return result.message;
   if (result.kind === 'other')
-    return 'That is not a QBSheet pairing code or game package. Look for a QR code from QBSheet or tournament control.';
+    return 'That is not a QBSheet code. Look for the code on your room’s door, or ask the tournament director.';
   setScanning(false);
-  if (result.kind === 'pairing') onPairing(result.intent);
+  if (result.kind === 'room-card') openRoomCard(result.card);
+  else if (result.kind === 'pairing') onPairing(result.intent);
   else onSetup(result.input);
   return null;
+}
+
+/**
+ * A camera can open a room's code in the tab that already shows Scorer. Only the end of the address
+ * changes then, so the browser does not load the page again. Do it here, or the scan would seem to do
+ * nothing. Games are saved as they are scored, so nothing is lost.
+ */
+export function watchForScannedLinks(target: Window = window): void {
+  target.addEventListener('hashchange', () => {
+    const { kind } = parseScannedQbsheetCode(target.location.href);
+    if (kind === 'room-card' || kind === 'pairing') target.location.reload();
+  });
 }

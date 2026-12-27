@@ -1,33 +1,51 @@
-import { KeyboardEvent, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 /**
  * A compact explanation for a term that is useful to some scorekeepers but noise to everyone else.
  *
- * The explanation is always in the accessibility tree through `aria-describedby`. CSS reveals the
- * same text on hover or focus, which also makes a tap on the button useful on touch devices.
+ * It opens on hover, on keyboard focus, and on a press. The press has to be handled here: Safari does
+ * not focus a button that is tapped, so on an iPad nothing would happen.
  */
 export default function HelpTooltip(props: { label: string; children: string }) {
   const { label, children } = props;
   const tooltipId = useId();
+  const box = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
-  const dismiss = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === 'Escape') setDismissed(true);
-  };
-
-  const clearDismissal = () => setDismissed(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const elsewhere = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', elsewhere);
+    return () => document.removeEventListener('pointerdown', elsewhere);
+  }, [open]);
 
   return (
-    <span className="help-tooltip" data-dismissed={dismissed ? 'true' : undefined}>
+    <span
+      ref={box}
+      className="help-tooltip"
+      data-open={open ? 'true' : undefined}
+      data-dismissed={dismissed ? 'true' : undefined}
+    >
       <button
         type="button"
         className="help-tooltip-trigger"
         aria-label={label}
         aria-describedby={tooltipId}
-        onFocus={clearDismissal}
-        onClick={clearDismissal}
-        onPointerEnter={clearDismissal}
-        onKeyDown={dismiss}
+        onFocus={() => setDismissed(false)}
+        onPointerEnter={() => setDismissed(false)}
+        onBlur={() => setOpen(false)}
+        onClick={() => {
+          setOpen(!open);
+          setDismissed(open);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          setOpen(false);
+          setDismissed(true);
+        }}
       >
         <span aria-hidden="true">?</span>
       </button>

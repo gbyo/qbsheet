@@ -6,8 +6,8 @@ describe('ExportDialog', () => {
   test('keeps the backup available and omits forms the host cannot produce', () => {
     render(<ExportDialog onDownloadQbjBackup={vi.fn()} onClose={vi.fn()} />);
 
-    expect(screen.getByRole('dialog', { name: 'Export / backup' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ backup' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Save a copy' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download a backup' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Download current QBJ' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Download legacy match-only QBJ' })).not.toBeInTheDocument();
   });

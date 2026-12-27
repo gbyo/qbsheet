@@ -17,7 +17,7 @@
  * and No buzz and the bonus buttons are left-aligned on the contextual row. So the panel is allowed
  * to sit over them, the scoresheet keeps the whole viewport, and the contextual row goes back where
  * it belongs. The one thing the panel must not do is reach the controls themselves, which is what
- * the 320px floor in its width below is for.
+ * the 490px floor in its width below is for.
  */
 /* The full viewport: there is no banner above the scoresheet any more to subtract. */
 .practice-mode > .scorer {
@@ -65,8 +65,8 @@
  * Wide and shallow, which is the shape the content wants: a situation and the action it calls for are
  * two short paragraphs, and side by side they are read in one glance instead of scrolled past each
  * other. It is also the shape that can share the bottom of the screen with the scoresheet — see the
- * note at the top of this file. Subtracting 320px is what keeps the left edge clear of the contextual
- * row's own controls, which end 264px in.
+ * note at the top of this file. Subtracting 490px is what keeps the left edge clear of the
+ * control bar, whose Game button ends 476px in.
  */
 /*
  * The vertical half of the same bargain, measured against the 768px screen the scoresheet is laid out
@@ -93,7 +93,7 @@
 
   display: flex;
   flex-direction: column;
-  width: min(860px, calc(100vw - 320px));
+  width: min(860px, calc(100vw - 490px));
   max-height: clamp(
     var(--practice-coach-floor),
     calc(100vh - var(--practice-sheet-clearance)),
@@ -101,8 +101,13 @@
   );
 }
 
+/* The guide already says what to do, and it lies over the end of this sentence. */
+.practice-mode .scorer-hint {
+  display: none;
+}
+
 .practice-coach-collapsed {
-  width: min(360px, calc(100vw - 320px));
+  width: min(360px, calc(100vw - 490px));
 }
 
 /* Identity, section tabs and the way out, on one line — the horizontal panel has room for all three. */
@@ -125,16 +130,14 @@
 
 .practice-label {
   color: var(--room-text, #242424);
-  font-size: 0.75rem;
-  font-weight: 750;
-  letter-spacing: 0.055em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .practice-progress {
   margin-top: 3px;
   color: var(--room-muted, #666);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -143,15 +146,17 @@
   padding: 0;
   color: var(--room-accent, #2868b2);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   background: none;
   border: 0;
   cursor: pointer;
 }
 
-.practice-icon-button:hover,
-.practice-text-button:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .practice-icon-button:hover,
+  .practice-text-button:hover {
+    text-decoration: underline;
+  }
 }
 
 /* Full-bleed under the header: at this width a 4px line inset on both sides reads as a stray rule. */
@@ -184,7 +189,7 @@
   padding: 7px 8px;
   color: var(--room-muted, #666);
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   background: transparent;
   border: 0;
@@ -223,7 +228,7 @@
 .practice-coach h2,
 .practice-help h2 {
   margin: 0;
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   line-height: 1.3;
 }
 
@@ -252,10 +257,8 @@
   display: block;
   margin-bottom: 3px;
   color: var(--room-muted, #666);
-  font-size: 0.625rem;
-  font-weight: 750;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .practice-call p,
@@ -307,7 +310,7 @@
 .practice-hint summary,
 .practice-help summary {
   padding: 10px 0;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -394,14 +397,14 @@
 
 .practice-coach-collapsed strong {
   margin-bottom: 2px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
 
 .practice-coach-collapsed span span {
   overflow: hidden;
   color: var(--room-muted, #666);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -409,8 +412,8 @@
 .practice-coach-expand {
   flex: none;
   color: var(--room-accent, #2868b2);
-  font-size: 0.75rem;
-  font-weight: 650;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .practice-complete {
@@ -432,7 +435,7 @@
  * spare it from. Below that the guide goes back to reading down the page: one column of content, and
  * the tabs on their own line under the heading rather than squeezed beside it.
  */
-@media (max-width: 1100px) {
+@media (max-width: 1000px) {
   /*
    * The narrow panel is taller, but it is not exempt from the clearance: it still sits over the right
    * of the sheet, which is where the right-hand team's rulings are, and 520px of it on a laptop lid
@@ -507,7 +510,7 @@
  */
 .practice-keystroke {
   margin: 6px 0 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -517,7 +520,7 @@
   border-radius: 3px;
   background: var(--room-surface);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
 }
 
 /*
@@ -575,7 +578,7 @@
 
 .practice-drill-task > h2 {
   margin: 0;
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   line-height: 1.35;
 }
 

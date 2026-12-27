@@ -22,6 +22,7 @@
  * *not* also in here. Two buttons that write the same file, one of them hidden behind a disclosure,
  * is a scorekeeper deciding which one is the real one. The caller decides; see `CompletionScreen`.
  */
+import { showPoints } from '../scoring/signedPoints';
 import { ReactNode } from 'react';
 import NativeDialog from './NativeDialog';
 import { IStoredGameRecord, gameRequiresHandoff } from '../game/GameStore';
@@ -159,7 +160,7 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
             label="Final score"
             value={
               score
-                ? `${record.package.left.name} ${score.left} · ${record.package.right.name} ${score.right}`
+                ? `${record.package.left.name} ${showPoints(score.left)} · ${record.package.right.name} ${showPoints(score.right)}`
                 : 'Not recorded'
             }
           />

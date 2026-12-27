@@ -51,6 +51,7 @@ import deriveGame, {
   lineupChangeEffectiveQuestion,
 } from './deriveGame';
 import { ProcedureAuthority, ScoreEvent, usesTossupOpportunity } from './ScoreEvents';
+import { effectiveQuestionEvents } from './validateScoresheet';
 
 /**
  * A configured rule the room may have got wrong, named so the refusal can offer a way out.
@@ -206,9 +207,11 @@ export default function canApplyScoreEvent(
       if (answered.has(candidate.team)) {
         return refuse(`${game[candidate.team].name} has already answered this tossup.`);
       }
+      // Only since it was last replaced. That the thrown-out question went dead says nothing about the
+      // new one.
       if (
-        events.some(
-          (event) => event.type === 'tossup-dead' && event.questionNumber === candidate.questionNumber,
+        effectiveQuestionEvents(events, candidate.questionNumber).some(
+          (event) => event.type === 'tossup-dead',
         )
       ) {
         return refuse('This tossup has already gone dead.');
@@ -249,8 +252,8 @@ export default function canApplyScoreEvent(
         return refuse(`That belongs to Tossup ${phase.questionNumber}.`);
       }
       if (
-        events.some(
-          (event) => event.type === 'tossup-dead' && event.questionNumber === candidate.questionNumber,
+        effectiveQuestionEvents(events, candidate.questionNumber).some(
+          (event) => event.type === 'tossup-dead',
         )
       ) {
         return refuse('This tossup has already gone dead.');
@@ -411,10 +414,8 @@ export default function canApplyScoreEvent(
         return refuse(`That timeout belongs to Tossup ${phase.questionNumber}.`);
       }
       if (
-        events.some(
-          (event) =>
-            event.questionNumber === phase.questionNumber &&
-            (event.type === 'tossup-dead' || usesTossupOpportunity(event)),
+        effectiveQuestionEvents(events, phase.questionNumber).some(
+          (event) => event.type === 'tossup-dead' || usesTossupOpportunity(event),
         )
       ) {
         return refuse('A timeout is only available before the current tossup begins.');

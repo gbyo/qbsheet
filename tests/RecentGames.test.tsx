@@ -62,7 +62,7 @@ describe('Recent Games operational ledger', () => {
       />,
     );
 
-    expect(screen.getAllByText('Receipts and attempts')).toHaveLength(2);
+    expect(screen.getAllByText('Details')).toHaveLength(2);
     expect(
       screen.getByText(`Already received · ${localTime('2026-08-11T14:42:00.000Z')}`),
     ).toBeInTheDocument();
@@ -197,7 +197,7 @@ describe('Recent Games operational ledger', () => {
       />,
     );
 
-    const downloads = screen.getAllByRole('button', { name: 'Download QBJ' });
+    const downloads = screen.getAllByRole('button', { name: 'Download game file' });
     expect(downloads).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /again/ })).toBeNull();
     expect(downloads[0].className).toBe('recent-download');
@@ -206,4 +206,13 @@ describe('Recent Games operational ledger', () => {
     expect(onDownload).toHaveBeenCalledTimes(1);
     expect(onDownload).toHaveBeenCalledWith(expect.objectContaining({ id: 'match:other' }));
   });
+});
+
+test('a finished game can be opened again, and says when it was changed since', () => {
+  const onOpen = vi.fn();
+  const changed = record({ unsubmittedChange: true });
+  render(<RecentGames records={[changed]} onOpen={onOpen} />);
+  expect(screen.getByText('Changed since it was finished')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^Open / }));
+  expect(onOpen).toHaveBeenCalledWith(changed);
 });

@@ -17,7 +17,6 @@ import { IScorekeeperFormat } from '../src/scoring/ScorekeeperFormat';
 import scoringRulesToScorekeeperFormat from './rules';
 import { CommonRuleSets, ScoringRules } from './rules';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { rememberScoringLayoutChoice } from '../src/scorer/scoringLayoutPrompt';
 import { RoomConnectionState } from '../src/app/ConnectionState';
 import { loadGame } from '../src/scorer/GameSession';
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
@@ -61,7 +60,6 @@ function renderScorer(
 ) {
   gameCounter += 1;
   gameKey = `seating-game-${gameCounter}`;
-  rememberScoringLayoutChoice(gameKey);
   render(
     <ScorerHost
       gameKey={gameKey}
@@ -283,7 +281,7 @@ describe('what rearranging must not touch', () => {
 
     // Everybody on the floor heard the tossup, wherever their row now is.
     for (const name of ['Sarah Jones', 'Michael Smith', 'Alex Brown']) {
-      expect(within(lineup).getByText(name).closest('li')?.textContent).toContain('1 TUH');
+      expect(within(lineup).getByText(name).closest('li')?.textContent).toContain('1 tossup');
     }
   });
 });

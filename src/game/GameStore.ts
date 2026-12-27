@@ -143,6 +143,8 @@ export interface IStoredGameRecord {
   completedAt?: string;
   /** The portable QBJ, exactly as it would be downloaded. No recovery layer, no credentials. */
   finalQbj?: object;
+  /** True when a finished game was reopened and changed, and the change was not submitted. */
+  unsubmittedChange?: boolean;
   /** For the recent list, so it does not have to re-derive a finished game to show a score. */
   finalScore?: { left: number; right: number };
   serverDelivery: ServerDeliveryState;
@@ -254,7 +256,7 @@ export function isActive(record: IStoredGameRecord): boolean {
 export function needsHandoff(record: IStoredGameRecord): boolean {
   if (isActive(record)) return false;
   // Accepted by tournament control, with nothing else asked for. The copy on this device stays,
-  // and `Download QBJ again` stays with it; neither is an outstanding task.
+  // and `Download again` stays with it; neither is an outstanding task.
   if (isDelivered(record)) return false;
   if (!gameRequiresHandoff(record)) return false;
   if (record.qbjDownloadedAt === undefined) return true;

@@ -19,6 +19,7 @@
  * On narrower layouts this same source renders only its latest line in a fixed-height compact strip;
  * older activity remains behind scoresheet review instead of moving below the scoring controls.
  */
+import { scorePair, signedPoints } from '../scoring/signedPoints';
 import { IDerivedGame, IDerivedQuestion } from '../scoring/deriveGame';
 import { DisplaySideMapping, identityDisplaySideMapping, mapSides } from './DisplaySideMapping';
 
@@ -58,7 +59,7 @@ export interface IRecentMotion {
 
 /** "+15" / "-5", so a neg reads as a neg at a glance. */
 function signed(value: number): string {
-  return value > 0 ? `+${value}` : String(value);
+  return signedPoints(value);
 }
 
 /**
@@ -274,8 +275,10 @@ export default function RecentRail(props: IRecentRailProps) {
               Q{latest.questionNumber} · {latestSummary}
             </span>
             <span className="scorer-rail-compact-score" aria-label="Latest running score">
-              {mapSides(latest.scoreAfter, displaySides).left}&ndash;
-              {mapSides(latest.scoreAfter, displaySides).right}
+              {scorePair(
+                mapSides(latest.scoreAfter, displaySides).left,
+                mapSides(latest.scoreAfter, displaySides).right,
+              )}
             </span>
           </button>
         ) : (
@@ -283,7 +286,7 @@ export default function RecentRail(props: IRecentRailProps) {
             <span className="scorer-rail-compact-label">Recent</span>
             <span className="scorer-rail-compact-summary">Nothing scored yet</span>
             <span className="scorer-rail-compact-score" aria-hidden="true">
-              {game[displaySides.left].points}&ndash;{game[displaySides.right].points}
+              {scorePair(game[displaySides.left].points, game[displaySides.right].points)}
             </span>
           </span>
         )}

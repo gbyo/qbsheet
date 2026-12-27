@@ -53,9 +53,10 @@
  * # Exactly one primary action
  *
  * At every stage there is one blue button and it is the thing to do next: `Back to Room 3`, `Done`,
- * `Download QBJ`, `I handed off the result`. A disabled continuation sitting beside the action that
+ * `Download game file`, `I handed off the result`. A disabled continuation sitting beside the action that
  * would enable it is two targets for one decision, so the locked states simply do not draw one.
  */
+import { showPoints } from '../scoring/signedPoints';
 import { useMemo, useRef, useState } from 'react';
 import { IStoredGameRecord, gameRequiresHandoff, isDelivered, needsHandoff } from '../game/GameStore';
 import { isManualGame } from '../game/GameDefinition';
@@ -377,7 +378,7 @@ export default function CompletionScreen(props: {
   const primaryAction = !canLeave ? (
     !downloaded ? (
       <button type="button" className="shell-button is-primary" onClick={download}>
-        Download QBJ
+        Download game file
       </button>
     ) : (
       <button
@@ -396,10 +397,10 @@ export default function CompletionScreen(props: {
   );
 
   const qbjDetailLabel = downloaded
-    ? 'Download QBJ again'
+    ? 'Download again'
     : requiresHandoff
-      ? 'Download QBJ backup'
-      : 'Download QBJ copy';
+      ? 'Download a backup'
+      : 'Download a copy';
 
   return (
     <main className="shell">
@@ -409,19 +410,43 @@ export default function CompletionScreen(props: {
         <div className="final-score">
           <div className="final-row">
             <span className="final-team">{record.package.left.name}</span>
-            <span className="final-points">{score ? score.left : '—'}</span>
+            <span className="final-points">{score ? showPoints(score.left) : '—'}</span>
           </div>
           <div className="final-row">
             <span className="final-team">{record.package.right.name}</span>
-            <span className="final-points">{score ? score.right : '—'}</span>
+            <span className="final-points">{score ? showPoints(score.right) : '—'}</span>
           </div>
         </div>
-        {deliveryStatus}
+        {record.unsubmittedChange ? (
+          <p className="shell-warning" role="status">
+            You changed this game after it was finished, so this score may be out of date. Finish the changed
+            game to use the new score.
+          </p>
+        ) : (
+          deliveryStatus
+        )}
       </section>
 
-      {handoffNote}
+      {!record.unsubmittedChange && handoffNote}
 
-      <div className="shell-actions completion-primary">{primaryAction}</div>
+      <div className="shell-actions completion-primary">
+        {record.unsubmittedChange ? (
+          <>
+            <button
+              type="button"
+              className="shell-button is-primary"
+              onClick={() => void onBackToScorekeeper()}
+            >
+              Finish the changed game
+            </button>
+            <button type="button" className="shell-button" onClick={() => void onHome()}>
+              Not now
+            </button>
+          </>
+        ) : (
+          primaryAction
+        )}
+      </div>
 
       <div className="completion-secondary">
         <button

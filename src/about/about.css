@@ -106,8 +106,10 @@ a {
   text-underline-offset: 0.18em;
 }
 
-a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  a:hover {
+    color: var(--about-accent);
+  }
 }
 
 a:focus-visible {
@@ -187,9 +189,11 @@ a:focus-visible {
   color: var(--about-text);
 }
 
-.about-nav a:hover,
-.about-footer a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-nav a:hover,
+  .about-footer a:hover {
+    color: var(--about-accent);
+  }
 }
 
 /*
@@ -269,9 +273,11 @@ a:focus-visible {
   text-decoration: none;
 }
 
-.about-button:hover {
-  background: var(--about-sunken);
-  color: var(--about-text);
+@media (hover: hover) {
+  .about-button:hover {
+    background: var(--about-sunken);
+    color: var(--about-text);
+  }
 }
 
 .about-button.is-primary {
@@ -280,10 +286,12 @@ a:focus-visible {
   color: var(--about-on-accent);
 }
 
-.about-button.is-primary:hover {
-  border-color: var(--about-accent-hover);
-  background: var(--about-accent-hover);
-  color: var(--about-on-accent);
+@media (hover: hover) {
+  .about-button.is-primary:hover {
+    border-color: var(--about-accent-hover);
+    background: var(--about-accent-hover);
+    color: var(--about-on-accent);
+  }
 }
 
 .about-product-visual {
@@ -526,8 +534,10 @@ a:focus-visible {
   color: var(--about-text);
 }
 
-.about-definition-list a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-definition-list a:hover {
+    color: var(--about-accent);
+  }
 }
 
 /*
@@ -780,8 +790,10 @@ a:focus-visible {
   text-decoration: none;
 }
 
-.about-wiki-nav a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-wiki-nav a:hover {
+    color: var(--about-accent);
+  }
 }
 
 /* The page you are on, marked by weight and colour rather than by a rule down the side, because the
@@ -817,8 +829,10 @@ a:focus-visible {
   text-decoration: none;
 }
 
-.about-wiki-heading .about-kicker a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-wiki-heading .about-kicker a:hover {
+    color: var(--about-accent);
+  }
 }
 
 /* Set as a control rather than a link, because it does something rather than continuing the reading. */
@@ -837,10 +851,12 @@ a:focus-visible {
   text-decoration: none;
 }
 
-.about-wiki-edit:hover {
-  border-color: var(--about-accent);
-  background: var(--about-sunken);
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-wiki-edit:hover {
+    border-color: var(--about-accent);
+    background: var(--about-sunken);
+    color: var(--about-accent);
+  }
 }
 
 /* The measure is the point of this column: documentation read at the full 1120px is documentation
@@ -880,8 +896,10 @@ a:focus-visible {
   color: var(--about-text);
 }
 
-.about-wiki-prose a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-wiki-prose a:hover {
+    color: var(--about-accent);
+  }
 }
 
 .about-wiki-prose strong {
@@ -1307,8 +1325,10 @@ a:focus-visible {
       border-color 110ms linear;
   }
 
-  .about-button:hover {
-    transform: translateY(-1px);
+  @media (hover: hover) {
+    .about-button:hover {
+      transform: translateY(-1px);
+    }
   }
 
   .about-button:active {

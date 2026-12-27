@@ -5,7 +5,7 @@
 /**
  * The two stable actions beside the address field.
  *
- * Connect always uses the address field, while Scan QR always opens the existing scanner. Keeping
+ * Connect always uses the address field, while Scan code always opens the existing scanner. Keeping
  * both visible makes the actions predictable and avoids a button that changes meaning as somebody
  * types, while preserving the same pairing flow and no mode picker.
  */
@@ -33,7 +33,7 @@ vi.mock('../src/app/QrScannerDialog', () => ({
   default: (props: { onClose: () => void; onDecoded: (text: string) => string | null }) => {
     scannerOpened(props.onDecoded);
     return (
-      <div role="dialog" aria-label="Scan tournament QR code">
+      <div role="dialog" aria-label="Scan the code">
         <button type="button" onClick={props.onClose}>
           Cancel
         </button>
@@ -44,11 +44,11 @@ vi.mock('../src/app/QrScannerDialog', () => ({
 
 /** The tournament-control block on the homepage, which is where all of this lives. */
 function connectSection(): HTMLElement {
-  return screen.getByRole('region', { name: /Connect to (tournament control|a different tournament)/ });
+  return screen.getByRole('heading', { name: 'Join your tournament' }).closest('li') as HTMLElement;
 }
 
 function addressField(): HTMLInputElement {
-  return screen.getByLabelText('Tournament control address') as HTMLInputElement;
+  return screen.getByLabelText('Address from the tournament director') as HTMLInputElement;
 }
 
 async function type(value: string): Promise<void> {
@@ -67,11 +67,12 @@ afterEach(() => {
 });
 
 describe('the connect actions beside the address field', () => {
-  test('an empty field keeps Connect disabled while Scan QR remains available', async () => {
+  test('an empty field keeps Connect disabled while Scan code remains available', async () => {
     await openApp();
 
+    fireEvent.click(screen.getByText('Type an address instead'));
     const section = within(connectSection());
-    const action = section.getByRole('button', { name: 'Scan QR' });
+    const action = section.getByRole('button', { name: 'Scan code' });
     expect(action).toBeEnabled();
     expect(section.getByRole('button', { name: 'Connect' })).toBeDisabled();
     expect(section.getAllByRole('button')).toHaveLength(2);
@@ -79,14 +80,14 @@ describe('the connect actions beside the address field', () => {
     expect(action.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  test('typing an address enables Connect without hiding Scan QR', async () => {
+  test('typing an address enables Connect without hiding Scan code', async () => {
     await openApp();
 
     await type('192.168.1.24:3000');
 
     const section = within(connectSection());
     expect(section.getByRole('button', { name: 'Connect' })).toBeEnabled();
-    expect(section.getByRole('button', { name: 'Scan QR' })).toBeEnabled();
+    expect(section.getByRole('button', { name: 'Scan code' })).toBeEnabled();
     expect(section.getAllByRole('button')).toHaveLength(2);
   });
 
@@ -97,7 +98,7 @@ describe('the connect actions beside the address field', () => {
     await type('');
 
     const section = within(connectSection());
-    expect(section.getByRole('button', { name: 'Scan QR' })).toBeInTheDocument();
+    expect(section.getByRole('button', { name: 'Scan code' })).toBeInTheDocument();
     expect(section.getByRole('button', { name: 'Connect' })).toBeDisabled();
   });
 
@@ -107,7 +108,7 @@ describe('the connect actions beside the address field', () => {
     await type('   ');
 
     const section = within(connectSection());
-    expect(section.getByRole('button', { name: 'Scan QR' })).toBeInTheDocument();
+    expect(section.getByRole('button', { name: 'Scan code' })).toBeInTheDocument();
     expect(section.getByRole('button', { name: 'Connect' })).toBeDisabled();
   });
 
@@ -123,14 +124,14 @@ describe('the connect actions beside the address field', () => {
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
   });
 
-  test('Scan QR opens the scanner and does not touch the address field', async () => {
+  test('Scan code opens the scanner and does not touch the address field', async () => {
     await openApp();
 
     await act(async () => {
-      fireEvent.click(within(connectSection()).getByRole('button', { name: 'Scan QR' }));
+      fireEvent.click(within(connectSection()).getByRole('button', { name: 'Scan code' }));
     });
 
-    expect(screen.getByRole('dialog', { name: 'Scan tournament QR code' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Scan the code' })).toBeInTheDocument();
     expect(scannerOpened).toHaveBeenCalledTimes(1);
     expect(addressField()).toHaveValue('');
   });
@@ -139,14 +140,14 @@ describe('the connect actions beside the address field', () => {
     await openApp();
 
     await act(async () => {
-      fireEvent.click(within(connectSection()).getByRole('button', { name: 'Scan QR' }));
+      fireEvent.click(within(connectSection()).getByRole('button', { name: 'Scan code' }));
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     });
 
-    expect(screen.queryByRole('dialog', { name: 'Scan tournament QR code' })).toBeNull();
-    expect(within(connectSection()).getByRole('button', { name: 'Scan QR' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Scan the code' })).toBeNull();
+    expect(within(connectSection()).getByRole('button', { name: 'Scan code' })).toBeInTheDocument();
   });
 });
 
@@ -154,7 +155,7 @@ describe('what the scanner is told about a payload', () => {
   test('a pairing link takes the device to the ready state', async () => {
     await openApp();
     await act(async () => {
-      fireEvent.click(within(connectSection()).getByRole('button', { name: 'Scan QR' }));
+      fireEvent.click(within(connectSection()).getByRole('button', { name: 'Scan code' }));
     });
     const onDecoded = scannerOpened.mock.calls[0][0] as (text: string) => string | null;
 
@@ -174,18 +175,18 @@ describe('what the scanner is told about a payload', () => {
   test('an unrelated QR code is refused without closing the scanner', async () => {
     await openApp();
     await act(async () => {
-      fireEvent.click(within(connectSection()).getByRole('button', { name: 'Scan QR' }));
+      fireEvent.click(within(connectSection()).getByRole('button', { name: 'Scan code' }));
     });
     const onDecoded = scannerOpened.mock.calls[0][0] as (text: string) => string | null;
 
-    expect(onDecoded('WIFI:S=Venue;T=WPA;P=hunter2;;')).toContain('not a QBSheet pairing code');
-    expect(screen.getByRole('dialog', { name: 'Scan tournament QR code' })).toBeInTheDocument();
+    expect(onDecoded('WIFI:S=Venue;T=WPA;P=hunter2;;')).toContain('not a QBSheet code');
+    expect(screen.getByRole('dialog', { name: 'Scan the code' })).toBeInTheDocument();
   });
 
   test('a broken pairing QR code says which kind of wrong it is', async () => {
     await openApp();
     await act(async () => {
-      fireEvent.click(within(connectSection()).getByRole('button', { name: 'Scan QR' }));
+      fireEvent.click(within(connectSection()).getByRole('button', { name: 'Scan code' }));
     });
     const onDecoded = scannerOpened.mock.calls[0][0] as (text: string) => string | null;
 

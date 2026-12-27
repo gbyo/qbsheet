@@ -6,6 +6,7 @@
  * familiar three-answer-type/three-part shape. Keeping the wording here also makes it harder for a
  * component to accidentally describe what it assumes instead of what QBSheet parsed.
  */
+import { signedPoints } from './signedPoints';
 import {
   IRoomProcedure,
   protestCheckpointPolicy,
@@ -23,7 +24,7 @@ function listWithAnd(values: readonly string[]): string {
 }
 
 function formatPointValue(value: number): string {
-  return value > 0 ? `+${value}` : String(value);
+  return signedPoints(value);
 }
 
 function bonusSummary(format: IScorekeeperFormat): string {

@@ -9,11 +9,12 @@
  * hide exactly the case that matters — a result the server accepted whose file never reached the
  * folder it was supposed to.
  *
- * Nothing here deletes a game. `Download QBJ` stays available for as long as the record does,
+ * Nothing here deletes a game. `Download game file` stays available for as long as the record does,
  * because the second most common thing that goes wrong with a downloads folder is that somebody
  * cleared it. It is a repeat action on a list, so it is drawn quietly; the screen's own primary
  * actions are the ones above this section.
  */
+import { scorePair } from '../scoring/signedPoints';
 import { IStoredGameRecord, isDelivered, retentionMsFor } from '../game/GameStore';
 import { gamePackageLabel, gamePackageMatchup } from '../game/GamePackage';
 import { isManualGame } from '../game/GameDefinition';
@@ -60,8 +61,9 @@ function attemptText(count: number): string {
 }
 
 function primaryState(record: IStoredGameRecord): { label: string; tone: 'success' | 'warning' | 'local' } {
+  if (record.unsubmittedChange) return { label: 'Changed since it was finished', tone: 'warning' };
   if (record.serverDelivery === 'none' || isManualGame(record.package)) {
-    return { label: 'Local only', tone: 'local' };
+    return { label: 'Saved on this device', tone: 'local' };
   }
   if (isDelivered(record)) return { label: 'Delivered', tone: 'success' };
   return { label: 'Needs attention', tone: 'warning' };
@@ -118,7 +120,7 @@ export function ScoreLine(props: { record: IStoredGameRecord }) {
   if (!finalScore) return <span className="recent-matchup">{gamePackageMatchup(gamePackage)}</span>;
   return (
     <span className="recent-matchup">
-      {gamePackage.left.name} {finalScore.left}–{finalScore.right} {gamePackage.right.name}
+      {gamePackage.left.name} {scorePair(finalScore.left, finalScore.right)} {gamePackage.right.name}
     </span>
   );
 }
@@ -126,7 +128,7 @@ export function ScoreLine(props: { record: IStoredGameRecord }) {
 export default function RecentGames(props: {
   records: IStoredGameRecord[];
   onDownload?: (record: IStoredGameRecord) => boolean;
-  /** Compatibility for callers that only need to open a record; new callers should download directly. */
+  /** Look at the finished game, and fix it from there. */
   onOpen?: (record: IStoredGameRecord) => void;
   onRetry?: (record: IStoredGameRecord) => void | Promise<void>;
   canRetry?: (record: IStoredGameRecord) => boolean;
@@ -134,10 +136,6 @@ export default function RecentGames(props: {
   const { records, onDownload, onOpen, onRetry, canRetry } = props;
   const download = (record: IStoredGameRecord) => {
     if (onDownload) return onDownload(record);
-    if (onOpen) {
-      onOpen(record);
-      return true;
-    }
     return downloadStoredGameQbj(record);
   };
   const [retrying, setRetrying] = useState<ReadonlySet<string>>(() => new Set());
@@ -166,7 +164,7 @@ export default function RecentGames(props: {
               </p>
             </div>
             <details className="recent-details">
-              <summary>Receipts and attempts</summary>
+              <summary>Details</summary>
               <dl className="recent-status">
                 <div>
                   <dt>Server</dt>
@@ -254,6 +252,16 @@ export default function RecentGames(props: {
                   {retryErrors[record.id]}
                 </p>
               )}
+              {onOpen && (
+                <button
+                  type="button"
+                  className="shell-button"
+                  aria-label={`Open ${gamePackageMatchup(record.package)}`}
+                  onClick={() => onOpen(record)}
+                >
+                  Open
+                </button>
+              )}
               <button
                 type="button"
                 className="recent-download"
@@ -271,13 +279,13 @@ export default function RecentGames(props: {
                       delete next[record.id];
                       return next;
                     }
-                    if (prev[record.id] === 'That QBJ file could not be produced.') return prev;
-                    return { ...prev, [record.id]: 'That QBJ file could not be produced.' };
+                    if (prev[record.id] === 'That game file could not be made.') return prev;
+                    return { ...prev, [record.id]: 'That game file could not be made.' };
                   });
                 }}
               >
                 <ControlIcon name="download" />
-                Download QBJ
+                Download game file
               </button>
               {downloadErrors[record.id] && (
                 <p className="recent-status-detail" role="alert">

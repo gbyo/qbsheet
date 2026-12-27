@@ -22,13 +22,13 @@ export type HelpRequestCategory =
 export const helpRequestCategoryLabels: Record<HelpRequestCategory, string> = {
   'wrong-matchup': 'Wrong matchup',
   'team-missing': "Team hasn't arrived",
-  protest: 'Protest / disputed ruling',
-  'question-packet': 'Question / packet issue',
+  protest: 'Protest a ruling',
+  'question-packet': 'Problem with a question',
   'roster-change': 'Roster change',
-  'equipment-technical': 'Equipment / technical issue',
+  'equipment-technical': 'Equipment problem',
   'rules-question': 'Rules question',
   'scoring-problem': 'Scoring problem',
-  'device-network': 'Device/network problem',
+  'device-network': 'Device or network problem',
   'wrong-room': 'Wrong room',
   other: 'Other',
 };

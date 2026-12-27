@@ -101,7 +101,9 @@ export type GameDefinitionOrigin =
    * outside the engine do read it: the record identity a manual game is filed under, and whether
    * anybody is owed the finished file. See `newManualRecordIdentity` and `gameRequiresHandoff`.
    */
-  | 'manual';
+  | 'manual'
+  /** Sent by Director over QBLink. See src/director-link. */
+  | 'director';
 
 /** A deliberate human decision to continue when automatic procedure enforcement is unavailable. */
 export interface IProcedureEnforcementOverride {

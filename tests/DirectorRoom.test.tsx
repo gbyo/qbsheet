@@ -1,0 +1,180 @@
+/** Every state a scoring device can rest in says what is happening and offers a way on. */
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { LinkState, LinkStatus, RoomLink } from '@qbsheet/link-client';
+import type { Op, RoomGame, RoomState } from '@qbsheet/hub-types';
+import { describe, expect, it, vi } from 'vitest';
+import DirectorRoom, { type DirectorRoomProps } from '../src/director-link/DirectorRoom';
+import { carriedGame } from '../src/director-link/carryOn';
+import { directorDefinition } from '../src/director-link/directorGame';
+import { newsAbout, roomGames } from '../src/director-link/roomGames';
+import type { IStoredGameRecord } from '../src/game/GameStore';
+import type { ScoreEvent } from '../src/scoring/ScoreEvents';
+import { gameDefinitionFixture } from './support/directorLink';
+
+const { room, game } = gameDefinitionFixture;
+const TOURNAMENT = 'abc';
+const at = (id: number, more: Partial<RoomGame> = {}): RoomGame => ({ ...game, id, round: id, ...more });
+const recordOf = (g: RoomGame, more: Partial<IStoredGameRecord> = {}) =>
+  ({
+    id: `r${g.id}`,
+    updatedAt: `2026-01-0${g.id}`,
+    package: directorDefinition(TOURNAMENT, room, g, [['Ada'], ['Bo']]),
+    events: [],
+    ...more,
+  }) as unknown as IStoredGameRecord;
+const finished = {
+  completedAt: '2026-01-05',
+  finalQbj: {},
+  finalScore: { left: 200, right: 100 },
+} as Partial<IStoredGameRecord>;
+
+function show(
+  state: Partial<LinkState> & { games?: RoomGame[] } = {},
+  props: Partial<DirectorRoomProps> = {},
+  link: Partial<RoomLink> = {},
+  failed = false,
+) {
+  const { games = [at(1)], ...rest } = state;
+  const all: DirectorRoomProps = {
+    room: {
+      link: { tournamentId: TOURNAMENT, delivered: () => true, ...link } as RoomLink,
+      failed,
+      state: {
+        status: 'connected',
+        room: { ...room, games } as RoomState,
+        unsent: 0,
+        durable: true,
+        ...rest,
+      },
+      leave: async () => {},
+    },
+    records: [],
+    notice: '',
+    onStart: vi.fn(async () => {}),
+    onOpen: vi.fn(async () => {}),
+    onCarryOn: vi.fn(async () => true),
+    onFix: vi.fn(async () => {}),
+    onDownload: vi.fn(),
+    onOther: vi.fn(),
+    onLeave: vi.fn(),
+    ...props,
+  };
+  render(<DirectorRoom {...all} />);
+  return all;
+}
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+describe('which game is next', () => {
+  it('does not let a game the director called off stand in the way', () => {
+    const games = [at(1, { state: 'off' }), at(2)];
+    const { now, done } = roomGames(games, [recordOf(games[0])], TOURNAMENT, null);
+    expect(now?.id).toBe(2);
+    expect(done.map((g) => g.id)).toEqual([1]);
+  });
+  it('lets a later round be scored when an earlier one was never played here', () => {
+    const games = [at(1), at(2), at(3)];
+    expect(roomGames(games, [], TOURNAMENT, null).now?.id).toBe(1);
+    expect(roomGames(games, [], TOURNAMENT, 3).now?.id).toBe(3);
+  });
+  it('comes back to a game in progress, and keeps one that was moved away', () => {
+    const games = [at(1), at(2)];
+    const { now, moved } = roomGames(games, [recordOf(at(2)), recordOf(at(4))], TOURNAMENT, null);
+    expect(now?.id).toBe(2);
+    expect(moved.map((r) => r.id)).toEqual(['r4']);
+  });
+  it('tells the scorer what the director did to the game on screen', () => {
+    const record = recordOf(at(2));
+    expect(newsAbout(undefined, record)).toBeNull();
+    expect(newsAbout([at(1), at(2)], record)).toBeNull();
+    expect(newsAbout([at(1)], record)?.title).toMatch(/moved this game/);
+    expect(newsAbout([{ ...at(2), state: 'off' }], record)?.title).toMatch(/called this game off/);
+    const scored: RoomGame[] = [{ ...at(2), state: 'accepted' }];
+    expect(newsAbout(scored, record)?.title).toMatch(/already has a score/);
+    expect(newsAbout(scored, { ...record, finalQbj: {} } as never)).toBeNull();
+  });
+});
+
+describe('the room screen', () => {
+  it.each<[LinkStatus, RegExp, string]>([
+    ['refused', /turned this device away/, 'Scan code'],
+    ['version', /different versions/, 'Reload'],
+    ['elsewhere', /open in another tab/, 'Use this tab'],
+    ['none', /not in a room/, 'Scan code'],
+  ])('offers the way on when the connection is %s', (status, text, action) => {
+    show({ status });
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(button(action)).toBeEnabled();
+  });
+  it('does not say to keep scoring before the room has ever been reached', () => {
+    show({ status: 'offline', room: null });
+    expect(screen.getByText(/cannot reach Director/)).toBeInTheDocument();
+    expect(screen.queryByText(/Keep scoring/)).toBeNull();
+    expect(button('Scan code')).toBeEnabled();
+  });
+  it('says so when the room could not be opened at all', () => {
+    show({ status: 'none', room: null }, {}, {}, true);
+    expect(button('Reload')).toBeEnabled();
+  });
+  it('takes the room over from another tab', () => {
+    const takeOver = vi.fn();
+    show({ status: 'elsewhere' }, {}, { takeOver });
+    fireEvent.click(button('Use this tab'));
+    expect(takeOver).toHaveBeenCalled();
+  });
+  it('can always be left, and says first what would not be sent', () => {
+    const props = show({ unsent: 3 }, { records: [recordOf(at(1))] });
+    fireEvent.click(button('Leave this room'));
+    const dialog = screen.getByRole('dialog', { name: 'Leave Room 1?' });
+    expect(within(dialog).getByText(/does not have everything/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/One game here is not finished/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Leave without sending' }));
+    expect(props.onLeave).toHaveBeenCalled();
+  });
+  it('says when a game did not open', async () => {
+    show({}, { onStart: async () => Promise.reject(new Error('no')) });
+    fireEvent.click(button('Start round 1'));
+    expect(await screen.findByText(/did not open/)).toBeInTheDocument();
+    expect(button('Start round 1')).toBeEnabled();
+  });
+  it('names the team that has no players', () => {
+    const [left, right] = game.teams;
+    show({ games: [at(1, { teams: [left, { ...right, players: [] }] })] });
+    expect(screen.getByText('Type at least one player for Riverton.')).toBeInTheDocument();
+  });
+  it('says when a fixed game was not submitted again', () => {
+    const g = at(1, { state: 'accepted' });
+    const props = show({ games: [g] }, { records: [recordOf(g, { ...finished, unsubmittedChange: true })] });
+    expect(screen.getByText(/changed this game but did not submit it/)).toBeInTheDocument();
+    fireEvent.click(button('Fix round 1'));
+    expect(props.onFix).toHaveBeenCalled();
+  });
+  it('carries on a game another device began, and says when Director cannot send it', async () => {
+    const onCarryOn = vi.fn(async () => false);
+    show({ games: [at(1, { begun: true })] }, { onCarryOn });
+    fireEvent.click(button('Carry on with this game'));
+    expect(await screen.findByText(/did not send the game/)).toBeInTheDocument();
+    await waitFor(() => expect(button('Carry on with this game')).toBeEnabled());
+    fireEvent.click(button('Start again from the first tossup'));
+    expect(button('Start round 1')).toBeEnabled();
+  });
+});
+
+describe('carrying on from another device', () => {
+  it('brings the scoring and everyone it names', () => {
+    const event = (id: string, more: object) => ({ id, questionNumber: 1, ...more }) as unknown as ScoreEvent;
+    const added = event('a', { type: 'roster-add', team: 'left', playerName: 'Late' });
+    const buzz = event('b', { type: 'tossup-buzz', team: 'left', playerName: 'Renamed' });
+    const late = event('c', { type: 'tossup-buzz', team: 'left', playerName: 'Late' });
+    const ops: Op[] = [
+      { op: 'roster', team: 1, players: ['Ada'] },
+      { op: 'add', event: added, after: null },
+      { op: 'add', event: buzz, after: 'a' },
+      { op: 'add', event: late, after: 'b' },
+      { op: 'remove', id: 'nothing' },
+    ];
+    expect(carriedGame(game, ops)).toEqual({
+      players: [['Ada', 'Renamed'], ['Bo']],
+      events: [added, buzz, late],
+    });
+  });
+});

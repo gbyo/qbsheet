@@ -1,65 +1,19 @@
 /**
- * The screen the site opens on.
+ * The screen the site opens on: what is wrong, what is unfinished, then the ways to start.
  *
- * # Not a mode picker
+ * An unfinished game comes first. A room that reloads mid-round is under the most time pressure of
+ * anybody here, so its game is stated plainly with one button, and nothing about that path needs the
+ * network. A device that belongs to a room gets the way back into it next.
  *
- * There is no "server mode or file mode" question, because that is a question about how the
- * software is arranged rather than about what the room is doing. A room at a connected tournament
- * has an address on the projector and types it in; a room at any other tournament has a file. Both
- * are offered, one after the other, in the order they are likely, and neither requires understanding
- * that the other exists.
+ * Below that, each way to start is one row: what it is, when it is the right one, and a button. They
+ * are in the order a tournament needs them, and nobody has to understand one to use another. Scanning
+ * is the ordinary way in, so typing an address is folded away under it.
  *
- * # And a third way in, for when there is no tournament at all
- *
- * A practice, a scrimmage, a tryout, a pickup game: real scoring, with nobody to hand out an
- * assignment. Create a game asks for the two teams and the rules and then produces an ordinary game,
- * so it belongs under the same heading as the other two rather than in a feature of its own. It is
- * the third row of that block and is styled like one — a rule and a button, not a promoted card,
- * because it is the least likely of the three at a tournament and the most likely everywhere else.
- *
- * # Device preferences are settings, not steps
- *
- * It used to sit in a labelled block between the warnings and the game in progress, which put a
- * question nobody has to answer above the two things everybody came here for. It is a device
- * preference — set once, then never again on this Chromebook — so it lives in the compact Settings
- * panel behind the header cog, alongside the other device-level choices. The homepage goes straight
- * from "what is wrong" to "what are you scoring".
- *
- * Set once still has to happen once, so a device that has never been asked is asked, in a dialog,
- * on the first load. Once. A blank answer is an answer and is remembered as one.
- *
- * # Connect and scan are separate actions
- *
- * Connect always means "use the address in this field", and Scan QR always means "read the pairing
- * link from the camera". Keeping both controls present avoids a morphing button that changes under a
- * scorekeeper's hand when they start typing, and makes either route predictable at narrow widths.
- *
- * Once it is set it is said back, under the logo, as a greeting with a "Not you?" underneath. This
- * is the one part of it that is not a preference: a shared Chromebook that has been handed to the
- * next room still carries the last person's name into every result it sends, and the only way to
- * catch that is for the name to be on screen where somebody sitting down would read it. "Not you?"
- * opens that same editor directly through Settings, phrased as the question the person reading it is
- * already asking.
- *
- * Guided practice is a tutorial with a script in it, it invents its own teams, and its result is not
- * a game anybody keeps. It remains a quiet homepage action even after real game history exists, so a
- * scorekeeper does not have to hunt through Settings to rehearse the workflow.
- * "Create a game" is scoring; "Practice scoring" is learning where the buttons are.
- *
- * # An unfinished game comes before either
- *
- * A room that reloads mid-round is the case this whole application is built around, and it is also
- * the case where the scorekeeper is under the most time pressure. So the game in progress is stated
- * plainly — round, room, teams, and how far in it got — with one button. Nothing about that path
- * involves the network, and it is offered whether or not anything is reachable.
- *
- * # And a paired room is still the normal home
- *
- * Once this device is Room 204, typing an address is not a routine scoring choice. The room is
- * stated at the top with one deliberate way back into it; changing tournament control happens from
- * Room Settings, and file/manual scoring remains available here as an exceptional route.
+ * Nothing is asked here. The scorekeeper's name is a device preference with a quiet button of its own;
+ * once set it is said back under the logo with a "Not you?", because a shared Chromebook handed to the
+ * next room still carries the last person's name into every result it sends.
  */
-import { FormEvent, useState } from 'react';
+import { FormEvent, ReactNode, useState } from 'react';
 import BrandLogo from '../BrandLogo';
 import { IStoredGameRecord, isActive } from '../game/GameStore';
 import { IGamePackage, gamePackageIdentity, gamePackageLabel, gamePackageMatchup } from '../game/GamePackage';
@@ -78,11 +32,8 @@ import { IManualGameInput } from '../game/ManualGame';
 import PortableGameReview, { PortableGameActions } from './PortableGameReview';
 import { readScannedQbsheetCode } from './ScannedQbsheetCode';
 import { IPairingLaunchIntent } from './PairingLaunch';
-import { readOperatorNameAsked, writeOperatorNameAsked } from './OperatorIdentity';
-import ArcadePromo from './ArcadePromo';
 import SettingsDialog, { ISettingsConnection } from './SettingsDialog';
 import type { IRecoveryUi } from './DeviceReadiness';
-import ArcadeLauncher from '../arcade/ArcadeLauncher';
 import { downloadStoredGameQbj } from './FinishedGameDownload';
 
 /** How far a saved game got, for the resume card. */
@@ -170,6 +121,8 @@ export default function WelcomeScreen(
     onOpenPackage: (packageValue: IGamePackage, attempt?: number) => void | Promise<void>;
     onOpenBackup: (backup: IQbsheetBackup) => void | Promise<void>;
     onOpenRecord: (record: IStoredGameRecord) => void | Promise<void>;
+    /** Remove an unfinished game nobody wants, such as one started by mistake. */
+    onDeleteGame?: (record: IStoredGameRecord) => Promise<void>;
     onRetryResult: (recordId: string) => void | Promise<void>;
     canRetryResult: (record: IStoredGameRecord) => boolean;
     onFindExisting: (identity: string) => Promise<IStoredGameRecord[]>;
@@ -200,6 +153,7 @@ export default function WelcomeScreen(
     onOpenPackage,
     onOpenBackup,
     onOpenRecord,
+    onDeleteGame,
     onRetryResult,
     canRetryResult,
     onFindExisting,
@@ -214,42 +168,12 @@ export default function WelcomeScreen(
   } | null>(null);
   const [settingsView, setSettingsView] = useState<'settings' | 'scorekeeper' | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [deleting, setDeleting] = useState<IStoredGameRecord | null>(null);
   const [portableInput, setPortableInput] = useState<IManualGameInput | null>(null);
-  /**
-   * The homepage's casual way into the arcade, opened by the promotional banner below.
-   *
-   * Held here rather than inside `ArcadePromo` because the banner is conditional and this is not:
-   * the arcade must not vanish because the screen underneath it stopped offering the suggestion.
-   * Device Settings used to open the arcade from here too, and does not any more -- a preferences
-   * screen is not a feature launcher.
-   */
-  const [arcadeOpen, setArcadeOpen] = useState(false);
-  /**
-   * The first-load ask, decided once at mount.
-   *
-   * Not asked if there is an unfinished game on this device: that device is a room that reloaded
-   * mid-round, and the first thing on its screen has to be the Resume button, not a modal about a
-   * name. It will be asked the next time it opens the site with nothing in progress.
-   */
-  const [firstRun, setFirstRun] = useState(
-    () =>
-      props.onOperatorNameChange !== undefined &&
-      (props.operatorName ?? '').trim() === '' &&
-      !props.records.some(isActive) &&
-      !readOperatorNameAsked(),
-  );
-
   const unfinished = records.filter(isActive);
   const completed = records.filter((record) => !isActive(record));
-  const hasGameHistory = records.length > 0 || unreadable.length > 0;
 
-  const closeSettings = () => {
-    setSettingsView(null);
-    if (firstRun) {
-      setFirstRun(false);
-      writeOperatorNameAsked();
-    }
-  };
+  const closeSettings = () => setSettingsView(null);
 
   const submitAddress = async (event: FormEvent) => {
     event.preventDefault();
@@ -318,6 +242,15 @@ export default function WelcomeScreen(
           )}
         </div>
         <div className="shell-header-actions">
+          {onOperatorNameChange && operatorName.trim() === '' && (
+            <button
+              type="button"
+              className="shell-button shell-button-quiet"
+              onClick={() => setSettingsView('scorekeeper')}
+            >
+              Add your name
+            </button>
+          )}
           {onOperatorNameChange && (
             <button
               type="button"
@@ -354,16 +287,6 @@ export default function WelcomeScreen(
 
       <UpdateNotice presentation={unfinished.length === 0 ? 'hero' : 'compact'} />
 
-      {/*
-        The one loud thing on this page, and deliberately not loud enough to matter.
-
-        Below every warning and the update notice, and rendered only when nothing is unfinished: a
-        device that reloaded mid-round has a Resume button to find, and an animated advertisement
-        beside it would be the application competing with the scorekeeper's actual problem. The
-        launcher below is outside this condition on purpose; see `ArcadePromo`.
-      */}
-      {unfinished.length === 0 && <ArcadePromo onPlay={() => setArcadeOpen(true)} />}
-
       {unfinished.length > 0 && (
         <section className="shell-section">
           <h2 className="shell-heading">Unfinished game</h2>
@@ -374,13 +297,25 @@ export default function WelcomeScreen(
                 <p className="resume-matchup">{gamePackageMatchup(record.package)}</p>
                 <p className="resume-progress">{progressLabel(record)}</p>
               </div>
-              <button
-                type="button"
-                className="shell-button is-primary"
-                onClick={() => void onOpenRecord(record)}
-              >
-                Resume
-              </button>
+              <div className="resume-actions">
+                {onDeleteGame && !record.connected && (
+                  <button
+                    type="button"
+                    className="shell-button shell-button-quiet"
+                    aria-label={`Delete ${gamePackageMatchup(record.package)}`}
+                    onClick={() => setDeleting(record)}
+                  >
+                    Delete
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="shell-button is-primary"
+                  onClick={() => void onOpenRecord(record)}
+                >
+                  Resume
+                </button>
+              </div>
             </div>
           ))}
         </section>
@@ -391,7 +326,7 @@ export default function WelcomeScreen(
           <div>
             <p className="resume-context">{pairedRoom.roomName} · Paired</p>
             <p className="welcome-option-copy">
-              This device is paired for the tournament. Its next game comes from tournament control.
+              This device scores for this room. Its next game appears there.
             </p>
           </div>
           <button type="button" className="shell-button is-primary" onClick={onOpenRoom}>
@@ -400,138 +335,101 @@ export default function WelcomeScreen(
         </section>
       )}
 
-      {!pairedRoom ? (
-        <section className="shell-section welcome-start">
-          <h2 className="shell-heading">Start scoring</h2>
-          <div className="welcome-start-options">
-            <section className="welcome-start-option" aria-labelledby="welcome-control-heading">
-              <h3 id="welcome-control-heading" className="welcome-option-heading">
-                Connect to tournament control
-              </h3>
-              <p className="welcome-option-copy">
-                Connect this room to receive its game and send back the result.
-              </p>
-              <form className="connect-form welcome-connect-form" onSubmit={submitAddress}>
-                <label className="shell-label" htmlFor="control-address">
-                  Tournament control address
-                </label>
-                <div className="welcome-connect-fields">
-                  <input
-                    id="control-address"
-                    className="shell-input"
-                    type="text"
-                    inputMode="url"
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder="192.168.1.50:8787"
-                    value={address}
-                    required
-                    disabled={addressBusy}
-                    onChange={(event) => {
-                      setAddress(event.target.value);
-                      if (event.target.value.trim() !== '') setAddressError('');
-                      setAddressUnreachable(false);
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    className="shell-button is-primary"
-                    disabled={addressBusy || addressEmpty}
-                  >
-                    {addressBusy ? 'Connecting…' : 'Connect'}
-                  </button>
-                  <button
-                    type="button"
-                    className="shell-button welcome-scan-button"
-                    onClick={() => setScanning(true)}
-                    disabled={addressBusy}
-                  >
-                    <ControlIcon name="qr" />
-                    Scan QR
-                  </button>
-                </div>
-                {addressError !== '' && (
-                  <div className="shell-errors" role="alert">
-                    <p>{addressError}</p>
-                    {addressUnreachable && <p>You can still score with a game file.</p>}
-                  </div>
-                )}
-              </form>
-            </section>
-
-            <section className="welcome-start-option" aria-labelledby="welcome-file-heading">
-              <h3 id="welcome-file-heading" className="welcome-option-heading">
-                Open a game file
-              </h3>
-              <p className="welcome-option-copy">
-                Open a QBJ, QBG, or QBSheet backup provided by tournament staff.
-              </p>
-              <GameFileOpen onOpen={openPackage} onOpenBackup={onOpenBackup} />
-            </section>
-          </div>
-
-          <div className="welcome-create">
-            <div className="welcome-create-copy">
-              <h3 className="welcome-option-heading">Create a game</h3>
-              <p className="welcome-option-copy">Enter teams, players, and scoring rules yourself.</p>
-              {/*
-                Said plainly, because the room that needs this most is the room whose tournament
-                system has just stopped answering. The route has never needed a server; what it
-                needed was for somebody standing in front of a failed pairing screen to know that.
-              */}
-              <p className="welcome-option-copy">
-                No tournament control, no pairing, no network. Score offline and read the full stat sheet off
-                the screen when the game ends.
-              </p>
-            </div>
-            <button type="button" className="shell-button" onClick={onCreateGame}>
-              Create game
-            </button>
-          </div>
-        </section>
-      ) : (
-        <section className="shell-section welcome-start welcome-other-scoring">
-          <h2 className="shell-heading">Other scoring options</h2>
-          <p className="welcome-option-copy">
-            Use a game file or enter a local game when this room is not using its assigned game. A created
-            game needs no tournament control, no pairing and no network, and ends on a full stat sheet.
-          </p>
-          <div className="welcome-other-scoring-actions">
-            <GameFileOpen onOpen={openPackage} onOpenBackup={onOpenBackup} />
-            <button type="button" className="shell-button" onClick={onCreateGame}>
-              Create a game
-            </button>
-            <button type="button" className="shell-button shell-button-quiet" onClick={onPractice}>
-              {practiceInProgress ? 'Resume practice' : 'Practice scoring'}
-            </button>
-          </div>
-        </section>
-      )}
-
-      <section className="shell-section welcome-practice">
-        <div>
-          <h2 className="shell-heading">
+      <section className="shell-section welcome-start" aria-labelledby="welcome-start-heading">
+        <h2 id="welcome-start-heading" className="shell-heading">
+          {pairedRoom ? 'Score something else' : 'Start scoring'}
+        </h2>
+        <ul className="welcome-choices">
+          {!pairedRoom && (
+            <Choice
+              title="Join your tournament"
+              action={
+                <button
+                  type="button"
+                  className="shell-button is-primary"
+                  onClick={() => setScanning(true)}
+                  disabled={addressBusy}
+                >
+                  <ControlIcon name="qr" />
+                  Scan code
+                </button>
+              }
+              more={
+                <details className="welcome-address" open={addressError !== '' || undefined}>
+                  <summary>Type an address instead</summary>
+                  <form className="connect-form" onSubmit={submitAddress}>
+                    <label className="shell-label" htmlFor="control-address">
+                      Address from the tournament director
+                    </label>
+                    <div className="welcome-connect-fields">
+                      <input
+                        id="control-address"
+                        className="shell-input"
+                        type="text"
+                        inputMode="url"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="192.168.1.50:8787"
+                        value={address}
+                        required
+                        disabled={addressBusy}
+                        onChange={(event) => {
+                          setAddress(event.target.value);
+                          if (event.target.value.trim() !== '') setAddressError('');
+                          setAddressUnreachable(false);
+                        }}
+                      />
+                      <button type="submit" className="shell-button" disabled={addressBusy || addressEmpty}>
+                        {addressBusy ? 'Connecting…' : 'Connect'}
+                      </button>
+                    </div>
+                    {addressError !== '' && (
+                      <div className="shell-errors" role="alert">
+                        <p>{addressError}</p>
+                        {addressUnreachable && <p>You can still score with a game file.</p>}
+                      </div>
+                    )}
+                  </form>
+                </details>
+              }
+            >
+              Scan the code for your room. Its games appear by themselves, and the scores are sent back.
+            </Choice>
+          )}
+          <Choice
+            title="Start a new game"
+            action={
+              <button type="button" className="shell-button" onClick={onCreateGame}>
+                New game
+              </button>
+            }
+          >
+            For a practice, a scrimmage, or when nothing else works. You type in the teams.
+          </Choice>
+          <Choice
+            title="Open a game file"
+            action={<GameFileOpen onOpen={openPackage} onOpenBackup={onOpenBackup} />}
+          >
+            If the tournament gave you a file, or you saved one from another device.
+          </Choice>
+          <Choice
+            title={practiceInProgress ? 'Practice game in progress' : 'Learn how to score'}
+            action={
+              <button type="button" className="shell-button" onClick={onPractice}>
+                {practiceInProgress ? 'Resume practice' : 'Practice scoring'}
+              </button>
+            }
+          >
             {practiceInProgress
-              ? 'Practice game in progress'
-              : hasGameHistory
-                ? 'Practice scoring'
-                : 'New to QBSheet?'}
-          </h2>
-          <p className="welcome-practice-copy">
-            {practiceInProgress
-              ? 'Continue where you left off. Your practice scoresheet and guide position are saved on this device.'
-              : hasGameHistory
-                ? 'Rehearse the workflow with a guided game using the real scoresheet. No setup needed.'
-                : 'Learn the workflow with a guided game using the real scoresheet. No setup needed.'}
-          </p>
-        </div>
-        <button type="button" className="shell-button" onClick={onPractice}>
-          {practiceInProgress ? 'Resume practice' : 'Practice scoring'}
-        </button>
+              ? 'Carry on where you left off.'
+              : 'A short guided game on the real scoresheet. Nothing is sent anywhere.'}
+          </Choice>
+        </ul>
       </section>
 
       <RecentGames
         records={completed}
+        onOpen={(record) => void onOpenRecord(record)}
         onDownload={(record) => downloadStoredGameQbj(record)}
         onRetry={(record) => onRetryResult(record.id)}
         canRetry={canRetryResult}
@@ -541,10 +439,9 @@ export default function WelcomeScreen(
         <a href="about/">About QBSheet</a>
       </footer>
 
-      {onOperatorNameChange && (settingsView !== null || firstRun) && (
+      {onOperatorNameChange && settingsView !== null && (
         <SettingsDialog
-          initialView={settingsView ?? 'scorekeeper'}
-          firstRun={firstRun && settingsView === null}
+          initialView={settingsView}
           operatorName={operatorName}
           onOperatorNameChange={onOperatorNameChange}
           connection={settingsConnection}
@@ -557,8 +454,6 @@ export default function WelcomeScreen(
         />
       )}
 
-      <ArcadeLauncher open={arcadeOpen} onClose={() => setArcadeOpen(false)} />
-
       {portableInput && (
         <PortableGameReview
           input={portableInput}
@@ -566,6 +461,31 @@ export default function WelcomeScreen(
           onStartManualGame={props.onStartManualGame}
           onEditManualGame={props.onEditManualGame}
         />
+      )}
+      {deleting && onDeleteGame && (
+        <NativeDialog title="Delete this game?" onClose={() => setDeleting(null)}>
+          <p>
+            {gamePackageMatchup(deleting.package)}. {progressLabel(deleting)}.
+          </p>
+          <p>The game and everything scored in it are removed from this device. This cannot be undone.</p>
+          <div className="shell-actions">
+            <button
+              type="button"
+              className="shell-button"
+              data-dialog-autofocus
+              onClick={() => setDeleting(null)}
+            >
+              Keep it
+            </button>
+            <button
+              type="button"
+              className="shell-button is-destructive"
+              onClick={() => void onDeleteGame(deleting).finally(() => setDeleting(null))}
+            >
+              Delete the game
+            </button>
+          </div>
+        </NativeDialog>
       )}
       {scanning && (
         <QrScannerDialog
@@ -617,5 +537,19 @@ export default function WelcomeScreen(
         </NativeDialog>
       )}
     </main>
+  );
+}
+
+/** One way to start: what it is, when it is the right one, and the button that does it. */
+function Choice(props: { title: string; children: ReactNode; action: ReactNode; more?: ReactNode }) {
+  return (
+    <li className="welcome-choice">
+      <div className="welcome-choice-text">
+        <h3>{props.title}</h3>
+        <p>{props.children}</p>
+      </div>
+      <div className="welcome-choice-action">{props.action}</div>
+      {props.more}
+    </li>
   );
 }

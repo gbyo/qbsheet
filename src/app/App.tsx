@@ -79,8 +79,20 @@ import ConnectedSetup from './ConnectedSetup';
 import ConnectedRoom, { ConnectedStartResult, IConnectedStart } from './ConnectedRoom';
 import ManualGameSetup from './ManualGameSetup';
 import ScoringScreen from './ScoringScreen';
+import type { RoomGame } from '@qbsheet/hub-types';
+import { downloadQbj } from '../integrations/file/QbjDownload';
+import DirectorRoom from '../director-link/DirectorRoom';
+import { directorDefinition, directorGameOf } from '../director-link/directorGame';
+import type { ScoreEvent } from '../scoring/ScoreEvents';
+import { carriedGame } from '../director-link/carryOn';
+import { changes } from '../director-link/eventLog';
+import { GameWriter } from '../director-link/GameWriter';
+import { newsAbout } from '../director-link/roomGames';
+import { useDirectorDelivery } from '../director-link/useDirectorDelivery';
+import { hasRoom, useRoomLink } from '../director-link/useRoomLink';
 import RecoveryMode from './RecoveryMode';
 import GameOriginNotice from './GameOriginNotice';
+import SlowStart from './SlowStart';
 import CompletionScreen from './CompletionScreen';
 import DuplicateTabNotice from './DuplicateTabNotice';
 import DeviceReadiness from './DeviceReadiness';
@@ -119,6 +131,7 @@ export function updatesAllowedOn(screen: Screen): boolean {
     screen.kind === 'home' ||
     screen.kind === 'pairing' ||
     screen.kind === 'room' ||
+    screen.kind === 'director-room' ||
     screen.kind === 'readiness'
   );
 }
@@ -200,6 +213,8 @@ export type Screen =
       returnTo: 'home' | 'room';
     }
   | { kind: 'room' }
+  /** This device's room in a tournament Director is running. See src/director-link. */
+  | { kind: 'director-room' }
   | { kind: 'readiness' }
   | { kind: 'recovery'; returnTo: 'home' | 'room' }
   | { kind: 'practice' }
@@ -373,6 +388,8 @@ export default function App() {
   const [unreadable, setUnreadable] = useState<IUnreadableRecord[]>([]);
   const [operatorName, setOperatorName] = useState(() => readOperatorName());
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
+  const [startFailed, setStartFailed] = useState(false);
+  const directorRoom = useRoomLink();
   const [connection, setConnection] = useState<IConnectedSession | null>(null);
   const [pendingBaseUrl, setPendingBaseUrl] = useState('');
   const [notice, setNotice] = useState('');
@@ -608,6 +625,9 @@ export default function App() {
     if (store) await refresh(store);
   }, [store, refresh]);
 
+  const refreshSoon = useCallback(() => void refreshCurrentStore(), [refreshCurrentStore]);
+  useDirectorDelivery(directorRoom, store, records, refreshSoon);
+
   useAutomaticResultDelivery({
     records,
     service: resultDelivery,
@@ -635,10 +655,15 @@ export default function App() {
       setScreen(
         start.screen.kind === 'pairing' && start.screen.launch
           ? { ...start.screen, launchKey: ++pairingLaunchSequence.current }
-          : start.screen,
+          : // A device in one of Director's rooms opens there, with its game one press away.
+            start.screen.kind === 'home' && hasRoom()
+            ? { kind: 'director-room' }
+            : start.screen,
       );
       if (start.notice !== '') setNotice(start.notice);
-    })();
+    })().catch(() => {
+      if (!cancelled) setStartFailed(true);
+    });
     return () => {
       cancelled = true;
     };
@@ -694,9 +719,9 @@ export default function App() {
   }, []);
 
   /** Take the tab claim for a game, and say whether we got it. */
-  const takeClaim = useCallback(async (recordId: string): Promise<boolean> => {
+  const takeClaim = useCallback(async (recordId: string, take = false): Promise<boolean> => {
     claim.current?.release();
-    const taken = await claimGame(recordId, tabId.current);
+    const taken = await claimGame(recordId, tabId.current, undefined, undefined, take);
     claim.current = taken;
     if (taken.held) {
       const disableScoring = () => {
@@ -1204,6 +1229,73 @@ export default function App() {
     setScreen({ kind: 'home' });
   }, [pairingProtected]);
 
+  /** The writer for the game on screen, when Director sent it to the room this device is in. */
+  const director = useMemo(() => {
+    const game = current && directorGameOf(current.package);
+    const link = directorRoom.link;
+    if (!game || !link || game.tournament !== link.tournamentId) return null;
+    return new GameWriter(link, game.game, current.package.scorekeeperFormat);
+    // The record is replaced after every save. Only a different game needs a different writer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.id, directorRoom.link]);
+
+  const roomGamesNow = directorRoom.state.room?.games;
+  const directorNews = useMemo(
+    () => (current ? newsAbout(roomGamesNow, current) : null),
+    [roomGamesNow, current],
+  );
+
+  /** The game just taken over from another device, until it is put down. */
+  const [carriedOver, setCarriedOver] = useState('');
+  const startDirectorGame = useCallback(
+    async (game: RoomGame, players: [string[], string[]], events: ScoreEvent[] = []) => {
+      const { link, state } = directorRoom;
+      if (!link?.tournamentId || !state.room) return;
+      const definition = directorDefinition(link.tournamentId, state.room, game, players);
+      if (!definition) {
+        setNotice(
+          'This scoresheet cannot run the scoring rules this tournament uses. Reload the page to update it.',
+        );
+        return;
+      }
+      const created = await ensureRecord(definition, {
+        connected: false,
+        resumeExisting: true,
+        failureScreen: { kind: 'director-room' },
+      });
+      if (!created) return;
+      setNotice('');
+      link.begin(game.id);
+      const rosters = game.teams.map((team, i) => ({
+        op: 'roster' as const,
+        team: team.id,
+        players: players[i],
+      }));
+      // The finished result carries the names too, so the game does not have to wait for this.
+      await link.record(game.id, [...rosters, ...changes([], events)]).catch(() => undefined);
+      setCarriedOver(events.length > 0 ? created.id : '');
+      if (events.length > 0) {
+        await store?.update(created.id, { events });
+        store?.saveEvents(created.id, events, created.setup);
+        await refreshCurrentStore();
+      }
+      await openRecord(created);
+    },
+    [directorRoom, ensureRecord, openRecord, refreshCurrentStore, store],
+  );
+
+  /** Another device was scoring this game and is gone. Bring over what it sent, then score on. */
+  const carryOnDirectorGame = useCallback(
+    async (game: RoomGame) => {
+      const ops = await directorRoom.link?.copy(game.id);
+      if (!ops) return false;
+      const { players, events } = carriedGame(game, ops);
+      await startDirectorGame(game, players, events);
+      return true;
+    },
+    [directorRoom, startDirectorGame],
+  );
+
   const onComplete = useCallback(
     async (recordId: string, acceptedJustNow = false) => {
       if (!store) return;
@@ -1212,19 +1304,62 @@ export default function App() {
       claim.current = null;
       setBackupRestoreNotice('');
       setRecoveryNotice('');
+      if (director) {
+        setScreen({ kind: 'director-room' });
+        return;
+      }
       setScreen({ kind: 'completed', recordId, acceptedJustNow });
+    },
+    [store, refresh, director],
+  );
+
+  const closeGame = useCallback(
+    async (next: Screen) => {
+      claim.current?.release();
+      claim.current = null;
+      setBackupRestoreNotice('');
+      setRecoveryNotice('');
+      setCarriedOver('');
+      setNotice('');
+      if (store) await refresh(store).catch(() => undefined);
+      setScreen(next);
     },
     [store, refresh],
   );
+  const goHome = useCallback(() => closeGame({ kind: 'home' }), [closeGame]);
 
-  const goHome = useCallback(async () => {
-    claim.current?.release();
-    claim.current = null;
-    if (store) await refresh(store);
-    setBackupRestoreNotice('');
-    setRecoveryNotice('');
-    setScreen({ kind: 'home' });
-  }, [store, refresh]);
+  /** Put a game down. It goes back to the screen that offers it again, whichever that is. */
+  const leaveGame = useCallback(
+    (record: IStoredGameRecord) => {
+      const fromDirector = directorGameOf(record.package)?.tournament;
+      if (fromDirector && fromDirector === directorRoom.link?.tournamentId) {
+        return closeGame({ kind: 'director-room' });
+      }
+      if (!isActive(record)) return closeGame({ kind: 'completed', recordId: record.id });
+      return closeGame(record.connected && connection ? { kind: 'room' } : { kind: 'home' });
+    },
+    [closeGame, connection, directorRoom.link],
+  );
+
+  /** Score here a game another tab has open. That tab stands down and says so. */
+  const takeGameOver = useCallback(
+    async (recordId: string) => {
+      if (!(await takeClaim(recordId, true))) return;
+      // The other tab may have scored more since this one last looked.
+      if (store) await refresh(store);
+      setScreen({ kind: 'scoring', recordId });
+    },
+    [refresh, store, takeClaim],
+  );
+
+  const deleteGame = useCallback(
+    async (record: IStoredGameRecord) => {
+      if (!store) return;
+      await store.remove(record.id);
+      await refresh(store);
+    },
+    [refresh, store],
+  );
 
   /** Reopen a finished result in the scorer so a scorekeeper can inspect or correct it. */
   const backToScorekeeper = useCallback(
@@ -1266,7 +1401,7 @@ export default function App() {
   if (screen.kind === 'loading' || !store) {
     return (
       <main className="shell shell-centered">
-        <p className="shell-loading">Opening the scoresheet…</p>
+        <SlowStart failed={startFailed} />
       </main>
     );
   }
@@ -1327,6 +1462,27 @@ export default function App() {
     );
   }
 
+  if (screen.kind === 'director-room') {
+    return (
+      <DirectorRoom
+        room={directorRoom}
+        records={records}
+        notice={notice}
+        onStart={(game, players) => startDirectorGame(game, players)}
+        onCarryOn={carryOnDirectorGame}
+        onOpen={async (record) => {
+          await openRecord(record);
+        }}
+        onFix={(record) => backToScorekeeper(record.id)}
+        onDownload={(record) => {
+          if (record.finalQbj) downloadQbj(record.finalQbj, record.package);
+        }}
+        onOther={() => setScreen({ kind: 'home' })}
+        onLeave={() => void directorRoom.leave().then(() => setScreen({ kind: 'home' }))}
+      />
+    );
+  }
+
   if (screen.kind === 'readiness') {
     return (
       <DeviceReadiness
@@ -1383,7 +1539,13 @@ export default function App() {
   }
 
   if (screen.kind === 'duplicate' && current) {
-    return <DuplicateTabNotice record={current} onHome={goHome} />;
+    return (
+      <DuplicateTabNotice
+        record={current}
+        onTakeOver={() => takeGameOver(current.id)}
+        onHome={() => leaveGame(current)}
+      />
+    );
   }
 
   if (screen.kind === 'scoring' && current) {
@@ -1404,6 +1566,19 @@ export default function App() {
           onComplete={onComplete}
           onRecordChanged={refreshCurrentStore}
           onConnectionRepaired={mergeConnection}
+          onLeave={() => leaveGame(current)}
+          openingNotice={
+            carriedOver === current.id
+              ? 'You have what the other device sent. Check the score with both teams before you go on.'
+              : undefined
+          }
+          director={
+            director && {
+              writer: director,
+              status: directorRoom.state.status === 'connected' ? 'Connected' : 'Saving on this device',
+              news: directorNews,
+            }
+          }
           onConnectionLost={() => {
             clearConnection();
             setConnection(null);
@@ -1448,54 +1623,69 @@ export default function App() {
   }
 
   return (
-    <WelcomeScreen
-      records={records}
-      unreadable={unreadable}
-      notice={notice}
-      durable={store.durable}
-      storageDegraded={storageDegraded}
-      storageError={storageError}
-      operatorName={operatorName}
-      onOperatorNameChange={updateOperatorName}
-      pairedRoom={pairedRoom}
-      settingsConnection={settingsConnection}
-      pairingProtection={pairingProtection}
-      onForgetPairing={forgetPairing}
-      onResetDevicePreferences={resetDevicePreferences}
-      practiceInProgress={(loadGame(practiceGameKey)?.events.length ?? 0) > 0}
-      onReadiness={() => setScreen({ kind: 'readiness' })}
-      recovery={recoveryUi}
-      onRecovery={() => setScreen({ kind: 'recovery', returnTo: 'home' })}
-      onPractice={() => {
-        setScreen({ kind: 'practice' });
-      }}
-      onCreateGame={() => setScreen({ kind: 'create' })}
-      onStartManualGame={createManualGame}
-      onEditManualGame={(initialInput) => setScreen({ kind: 'create', initialInput })}
-      onOpenRoom={() => setScreen({ kind: 'room' })}
-      onConnect={async (baseUrl): Promise<ControlOpenResult> => {
-        const opened = await openControl(baseUrl);
-        if (opened.ok) {
-          setPendingBaseUrl(baseUrl);
-          setScreen({
-            kind: 'pairing',
-            initialConnection: opened.value,
-            returnTo: pairedRoom ? 'room' : 'home',
-          });
-        }
-        return opened;
-      }}
-      onPairingLaunch={beginPairingLaunch}
-      onOpenPackage={async (packageValue, attempt) => {
-        await startFromPackage(packageValue, { connected: false, attempt });
-      }}
-      onOpenBackup={restoreQbsheetBackup}
-      onOpenRecord={async (record) => {
-        await openRecord(record);
-      }}
-      onRetryResult={retryResult}
-      canRetryResult={canRetryResult}
-      onFindExisting={(identity) => store.findByIdentity(identity)}
-    />
+    <>
+      {directorRoom.state.status !== 'none' && (
+        <div className="director-room-bar">
+          <span>
+            {directorRoom.state.room
+              ? `This device scores ${directorRoom.state.room.room} at ${directorRoom.state.room.tournament}.`
+              : 'This device is joining a tournament room.'}
+          </span>
+          <button type="button" className="shell-button" onClick={() => setScreen({ kind: 'director-room' })}>
+            Open the room
+          </button>
+        </div>
+      )}
+      <WelcomeScreen
+        records={records}
+        unreadable={unreadable}
+        notice={notice}
+        durable={store.durable}
+        storageDegraded={storageDegraded}
+        storageError={storageError}
+        operatorName={operatorName}
+        onOperatorNameChange={updateOperatorName}
+        pairedRoom={pairedRoom}
+        settingsConnection={settingsConnection}
+        pairingProtection={pairingProtection}
+        onForgetPairing={forgetPairing}
+        onResetDevicePreferences={resetDevicePreferences}
+        practiceInProgress={(loadGame(practiceGameKey)?.events.length ?? 0) > 0}
+        onReadiness={() => setScreen({ kind: 'readiness' })}
+        recovery={recoveryUi}
+        onRecovery={() => setScreen({ kind: 'recovery', returnTo: 'home' })}
+        onPractice={() => {
+          setScreen({ kind: 'practice' });
+        }}
+        onCreateGame={() => setScreen({ kind: 'create' })}
+        onDeleteGame={deleteGame}
+        onStartManualGame={createManualGame}
+        onEditManualGame={(initialInput) => setScreen({ kind: 'create', initialInput })}
+        onOpenRoom={() => setScreen({ kind: 'room' })}
+        onConnect={async (baseUrl): Promise<ControlOpenResult> => {
+          const opened = await openControl(baseUrl);
+          if (opened.ok) {
+            setPendingBaseUrl(baseUrl);
+            setScreen({
+              kind: 'pairing',
+              initialConnection: opened.value,
+              returnTo: pairedRoom ? 'room' : 'home',
+            });
+          }
+          return opened;
+        }}
+        onPairingLaunch={beginPairingLaunch}
+        onOpenPackage={async (packageValue, attempt) => {
+          await startFromPackage(packageValue, { connected: false, attempt });
+        }}
+        onOpenBackup={restoreQbsheetBackup}
+        onOpenRecord={async (record) => {
+          await openRecord(record);
+        }}
+        onRetryResult={retryResult}
+        canRetryResult={canRetryResult}
+        onFindExisting={(identity) => store.findByIdentity(identity)}
+      />
+    </>
   );
 }

@@ -213,11 +213,11 @@ describe('recent games retry concurrency', () => {
     const onDownload = vi.fn(() => false);
     render(<RecentGames records={[gameRecord()]} onDownload={onDownload} canRetry={() => false} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('That QBJ file could not be produced.');
+    fireEvent.click(screen.getByRole('button', { name: 'Download game file' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('That game file could not be made.');
 
     onDownload.mockReturnValue(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download game file' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

@@ -1,0 +1,74 @@
+/*
+ * Room for a finger.
+ *
+ * Every control on a touch screen is at least this tall, in one place, so a new one is not forgotten.
+ * With a mouse nothing here applies. `:root` lets these win over files that load later.
+ */
+@media (pointer: coarse) {
+  :root {
+    --touch: 44px;
+  }
+
+  :root
+    :is(
+      .shell-button,
+      .shell-back,
+      .welcome-greeting-link,
+      .recent-download,
+      .manual-advanced-summary,
+      .practice-text-button,
+      .practice-icon-button,
+      .scorer-text-action,
+      .scorer-choice,
+      .scorer-action,
+      .scorer-menu-item,
+      .scorer-layout-option,
+      .scorer-notice-more,
+      .scorer-notice-dismiss,
+      .scorer-replacement-choice,
+      .scorer-question-disclosure,
+      .scorer-rail-open,
+      .scorer-nobuzz,
+      .settings-inline-action,
+      .recovery-source-action,
+      .practice-coach-tabs button
+    ) {
+    min-height: var(--touch);
+  }
+
+  /* Only the ones that are a single mark. A minimum width on a worded button lets it shrink past its words. */
+  :root :is(.scorer-dialog-close, .scorer-notice-dismiss, .practice-icon-button) {
+    min-width: var(--touch);
+  }
+
+  :root
+    :is(.scorer, dialog, .app-shell)
+    :is(select, input:not([type='checkbox'], [type='radio'], [type='file'])) {
+    min-height: var(--touch);
+  }
+
+  :root .welcome-shell summary {
+    padding-block: 12px;
+  }
+
+  /* These sit inside a line of text, so the area around them grows and the line does not. */
+  :root :is(.help-tooltip-trigger, .scorer-conn) {
+    position: relative;
+  }
+
+  :root :is(.help-tooltip-trigger, .scorer-conn)::before {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, var(--touch));
+    height: var(--touch);
+    content: '';
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* A phone on its side is short, and the scoresheet needs the height more. */
+@media (pointer: coarse) and (max-height: 480px) {
+  :root {
+    --touch: 36px;
+  }
+}

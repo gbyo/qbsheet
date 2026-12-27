@@ -6,8 +6,10 @@
  * used to replace the selected background while leaving the selected foreground in place. That
  * produced white-on-nearly-white text in the light theme.
  */
-.scorer-choice.is-selected:hover:not(:disabled) {
-  color: var(--room-on-accent);
-  background: var(--room-accent-hover);
-  border-color: var(--room-accent-hover);
+@media (hover: hover) {
+  .scorer-choice.is-selected:hover:not(:disabled) {
+    color: var(--room-on-accent);
+    background: var(--room-accent-hover);
+    border-color: var(--room-accent-hover);
+  }
 }

@@ -20,7 +20,6 @@ import { IScorekeeperFormat } from '../src/scoring/ScorekeeperFormat';
 import scoringRulesToScorekeeperFormat from './rules';
 import { CommonRuleSets, ScoringRules } from './rules';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { rememberScoringLayoutChoice } from '../src/scorer/scoringLayoutPrompt';
 import { RoomConnectionState } from '../src/app/ConnectionState';
 import { IRoomProcedure, roomProcedureVersion } from '../src/scoring/RoomProcedure';
 import { substitutionSentence } from '../src/scorer/StartingLineupPrompt';
@@ -55,7 +54,6 @@ function renderScorer(
 ) {
   gameCounter += 1;
   gameKey = `lineup-game-${gameCounter}`;
-  rememberScoringLayoutChoice(gameKey);
   render(
     <ScorerHost
       gameKey={gameKey}
@@ -241,8 +239,8 @@ describe('who is starting', () => {
     openPlayers();
     const lineup = screen.getByLabelText('Ninety Six lineup');
     // Sarah started on the bench, so the tossup she was not on the floor for is not hers.
-    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('0 TUH');
-    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('1 TUH');
+    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('0 tossups');
+    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('1 tossup');
   });
 
   test('a newly added player appears immediately, stays unselected, and can then be chosen to start', () => {
@@ -440,9 +438,9 @@ describe('one player for another', () => {
 
     openPlayers();
     lineup = screen.getByLabelText('Ninety Six lineup');
-    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('1 TUH');
-    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('2 TUH');
-    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('1 TUH');
+    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('1 tossup');
+    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('2 tossups');
+    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('1 tossup');
   });
 
   test('a full team lets a bench player start a replacement flow', () => {
@@ -452,7 +450,7 @@ describe('one player for another', () => {
     openPlayers();
     const lineup = screen.getByLabelText('Ninety Six lineup');
     const benchRow = within(lineup).getByText('Jordan Hall').closest('li') as HTMLElement;
-    fireEvent.click(within(benchRow).getByText('Replace…'));
+    fireEvent.click(within(benchRow).getByText('Put in'));
     expect(within(lineup).getByText('Put Jordan Hall in')).toBeTruthy();
     expect(within(lineup).getByText('Replace:')).toBeTruthy();
     fireEvent.click(within(lineup).getByText('Sarah Jones'));
@@ -591,9 +589,9 @@ describe('the Sub button on a player row', () => {
 
     openPlayers();
     const lineup = screen.getByLabelText('Ninety Six lineup');
-    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('1 TUH');
-    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('2 TUH');
-    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('1 TUH');
+    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('1 tossup');
+    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('2 tossups');
+    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('1 tossup');
   });
 });
 
@@ -924,7 +922,7 @@ describe('a substitution landing in a seat', () => {
 
     openPlayers();
     const lineup = screen.getByLabelText('Ninety Six lineup');
-    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('1 TUH');
-    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('0 TUH');
+    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('1 tossup');
+    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('0 tossups');
   });
 });

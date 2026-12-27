@@ -59,8 +59,8 @@ type SettingsView =
   | 'advanced'
   | 'reset';
 
-function dialogTitle(view: SettingsView, firstRun: boolean): string {
-  if (view === 'scorekeeper') return firstRun ? 'Who is scoring?' : 'Scorekeeper';
+function dialogTitle(view: SettingsView): string {
+  if (view === 'scorekeeper') return 'Your name';
   if (view === 'appearance') return 'Appearance';
   if (view === 'shortcuts') return 'Keyboard shortcuts';
   if (view === 'connection') return 'Tournament connection';
@@ -89,7 +89,7 @@ function recoverySummary(
   externalBackup: IExternalBackupStatus,
 ): string {
   const local = localCheckpointStateLabel(localCheckpoints.state);
-  if (externalBackup.state === 'unsupported') return local;
+  if (externalBackup.state === 'unsupported' || externalBackup.state === 'not-configured') return local;
   if (externalBackup.state === 'ready') {
     return `${local} · ${safeRecoveryFolderName(externalBackup.folderName)}`;
   }
@@ -219,7 +219,6 @@ export default function SettingsDialog(props: {
   onChangeTournament?: () => void;
   onClose: () => void;
   initialView?: Extract<SettingsView, 'settings' | 'scorekeeper'>;
-  firstRun?: boolean;
 }) {
   const {
     operatorName,
@@ -233,7 +232,6 @@ export default function SettingsDialog(props: {
     onChangeTournament,
     onClose,
     initialView = 'settings',
-    firstRun = false,
   } = props;
   const [view, setView] = useState<SettingsView>(initialView);
   const [draft, setDraft] = useState(operatorName);
@@ -265,7 +263,7 @@ export default function SettingsDialog(props: {
   };
 
   const leaveScorekeeper = () => {
-    if (firstRun || !scorekeeperReturnsToSettings) onClose();
+    if (!scorekeeperReturnsToSettings) onClose();
     else setView('settings');
   };
 
@@ -324,7 +322,7 @@ export default function SettingsDialog(props: {
   };
 
   return (
-    <NativeDialog title={dialogTitle(view, firstRun)} onClose={onClose} className="settings-dialog">
+    <NativeDialog title={dialogTitle(view)} onClose={onClose} className="settings-dialog">
       <div ref={body}>
         {view === 'settings' && (
           <>
@@ -336,7 +334,7 @@ export default function SettingsDialog(props: {
 
             <SettingsSection id="settings-general-heading" title="General">
               <SettingsNavigationRow
-                label="Scorekeeper"
+                label="Your name"
                 value={operatorName.trim() === '' ? 'Not set' : operatorName}
                 autofocus
                 onClick={openScorekeeper}
@@ -354,7 +352,7 @@ export default function SettingsDialog(props: {
               <div className="settings-row">
                 <div>
                   <span className="settings-row-label">Keyboard scoring</span>
-                  <span className="settings-row-detail">Optional advanced input method</span>
+                  <span className="settings-row-detail">Score with keys instead of tapping</span>
                 </div>
                 <label className="settings-switch">
                   <input
@@ -382,7 +380,7 @@ export default function SettingsDialog(props: {
               </SettingsSection>
             )}
 
-            <SettingsSection id="settings-data-heading" title={'Data & device'}>
+            <SettingsSection id="settings-data-heading" title="This device">
               <SettingsNavigationRow
                 label="Recovery"
                 value={recoverySummary(localCheckpoints, externalBackup)}
@@ -395,9 +393,6 @@ export default function SettingsDialog(props: {
                   onReadiness();
                 }}
               />
-            </SettingsSection>
-
-            <SettingsSection id="settings-advanced-heading" title="Advanced">
               <SettingsNavigationRow label="Advanced" onClick={() => setView('advanced')} />
             </SettingsSection>
 
@@ -407,13 +402,8 @@ export default function SettingsDialog(props: {
 
         {view === 'scorekeeper' && (
           <form className="operator-identity-form" onSubmit={saveScorekeeper}>
-            <p className="welcome-option-copy">
-              {firstRun
-                ? 'Put your name on this device once and it goes out with every result it sends. You can skip this and set it later in Settings.'
-                : 'This name is stored on this device only.'}
-            </p>
             <label className="shell-label" htmlFor="operator-name">
-              Name (optional)
+              Your name (optional)
             </label>
             <input
               id="operator-name"
@@ -425,13 +415,15 @@ export default function SettingsDialog(props: {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
             />
-            <p className="shell-hint">Included in saved results and connected tournament presence.</p>
+            <p className="shell-hint">
+              Sent with your results, so the director knows who kept score. Kept only on this device.
+            </p>
             <div className="shell-modal-actions">
               <button type="submit" className="shell-button is-primary">
                 Save
               </button>
               <button type="button" className="shell-button" onClick={leaveScorekeeper}>
-                {firstRun ? 'Not now' : 'Cancel'}
+                Cancel
               </button>
             </div>
           </form>

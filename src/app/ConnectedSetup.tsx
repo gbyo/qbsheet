@@ -230,7 +230,7 @@ export default function ConnectedSetup(
       disabled={busy}
     >
       <ControlIcon name="qr" />
-      Scan QR
+      Scan code
     </button>
   );
 

@@ -58,9 +58,11 @@
   cursor: pointer;
 }
 
-.shell-back:hover {
-  color: var(--room-text);
-  text-decoration: underline;
+@media (hover: hover) {
+  .shell-back:hover {
+    color: var(--room-text);
+    text-decoration: underline;
+  }
 }
 
 .readiness-summary {
@@ -75,7 +77,7 @@
 }
 
 .readiness-summary strong {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 
 .readiness-summary span {
@@ -124,7 +126,7 @@
   border-radius: 50%;
   color: var(--room-muted);
   font-size: 0.8125rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 18px;
   text-align: center;
 }
@@ -216,6 +218,6 @@
 .readiness-build {
   margin: 6px 0 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }

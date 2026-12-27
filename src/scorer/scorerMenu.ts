@@ -109,6 +109,8 @@ export interface IScorerMenuInput {
   print: () => void;
   /** Shared redo route; the desktop footer still owns the always-visible button. */
   onRedo?: () => void;
+  /** Goes back to where the game was opened from. The game stays saved. */
+  onLeave?: () => void;
   /** Opens the ordinary export dialog when the scorer host provides it. */
   openExport?: () => void;
 }
@@ -137,6 +139,7 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
     downloadLegacyQbj,
     print,
     onRedo,
+    onLeave,
     openExport,
     tournamentControlled = false,
   } = input;
@@ -149,7 +152,7 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
       // Named for what it does rather than for the state it is in, and stating the current state
       // after it, because a menu entry that reads "Keyboard scoring" tells nobody whether it is on.
       label: keyboardEnabled ? 'Keyboard scoring: on' : 'Keyboard scoring: off',
-      icon: 'game',
+      icon: 'settings',
       onSelect: () => setKeyboardEnabled(!keyboardEnabled),
     },
     {
@@ -162,7 +165,7 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
        * changes it, which is the one shape of toggle nobody can read at speed.
        */
       label: 'Scoring layout…',
-      icon: 'game',
+      icon: 'settings',
       onSelect: () => openDialog('scoring-layout'),
     },
     { label: 'Notes', icon: 'note', onSelect: () => openDialog('notes'), disabled: submitting },
@@ -253,7 +256,7 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
 
   /** Going back over what is already written. */
   const review: IGameMenuItem[] = [
-    { label: 'Full scoresheet review', icon: 'review', onSelect: openReview, disabled: submitting },
+    { label: 'Review every question', icon: 'review', onSelect: openReview, disabled: submitting },
   ];
   if (phase.kind === 'tossup' || phase.kind === 'bonus') {
     review.push({
@@ -272,8 +275,8 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
 
   /** Getting the game off this device, or back on to it. */
   const file: IGameMenuItem[] = openExport
-    ? [{ label: 'Export / backup…', icon: 'download', onSelect: openExport }]
-    : [{ label: 'Download QBJ backup', icon: 'download', onSelect: downloadQbjBackup }];
+    ? [{ label: 'Save a copy…', icon: 'download', onSelect: openExport }]
+    : [{ label: 'Download a backup', icon: 'download', onSelect: downloadQbjBackup }];
   // Keep the direct entries as a compatibility fallback for hosts that have not yet adopted the
   // export dialog. Once `openExport` is supplied, all forms live behind that one deliberate action.
   if (canDownloadForms && !openExport) {
@@ -283,7 +286,7 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
     file.push({ label: 'Download legacy match-only QBJ', icon: 'download', onSelect: downloadLegacyQbj });
   }
   file.push({
-    label: 'Recover from QBJ',
+    label: 'Restore from a saved file',
     icon: 'upload',
     onSelect: () => openDialog('recovery'),
     disabled: submitting,
@@ -333,8 +336,12 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
     });
   }
 
+  const leaving: IGameMenuItem[] = onLeave
+    ? [{ label: 'Leave and finish later', icon: 'leave', onSelect: onLeave, disabled: submitting }]
+    : [];
+
   return joinMenuGroups(
-    [general, round, review, file, between, ending],
-    ['GAME', 'ROUND', 'REVIEW', 'FILES', 'BREAK', 'END GAME'],
+    [general, round, review, file, between, leaving, ending],
+    ['This game', 'Round', 'Review', 'Files', 'Break', 'Leave', 'End the game'],
   );
 }

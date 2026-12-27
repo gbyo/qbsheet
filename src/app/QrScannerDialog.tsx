@@ -11,7 +11,7 @@
  *
  * # The camera is opened by the press that opened this dialog
  *
- * This component only exists after somebody pressed Scan QR, so mounting it *is* the user gesture,
+ * This component only exists after somebody pressed Scan code, so mounting it *is* the user gesture,
  * which is what a browser wants to see before it prompts for camera permission. Nothing probes for a
  * camera before that, and a device that never opens this dialog is never asked.
  *
@@ -193,7 +193,7 @@ export default function QrScannerDialog(props: {
 
   return (
     <NativeDialog
-      title="Scan tournament QR code"
+      title="Scan the code"
       onClose={onClose}
       className="qr-dialog"
       bodyClassName="qr-dialog-body"

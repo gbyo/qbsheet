@@ -187,75 +187,50 @@ export default function ScorerNoticeCenter(props: { notices: IScorerNotice[] }) 
     return () => window.clearTimeout(timer);
   }, [activeDuration, activeKey, dismiss, paused]);
 
-  const hiddenIssueCount = unresolved.filter((notice) => noticeKey(notice) !== activeKey).length;
-  const showIssues = unresolved.length > 0 && (active === undefined || hiddenIssueCount > 0);
+  const otherCount = unresolved.filter((notice) => noticeKey(notice) !== activeKey).length;
+  const listed = notices.filter((notice) => notice.persistent || noticeKey(notice) === activeKey);
+  const expanded = issuesOpen && otherCount > 0;
 
-  const showNotice = useCallback((notice: IScorerNotice) => {
-    const key = noticeKey(notice);
-    setDismissed((current) => {
-      if (!current[key]) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
-    });
-    setIssuesOpen(false);
-  }, []);
+  if (!active && unresolved.length === 0) return null;
 
-  if (!active && !showIssues) return null;
-
-  const compact = active === undefined;
+  const messages = (count: number) => (count === 1 ? 'message' : 'messages');
+  const compact = active === undefined && !expanded;
 
   return (
-    <section
-      className={`scorer-notice-region${compact ? ' is-compact' : ''}`}
-      aria-label="Game status"
-      style={compact ? { minHeight: 'auto', padding: '4px 16px' } : undefined}
-    >
-      {active && (
-        <div className="scorer-notice-slot">
-          <NoticeSurface notice={active} onDismiss={dismiss} onHoverChange={setPaused} />
-        </div>
+    <section className={`scorer-notice-region${compact ? ' is-compact' : ''}`} aria-label="Game status">
+      {expanded ? (
+        <ul id="scorer-notice-list" className="scorer-notice-list" aria-label="Messages">
+          {listed.map((notice) => (
+            <li key={noticeKey(notice)}>
+              <NoticeSurface
+                notice={dismissed[noticeKey(notice)] ? { ...notice, dismissible: false } : notice}
+                onDismiss={dismiss}
+                onHoverChange={setPaused}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        active && (
+          <div className="scorer-notice-slot">
+            <NoticeSurface notice={active} onDismiss={dismiss} onHoverChange={setPaused} />
+          </div>
+        )
       )}
-      {showIssues && (
+      {otherCount > 0 && (
         <button
           type="button"
-          className="scorer-notice-issues"
-          aria-expanded={issuesOpen}
-          aria-controls="scorer-notice-issues-view"
-          onClick={() => setIssuesOpen((current) => !current)}
-          style={compact ? { position: 'static', display: 'block', marginLeft: 'auto' } : undefined}
+          className="scorer-notice-more"
+          aria-expanded={expanded}
+          aria-controls="scorer-notice-list"
+          onClick={() => setIssuesOpen(!expanded)}
         >
-          {active ? `${hiddenIssueCount} more` : `Issues ${unresolved.length}`}
+          {expanded
+            ? 'Show less'
+            : active
+              ? `${otherCount} more ${messages(otherCount)}`
+              : `${otherCount} ${messages(otherCount)}`}
         </button>
-      )}
-      {issuesOpen && (
-        <div id="scorer-notice-issues-view" className="scorer-notice-issues-view" aria-label="Open issues">
-          <ul>
-            {unresolved.map((notice) => {
-              const key = noticeKey(notice);
-              const hidden = Boolean(dismissed[key]);
-              return (
-                <li key={key} className={hidden ? 'is-dismissed' : undefined}>
-                  <span className={`scorer-notice-issue-mark is-${notice.tone}`} aria-hidden="true" />
-                  <span className="scorer-notice-issue-copy">
-                    <strong>{notice.title ?? notice.message ?? 'Issue'}</strong>
-                    {notice.title && notice.message && <span>{notice.message}</span>}
-                    {notice.body && <span>{notice.body}</span>}
-                  </span>
-                  {hidden ? (
-                    <button type="button" className="scorer-text-action" onClick={() => showNotice(notice)}>
-                      Show notice
-                    </button>
-                  ) : (
-                    <button type="button" className="scorer-text-action" onClick={() => dismiss(notice)}>
-                      Dismiss
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
       )}
     </section>
   );

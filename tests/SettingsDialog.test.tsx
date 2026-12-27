@@ -8,9 +8,7 @@ import {
   operatorNameAskedStorageKey,
   operatorNameStorageKey,
   readOperatorName,
-  readOperatorNameAsked,
   writeOperatorName,
-  writeOperatorNameAsked,
 } from '../src/app/OperatorIdentity';
 import SettingsDialog from '../src/app/SettingsDialog';
 import {
@@ -149,23 +147,21 @@ beforeEach(() => {
 
 describe('homepage Settings entry and scorekeeper identity', () => {
   test('the cog opens Settings instead of the old single-purpose editor', async () => {
-    writeOperatorNameAsked();
     await openApp();
 
     const dialog = await openSettings();
     expect(within(dialog).getByText('Scoring')).toBeInTheDocument();
-    expect(within(dialog).getByText('Data & device')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: 'Scorekeeper' })).toBeNull();
+    expect(within(dialog).getByText('This device')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Your name' })).toBeNull();
   });
 
   test('the root is a summary and a set of doors, with the detail behind them rather than on it', async () => {
     writeOperatorName('Gibson Bell');
-    writeOperatorNameAsked();
     await openApp();
 
     const dialog = await openSettings();
     for (const name of [
-      'Scorekeeper Gibson Bell',
+      'Your name Gibson Bell',
       'Appearance Match device · Standard',
       'Recovery Protected',
       'Check this device',
@@ -185,23 +181,21 @@ describe('homepage Settings entry and scorekeeper identity', () => {
     expect(within(dialog).queryByRole('button', { name: 'Reset device preferences…' })).toBeNull();
   });
 
-  test('the Scorekeeper row is the whole target, and still the one focus lands on', async () => {
-    writeOperatorNameAsked();
+  test('the name row is the whole target, and still the one focus lands on', async () => {
     await openApp();
 
     const dialog = await openSettings();
-    const row = within(dialog).getByRole('button', { name: 'Scorekeeper Not set' });
+    const row = within(dialog).getByRole('button', { name: 'Your name Not set' });
     expect(row).toHaveFocus();
     // Not a label with a small button beside it.
     expect(within(dialog).queryByRole('button', { name: 'Set name' })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Edit' })).toBeNull();
 
     fireEvent.click(row);
-    expect(screen.getByRole('dialog', { name: 'Scorekeeper' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Your name' })).toBeInTheDocument();
   });
 
   test('practice stays on the homepage and is not hidden in Settings', async () => {
-    writeOperatorNameAsked();
     await openApp();
 
     expect(screen.getByRole('button', { name: 'Practice scoring' })).toBeInTheDocument();
@@ -218,40 +212,28 @@ describe('homepage Settings entry and scorekeeper identity', () => {
     expect(within(dialog).queryByRole('button', { name: 'Practice scoring' })).toBeNull();
   });
 
-  test('a never-asked device still asks once, while an unfinished game keeps Resume in front', async () => {
+  test('a new device is not stopped to ask for a name; the homepage offers it', async () => {
     await openApp();
-    expect(await screen.findByRole('dialog', { name: 'Who is scoring?' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
-    expect(readOperatorNameAsked()).toBe(true);
-
-    cleanup();
-    await openApp();
-    expect(screen.queryByRole('dialog', { name: 'Who is scoring?' })).toBeNull();
-
-    cleanup();
-    window.localStorage.removeItem(operatorNameAskedStorageKey);
-    await seedGame();
-    await openApp();
-    expect(await screen.findByText('Unfinished game')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: 'Who is scoring?' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add your name' }));
+    expect(screen.getByRole('dialog', { name: 'Your name' })).toBeInTheDocument();
   });
 
   test('Not you opens the scorekeeper editor directly; Cancel does not mutate and Save updates the greeting', async () => {
     writeOperatorName('Gibson Bell');
-    writeOperatorNameAsked();
     await openApp();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Not you?' }));
-    let dialog = screen.getByRole('dialog', { name: 'Scorekeeper' });
-    const input = within(dialog).getByRole('textbox', { name: 'Name (optional)' });
+    let dialog = screen.getByRole('dialog', { name: 'Your name' });
+    const input = within(dialog).getByRole('textbox', { name: 'Your name (optional)' });
     fireEvent.change(input, { target: { value: 'Half typed' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(readOperatorName()).toBe('Gibson Bell');
     expect(screen.getByText('Hello, Gibson.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Not you?' }));
-    dialog = screen.getByRole('dialog', { name: 'Scorekeeper' });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Name (optional)' }), {
+    dialog = screen.getByRole('dialog', { name: 'Your name' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Your name (optional)' }), {
       target: { value: 'Jamie Rivera' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -318,7 +300,6 @@ describe('shared keyboard preference and generic reference', () => {
   });
 
   test('the existing in-game Game menu reads and changes the same Settings preference', async () => {
-    writeOperatorNameAsked();
     await openApp();
     const dialog = await openSettings();
     fireEvent.click(within(dialog).getByRole('switch', { name: 'Keyboard scoring' }));
@@ -380,7 +361,6 @@ describe('appearance and text size', () => {
 
 describe('tournament connection safety', () => {
   test('the section appears only when paired and App exposes only a sanitized address', async () => {
-    writeOperatorNameAsked();
     await openApp();
     let dialog = await openSettings();
     expect(within(dialog).queryByText('Tournament connection')).toBeNull();
@@ -420,7 +400,6 @@ describe('tournament connection safety', () => {
   });
 
   test('forget requires confirmation, clears pairing immediately, and leaves all games intact', async () => {
-    writeOperatorNameAsked();
     const saved = await seedGame({ completed: true });
     rememberConnection({ sessionId: undefined, sessionToken: undefined });
     await openApp();
@@ -452,7 +431,6 @@ describe('tournament connection safety', () => {
   });
 
   test('forget is blocked while an unfinished connected game still depends on this pairing', async () => {
-    writeOperatorNameAsked();
     const unfinished = await seedGame({ connected: true });
     rememberConnection({ gameRecordId: unfinished.id });
     await openApp();
@@ -472,7 +450,6 @@ describe('tournament connection safety', () => {
   });
 
   test('an unreadable game named by the connection still protects the pairing', async () => {
-    writeOperatorNameAsked();
     const saved = await seedGame({ connected: true });
     const records = await openRecordStore<IStoredGameRecord>();
     await records.put({ ...saved, version: gameRecordVersion + 99 });
@@ -494,7 +471,6 @@ describe('tournament connection safety', () => {
 
 describe('device navigation, reset, build identity, and dialog behavior', () => {
   test('device readiness is only available from Settings', async () => {
-    writeOperatorNameAsked();
     await openApp();
     expect(screen.queryByRole('button', { name: 'Check this device' })).toBeNull();
 
@@ -508,7 +484,6 @@ describe('device navigation, reset, build identity, and dialog behavior', () => 
 
   test('reset is confirmed, clears only device preferences live, preserves games and retry capability, and restores first-run on reload', async () => {
     writeOperatorName('Gibson Bell');
-    writeOperatorNameAsked();
     setKeyboardEnabled(true);
     const saved = await seedGame({ connected: true, completed: true });
     const store = new GameStore(await openRecordStore<IStoredGameRecord>());
@@ -545,7 +520,6 @@ describe('device navigation, reset, build identity, and dialog behavior', () => 
     expect(window.localStorage.getItem(operatorNameStorageKey)).toBeNull();
     expect(window.localStorage.getItem(operatorNameAskedStorageKey)).toBeNull();
     expect(window.localStorage.getItem(connectionStorageKey)).toBeNull();
-    expect(readOperatorNameAsked()).toBe(false);
     expect(keyboardEnabled()).toBe(false);
     expect(screen.queryByRole('switch', { name: 'Keyboard scoring' })).toBeNull();
     expect(screen.queryByText('Hello, Gibson.')).toBeNull();
@@ -559,12 +533,11 @@ describe('device navigation, reset, build identity, and dialog behavior', () => 
 
     cleanup();
     await openApp();
-    expect(await screen.findByRole('dialog', { name: 'Who is scoring?' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add your name' })).toBeInTheDocument();
   });
 
   test('reset follows the same unfinished connected-game protection and changes nothing when blocked', async () => {
     writeOperatorName('Gibson Bell');
-    writeOperatorNameAsked();
     setKeyboardEnabled(true);
     const unfinished = await seedGame({ connected: true });
     rememberConnection({ gameRecordId: unfinished.id });
@@ -577,7 +550,6 @@ describe('device navigation, reset, build identity, and dialog behavior', () => 
     expect(within(confirmation).getByRole('button', { name: 'Reset preferences' })).toBeDisabled();
     expect(within(confirmation).getByRole('alert')).toHaveTextContent(/resume and finish/i);
     expect(readOperatorName()).toBe('Gibson Bell');
-    expect(readOperatorNameAsked()).toBe(true);
     expect(keyboardEnabled()).toBe(true);
     expect(readConnection()).not.toBeNull();
     expect((await new GameStore(await openRecordStore<IStoredGameRecord>()).get(unfinished.id))?.id).toBe(
@@ -586,7 +558,6 @@ describe('device navigation, reset, build identity, and dialog behavior', () => 
   });
 
   test('the footer uses the canonical build label, Escape closes, and focus returns to the cog', async () => {
-    writeOperatorNameAsked();
     await openApp();
     const cog = await screen.findByRole('button', { name: 'Settings' });
     cog.focus();
@@ -608,7 +579,7 @@ describe('device navigation, reset, build identity, and dialog behavior', () => 
       />,
     );
     const dialog = screen.getByRole('dialog', { name: 'Settings' });
-    expect(within(dialog).getByRole('button', { name: 'Scorekeeper Not set' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Your name Not set' })).toBeInTheDocument();
     expect(within(dialog).getByRole('switch', { name: 'Keyboard scoring' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Practice scoring' })).toBeNull();

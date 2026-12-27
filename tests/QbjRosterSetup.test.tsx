@@ -68,7 +68,7 @@ describe('a QBJ that names teams but lists no players', () => {
 
     await waitFor(() => expect(screen.queryByText('Rosters needed')).not.toBeInTheDocument());
     await startLineups();
-    await score('Sarah', 'P');
+    await score('Sarah', '+15');
 
     await waitFor(() => {
       expect(screen.getByLabelText('Ninety Six score')).toHaveTextContent('15');
@@ -153,7 +153,7 @@ describe('a QBJ that lists one roster and not the other', () => {
 
     await waitFor(() => expect(screen.queryByText('Players needed')).not.toBeInTheDocument());
     await startLineups();
-    await score('Taylor', 'C');
+    await score('Taylor', '+10');
 
     await waitFor(() => {
       expect(screen.getByLabelText('Ninety Six score')).toHaveTextContent('10');

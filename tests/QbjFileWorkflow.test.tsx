@@ -291,7 +291,7 @@ describe('downloading QBJ during a game', () => {
     const downloads = captureDownloads();
     await openAssignmentAndStart();
 
-    await pressControl('Export / backup…');
+    await pressControl('Save a copy…');
     await pressControl('Download current QBJ');
 
     expect(downloads.files).toHaveLength(1);
@@ -307,7 +307,7 @@ describe('downloading QBJ during a game', () => {
     const downloads = captureDownloads();
     await openAssignmentAndStart();
 
-    await pressControl('Export / backup…');
+    await pressControl('Save a copy…');
     await pressControl('Download current QBJ');
 
     expect(downloads.files[0].name).toBe('R04_Room-204_Ninety-Six_vs_Greenwood.partial.qbj');
@@ -342,7 +342,7 @@ describe('downloading QBJ during a game', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     });
 
-    await pressControl('Export / backup…');
+    await pressControl('Save a copy…');
     await pressControl('Download QBSheet backup');
 
     expect(downloads.files).toHaveLength(1);
@@ -360,7 +360,7 @@ describe('downloading QBJ during a game', () => {
     const downloads = captureDownloads();
     await openAssignmentAndStart();
 
-    await pressControl('Export / backup…');
+    await pressControl('Save a copy…');
     await pressControl('Download legacy match-only QBJ');
 
     const written = JSON.parse(downloads.files[0].contents);
@@ -372,7 +372,7 @@ describe('downloading QBJ during a game', () => {
     const downloads = captureDownloads();
     await openAssignmentAndStart();
 
-    await pressControl('Export / backup…');
+    await pressControl('Save a copy…');
     await pressControl('Download current QBJ');
 
     const contents = downloads.files[0].contents.toLowerCase();
@@ -443,7 +443,7 @@ describe('a QBJ with no scoring rules', () => {
     });
     // A real game begins at the starting-lineup prompt; the scoring buttons are behind it.
     await startLineups();
-    await score('Sarah', 'C');
+    await score('Sarah', '+12');
 
     // A converted tossup is worth what was typed in, which means the entered rules went through the
     // same mapping an imported ScoringRules object does.

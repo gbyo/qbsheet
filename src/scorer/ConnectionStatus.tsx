@@ -146,7 +146,7 @@ export default function ScorerBanners(props: {
             again when the game ends.
           </span>
           <button type="button" className="scorer-text-action" onClick={onDownload}>
-            Download QBJ backup
+            Download a backup
           </button>
         </div>
       )}
@@ -158,7 +158,7 @@ export default function ScorerBanners(props: {
             ends.
           </span>
           <button type="button" className="scorer-text-action" onClick={onDownload}>
-            Download QBJ backup
+            Download a backup
           </button>
         </div>
       )}
@@ -177,7 +177,7 @@ export default function ScorerBanners(props: {
           ))}
           {alert.offerDownload && (
             <button type="button" className="scorer-text-action" onClick={onDownload}>
-              Download QBJ backup
+              Download a backup
             </button>
           )}
         </div>
@@ -187,7 +187,7 @@ export default function ScorerBanners(props: {
           <strong>Offline — keep scoring.</strong>
           <span>{offlineBody(recovery)}</span>
           <button type="button" className="scorer-text-action" onClick={onDownload}>
-            Download QBJ backup
+            Download a backup
           </button>
         </div>
       )}
@@ -313,7 +313,7 @@ export function ConnectionDetailDialog(props: {
       <ConnectionTimelineList entries={timeline} />
       <div className="scorer-complete-actions">
         <button type="button" className="scorer-action" onClick={onDownload}>
-          Download QBJ backup
+          Download a backup
         </button>
       </div>
     </ScorerDialog>

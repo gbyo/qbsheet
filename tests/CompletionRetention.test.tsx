@@ -60,7 +60,7 @@ async function finishGame(): Promise<void> {
 
 /** Take the file game through the download its handoff requires, which is what unlocks the screen. */
 async function handOverTheFile(): Promise<void> {
-  await press('Download QBJ');
+  await press('Download game file');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled());
 }
 
@@ -79,7 +79,7 @@ describe('correcting a finished result', () => {
     await press('Correct result');
 
     // The scorer, holding the same events rather than a new game at zero.
-    expect(await screen.findByRole('heading', { name: 'Confirm the result' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Check the final score' })).toBeInTheDocument();
     const reopened = screen.getByLabelText('Final score');
     await waitFor(() => expect(within(reopened).getByText('Ninety Six A')).toBeInTheDocument());
     expect(
@@ -103,7 +103,7 @@ describe('what a finished game survives', () => {
     // The download did not consume the record, and the QBJ is still offered for the downloads
     // folder somebody is about to clear.
     const details = await openGameDetails();
-    expect(within(details).getByRole('button', { name: 'Download QBJ again' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'Download again' })).toBeInTheDocument();
     await press('Close dialog');
 
     await press('Done');

@@ -44,10 +44,8 @@
 }
 
 .scorer-layout-bar-label {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -88,8 +86,10 @@
   cursor: pointer;
 }
 
-.scorer-layout-option:hover:not(.is-selected) {
-  color: var(--room-text);
+@media (hover: hover) {
+  .scorer-layout-option:hover:not(.is-selected) {
+    color: var(--room-text);
+  }
 }
 
 /* Weight and a raised surface, not colour alone: the state has to survive a monochrome screen. */
@@ -132,8 +132,10 @@
   cursor: pointer;
 }
 
-.scorer-layout-card:hover {
-  border-color: var(--room-accent);
+@media (hover: hover) {
+  .scorer-layout-card:hover {
+    border-color: var(--room-accent);
+  }
 }
 
 .scorer-layout-card.is-selected {
@@ -157,12 +159,12 @@
 }
 
 .scorer-layout-card .scorer-layout-option-name {
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
 .scorer-layout-card-tagline {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--room-accent);
 }
@@ -387,9 +389,11 @@
   cursor: pointer;
 }
 
-.scorer-table-player:hover:not(:disabled) {
-  border-color: var(--room-accent);
-  color: var(--room-accent);
+@media (hover: hover) {
+  .scorer-table-player:hover:not(:disabled) {
+    border-color: var(--room-accent);
+    color: var(--room-accent);
+  }
 }
 
 .scorer-table-player:focus-visible {
@@ -469,9 +473,11 @@
   touch-action: pan-x;
 }
 
-.scorer-table-player.is-arranging:hover {
-  border-color: var(--room-accent);
-  color: var(--room-text);
+@media (hover: hover) {
+  .scorer-table-player.is-arranging:hover {
+    border-color: var(--room-accent);
+    color: var(--room-text);
+  }
 }
 
 /* Lifted, and above everything it is being carried past. */
@@ -518,14 +524,22 @@
   opacity: 0;
 }
 
-.scorer-table-seat:hover .scorer-table-nudge,
 .scorer-table-seat:focus-within .scorer-table-nudge {
   opacity: 1;
 }
+@media (hover: hover) {
+  .scorer-table-seat:hover .scorer-table-nudge {
+    opacity: 1;
+  }
+}
 
-.scorer-table-seat:hover .scorer-table-nudge-action,
 .scorer-table-seat:focus-within .scorer-table-nudge-action {
   pointer-events: auto;
+}
+@media (hover: hover) {
+  .scorer-table-seat:hover .scorer-table-nudge-action {
+    pointer-events: auto;
+  }
 }
 
 .scorer-table-nudge.is-hidden {
@@ -546,7 +560,7 @@
   min-height: 32px;
   padding: 0;
   font: inherit;
-  font-size: 1rem;
+  font-size: 1.125rem;
   line-height: 1;
   color: var(--room-accent);
   background: var(--room-surface);
@@ -581,7 +595,7 @@
  * eye is looking for — but it is also the key the keyboard layer addresses, so it is always there.
  */
 .scorer-table-player-seat {
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   color: var(--room-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -590,7 +604,7 @@
   min-width: 0;
   overflow: hidden;
   font-size: 0.9375rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -641,7 +655,7 @@
 
 .scorer-ruling-picker-title {
   margin: 0 0 8px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--room-muted);
   overflow: hidden;
@@ -674,9 +688,11 @@
   cursor: pointer;
 }
 
-.scorer-ruling-choice:hover {
-  border-color: var(--room-accent);
-  color: var(--room-accent);
+@media (hover: hover) {
+  .scorer-ruling-choice:hover {
+    border-color: var(--room-accent);
+    color: var(--room-accent);
+  }
 }
 
 .scorer-ruling-choice:focus-visible {
@@ -689,26 +705,30 @@
   color: var(--room-error);
 }
 
-.scorer-ruling-choice.is-neg:hover {
-  border-color: var(--room-error);
-  color: var(--room-error);
-  background: var(--room-error-bg);
+@media (hover: hover) {
+  .scorer-ruling-choice.is-neg:hover {
+    border-color: var(--room-error);
+    color: var(--room-error);
+    background: var(--room-error-bg);
+  }
 }
 
 .scorer-ruling-choice-value {
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 
 .scorer-ruling-choice-name {
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
   line-height: 1.1;
 }
 
-.scorer-ruling-choice:hover .scorer-ruling-choice-name {
-  color: inherit;
+@media (hover: hover) {
+  .scorer-ruling-choice:hover .scorer-ruling-choice-name {
+    color: inherit;
+  }
 }
 
 /* #region Motion
@@ -884,12 +904,15 @@
 }
 
 @media (max-width: 560px) {
+  /* Two by two, so nobody is off the edge of the screen. */
   .scorer-table-seats {
-    grid-auto-columns: minmax(104px, 1fr);
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
   }
 
   [data-orientation='down'] .scorer-table-seats {
-    grid-auto-columns: auto;
+    grid-template-columns: 1fr;
   }
 
   /*

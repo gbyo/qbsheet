@@ -100,8 +100,10 @@
     opacity var(--room-motion-fast) var(--room-ease-standard);
 }
 
-:where(.shell-back, .scorer-text-action, .scorer-sync-action):hover {
-  opacity: 0.78;
+@media (hover: hover) {
+  :where(.shell-back, .scorer-text-action, .scorer-sync-action):hover {
+    opacity: 0.78;
+  }
 }
 
 /* Content that appears in response to an action enters from only a few pixels away. */

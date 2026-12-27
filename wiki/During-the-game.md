@@ -193,7 +193,7 @@ QBSheet says this in **Full scoresheet review**. You have two answers:
 A protest can stop play. The room procedure decides when.
 
 1. Select **Flag** in the footer.
-2. Select **Protest / disputed ruling**.
+2. Select **Protest a ruling**.
 3. Record the protest.
 
 When an open protest stops play, the tossup button reads **Resolve protest before play**. Resolve the

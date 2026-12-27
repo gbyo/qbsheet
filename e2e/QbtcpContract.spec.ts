@@ -14,8 +14,8 @@
  * replaces. Every `/api/v1` request to the first server is a `404`, and every `/qbtcp/v1` request to
  * the second one is. Neither can be satisfied by a client that guessed.
  */
+import { typeAddress } from './support/connect';
 import { expect, test, type Page } from '@playwright/test';
-import { chooseScoringLayout } from './support/scoringLayout';
 import { assignmentPollIntervalMs } from '../src/app/useConnectedRuntime';
 import {
   ITournamentControl,
@@ -31,8 +31,8 @@ async function pairRoom(page: Page, control: ITournamentControl): Promise<void> 
   await page.goto('/');
   // The address submission itself is the one explicit gesture that starts discovery. The successful
   // connection is carried into the pairing-code step without asking for the same approval twice.
-  await page.locator('#control-address').fill(control.origin);
-  await page.locator('.welcome-connect-form button[type="submit"]').click();
+  await typeAddress(page, control.origin);
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
   await expect(page.getByLabel('Pairing code')).toBeVisible();
   await page.getByLabel('Pairing code').fill(pairingCode);
@@ -53,7 +53,6 @@ async function startAssignedGame(page: Page, round: 4 | 5): Promise<void> {
   await expect(page.locator('.assignment-team').nth(1)).toHaveText(spec.right.name);
   await page.getByRole('button', { name: /^(Start|Resume) scoring$/ }).click();
 
-  await chooseScoringLayout(page);
   const lineup = page.getByRole('heading', { name: 'Starting lineup', exact: true });
   const scoresheet = page.getByText('Tossup 1 of 20', { exact: true });
 
@@ -165,12 +164,12 @@ test.describe('a server that speaks only QBTCP', () => {
     // backup is still one press away behind the single quiet door.
     const next = page.getByRole('button', { name: `Back to ${roomName}` });
     await expect(next).toBeEnabled();
-    await expect(page.getByRole('button', { name: /Download QBJ/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Download game file/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Excel/ })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Game details' }).click();
     const details = page.getByRole('dialog', { name: 'Game details' });
-    await expect(details.getByRole('button', { name: 'Download QBJ backup' })).toBeVisible();
+    await expect(details.getByRole('button', { name: 'Download a backup' })).toBeVisible();
     await expect(details.getByRole('button', { name: 'Download Excel scoresheet' })).toBeVisible();
     await expect(details.getByRole('button', { name: 'Correct result' })).toBeVisible();
     await details.getByRole('button', { name: 'Close dialog' }).click();
@@ -209,7 +208,6 @@ test.describe('a server that speaks only QBTCP', () => {
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(assignmentFor(4))),
     });
-    await chooseScoringLayout(page);
     const lineupHeading = page.getByRole('heading', { name: 'Starting lineup', exact: true });
     if (await lineupHeading.count()) {
       await expect(lineupHeading).toBeVisible();
@@ -250,7 +248,7 @@ test.describe('a server that speaks only QBTCP', () => {
     await startAssignedGame(page, 4);
 
     await page.getByRole('button', { name: 'Flag', exact: true }).click();
-    await page.getByRole('button', { name: 'Question / packet issue', exact: true }).click();
+    await page.getByRole('button', { name: 'Problem with a question', exact: true }).click();
     await page.getByLabel('What happened?').fill('The buzzers cut out in room 204.');
     await page.getByLabel('Ask tournament control to come', { exact: true }).check();
     await page.getByRole('button', { name: 'Save and request control', exact: true }).click();
@@ -259,11 +257,11 @@ test.describe('a server that speaks only QBTCP', () => {
     // can yield to a higher-priority recovery notice, so verify the durable summons through its
     // deliberate issues detail instead of requiring one particular expanded slot.
     const status = page.getByRole('region', { name: 'Game status' });
-    const moreIssues = status.getByRole('button', { name: /more|Issues/ });
+    const moreIssues = status.getByRole('button', { name: /messages?$/ });
     await expect(moreIssues).toBeVisible();
     await moreIssues.click();
-    await expect(status.getByLabel('Open issues')).toContainText(
-      'Tournament control requested · Question / packet issue',
+    await expect(status.getByLabel('Messages')).toContainText(
+      'Tournament control requested · Problem with a question',
     );
     await expect.poll(() => control.helpPosts.length).toBe(1);
     expect(control.helpPosts[0]).toEqual({
@@ -274,7 +272,7 @@ test.describe('a server that speaks only QBTCP', () => {
 
     await scoreTossup(page, 'Sarah', 'Power', 20);
     await expect(page.getByLabel('Ninety Six score')).toHaveText('35');
-    await expect(page.getByText('Tournament control requested · Question / packet issue')).toBeVisible();
+    await expect(page.getByText('Tournament control requested · Problem with a question')).toBeVisible();
 
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Resume this game' })).toBeVisible();
@@ -283,11 +281,11 @@ test.describe('a server that speaks only QBTCP', () => {
     await expect(page.getByLabel('Ninety Six score')).toHaveText('35');
     // A recovery acknowledgement owns the expanded slot after reload. The durable summons stays
     // visible behind the compact issues route; open that route before asserting its contents.
-    const reloadedIssues = status.getByRole('button', { name: /more|Issues/ });
+    const reloadedIssues = status.getByRole('button', { name: /messages?$/ });
     await expect(reloadedIssues).toBeVisible();
     await reloadedIssues.click();
-    await expect(status.getByLabel('Open issues')).toContainText(
-      'Tournament control requested · Question / packet issue',
+    await expect(status.getByLabel('Messages')).toContainText(
+      'Tournament control requested · Problem with a question',
       {
         timeout: 20_000,
       },
@@ -299,7 +297,7 @@ test.describe('a server that speaks only QBTCP', () => {
     await expect(page.getByLabel('Greenwood score')).toHaveText('20');
 
     control.resolveHelpRequest();
-    await expect(status.getByText('Tournament control requested · Question / packet issue')).toHaveCount(0, {
+    await expect(status.getByText('Tournament control requested · Problem with a question')).toHaveCount(0, {
       timeout: 20_000,
     });
     expect(control.helpPosts).toHaveLength(1);
@@ -319,7 +317,7 @@ test.describe('a server that speaks only QBTCP', () => {
     control.failNextHelp(503, 'Tournament control is temporarily unavailable.');
 
     await page.getByRole('button', { name: 'Flag', exact: true }).click();
-    await page.getByRole('button', { name: 'Question / packet issue', exact: true }).click();
+    await page.getByRole('button', { name: 'Problem with a question', exact: true }).click();
     await page.getByLabel('What happened?').fill('A failure that must stay on the scoresheet.');
     await page.getByLabel('Ask tournament control to come', { exact: true }).check();
     await page.getByRole('button', { name: 'Save and request control', exact: true }).click();
@@ -342,10 +340,10 @@ test.describe('a server that speaks only QBTCP', () => {
     await status.getByRole('button', { name: 'Try request again', exact: true }).click();
     // The local receipt stays in the expanded slot after a successful retry. The accepted summons
     // remains discoverable from the compact issues route rather than adding a second banner.
-    const retriedIssues = status.getByRole('button', { name: /more|Issues/ });
+    const retriedIssues = status.getByRole('button', { name: /messages?$/ });
     await expect(retriedIssues).toBeVisible();
     await retriedIssues.click();
-    await expect(status.getByLabel('Open issues')).toContainText('Question / packet issue', {
+    await expect(status.getByLabel('Messages')).toContainText('Problem with a question', {
       timeout: 20_000,
     });
     await expect.poll(() => control.helpPosts.length).toBe(2);
@@ -354,9 +352,9 @@ test.describe('a server that speaks only QBTCP', () => {
     expect(control.helpRequests).toHaveLength(1);
 
     await page.getByRole('button', { name: 'Game', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Full scoresheet review' }).click();
+    await page.getByRole('menuitem', { name: 'Review every question' }).click();
     await expect(
-      page.getByText('Flagged note: Question / packet issue: A failure that must stay on the scoresheet.'),
+      page.getByText('Flagged note: Problem with a question: A failure that must stay on the scoresheet.'),
     ).toBeVisible();
   });
 
@@ -380,7 +378,7 @@ test.describe('a server that speaks only QBTCP', () => {
     // exists yet, and the QBJ download is the primary action.
     const next = page.getByRole('button', { name: `Back to ${roomName}` });
     await expect(next).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Download QBJ', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Download game file', exact: true })).toBeVisible();
 
     await expect.poll(() => control.results.length, { timeout: 20_000 }).toBe(1);
     await expect.poll(() => control.resultAttempts.length, { timeout: 20_000 }).toBe(2);

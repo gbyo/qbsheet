@@ -133,19 +133,19 @@ describe('exactly one primary action, at every stage', () => {
     {
       name: 'a file game that owes its result',
       candidate: record(),
-      primary: 'Download QBJ',
+      primary: 'Download game file',
       continueLabel: 'Done',
     },
     {
       name: 'a pending submission',
       candidate: record({ connected: true, serverDelivery: 'pending' }),
-      primary: 'Download QBJ',
+      primary: 'Download game file',
       continueLabel: 'Back to Room 204',
     },
     {
       name: 'a refused submission',
       candidate: record({ connected: true, serverDelivery: 'rejected' }),
-      primary: 'Download QBJ',
+      primary: 'Download game file',
       continueLabel: 'Back to Room 204',
     },
     {
@@ -181,7 +181,7 @@ describe('exactly one primary action, at every stage', () => {
 
     expect(screen.queryByRole('button', { name: 'Back to Room 204' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
   });
 });
 
@@ -194,7 +194,7 @@ describe('a connected result tournament control accepted', () => {
     expect(screen.getByRole('button', { name: 'Back to Room 204' })).toBeEnabled();
 
     // Nothing exportable, nothing corrective, nothing celebratory: one door, and it is closed.
-    expect(screen.queryByRole('button', { name: /Download QBJ/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Download game file/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Excel/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Correct result/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /rematch/i })).toBeNull();
@@ -256,7 +256,7 @@ describe('a submission that has not arrived yet', () => {
 
     expect(screen.getByText('Sending result…')).toBeInTheDocument();
     expect(screen.getByText('QBSheet is still trying automatically.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
     expect(screen.queryByRole('button', { name: 'Back to Room 204' })).toBeNull();
   });
 
@@ -282,7 +282,7 @@ describe('a submission that has not arrived yet', () => {
 
     expect(screen.getByText(/Result sent/)).toBeInTheDocument();
     expect(screen.queryByText('Sending result…')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Download QBJ' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download game file' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Back to Room 204' })).toBeEnabled();
     expect(primaryButtons()).toHaveLength(1);
   });
@@ -302,7 +302,7 @@ describe('a submission tournament control refused', () => {
     // The specific reason, not a generic apology: this is the sentence a room reads to a director.
     expect(screen.getByText('Round 7 has already been closed by tournament control.')).toBeInTheDocument();
     expect(screen.getByText('Your game is still saved on this device.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
     expect(primaryButtons()).toHaveLength(1);
   });
 });
@@ -313,16 +313,16 @@ describe('a file game, whose QBJ is the result', () => {
 
     expect(screen.getByText('Result needs to be handed over')).toBeInTheDocument();
     expect(screen.getByText('Save the tournament result file before leaving.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
   });
 
   test('a mid-game backup stamp does not satisfy the final download gate', () => {
     // A lifeboat downloaded mid-game records a backup stamp, never the completion field:
-    // the finished result still has to leave this device through Download QBJ.
+    // the finished result still has to leave this device through Download game file.
     show(record({ qbjBackupDownloadedAt: '2026-08-12T12:15:00.000Z' }));
 
     expect(screen.getByText('Result needs to be handed over')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
     expect(primaryButtons()).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
@@ -331,7 +331,7 @@ describe('a file game, whose QBJ is the result', () => {
     const onUpdate = vi.fn();
     const { rerenderWith } = show(record(), { onUpdate });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download game file' }));
     expect(onUpdate).toHaveBeenCalledWith('handoff-result', { qbjDownloadedAt: expect.any(String) });
 
     rerenderWith(record({ qbjDownloadedAt: '2026-08-12T16:31:00.000Z' }));
@@ -346,7 +346,7 @@ describe('a file game, whose QBJ is the result', () => {
     vi.mocked(downloadFile).mockReturnValueOnce(false);
     show(record());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download game file' }));
 
     expect(screen.getByText(/would not save the file/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
@@ -356,7 +356,7 @@ describe('a file game, whose QBJ is the result', () => {
     const onUpdate = vi.fn().mockResolvedValue(false);
     show(record(), { onUpdate });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download game file' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Retry recording the download' }));
 
     expect(onUpdate).toHaveBeenCalledTimes(2);
@@ -380,7 +380,7 @@ describe('a tournament that asked for the file by name', () => {
 
     expect(screen.getByText(/Result sent/)).toBeInTheDocument();
     expect(screen.getByText('Upload the QBJ to the tournament drive.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
@@ -425,7 +425,7 @@ describe('a game nobody is waiting for', () => {
     expect(screen.getByText(/Saved on this device/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done' })).toHaveClass('is-primary');
     expect(screen.queryByText(/needs to be handed over/)).toBeNull();
-    expect(screen.queryByRole('button', { name: /Download QBJ/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Download game file/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'I handed off the result' })).toBeNull();
     expect(primaryButtons()).toHaveLength(1);
   });
@@ -448,7 +448,7 @@ describe('Game details, the one place everything optional lives', () => {
 
     // Actions & files.
     expect(within(details).getByRole('button', { name: 'Correct result' })).toBeInTheDocument();
-    expect(within(details).getByRole('button', { name: 'Download QBJ copy' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'Download a copy' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Download Excel scoresheet' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Start a rematch' })).toBeInTheDocument();
 
@@ -488,7 +488,7 @@ describe('Game details, the one place everything optional lives', () => {
     show(record());
 
     const details = openDetails();
-    expect(within(details).queryByRole('button', { name: /Download QBJ/ })).toBeNull();
+    expect(within(details).queryByRole('button', { name: /Download game file/ })).toBeNull();
     expect(document.querySelectorAll('.shell-button.is-primary')).toHaveLength(1);
     // Excel is never required, so it stays where the optional files are.
     expect(within(details).getByRole('button', { name: 'Download Excel scoresheet' })).toBeInTheDocument();
@@ -497,7 +497,7 @@ describe('Game details, the one place everything optional lives', () => {
   test('a QBJ already written is offered again, and says it is a repeat', () => {
     show(record({ connected: true, serverDelivery: 'sent', qbjDownloadedAt: AT }));
 
-    expect(within(openDetails()).getByRole('button', { name: 'Download QBJ again' })).toBeInTheDocument();
+    expect(within(openDetails()).getByRole('button', { name: 'Download again' })).toBeInTheDocument();
   });
 
   test('a rematch that could not be saved says so without losing the finished result', async () => {
@@ -524,7 +524,7 @@ describe('nothing optional appears twice', () => {
     show(candidate);
 
     expect(screen.queryByRole('button', { name: /Excel/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Download QBJ/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Download game file/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Copy stats/ })).toBeNull();
     expect(screen.queryByText(/Files & exports/)).toBeNull();
     expect(screen.queryByText('Final statistics')).toBeNull();
@@ -534,7 +534,7 @@ describe('nothing optional appears twice', () => {
     show(record({ connected: true, serverDelivery: 'sent' }));
 
     openDetails();
-    expect(screen.getAllByRole('button', { name: 'Download QBJ backup' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Download a backup' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Download Excel scoresheet' })).toHaveLength(1);
   });
 });

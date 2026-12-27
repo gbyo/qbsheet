@@ -120,6 +120,7 @@ async function openScoringScreen({ refuseRules = true }: { refuseRules?: boolean
       onRecordChanged={onRecordChanged}
       onConnectionRepaired={vi.fn()}
       onConnectionLost={vi.fn()}
+      onLeave={vi.fn()}
     />,
   );
   await waitFor(() => expect(screen.getByText('Ninety Six A')).toBeInTheDocument());
@@ -227,7 +228,7 @@ describe('when the device accepts the history but refuses the corrected rules', 
     try {
       await proposeSuperpower();
       const refusal = await screen.findByText(/would not put the scoresheet back/i);
-      expect(refusal).toHaveTextContent(/download the qbj backup/i);
+      expect(refusal).toHaveTextContent(/save a copy/i);
       expect(screen.getAllByRole('alert')).toContain(refusal);
     } finally {
       storage.setItem = setItem;

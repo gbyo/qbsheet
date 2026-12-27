@@ -20,24 +20,22 @@
 
 .scorer-review-submit-eyebrow {
   margin: 0 0 3px;
-  font-size: 0.6875rem;
-  font-weight: 650;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 600;
   color: var(--room-muted);
 }
 
 .scorer-review-submit-title {
   margin: 0;
-  font-size: 1.35rem;
-  font-weight: 650;
+  font-size: 1.625rem;
+  font-weight: 600;
   line-height: 1.2;
 }
 
 .scorer-review-submit-state {
   max-width: 620px;
   margin: 7px 0 0;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   color: var(--room-muted);
 }
 
@@ -50,7 +48,7 @@
   flex: none;
   margin: 0;
   padding-top: 3px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--room-muted);
 }
@@ -82,21 +80,20 @@
   font-size: clamp(1rem, 2vw, 1.3rem);
   font-weight: 600;
   line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .scorer-review-score-number {
   flex: none;
   font-size: clamp(2.8rem, 7vw, 4.8rem);
-  font-weight: 520;
+  font-weight: 600;
   line-height: 0.95;
   letter-spacing: -0.035em;
 }
 
 .scorer-review-score-separator {
   color: var(--room-faint);
-  font-size: 1.5rem;
+  font-size: 1.625rem;
 }
 
 .scorer-review-score-detail {
@@ -121,7 +118,7 @@
 .scorer-review-edit-note {
   flex-basis: 100%;
   text-align: center;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -162,7 +159,7 @@
 
 .scorer-review-attention-label {
   margin: 0 0 5px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .scorer-review-attention-group ul {
@@ -190,7 +187,7 @@
 .scorer-review-section > summary {
   position: relative;
   padding: 13px 24px 13px 0;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   cursor: pointer;
   list-style: none;
@@ -206,7 +203,7 @@
   right: 4px;
   top: 50%;
   color: var(--room-muted);
-  font-size: 1.1rem;
+  font-size: 1.125rem;
   transform: translateY(-50%) rotate(90deg);
   transition: transform 120ms ease-out;
 }
@@ -217,7 +214,7 @@
 
 .scorer-review-section-note {
   margin: -3px 0 12px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -267,7 +264,7 @@
 .scorer-review-submit-blocked {
   grid-column: 1 / -1;
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-error);
 }
 
@@ -358,4 +355,8 @@
   .scorer-review-section > summary::after {
     transition: none;
   }
+}
+
+.scorer-complete-score + .scorer-note-form {
+  margin-top: 12px;
 }

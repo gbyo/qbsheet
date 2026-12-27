@@ -31,8 +31,8 @@ function type(label: string | RegExp, value: string): void {
 
 /** Open the setup form and name the two teams, so the roster boxes can be found by team name. */
 async function openSetup(): Promise<void> {
-  await press('Create game');
-  await screen.findByRole('heading', { name: 'Create a game' });
+  await press('New game');
+  await screen.findByRole('heading', { name: 'New game' });
   await act(async () => {
     type('Left team name', 'Ninety Six');
     type('Right team name', 'Greenwood');
@@ -99,8 +99,8 @@ async function addSuperpower(): Promise<void> {
 }
 
 /** A converted tossup and the bonus that follows it, for a regular bonus. */
-async function convert(playerName: string, shortLabel = 'C', bonusTotal = '30'): Promise<void> {
-  await score(playerName, shortLabel);
+async function convert(playerName: string, label = '+10', bonusTotal = '30'): Promise<void> {
+  await score(playerName, label);
   await bonus(bonusTotal);
 }
 
@@ -196,7 +196,7 @@ describe('an answer-type table is a table', () => {
     await startGame();
     expect(screen.getByText('"Partial" needs a point value.')).toBeTruthy();
     // Still on the form: nothing was created.
-    expect(screen.getByRole('heading', { name: 'Create a game' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'New game' })).toBeTruthy();
   });
 });
 
@@ -216,7 +216,7 @@ describe('a format with two power tiers reaches the scorer', () => {
     }
 
     // 20 for the tossup, and the bonus it earned.
-    await convert('Sarah', 'S');
+    await convert('Sarah', '+20');
     expect(screen.getByLabelText('Ninety Six score').textContent).toContain('50');
   });
 });
@@ -243,7 +243,7 @@ describe('an irregular bonus', () => {
     await startGame();
     await startLineups();
 
-    await score('Sarah', 'C');
+    await score('Sarah', '+10');
 
     // No fixed buttons: an irregular bonus has no known set of totals to offer, and no known part
     // value either, so it is not offered a part breakdown it would have to invent.

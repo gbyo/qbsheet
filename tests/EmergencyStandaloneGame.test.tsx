@@ -81,10 +81,10 @@ function type(label: string, value: string): void {
 
 /** Fill the setup form by hand: two teams, two rosters, a label. */
 async function fillSetup(options: { label?: string } = {}): Promise<void> {
-  await press('Create game');
-  await screen.findByRole('heading', { name: 'Create a game' });
+  await press('New game');
+  await screen.findByRole('heading', { name: 'New game' });
   await act(async () => {
-    if (options.label !== undefined) type('Game label', options.label);
+    if (options.label !== undefined) type('Name for this game (optional)', options.label);
     type('Left team name', 'Dorman');
     type('Right team name', 'Wren A');
   });
@@ -97,15 +97,13 @@ async function fillSetup(options: { label?: string } = {}): Promise<void> {
 /** Choose one of the built-in rule presets by its visible label. */
 async function loadRulePreset(label: string): Promise<void> {
   await act(async () => {
-    fireEvent.change(screen.getByLabelText('Start from a preset'), {
+    fireEvent.change(screen.getByLabelText('How this game is scored'), {
       target: {
         value:
-          within(screen.getByLabelText('Start from a preset')).getByText(label).getAttribute('value') ?? '',
+          within(screen.getByLabelText('How this game is scored')).getByText(label).getAttribute('value') ??
+          '',
       },
     });
-  });
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Load rules and round options' }));
   });
 }
 
@@ -147,13 +145,13 @@ async function endGame(): Promise<void> {
 
 /** Four cycles of the 15/10 game, giving each side a power and a correct. */
 async function scoreFourCycles(): Promise<void> {
-  await score('Alice', 'P');
+  await score('Alice', '+15');
   await bonus('20');
-  await score('Cleo', 'C');
+  await score('Cleo', '+10');
   await bonus('10');
-  await score('Bob', 'C');
+  await score('Bob', '+10');
   await bonus('30');
-  await score('Dev', 'P');
+  await score('Dev', '+15');
   await bonus('0');
 }
 
@@ -161,16 +159,16 @@ describe('the emergency setup', () => {
   test('the front door says the created game needs nothing else', async () => {
     await openApp();
 
-    expect(screen.getByText('Create a game')).toBeInTheDocument();
-    expect(screen.getByText(/No tournament control, no pairing, no network/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create game' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Start a new game' })).toBeInTheDocument();
+    expect(screen.getByText(/when nothing else works/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New game' })).toBeInTheDocument();
   });
 
   test('15/10 with bonuses, no negs and 20 tossups is one preset away', async () => {
     await openApp();
     await fillSetup();
 
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
 
     expect(screen.getByLabelText('Correct tossup')).toHaveValue(10);
     expect(screen.getByLabelText('Power (blank for none)')).toHaveValue(15);
@@ -184,25 +182,28 @@ describe('the emergency setup', () => {
 
     // The neg the defaults carry is still there, unasked for, until a preset replaces it.
     expect(screen.getByLabelText('Neg (blank for none)')).toHaveValue(-5);
-    expect(screen.getByLabelText('Start from a preset')).toHaveValue('defaults');
+    expect(screen.getByLabelText('How this game is scored')).toHaveDisplayValue(
+      '10 and −5, with bonuses, 20 tossups',
+    );
   });
 
   test('the advanced rules editor is still there', async () => {
     await openApp();
     await fillSetup();
 
-    expect(screen.getByRole('heading', { name: /Scoring rules/ })).toBeInTheDocument();
-    expect(screen.getByText('Advanced round setup')).toBeInTheDocument();
+    expect(screen.getByText('Change the rules')).toBeInTheDocument();
+    expect(screen.getByText('Advanced rules')).toBeInTheDocument();
+    expect(screen.getByText('Breaks, timeouts and substitutions')).toBeInTheDocument();
   });
 
   test('a game starts and is scored under the preset rules', async () => {
     await openApp();
     await fillSetup({ label: 'R1 · 315' });
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
     await startGame();
 
     expect(await screen.findByText('Alice')).toBeInTheDocument();
-    await score('Alice', 'P');
+    await score('Alice', '+15');
     await bonus('20');
 
     await waitFor(() => expect(screen.getByLabelText('Dorman score')).toHaveTextContent('35'));
@@ -213,7 +214,7 @@ describe('the review screen is the stat sheet', () => {
   test('player stats are on screen without opening anything', async () => {
     await openApp();
     await fillSetup({ label: 'R1 · 315' });
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
     await startGame();
     await scoreFourCycles();
     await endGame();
@@ -224,7 +225,7 @@ describe('the review screen is the stat sheet', () => {
     const dorman = screen.getByLabelText('Dorman players');
     expect(within(dorman).getByRole('columnheader', { name: '+15' })).toBeInTheDocument();
     expect(within(dorman).getByRole('columnheader', { name: '+10' })).toBeInTheDocument();
-    expect(within(dorman).queryByRole('columnheader', { name: '-5' })).toBeNull();
+    expect(within(dorman).queryByRole('columnheader', { name: '−5' })).toBeNull();
 
     const alice = within(dorman).getByRole('row', { name: /Alice/ });
     // TUH, one column per answer type, then the player's own points.
@@ -240,7 +241,7 @@ describe('the review screen is the stat sheet', () => {
   test('the score and the tossups heard are stated at the top', async () => {
     await openApp();
     await fillSetup({ label: 'R1 · 315' });
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
     await startGame();
     await scoreFourCycles();
     await endGame();
@@ -256,35 +257,35 @@ describe('the review screen is the stat sheet', () => {
   test('a format with negs shows the neg column instead', async () => {
     await openApp();
     await fillSetup();
-    await loadRulePreset('10 with negs, bonuses, 20 tossups');
+    await loadRulePreset('10 and −5, with bonuses, 20 tossups');
     await startGame();
-    await score('Alice', 'C');
+    await score('Alice', '+10');
     await bonus('20');
-    await score('Cleo', 'N');
+    await score('Cleo', '−5');
     // The negged tossup is still live when the game is stopped, so it is not a tossup Cleo heard.
     await endGame();
 
     const dorman = screen.getByLabelText('Dorman players');
-    expect(within(dorman).getByRole('columnheader', { name: '-5' })).toBeInTheDocument();
+    expect(within(dorman).getByRole('columnheader', { name: '−5' })).toBeInTheDocument();
     const wren = screen.getByLabelText('Wren A players');
     const cleo = within(wren).getByRole('row', { name: /Cleo/ });
     expect(
       within(cleo)
         .getAllByRole('cell')
         .map((cell) => cell.textContent),
-    ).toEqual(['1', '0', '1', '-5']);
+    ).toEqual(['1', '0', '1', '−5']);
   });
 
   test('Edit game is beside the result, and nothing demands a submission', async () => {
     await openApp();
     await fillSetup();
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
     await startGame();
     await scoreFourCycles();
     await endGame();
 
     expect(screen.getAllByRole('button', { name: 'Edit game' }).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Download QBJ backup' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download a backup' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Submit result' })).toBeDisabled();
   });
 
@@ -292,7 +293,7 @@ describe('the review screen is the stat sheet', () => {
     const clipboard = captureClipboard();
     await openApp();
     await fillSetup({ label: 'R1 · 315' });
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
     await startGame();
     await scoreFourCycles();
     await endGame();
@@ -316,7 +317,7 @@ describe('the review screen is the stat sheet', () => {
   test('the canonical spreadsheet copy is still offered', async () => {
     await openApp();
     await fillSetup();
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
     await startGame();
     await scoreFourCycles();
     await endGame();
@@ -345,7 +346,7 @@ describe('finishing without anywhere to send it', () => {
   test('the completion screen is quiet, and the full stat sheet is one press behind it', async () => {
     await openApp();
     await fillSetup({ label: 'R1 · 315' });
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
     await startGame();
     await scoreFourCycles();
     await endGame();
@@ -366,7 +367,7 @@ describe('finishing without anywhere to send it', () => {
     ).toEqual(['4', '1', '0', '15']);
 
     expect(within(details).getByRole('button', { name: 'Copy stats' })).toBeInTheDocument();
-    expect(within(details).getByRole('button', { name: 'Download QBJ copy' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'Download a copy' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Correct result' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Start a rematch' })).toBeInTheDocument();
   });
@@ -375,7 +376,7 @@ describe('finishing without anywhere to send it', () => {
     const clipboard = captureClipboard();
     await openApp();
     await fillSetup({ label: 'R1 · 315' });
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
     await startGame();
     await scoreFourCycles();
     await endGame();
@@ -395,14 +396,14 @@ describe('finishing without anywhere to send it', () => {
     const downloads = captureDownloads();
     await openApp();
     await fillSetup({ label: 'R1 · 315' });
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
     await startGame();
     await scoreFourCycles();
     await endGame();
     await submit();
 
     const details = await openGameDetails();
-    await press('Download QBJ copy');
+    await press('Download a copy');
 
     expect(downloads.files).toHaveLength(1);
     const document_ = JSON.parse(downloads.files[0].contents) as {
@@ -410,16 +411,16 @@ describe('finishing without anywhere to send it', () => {
     };
     expect(document_.match_teams.map((matchTeam) => matchTeam.team.name)).toEqual(['Dorman', 'Wren A']);
     // The download is recorded, and the readable scoresheet is beside it rather than somewhere else.
-    expect(await screen.findByRole('button', { name: 'Download QBJ again' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Download again' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Download Excel scoresheet' })).toBeInTheDocument();
   });
 
   test('a refresh mid-game still comes back to the same score', async () => {
     await openApp();
     await fillSetup({ label: 'R1 · 315' });
-    await loadRulePreset('15/10, bonuses, no negs, 20 tossups');
+    await loadRulePreset('15 and 10, no negs, with bonuses, 20 tossups');
     await startGame();
-    await score('Alice', 'P');
+    await score('Alice', '+15');
     await bonus('20');
 
     cleanup();

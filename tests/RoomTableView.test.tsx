@@ -38,7 +38,6 @@ import {
   saveTableOrientation,
   TableOrientation,
 } from '../src/scorer/scoringViewPreference';
-import { rememberScoringLayoutChoice, resetScoringLayoutPrompts } from '../src/scorer/scoringLayoutPrompt';
 import { resetKeyboardPreference, saveKeyboardEnabled } from '../src/scorer/keyboardPreference';
 
 function installLocalStorage(): void {
@@ -82,7 +81,6 @@ beforeEach(() => {
   saveScoringView('scoresheet');
   saveTableOrientation('across');
   resetScoringView();
-  resetScoringLayoutPrompts();
 });
 
 afterEach(() => {
@@ -453,7 +451,6 @@ function renderScorer(
    * that — and nothing below is about it. A device that has already been asked is what the rest of
    * this file needs, and it keeps a modal from standing in front of the table.
    */
-  rememberScoringLayoutChoice(gameKey);
   if (options.keyboard) {
     saveKeyboardEnabled(true);
     resetKeyboardPreference();
@@ -622,7 +619,7 @@ describe('a ruling recorded from the table', () => {
 
     expect(chair('Ninety Six', 'Maycie').hasAttribute('disabled')).toBe(true);
     expect(chair('Greenwood', 'Emma').hasAttribute('disabled')).toBe(false);
-    expect(screen.getByLabelText('Ninety Six score').textContent).toBe('-5');
+    expect(screen.getByLabelText('Ninety Six score').textContent).toBe('−5');
   });
 
   test('the team answering second is offered no neg, because it heard the whole question', () => {
@@ -1135,8 +1132,8 @@ describe('what the table must never put in a result', () => {
     ruling('Jeremy', '10');
 
     openGameMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Export / backup…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ backup' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Save a copy…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download a backup' }));
 
     expect(downloaded).toHaveLength(1);
     const text = JSON.stringify(downloaded[0]);

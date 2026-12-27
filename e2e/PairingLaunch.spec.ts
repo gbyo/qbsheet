@@ -19,6 +19,7 @@
  * scanner up, and that the camera is released when it closes. The deep-link half of this file needs
  * no camera at all, which is why it carries the end-to-end pairing assertions.
  */
+import { typeAddress } from './support/connect';
 import { expect, test, type Page } from '@playwright/test';
 import { ITournamentControl, pairingCode, startTournamentControl } from './support/tournamentControl';
 
@@ -144,7 +145,7 @@ test.describe('a pairing deep link', () => {
     expect(page.url()).not.toContain(pairingCode);
     expect(page.url()).not.toContain('qbtcp-pair');
     // Left on the ordinary homepage, with the manual path untouched.
-    await expect(page.locator('#control-address')).toBeVisible();
+    await expect(page.getByText('Type an address instead')).toBeVisible();
     expect(control.requests).toHaveLength(0);
   });
 
@@ -158,22 +159,21 @@ test.describe('a pairing deep link', () => {
 });
 
 test.describe('the homepage button', () => {
-  test('keeps Connect stable while Scan QR stays available', async ({ page }) => {
+  test('keeps Connect stable while Scan code stays available', async ({ page }) => {
     await page.goto('/');
-    const fields = page.locator('.welcome-connect-fields');
-    const connect = fields.getByRole('button', { name: 'Connect', exact: true });
-    const scan = fields.getByRole('button', { name: 'Scan QR', exact: true });
+    const connect = page.getByRole('button', { name: 'Connect', exact: true });
+    const scan = page.getByRole('button', { name: 'Scan code', exact: true });
+    await expect(connect).toBeHidden();
+    await page.getByText('Type an address instead').click();
 
     await expect(connect).toBeVisible();
     await expect(connect).toBeDisabled();
     await expect(scan).toBeVisible();
     await expect(scan).toBeEnabled();
-    await expect(fields.getByRole('button')).toHaveCount(2);
 
     await page.locator('#control-address').fill('192.168.1.24:3000');
     await expect(connect).toBeEnabled();
     await expect(scan).toBeEnabled();
-    await expect(fields.getByRole('button')).toHaveCount(2);
 
     await page.locator('#control-address').fill('');
     await expect(connect).toBeDisabled();
@@ -185,7 +185,7 @@ test.describe('the homepage button', () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('/');
 
-    const scan = page.locator('.welcome-connect-fields').getByRole('button', { name: 'Scan QR' });
+    const scan = page.getByRole('button', { name: 'Scan code' });
     await expect(scan).toBeVisible();
     // The existing narrow-screen rule stacks the field and its action; the action must still be
     // inside the viewport rather than pushed off the side by the added glyph.
@@ -208,9 +208,9 @@ test.describe('the scanner dialog', () => {
     );
     await page.goto('/');
 
-    await page.locator('.welcome-connect-fields').getByRole('button', { name: 'Scan QR' }).click();
+    await page.getByRole('button', { name: 'Scan code' }).click();
 
-    const dialog = page.getByRole('dialog', { name: 'Scan tournament QR code' });
+    const dialog = page.getByRole('dialog', { name: 'Scan the code' });
     await expect(dialog).toBeVisible();
     // The rear camera is asked for by preference, and never demanded.
     await expect
@@ -238,10 +238,10 @@ test.describe('the scanner dialog', () => {
     await stubCamera(page, 'WIFI:S=Venue;T=WPA;P=hunter2;;');
     await page.goto('/');
 
-    await page.locator('.welcome-connect-fields').getByRole('button', { name: 'Scan QR' }).click();
+    await page.getByRole('button', { name: 'Scan code' }).click();
 
-    const dialog = page.getByRole('dialog', { name: 'Scan tournament QR code' });
-    await expect(dialog.getByRole('alert')).toContainText('not a QBSheet pairing code');
+    const dialog = page.getByRole('dialog', { name: 'Scan the code' });
+    await expect(dialog.getByRole('alert')).toContainText('not a QBSheet code');
     await expect(dialog).toBeVisible();
   });
 
@@ -249,13 +249,13 @@ test.describe('the scanner dialog', () => {
     await stubCamera(page, null);
     await page.goto('/');
 
-    const scan = page.locator('.welcome-connect-fields').getByRole('button', { name: 'Scan QR' });
+    const scan = page.getByRole('button', { name: 'Scan code' });
     await scan.click();
-    await expect(page.getByRole('dialog', { name: 'Scan tournament QR code' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Scan the code' })).toBeVisible();
 
     await page.keyboard.press('Escape');
 
-    await expect(page.getByRole('dialog', { name: 'Scan tournament QR code' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Scan the code' })).toHaveCount(0);
     await expect(scan).toBeFocused();
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { cameraStops: string[] }).cameraStops))
@@ -273,14 +273,14 @@ test.describe('the scanner dialog', () => {
     });
     await page.goto('/');
 
-    await page.locator('.welcome-connect-fields').getByRole('button', { name: 'Scan QR' }).click();
+    await page.getByRole('button', { name: 'Scan code' }).click();
 
-    const dialog = page.getByRole('dialog', { name: 'Scan tournament QR code' });
+    const dialog = page.getByRole('dialog', { name: 'Scan the code' });
     await expect(dialog.getByRole('alert')).toContainText('did not allow QBSheet to use the camera');
 
     await dialog.getByRole('button', { name: 'Cancel' }).click();
-    await page.locator('#control-address').fill(control.origin);
-    await page.locator('.welcome-connect-form button[type="submit"]').click();
+    await typeAddress(page, control.origin);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
     // The address submission itself reached tournament control; no second Connect gesture is needed.
     await expect(page.getByLabel('Pairing code')).toBeVisible();

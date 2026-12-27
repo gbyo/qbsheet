@@ -215,7 +215,9 @@ function fieldProblems(input: IBasicScoringRulesInput): string[] {
 
 /** Whether these values describe a game anybody could play. */
 export function basicScoringRulesProblems(input: IBasicScoringRulesInput): string[] {
+  // The form's own words come first. What the reader adds about the same field would only repeat them.
   const fields = fieldProblems(input);
+  if (fields.length > 0) return fields;
   const result = readBasicScoringRules(input);
   // The basic form identifies an equal Power/Correct pair in its own vocabulary. The QBJ reader
   // only sees the generated value-based ids and would otherwise add an internal identity error
@@ -223,7 +225,7 @@ export function basicScoringRulesProblems(input: IBasicScoringRulesInput): strin
   const parserProblems = result.ok
     ? []
     : result.problems.filter((problem) => !problem.includes("reuses another answer type's QBJ identity"));
-  return [...fields, ...parserProblems];
+  return parserProblems;
 }
 
 /**

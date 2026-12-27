@@ -18,9 +18,11 @@ const recoveryViewId = 'duplicate-tab-recovery-view';
 
 export default function DuplicateTabNotice(props: {
   record: IStoredGameRecord;
+  /** Score here instead. The other tab stops. */
+  onTakeOver: () => void | Promise<void>;
   onHome: () => void | Promise<void>;
 }) {
-  const { record, onHome } = props;
+  const { record, onTakeOver, onHome } = props;
   const [showing, setShowing] = useState(false);
 
   return (
@@ -29,11 +31,17 @@ export default function DuplicateTabNotice(props: {
       <p className="shell-hint">
         {gamePackageLabel(record.package)} · {gamePackageMatchup(record.package)}
       </p>
-      <p>Score it there. Two tabs scoring one game will lose questions.</p>
+      <p>
+        Score it in that tab. If you cannot find that tab, score here instead. Nothing is lost, and the other
+        tab stops.
+      </p>
 
       <div className="shell-actions">
-        <button type="button" className="shell-button is-primary" onClick={() => void onHome()}>
-          Return to home
+        <button type="button" className="shell-button is-primary" onClick={() => void onTakeOver()}>
+          Score here instead
+        </button>
+        <button type="button" className="shell-button" onClick={() => void onHome()}>
+          Go back
         </button>
         <button
           type="button"
@@ -42,13 +50,13 @@ export default function DuplicateTabNotice(props: {
           aria-controls={recoveryViewId}
           onClick={() => setShowing((open) => !open)}
         >
-          {showing ? 'Hide recovery view' : 'Open read-only recovery view'}
+          {showing ? 'Hide what is saved' : 'Show what is saved'}
         </button>
       </div>
 
       {showing && (
         <section id={recoveryViewId} className="shell-section">
-          <h2 className="shell-heading">Recovery view</h2>
+          <h2 className="shell-heading">What is saved</h2>
           <p className="shell-hint">
             What this device has saved for this game. Nothing here can be edited, and opening it changes
             nothing in the tab that is scoring.
@@ -59,7 +67,7 @@ export default function DuplicateTabNotice(props: {
               <dd>{progressLabel(record)}</dd>
             </div>
             <div>
-              <dt>Events recorded</dt>
+              <dt>Actions recorded</dt>
               <dd>{record.events.length}</dd>
             </div>
             <div>

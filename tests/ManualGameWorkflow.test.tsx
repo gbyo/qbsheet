@@ -95,12 +95,12 @@ const defaults: Required<Omit<ISetupValues, 'rules' | 'label'>> = {
 
 /** Open the setup form from the front door and fill it in. Does not press Start game. */
 async function fillSetup(values: ISetupValues = {}): Promise<void> {
-  await press('Create game');
-  await screen.findByRole('heading', { name: 'Create a game' });
+  await press('New game');
+  await screen.findByRole('heading', { name: 'New game' });
 
   const filled = { ...defaults, ...values };
   await act(async () => {
-    if (values.label !== undefined) type('Game label', values.label);
+    if (values.label !== undefined) type('Name for this game (optional)', values.label);
     type('Left team name', filled.leftName);
     type('Right team name', filled.rightName);
   });
@@ -171,10 +171,11 @@ describe('the front door', () => {
   test('offers all three ways into a game, and the tutorial separately', async () => {
     await openApp();
 
-    expect(screen.getByText('Connect to tournament control')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Join your tournament' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scan code' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open game file' })).toBeInTheDocument();
-    expect(screen.getByText('Create a game')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create game' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Start a new game' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New game' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Practice scoring' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'About QBSheet' })).toHaveAttribute('href', 'about/');
   });
@@ -182,18 +183,18 @@ describe('the front door', () => {
   test('creating a game is stated as scoring, not as a tutorial', async () => {
     await openApp();
 
-    expect(screen.getByText('Enter teams, players, and scoring rules yourself.')).toBeInTheDocument();
+    expect(screen.getByText(/You type in the teams\./)).toBeInTheDocument();
     expect(
-      screen.getByText('Learn the workflow with a guided game using the real scoresheet. No setup needed.'),
+      screen.getByText('A short guided game on the real scoresheet. Nothing is sent anywhere.'),
     ).toBeInTheDocument();
   });
 
   test('Create game opens the setup form and nothing else', async () => {
     await openApp();
 
-    await press('Create game');
+    await press('New game');
 
-    expect(screen.getByRole('heading', { name: 'Create a game' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New game' })).toBeInTheDocument();
     // No record was written by arriving here.
     await reload();
     expect(screen.queryByText('Unfinished game')).toBeNull();
@@ -218,7 +219,7 @@ describe('the front door', () => {
 describe('the setup form', () => {
   test('Start game is pressable from the outset, and says what is missing', async () => {
     await openApp();
-    await press('Create game');
+    await press('New game');
 
     const start = screen.getByRole('button', { name: 'Start game' });
     expect(start).not.toBeDisabled();
@@ -229,12 +230,12 @@ describe('the setup form', () => {
     expect(screen.getByText('Enter a name for the left team.')).toBeInTheDocument();
     expect(screen.getByText('Enter a name for the right team.')).toBeInTheDocument();
     // Still on the form, and nothing was created.
-    expect(screen.getByRole('heading', { name: 'Create a game' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'New game' })).toBeInTheDocument();
   });
 
   test('the setup is a form so keyboard submission reaches the same validation', async () => {
     await openApp();
-    await press('Create game');
+    await press('New game');
 
     const form = screen.getByRole('form', { name: 'Create a game' });
     await act(async () => {
@@ -247,7 +248,7 @@ describe('the setup form', () => {
 
   test('a refused submission puts an alert on screen and moves focus to it', async () => {
     await openApp();
-    await press('Create game');
+    await press('New game');
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Start game' }));
@@ -260,7 +261,7 @@ describe('the setup form', () => {
 
   test('nothing is complained about before anything is submitted', async () => {
     await openApp();
-    await press('Create game');
+    await press('New game');
 
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -326,7 +327,7 @@ describe('the setup form', () => {
 
   test('the roster boxes have distinct accessible names based on their side', async () => {
     await openApp();
-    await press('Create game');
+    await press('New game');
 
     // Before either team is named, they are still told apart.
     expect(screen.getByLabelText('Left team players')).toBeInTheDocument();
@@ -340,7 +341,7 @@ describe('the setup form', () => {
 
   test('the optional settings only appear once they apply', async () => {
     await openApp();
-    await press('Create game');
+    await press('New game');
 
     expect(screen.queryByLabelText('Minutes of play between breaks')).toBeNull();
     await act(async () => {
@@ -357,7 +358,7 @@ describe('the setup form', () => {
 
   test('substitutions default to between any tossups', async () => {
     await openApp();
-    await press('Create game');
+    await press('New game');
 
     expect(screen.getByLabelText('Between any tossups')).toBeChecked();
     expect(screen.getByLabelText('Only at breaks, timeouts, or phase checkpoints')).not.toBeChecked();
@@ -365,7 +366,7 @@ describe('the setup form', () => {
 
   test('there is no lineup chooser here; roster membership is the only question', async () => {
     await openApp();
-    await press('Create game');
+    await press('New game');
 
     expect(screen.queryByText('Starting lineup')).toBeNull();
     expect(screen.queryByLabelText('Starting lineups')).toBeNull();
@@ -411,7 +412,7 @@ describe('starting the game', () => {
     await createGame({ rules: { 'Correct tossup': '10', 'Power (blank for none)': '15' } });
 
     // The power exists because it was typed in, and is worth what was typed in.
-    await score('Sarah', 'P');
+    await score('Sarah', '+15');
     await bonus('20');
 
     await waitFor(() => expect(screen.getByLabelText('Ninety Six score')).toHaveTextContent('35'));
@@ -448,7 +449,7 @@ describe('a manual game is an ordinary game', () => {
   test('a reload offers it, and Resume comes back at the same score', async () => {
     await openApp();
     await createGame();
-    await score('Sarah', 'C');
+    await score('Sarah', '+10');
     await bonus('20');
 
     await reload();
@@ -464,7 +465,7 @@ describe('a manual game is an ordinary game', () => {
   test('a second practice between the same two teams is a second game, not the first one again', async () => {
     await openApp();
     await createGame();
-    await score('Sarah', 'C');
+    await score('Sarah', '+10');
     await bonus('20');
     await finishGame();
     await press('Done');
@@ -483,7 +484,7 @@ describe('a manual game is an ordinary game', () => {
   test('it lands in Recent Games when it is finished', async () => {
     await openApp();
     await createGame({ label: 'Tuesday scrimmage' });
-    await score('Sarah', 'C');
+    await score('Sarah', '+10');
     await bonus('20');
     await finishGame();
     await press('Done');
@@ -497,7 +498,7 @@ describe('finishing a practice', () => {
   test('the completion screen offers a copy rather than demanding a handoff', async () => {
     await openApp();
     await createGame();
-    await score('Sarah', 'C');
+    await score('Sarah', '+10');
     await bonus('20');
     await finishGame();
 
@@ -505,16 +506,16 @@ describe('finishing a practice', () => {
     // the way out. The copy is available for whoever wants one, behind the one quiet door.
     expect(screen.getByText(/Saved on this device/)).toBeInTheDocument();
     expect(screen.queryByText(/needs to be handed over/)).toBeNull();
-    expect(screen.queryByRole('button', { name: /Download QBJ/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Download game file/ })).toBeNull();
 
     const details = await openGameDetails();
-    expect(within(details).getByRole('button', { name: 'Download QBJ copy' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'Download a copy' })).toBeInTheDocument();
   });
 
   test('Done is enabled without downloading anything', async () => {
     await openApp();
     await createGame();
-    await score('Sarah', 'C');
+    await score('Sarah', '+10');
     await bonus('20');
     await finishGame();
 
@@ -529,15 +530,15 @@ describe('finishing a practice', () => {
     const downloads = captureDownloads();
     await openApp();
     await createGame();
-    await score('Sarah', 'C');
+    await score('Sarah', '+10');
     await bonus('20');
     await finishGame();
 
     await openGameDetails();
-    await press('Download QBJ copy');
+    await press('Download a copy');
 
     expect(downloads.files).toHaveLength(1);
-    expect(await screen.findByRole('button', { name: 'Download QBJ again' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Download again' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /handed off the result/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /uploaded the result/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Done' })).not.toBeDisabled();
@@ -554,7 +555,7 @@ describe('finishing a practice', () => {
     expect(screen.getByText('Result needs to be handed over')).toBeInTheDocument();
     expect(screen.getByText('Save the tournament result file before leaving.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
   });
 });
 
@@ -563,12 +564,12 @@ describe('the QBJ a practice produces', () => {
     const downloads = captureDownloads();
     await openApp();
     await createGame({ label: 'Tuesday scrimmage', rules: { 'Power (blank for none)': '15' } });
-    await score('Sarah', 'P');
+    await score('Sarah', '+15');
     await bonus('20');
     await finishGame();
 
     await openGameDetails();
-    await press('Download QBJ copy');
+    await press('Download a copy');
 
     expect(downloads.files).toHaveLength(1);
     const payload = JSON.parse(downloads.files[0].contents);
@@ -596,12 +597,12 @@ describe('the QBJ a practice produces', () => {
     const downloads = captureDownloads();
     await openApp();
     await createGame();
-    await score('Sarah', 'C');
+    await score('Sarah', '+10');
     await bonus('20');
     await finishGame();
 
     await openGameDetails();
-    await press('Download QBJ copy');
+    await press('Download a copy');
 
     const contents = downloads.files[0].contents;
     expect(contents).not.toContain('manual:');
@@ -615,10 +616,10 @@ describe('the QBJ a practice produces', () => {
     const downloads = captureDownloads();
     await openApp();
     await createGame({ rules: { 'Correct tossup': '10', 'Power (blank for none)': '15' } });
-    await score('Sarah', 'C');
+    await score('Sarah', '+10');
     await bonus('20');
 
-    await pressControl('Export / backup…');
+    await pressControl('Save a copy…');
     await pressControl('Download current QBJ');
 
     const document = JSON.parse(downloads.files[0].contents);

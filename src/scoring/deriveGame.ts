@@ -925,6 +925,20 @@ export function lineupChangeEffectiveQuestion(game: IDerivedGame, events: ScoreE
 }
 
 /**
+ * Who can answer the tossup on screen.
+ *
+ * A change made after one team has already answered starts at the next tossup, so until this one is
+ * over the players it began with are the ones who can still buzz.
+ */
+export function playingNow(game: IDerivedGame, team: LeftOrRight): readonly string[] {
+  const { phase } = game;
+  const current =
+    phase.kind === 'tossup' &&
+    game.questions.find((question) => question.questionNumber === phase.questionNumber);
+  return current ? current.activePlayers[team] : game[team].activePlayers;
+}
+
+/**
  * What the scorekeeper should be looking at.
  *
  * Read in order, because the earlier cases win: a forfeit ends a game whatever else is recorded, an
