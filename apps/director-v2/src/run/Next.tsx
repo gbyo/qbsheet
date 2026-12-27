@@ -30,7 +30,7 @@ export function RunHead({ view, byHand, current, onShow, onStandings }: HeadProp
   return (
     <PageHead
       title={`Round ${round.round}`}
-      aside={round.stage}
+      aside={[round.stage, round.packet].filter(Boolean).join(', ')}
       actions={
         <>
           <Button onPress={importing.open}>

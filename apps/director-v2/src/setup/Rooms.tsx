@@ -1,18 +1,19 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Label, Radio, RadioGroup, Text } from 'react-aria-components';
-import { flushSync } from 'react-dom';
-import { renderSVG } from 'uqr';
-import type { RoomCard, RoomsView, Way } from '@qbsheet/hub-types';
+import type { RoomCard, RoomsView, SetupView, Way } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
 import { useImport } from '../import/Import';
+import { Paper, usePrint } from '../print/Paper';
+import { DeskCards, DoorSigns } from '../print/RoomPaper';
+import { Code } from '../ui/Code';
 import { Icon, type IconName } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
 import { count } from '../ui/words';
-import { AfterEachGame, ResultsIn } from './ResultsIn';
+import { ResultsIn } from './ResultsIn';
 import { ScoreSheets } from './ScoreSheets';
 import { BackupConnection, LivePage } from './Services';
 
@@ -30,26 +31,23 @@ const WAYS: { way: Way; name: string; icon: IconName; about: string }[] = [
 /** How each room keeps score, and everything that room needs to do it. */
 export function Rooms({
   view,
+  setup,
   first,
   onNext,
 }: {
   view: RoomsView;
+  setup: SetupView;
   first: number | null;
   onNext: () => void;
 }) {
   const { run } = useGo();
   const [picked, setPicked] = useState(first);
   const [renaming, setRenaming] = useState(false);
-  const [printing, setPrinting] = useState<'cards' | 'sheets'>('cards');
+  const [printing, print] = usePrint<'desk' | 'door' | 'sheets'>('desk');
   const room = view.rooms.find((r) => r.id === picked) ?? view.rooms[0];
   if (!room) return <PageHead title="No rooms yet">Choose how many rooms you have under Format.</PageHead>;
   const using = (way: Way) => view.rooms.filter((r) => r.way === way);
   const mixed = view.rooms.some((r) => r.way !== view.way);
-  const print = (what: typeof printing) => {
-    // The page has to hold the right thing before the printer looks at it.
-    flushSync(() => setPrinting(what));
-    window.print();
-  };
   return (
     <>
       <PageHead
@@ -57,15 +55,18 @@ export function Rooms({
         actions={
           <>
             {using('qbsheet').length > 0 && (
-              <Button onPress={() => print('cards')}>
-                <Icon name="print" /> Print room cards
+              <Button onPress={() => print('desk')}>
+                <Icon name="print" /> Desk cards
               </Button>
             )}
             {using('paper').length > 0 && (
               <Button onPress={() => print('sheets')}>
-                <Icon name="print" /> Print scoresheets
+                <Icon name="print" /> Scoresheets
               </Button>
             )}
+            <Button onPress={() => print('door')}>
+              <Icon name="print" /> Door signs
+            </Button>
             <Button variant="primary" onPress={onNext}>
               Next: Run the day
             </Button>
@@ -73,7 +74,7 @@ export function Rooms({
         }
       />
       <RadioGroup
-        className="ways screen-only"
+        className="ways"
         value={view.way}
         onChange={(way) => void run(() => hub.keepScore(null, way as Way))}
       >
@@ -102,7 +103,7 @@ export function Rooms({
           <BackupConnection view={view} />
         </>
       )}
-      <div className="rooms screen-only">
+      <div className="rooms">
         <ul className="rooms-list" aria-label="Rooms">
           {view.rooms.map((r) => (
             <li key={r.id}>
@@ -146,24 +147,13 @@ export function Rooms({
       </div>
       <LivePage view={view} />
       {renaming && <Rename key={room.id} room={room} onClose={() => setRenaming(false)} />}
-      <div className="print-only">
-        {printing === 'sheets' ? (
+      {printing === 'desk' && <DeskCards view={view} rooms={using('qbsheet')} setup={setup} />}
+      {printing === 'door' && <DoorSigns rooms={view} setup={setup} />}
+      {printing === 'sheets' && (
+        <Paper>
           <ScoreSheets rooms={using('paper')} />
-        ) : (
-          using('qbsheet').map((r) => (
-            <article key={r.id} className="room-card">
-              <p>{view.name}</p>
-              <h1>{r.name}</h1>
-              <Code link={r.link} />
-              <p>
-                Scorekeeper: point your camera at this code to open the scoresheet for this room.
-                {view.address && ` No camera? Join the same Wi-Fi and go to ${view.address} in a browser.`}
-              </p>
-              <AfterEachGame send={view.send} />
-            </article>
-          ))
-        )}
-      </div>
+        </Paper>
+      )}
     </>
   );
 }
@@ -297,13 +287,5 @@ function Devices({ room }: { room: RoomCard }) {
         ))}
       </ul>
     </>
-  );
-}
-
-function Code({ link }: { link: string }) {
-  // Always black on white: some phone cameras cannot read an inverted code.
-  const svg = useMemo(() => renderSVG(link, { border: 2, ecc: 'L' }), [link]);
-  return (
-    <div className="code" role="img" aria-label="Code to scan" dangerouslySetInnerHTML={{ __html: svg }} />
   );
 }

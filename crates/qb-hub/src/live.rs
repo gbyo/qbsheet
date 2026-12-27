@@ -7,7 +7,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use qb_engine::view::standings;
+use qb_engine::view::reports;
 use qb_engine::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -64,7 +64,7 @@ pub struct Feed {
 /// A copy with only what a public page may use. It is built from named parts, so something added to a
 /// tournament later stays private until someone decides otherwise.
 pub fn public(t: &Tournament) -> Tournament {
-    let team = |x: &Team| Team { id: x.id, name: x.name.clone(), school: x.school.clone(), players: vec![], dropped: x.dropped };
+    let team = |x: &Team| Team { id: x.id, name: x.name.clone(), school: x.school.clone(), players: vec![], dropped: x.dropped, tags: vec![] };
     let result = |r: &GameResult| GameResult { points: r.points, outcome: r.outcome, source: Source::Director, tossups: None, qbj: None };
     Tournament {
         name: t.name.clone(),
@@ -273,17 +273,18 @@ fn tables(t: &Tournament, shown: &dyn Fn(u32) -> bool) -> Vec<Value> {
     let begun = |name: &str| t.stages.iter().any(|s| s.name == name && (s.rounds.0..=s.rounds.1).any(shown));
     let average = |x: Option<f64>| json!({ "value": x, "display": x.map_or("–".into(), |x| format!("{x:.1}")) });
     let mut made = vec![];
-    for (s, stage) in standings(t).stages.iter().enumerate().filter(|(_, s)| begun(&s.name)) {
+    for (s, stage) in reports(t).stages.iter().enumerate().filter(|(_, s)| begun(&s.name)) {
         for (g, group) in stage.groups.iter().enumerate() {
             let rows: Vec<Value> = group
                 .rows
                 .iter()
-                .map(|r| {
+                .map(|row| {
+                    let r = &row.line;
                     let id = format!("team-{}", r.team);
                     let record = if r.ties > 0 { format!("{}–{}–{}", r.wins, r.losses, r.ties) } else { format!("{}–{}", r.wins, r.losses) };
                     json!({ "id": id, "teamId": id, "cells": [
-                        { "value": r.rank, "display": r.rank.to_string() }, { "value": r.name, "display": r.name, "entityId": id },
-                        { "value": record, "display": record }, average(r.points_per_game), average(r.points_against_per_game),
+                        { "value": row.rank, "display": row.rank.to_string() }, { "value": r.name, "display": r.name, "entityId": id },
+                        { "value": record, "display": record }, average(r.points_per_game), average(r.against_per_game),
                     ] })
                 })
                 .collect();

@@ -16,6 +16,7 @@ const button = (page, name) => page.getByRole('button', { name });
 let failed = false;
 let director;
 const line = (text) => director.locator('.import-lines li').filter({ hasText: text });
+const folder = process.argv[2];
 const total = (text) => director.locator('.import-total').getByText(text).waitFor();
 /** Files dragged from the desktop onto the window. */
 async function drop(files) {
@@ -46,19 +47,21 @@ async function tidy(page, inside) {
       const t = text.getBoundingClientRect();
       const off =
         Math.abs((t.left + t.right - left - right) / 2) + Math.abs((t.top + t.bottom) / 2 - top - height / 2);
-      return { name: b.textContent, left, right, width, height, off };
+      return { name: b.textContent, left, right, top, width, height, off };
     }),
   );
   assert(boxes.length > 1);
   const end = Math.max(...boxes.map((b) => b.right));
   const start = Math.min(...boxes.map((b) => b.left));
   const said = JSON.stringify(boxes, null, 1);
+  // One in the middle of three.
+  const alike = (b) => boxes.filter((x) => x.top === b.top).every((x) => Math.abs(x.width - b.width) < 1);
   assert(
     boxes.every((b) => Math.abs(b.height - 48) < 1 && b.off < 3),
     said,
   );
   assert(
-    boxes.every((b) => Math.abs(b.right - end) < 1 || Math.abs(b.left - start) < 1),
+    boxes.every((b) => Math.abs(b.right - end) < 1 || Math.abs(b.left - start) < 1 || alike(b)),
     said,
   );
 }
@@ -74,7 +77,7 @@ try {
   await button(director, 'Add 4 teams').click();
   await button(director, 'Next: Format').click();
   await button(director, 'Change scoring').click();
-  await director.getByLabel('Tossups in a game').fill('2');
+  await director.getByLabel('Tossups', { exact: true }).fill('2');
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await button(director, 'Use the suggested format').click();
   await button(director, 'Next: Rooms').click();
@@ -106,8 +109,25 @@ try {
   await shot(director, 'files-rooms-chosen');
   await director.emulateMedia({ media: 'print' });
   await shot(director, 'files-card');
-  await director.pdf({ path: `${process.argv[2]}/files-cards.pdf`, format: 'Letter' }).catch(() => {});
+  const pages = async (name) => {
+    const pdf = await director.pdf({ path: folder && `${folder}/${name}.pdf`, format: 'Letter' });
+    return pdf.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g).length;
+  };
+  assert.equal(await pages('files-cards'), 2, 'one page for each room');
+  // The same cards with the longest message and a twelve-round day.
+  await director.evaluate(() => {
+    for (const card of document.querySelectorAll('.desk-card')) {
+      card.querySelector('.note').textContent = 'Bring the packet back to the library. '
+        .repeat(8)
+        .slice(0, 300);
+      const rows = card.querySelector('tbody');
+      while (rows.children.length < 12) rows.append(rows.children[0].cloneNode(true));
+    }
+  });
+  assert.equal(await pages('files-cards-long'), 2, 'a long day still fits');
   await director.emulateMedia({ media: 'screen' });
+  await director.reload();
+  await director.locator('.room-code svg').waitFor();
   await button(director, 'Next: Run the day').click();
 
   const links = await roomLinks();
@@ -148,7 +168,7 @@ try {
   await shot(one, 'files-room-offline');
   // The director wants every result in the form too, so Scorer copies it and opens the form.
   const [form] = await Promise.all([one.waitForEvent('popup'), button(one, 'Copy and open form').click()]);
-  assert.equal(form.url(), FORM);
+  await form.waitForURL(FORM);
   await form.close();
   await one.getByText('Result copied. Paste it into the form').waitFor();
   const pasted = await one.evaluate(() => navigator.clipboard.readText().catch(() => null));
@@ -291,7 +311,7 @@ try {
   await director.locator('.game.final').first().waitFor();
   await button(director, 'Start round 2').click();
   await button(director, 'Start round 3 early').waitFor();
-  await button(director, 'Standings').click();
+  await button(director, 'Stats').click();
   await shot(director, 'files-standings');
 
   // A round scored in another app: every file is asked about, and one press takes them all.

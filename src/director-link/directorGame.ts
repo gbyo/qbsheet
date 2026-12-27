@@ -7,7 +7,8 @@ import {
   gamePackageVersion,
   type IGamePackage,
 } from '../game/GamePackage';
-import { basicRulesInput, scoringRulesInputFormat } from '../qbj/ScoringRulesInput';
+import { advancedFromBasic, newAdvancedAnswerType } from '../qbj/AdvancedScoringRules';
+import { advancedRulesInput, basicRulesInput, scoringRulesInputFormat } from '../qbj/ScoringRulesInput';
 import type { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 
 const PREFIX = 'director';
@@ -21,21 +22,34 @@ export function directorGameOf(value: IGamePackage): { tournament: string; game:
 }
 
 function format(rules: RoomRules): IScorekeeperFormat | null {
+  const input = basicRulesInput({
+    tossupValue: rules.tossup,
+    powerValue: rules.power ?? undefined,
+    negValue: rules.neg ?? undefined,
+    useBonuses: rules.bonuses,
+    pointsPerBonusPart: rules.bonus_part,
+    partsPerBonus: rules.bonus_parts,
+    bonusesBounceBack: rules.bouncebacks,
+    tossupCount: rules.tossups,
+    maximumPlayersPerTeam: rules.players,
+    overtimeQuestionCount: rules.overtime,
+    overtimeIncludesBonuses: rules.overtime_bonuses,
+    useLightning: rules.lightning,
+    lightningCountPerTeam: 1,
+    lightningDivisor: 10,
+    timed: rules.timed,
+  });
+  if (rules.super_power === null) return scoringRulesInputFormat(input);
+  // The simple form has one power, so a second one goes through the full form.
+  const full = advancedFromBasic(input.basic);
+  const superPower = newAdvancedAnswerType({
+    value: rules.super_power,
+    label: 'Superpower',
+    shortLabel: 'S',
+    awardsBonus: rules.bonuses,
+  });
   return scoringRulesInputFormat(
-    basicRulesInput({
-      tossupValue: rules.tossup,
-      powerValue: rules.power ?? undefined,
-      negValue: rules.neg ?? undefined,
-      useBonuses: rules.bonuses,
-      pointsPerBonusPart: 10,
-      partsPerBonus: 3,
-      bonusesBounceBack: rules.bouncebacks,
-      tossupCount: rules.tossups,
-      maximumPlayersPerTeam: rules.players,
-      overtimeQuestionCount: 1,
-      overtimeIncludesBonuses: false,
-      timed: rules.timed,
-    }),
+    advancedRulesInput({ ...full, answerTypes: [superPower, ...full.answerTypes] }),
   );
 }
 

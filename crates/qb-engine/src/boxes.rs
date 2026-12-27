@@ -1,0 +1,112 @@
+//! Reading the box score a room sent. Anything missing stays unknown; nothing here is guessed.
+
+use std::collections::BTreeMap;
+
+use serde_json::Value;
+
+use crate::model::{GameResult, Outcome};
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PlayerBox {
+    pub name: String,
+    pub heard: u32,
+    /// Tossup value to how many.
+    pub counts: BTreeMap<i32, u32>,
+}
+
+impl PlayerBox {
+    pub fn points(&self) -> i32 {
+        self.counts.iter().map(|(v, n)| v * *n as i32).sum()
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TeamBox {
+    pub players: Vec<PlayerBox>,
+    pub bonuses_heard: u32,
+    pub bonus_points: i32,
+    pub bounceback_points: i32,
+    pub lightning: i32,
+    /// Points from overtime tossups, so that scoring rates can leave them out.
+    pub overtime: i32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Question {
+    pub number: u32,
+    /// The value of every buzz, including 0 for a wrong answer without a penalty.
+    pub buzzes: Vec<i32>,
+    pub bonus: Option<i32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GameBox {
+    pub teams: [TeamBox; 2],
+    pub tossups: Option<u32>,
+    pub overtime_tossups: u32,
+    pub questions: Vec<Question>,
+    pub notes: String,
+}
+
+/// `None` for forfeits and for scores typed in without a box score.
+pub fn read(result: &GameResult) -> Option<GameBox> {
+    let qbj = result.qbj.as_ref().filter(|_| result.outcome == Outcome::Played)?;
+    let [first, second] = list(qbj, "match_teams") else { return None };
+    let text = |key: &str| qbj.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    Some(GameBox {
+        teams: [team(first), team(second)],
+        tossups: result.tossups.or_else(|| qbj.get("tossups_read").and_then(Value::as_u64).map(|n| n as u32)),
+        overtime_tossups: number(qbj, "overtime_tossups_read") as u32,
+        questions: list(qbj, "match_questions").iter().map(question).collect(),
+        notes: text("notes"),
+    })
+}
+
+fn list<'a>(of: &'a Value, key: &str) -> &'a [Value] {
+    of.get(key).and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
+fn number(of: &Value, key: &str) -> i32 {
+    of.get(key).and_then(Value::as_f64).unwrap_or(0.0) as i32
+}
+
+fn counts(of: &Value, key: &str) -> BTreeMap<i32, u32> {
+    let mut out = BTreeMap::new();
+    for c in list(of, key) {
+        let value = c.pointer("/answer/value").or_else(|| c.pointer("/answer_type/value")).and_then(Value::as_f64);
+        let n = number(c, "number").max(0) as u32;
+        if let Some(v) = value.filter(|_| n > 0) {
+            *out.entry(v as i32).or_default() += n;
+        }
+    }
+    out
+}
+
+fn team(of: &Value) -> TeamBox {
+    let overtime = of.get("YfData").map(|y| counts(y, "overTimeBuzzes")).unwrap_or_default();
+    TeamBox {
+        players: list(of, "match_players")
+            .iter()
+            .filter_map(|p| {
+                let name = p.pointer("/player/name").and_then(Value::as_str)?.to_string();
+                Some(PlayerBox { name, heard: number(p, "tossups_heard").max(0) as u32, counts: counts(p, "answer_counts") })
+            })
+            .filter(|p| p.heard > 0)
+            .collect(),
+        bonuses_heard: number(of, "bonuses_heard").max(0) as u32,
+        bonus_points: number(of, "bonus_points"),
+        bounceback_points: number(of, "bonus_bounceback_points"),
+        lightning: number(of, "lightning_points"),
+        overtime: overtime.iter().map(|(v, n)| v * *n as i32).sum(),
+    }
+}
+
+fn question(of: &Value) -> Question {
+    Question {
+        number: number(of, "question_number").max(0) as u32,
+        buzzes: list(of, "buzzes")
+            .iter()
+            .filter_map(|b| b.pointer("/result/value").and_then(Value::as_f64).map(|v| v as i32))
+            .collect(),
+        bonus: of.get("bonus_points").and_then(Value::as_f64).map(|v| v as i32),
+    }
+}

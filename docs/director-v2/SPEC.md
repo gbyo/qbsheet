@@ -351,7 +351,7 @@ so it works with the connection down. Room links will carry it too (6.9). It sho
   each thing the director asked for after every game, and a button to the next round. "Only if a result hasn't
   arrived" shows when Director does not have the result and is out of reach. If the director added nothing,
   there is no such screen. Anything skipped is listed beside the game as "Still to do".
-- **On the printed room card**, under "After each game" and "If QBSheet can't reach the director".
+- **On the printed desk card**, under "After each game" and "If QBSheet can't reach the director".
 
 **The form.** Director gives short instructions for making it: Room, Round, a paragraph question for pasting, and
 a file upload question if the director wants uploads. Room and Round are only for people to read. Google makes
@@ -449,7 +449,7 @@ more route: the messages in 6.5 and 6.6 go through it unchanged, sealed so that 
 them. Only a real `ack` from Director counts, whichever way it came.
 
 - **Assignments go out through it.** Director leaves each room's current state (6.6) in the mailbox and
-  replaces it whenever it changes. A device that scans a room card gets its room's games from there, even
+  replaces it whenever it changes. A device that scans a desk card gets its room's games from there, even
   while Director is away.
 - **Results come back through it.** While Director is connected, they arrive live. While it is not, a
   device leaves its unconfirmed entries in the mailbox, again after every change, and Director takes them
@@ -480,7 +480,7 @@ It holds no accounts and no tournament logic. If it needs either, or more than a
 checks in only once a minute, in case a connection died without a word.
 
 **A director's own copy.** Director can also use a copy the director deployed to their own Cloudflare
-account. It needs a setup secret, so strangers cannot use it. Its address is on the room cards. Rooms try it
+account. It needs a setup secret, so strangers cannot use it. Its address is on the desk cards. Rooms try it
 first and the hosted one 2 seconds later, and Director stays connected to both and leaves the same things in
 both. So one copy failing changes nothing, and cards printed before the change still work.
 
@@ -541,13 +541,14 @@ Three places. V1 has twelve.
 4. **How will rooms keep score?** QBSheet (already chosen), Paper or Another app. It applies to every room,
    and any room can be changed at any time, including during a round. It only changes what Director shows and
    prints: a device with the room's code can always connect.
-   - **QBSheet:** room cards, how results reach the director (6.7), and the backup connection. What to do if a room can't connect is folded away: Send
-     file, Copy as text, and Import results.
+   - **QBSheet:** desk cards, how results reach the director (6.7), and the backup connection. What to do if a
+     room can't connect is folded away: Send file, Copy as text, and Import results.
    - **Paper:** a scoresheet for each game and a blank one. Scores are typed on the Run screen.
    - **Another app:** how to export QBJ and where to import it. Name an app here only after testing a real
      export from it.
    - **QBSheet Live** is below this and separate, because it is for spectators.
-5. **Print** the schedule, and the room cards or scoresheets.
+5. **Print** the schedule, desk cards or scoresheets, and door signs. A desk card has the room's code, its games
+   and what to do after each game. A door sign never has the code.
 
 Rosters, packets, staff and times can be added now, later or never. Nothing is red because it is empty.
 

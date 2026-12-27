@@ -37,12 +37,10 @@ try {
   await button('Create').click();
   await director
     .getByLabel('Teams, one per line')
-    .fill('Greenwood A\nGreenwood B\nRiverton\nLakeside\nDixie\nEaston\nWesley\nBartholomew Consolidated');
+    .fill(
+      'Greenwood A, Bartholomew Featherstonehaugh, Amy Li, João da Silva, Priya N.\nGreenwood B\nRiverton\nLakeside\nDixie\nEaston\nWesley\nBartholomew Consolidated',
+    );
   await button('Add 8 teams').click();
-  await director.getByRole('row', { name: 'Greenwood A' }).click();
-  await director.getByLabel(/Players/).fill('Bartholomew Featherstonehaugh\nAmy Li\nJoão da Silva\nPriya N.');
-  await button('Save').click();
-  await director.getByRole('dialog').waitFor({ state: 'detached' });
   await button('Next: Format').click();
   await button('Use the suggested format').click();
   await button('Next: Rooms').click();
@@ -53,25 +51,25 @@ try {
   await shot(director, 'rooms-qbsheet');
   await director.getByText('If a room can’t connect').click();
   await shot(director, 'rooms-cannot-connect');
-  const cards = await printed('room-cards');
+  const cards = await printed('desk-cards');
   assert.equal(cards, 4);
-  say('QBSheet is already chosen, and each room prints one room card');
+  say('QBSheet is already chosen, and each room prints one desk card');
 
   await director.getByLabel('Keeps score with').selectOption('paper');
   await inRoom('Room 1').getByText('Paper').waitFor();
   await inRoom('Room 2').getByText('No device yet').waitFor();
   await chosen('QBSheet');
   await shot(director, 'rooms-one-on-paper');
-  await button('Print room cards').click();
-  assert.equal(await printed('room-cards-three'), 3, 'a room on paper has no room card');
-  await button('Print scoresheets').click();
+  await button('Desk cards').click();
+  assert.equal(await printed('desk-cards-three'), 3, 'a room on paper has no desk card');
+  await button('Scoresheets').click();
   assert.equal(await printed('scoresheets'), 8, 'seven rounds and a blank one');
   say('one room is on paper: it prints a sheet for every game, each on one page');
 
   await way('Another app').click();
   await chosen('Another app');
   await inRoom('Room 1').getByText('Another app').waitFor();
-  assert.equal(await button('Print room cards').count(), 0);
+  assert.equal(await button('Desk cards').count(), 0);
   await shot(director, 'rooms-another-app');
   await way('Paper').click();
   await chosen('Paper');

@@ -20,9 +20,69 @@ pub struct Team {
     pub name: String,
     /// "Greenwood" for both Greenwood A and Greenwood B.
     pub school: String,
-    pub players: Vec<String>,
+    pub players: Vec<Player>,
     /// Left the tournament. Games already played still count.
     pub dropped: bool,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Player {
+    pub name: String,
+    /// "11", "Sophomore" or whatever the director's list says. Empty when nobody said.
+    pub grade: String,
+    pub tags: Vec<Tag>,
+}
+
+impl Player {
+    pub fn named(name: impl Into<String>) -> Self {
+        Player { name: name.into(), ..Player::default() }
+    }
+}
+
+/// Files made before grades existed hold plain names.
+impl<'de> Deserialize<'de> for Player {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Either {
+            Name(String),
+            Full {
+                name: String,
+                #[serde(default)]
+                grade: String,
+                #[serde(default)]
+                tags: Vec<Tag>,
+            },
+        }
+        Ok(match Either::deserialize(from)? {
+            Either::Name(name) => Player::named(name),
+            Either::Full { name, grade, tags } => Player { name, grade, tags },
+        })
+    }
+}
+
+/// What a team or player also competes as. Reports show these beside the name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(rename_all = "kebab-case")]
+pub enum Tag {
+    SmallSchool,
+    JuniorVarsity,
+    Undergraduate,
+    DivisionTwo,
+}
+
+/// Printed at the top of the reports. All of it is optional.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(default)]
+pub struct Details {
+    pub date: String,
+    pub place: String,
+    pub question_set: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +100,18 @@ pub enum Slot {
     Team { team: TeamId },
     /// `place` is 1-based: 1 is first in that group.
     Place { stage: StageId, group: usize, place: usize },
+    /// A wild card: the `nth` best of the teams that finished `place` in any of these groups.
+    Wild { stage: StageId, groups: Vec<usize>, place: usize, nth: usize },
+}
+
+impl Slot {
+    /// The stage whose results decide this seat.
+    pub fn source(&self) -> Option<StageId> {
+        match self {
+            Slot::Team { .. } => None,
+            Slot::Place { stage, .. } | Slot::Wild { stage, .. } => Some(*stage),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +121,29 @@ pub struct Group {
     pub slots: Vec<Slot>,
     /// Who is actually in each seat. `None` until an earlier stage has finished and been confirmed.
     pub teams: Option<Vec<TeamId>>,
+    /// Brackets of one tier play for the same places. 0 is the tier that plays for the title.
+    #[serde(default)]
+    pub tier: u32,
+    /// Starts from nothing even in a stage that carries results over.
+    #[serde(default)]
+    pub fresh: bool,
+    /// Card system only: which team holds each card in each round. `None` until that is decided.
+    #[serde(default)]
+    pub hands: Vec<Vec<Option<TeamId>>>,
+}
+
+impl Group {
+    /// A group whose teams are known from the start.
+    pub fn known(name: &str, teams: Vec<TeamId>) -> Self {
+        Group {
+            name: name.into(),
+            slots: teams.iter().map(|t| Slot::Team { team: *t }).collect(),
+            hands: vec![],
+            teams: Some(teams),
+            tier: 0,
+            fresh: false,
+        }
+    }
 }
 
 /// Which earlier games count in a stage's standings. The scheduler reads the same value, so a game that
@@ -72,6 +167,16 @@ pub struct Stage {
     pub ledger: Ledger,
     /// First and last round, inclusive.
     pub rounds: (u32, u32),
+    /// Seats are cards that the teams swap: the winner of a game takes the lower one.
+    #[serde(default)]
+    pub cards: bool,
+}
+
+impl Stage {
+    pub fn final_game(id: StageId, slots: Vec<Slot>, round: u32) -> Self {
+        let group = Group { name: "Final".into(), slots, teams: None, tier: 0, fresh: true, hands: vec![] };
+        Stage { id, name: "Final".into(), groups: vec![group], ledger: Ledger::Fresh, rounds: (round, round), cards: false }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,14 +295,24 @@ pub struct TieDecision {
 /// What questions are worth, sent to every room so nobody has to set it up twice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(default)]
 pub struct Rules {
     pub tossups: u32,
     pub tossup: i32,
     pub power: Option<i32>,
+    /// Worth more than a power, for sets that mark two early points.
+    pub super_power: Option<i32>,
     /// A negative number.
     pub neg: Option<i32>,
     pub bonuses: bool,
     pub bouncebacks: bool,
+    pub bonus_parts: u32,
+    /// Points for each part of a bonus.
+    pub bonus_part: i32,
+    /// Tossups in the first overtime. 1 is sudden death.
+    pub overtime: u32,
+    pub overtime_bonuses: bool,
+    pub lightning: bool,
     /// Players a team may have in at once.
     pub players: u32,
     pub timed: bool,
@@ -205,7 +320,22 @@ pub struct Rules {
 
 impl Default for Rules {
     fn default() -> Self {
-        Rules { tossups: 20, tossup: 10, power: Some(15), neg: Some(-5), bonuses: true, bouncebacks: false, players: 4, timed: false }
+        Rules {
+            tossups: 20,
+            tossup: 10,
+            power: Some(15),
+            super_power: None,
+            neg: Some(-5),
+            bonuses: true,
+            bouncebacks: false,
+            bonus_parts: 3,
+            bonus_part: 10,
+            overtime: 1,
+            overtime_bonuses: false,
+            lightning: false,
+            players: 4,
+            timed: false,
+        }
     }
 }
 
@@ -228,6 +358,11 @@ pub struct Tournament {
     pub results: BTreeMap<GameId, GameResult>,
     pub held: Vec<Held>,
     pub ties: Vec<TieDecision>,
+    /// The packet for each round, starting with round 1. Empty where nobody has said.
+    #[serde(default)]
+    pub packets: Vec<String>,
+    #[serde(default)]
+    pub details: Details,
     pub next_id: u32,
 }
 
@@ -244,13 +379,22 @@ impl Tournament {
     pub fn stage(&self, id: StageId) -> Option<&Stage> {
         self.stages.iter().find(|s| s.id == id)
     }
+    pub fn packet(&self, round: u32) -> Option<&str> {
+        self.packets.get(round.checked_sub(1)? as usize).map(String::as_str).filter(|p| !p.is_empty())
+    }
     pub fn last_round(&self) -> u32 {
         self.games.iter().map(|g| g.round).max().unwrap_or(0)
     }
 
     /// Who plays a game, or `None` while its bracket is not settled.
     pub fn sides(&self, game: &Game) -> Option<[TeamId; 2]> {
-        let teams = self.stage(game.stage)?.groups.get(game.group)?.teams.as_ref()?;
+        let stage = self.stage(game.stage)?;
+        let group = stage.groups.get(game.group)?;
+        if stage.cards {
+            let hand = group.hands.get((game.round - stage.rounds.0) as usize)?;
+            return Some([(*hand.get(game.seats[0])?)?, (*hand.get(game.seats[1])?)?]);
+        }
+        let teams = group.teams.as_ref()?;
         Some([*teams.get(game.seats[0])?, *teams.get(game.seats[1])?])
     }
 
@@ -276,12 +420,63 @@ impl Tournament {
         self.games.iter().filter(|g| g.round == round).all(|g| self.is_settled(g))
     }
 
+    /// Whether anyone has played, or been told to play, in this round.
+    pub fn round_begun(&self, round: u32) -> bool {
+        self.started.contains(&round)
+            || self
+                .games
+                .iter()
+                .filter(|g| g.round == round)
+                .any(|g| self.results.contains_key(&g.id) || self.held.iter().any(|h| h.game == g.id))
+    }
+
+    /// Whether something has already been arranged using this game's result.
+    pub fn relied_on(&self, game: &Game) -> bool {
+        self.built_on(game.stage)
+            || self.stage(game.stage).is_some_and(|s| s.cards && game.round < s.rounds.1 && self.round_begun(game.round + 1))
+    }
+
+    /// Work out who holds which card. A round that has begun keeps the teams it began with.
+    pub fn deal_cards(&mut self) {
+        let Some(at) = self.stages.iter().position(|s| s.cards) else { return };
+        let (stage, rounds) = (self.stages[at].id, self.stages[at].rounds);
+        for g in 0..self.stages[at].groups.len() {
+            let group = &self.stages[at].groups[g];
+            let old = group.hands.clone();
+            let mut hands: Vec<Vec<Option<TeamId>>> = vec![group.teams.iter().flatten().map(|t| Some(*t)).collect()];
+            for round in rounds.0 + 1..=rounds.1 {
+                let i = (round - rounds.0) as usize;
+                if let Some(kept) = old.get(i).filter(|h| self.round_begun(round) && h.iter().all(Option::is_some)) {
+                    hands.push(kept.clone());
+                    continue;
+                }
+                let before = &hands[i - 1];
+                let mut hand = vec![None; before.len()];
+                for game in self.games.iter().filter(|x| x.stage == stage && x.group == g && x.round == round - 1) {
+                    let [a, b] = game.seats;
+                    let (Some(first), Some(second)) = (before[a], before[b]) else { continue };
+                    let left = |id: TeamId| self.team(id).is_none_or(|t| t.dropped);
+                    let winner = match self.results.get(&game.id) {
+                        Some(r) => r.winner().unwrap_or(0),
+                        None if left(first) => 1,
+                        None if left(second) => 0,
+                        None => continue,
+                    };
+                    let (won, lost) = if winner == 0 { (first, second) } else { (second, first) };
+                    (hand[a.min(b)], hand[a.max(b)]) = (Some(won), Some(lost));
+                }
+                hands.push(hand);
+            }
+            self.stages[at].groups[g].hands = hands;
+        }
+    }
+
     /// Whether a later stage has been filled in using this one's results.
     pub fn built_on(&self, stage: StageId) -> bool {
         self.stages.iter().any(|s| {
             s.groups.iter().any(|g| {
                 g.teams.is_some()
-                    && g.slots.iter().any(|slot| matches!(slot, Slot::Place { stage: from, .. } if *from == stage))
+                    && g.slots.iter().any(|slot| slot.source() == Some(stage))
             })
         })
     }

@@ -1,0 +1,322 @@
+/*
+ * Paper. Sizes are in points and centimetres because that is what they come out as. Nothing here depends
+ * on the height of a page, which differs between A4 and Letter and between browsers.
+ */
+.paper {
+  display: none;
+}
+@page {
+  margin: 14mm;
+}
+@page wide {
+  size: landscape;
+  margin: 12mm;
+}
+@media print {
+  html,
+  body {
+    margin: 0;
+    background: #fff;
+  }
+  /* The app is left out altogether, so its columns and padding cannot reach the page. */
+  body:has(> .paper) > :not(.paper) {
+    display: none !important;
+  }
+  .paper {
+    display: block;
+    color: #000;
+    font: 10.5pt / 1.35 var(--qbs-font-sans);
+    font-variant-numeric: tabular-nums;
+    print-color-adjust: exact;
+  }
+  .paper.wide {
+    page: wide;
+  }
+  .paper p {
+    max-width: none;
+  }
+  .paper small {
+    color: #444;
+    font: inherit;
+    font-size: 8.5pt;
+  }
+
+  .letterhead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10mm;
+    margin-bottom: 5mm;
+  }
+  .letterhead h1 {
+    font: 600 20pt / 1.1 var(--qbs-font-sans);
+  }
+  .letterhead p {
+    text-align: right;
+  }
+  .letterhead span {
+    display: block;
+  }
+
+  .paper-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  /* Repeated at the top of every page the table runs on to. */
+  .paper-table thead {
+    display: table-header-group;
+  }
+  .paper-table tr {
+    break-inside: avoid;
+  }
+  .paper-table th,
+  .paper-table td {
+    padding: 1.8mm 2mm;
+    border: 0.5pt solid #999;
+    font-weight: 400;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .paper-table thead th {
+    border-bottom: 1.2pt solid #000;
+    font-weight: 600;
+  }
+  .paper-table tbody th[scope='row'] {
+    font-weight: 600;
+  }
+  .paper-table .round {
+    width: 18mm;
+  }
+  .paper-table .packet {
+    width: 45mm;
+  }
+  .paper-table span,
+  .paper-table small {
+    display: block;
+  }
+  .paper-table .paper-stage th {
+    font-weight: 600;
+    background: #eee;
+    break-after: avoid;
+  }
+  .paper-table .paper-break th {
+    text-align: center;
+    background: #f6f6f6;
+  }
+  /* Small enough that an ordinary day fits on one page. */
+  .schedule-paper {
+    table-layout: fixed;
+    font-size: 9pt;
+  }
+  .schedule-paper th,
+  .schedule-paper td {
+    padding: 1.1mm 1.6mm;
+  }
+
+  /* More rooms than fit across a page. */
+  h2.paper-stage {
+    margin: 5mm 0 1mm;
+    font: 600 14pt / 1.2 var(--qbs-font-sans);
+    break-after: avoid;
+  }
+  p.paper-break {
+    padding: 2mm;
+    background: #f6f6f6;
+    text-align: center;
+  }
+  .round-block {
+    padding: 3mm 0;
+    border-top: 0.8pt solid #000;
+    break-inside: avoid;
+  }
+  .round-block h3 {
+    margin-bottom: 2mm;
+    font: 600 12pt / 1.2 var(--qbs-font-sans);
+  }
+  .round-block h3 small {
+    margin-left: 3mm;
+    font-weight: 400;
+  }
+  .round-block ul {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2.5mm 4mm;
+    font-size: 9pt;
+  }
+  .round-block li > * {
+    display: block;
+  }
+
+  .desk-card,
+  .door-sign {
+    break-after: page;
+    break-inside: avoid;
+  }
+  .desk-card:last-child,
+  .door-sign:last-child {
+    break-after: auto;
+  }
+  .desk-card > header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8mm;
+    padding-bottom: 3mm;
+    border-bottom: 1.2pt solid #000;
+  }
+  .desk-card h1 {
+    font: 600 34pt / 1.1 var(--qbs-font-sans);
+  }
+  .desk-code {
+    display: grid;
+    grid-template-columns: 68mm 1fr;
+    align-items: center;
+    gap: 8mm;
+    margin: 6mm 0;
+  }
+  .desk-code .code svg {
+    width: 68mm;
+  }
+  .desk-code h2 {
+    margin-bottom: 2mm;
+    font: 600 13pt / 1.2 var(--qbs-font-sans);
+  }
+  .desk-code ol {
+    padding-left: 5mm;
+    list-style: decimal;
+  }
+  .desk-code li,
+  .desk-code p {
+    margin-bottom: 2mm;
+  }
+  .room-paper i {
+    color: #444;
+    font-style: normal;
+  }
+  .room-paper .empty td {
+    color: #666;
+  }
+  .desk-card .room-paper {
+    font-size: 10pt;
+  }
+  .desk-card .room-paper th,
+  .desk-card .room-paper td {
+    padding-block: 1.2mm;
+  }
+  .door-sign > h1 {
+    margin-left: -1.5mm;
+    font: 600 64pt / 1.05 var(--qbs-font-sans);
+  }
+  .door-sign > p {
+    margin: 3mm 0 8mm;
+    font-size: 14pt;
+  }
+  .door-sign .room-paper {
+    font-size: 13pt;
+  }
+  .door-sign footer {
+    margin-top: 8mm;
+    font-size: 13pt;
+  }
+
+  /* What the director asked for, across the desk card in two columns. The code gives it some room. */
+  .desk-card:has(.after-each) .desk-code {
+    grid-template-columns: 56mm 1fr;
+    margin: 4mm 0;
+  }
+  .desk-card:has(.after-each) .code svg {
+    width: 56mm;
+  }
+  .after-each {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3mm 8mm;
+    margin: 0 0 6mm;
+    break-inside: avoid;
+  }
+  .after-each h2 {
+    margin-bottom: 1.5mm;
+    font: 600 13pt / 1.2 var(--qbs-font-sans);
+  }
+  .after-each :is(ol, ul) {
+    padding-left: 5mm;
+  }
+  .after-each ol {
+    list-style: decimal;
+  }
+  .after-each ul {
+    list-style: disc;
+  }
+  .after-each li {
+    margin-bottom: 1mm;
+    overflow-wrap: anywhere;
+  }
+  .after-each .note {
+    grid-column: 1 / -1;
+    padding: 2.5mm 3mm;
+    border: 0.8pt solid #000;
+    font-weight: 600;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  /* One game to a page, on Letter and A4. */
+  .score-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 3mm;
+    break-after: page;
+    font-size: 11px;
+  }
+  .score-sheet:last-child {
+    break-after: auto;
+  }
+  .score-sheet header,
+  .score-sheet footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 6mm;
+    font-size: 13px;
+  }
+  .score-sheet p {
+    margin: 0;
+  }
+  .score-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .score-sheet th,
+  .score-sheet td {
+    height: 6.6mm;
+    padding: 0;
+    border: 1px solid #777;
+    font-weight: 400;
+    text-align: center;
+  }
+  .score-sheet .end {
+    border-left: 3px solid #000;
+  }
+  .score-sheet .paper-team {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .score-sheet .paper-players th {
+    height: 28mm;
+    vertical-align: bottom;
+  }
+  .score-sheet .paper-players span {
+    display: inline-block;
+    max-height: 27mm;
+    overflow: hidden;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+  .score-sheet tbody tr:nth-child(5n) > * {
+    border-bottom-width: 2px;
+  }
+  .score-sheet tfoot tr:first-child > * {
+    border-top: 3px solid #000;
+  }
+}

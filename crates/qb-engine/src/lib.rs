@@ -7,7 +7,9 @@
 
 mod apply;
 mod command;
+pub mod boxes;
 mod decide;
+pub mod formats;
 pub mod history;
 mod model;
 pub mod names;
@@ -17,7 +19,7 @@ pub mod standings;
 pub mod view;
 
 pub use apply::apply;
-pub use command::{Command, Event, Refusal};
+pub use command::{Command, Event, NewTeam, Refusal};
 pub use decide::decide;
 pub use history::{History, Recorded};
 pub use model::*;

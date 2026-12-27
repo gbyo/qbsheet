@@ -45,13 +45,66 @@ fn ledger(t: &Tournament, stage: &Stage, members: &[TeamId], group: usize) -> Ve
         .filter_map(|g| {
             let result = t.results.get(&g.id)?.clone();
             let sides = t.sides(g)?;
-            let here = g.stage == stage.id && g.group == group;
-            let carried = stage.ledger == Ledger::CarryOver
-                && g.round < stage.rounds.0
-                && sides.iter().all(|s| members.contains(s));
-            (here || carried).then_some(Met { sides, result })
+            counts_in(stage, group, g, &sides, members).then_some(Met { sides, result })
         })
         .collect()
+}
+
+/// Whether a game counts in a group's standings: one of its own, or an earlier one carried over.
+pub fn counts_in(stage: &Stage, group: usize, game: &Game, sides: &[TeamId; 2], members: &[TeamId]) -> bool {
+    let here = game.stage == stage.id && game.group == group;
+    let carried = stage.ledger == Ledger::CarryOver
+        && !stage.groups[group].fresh
+        && game.round < stage.rounds.0
+        && sides.iter().all(|s| members.contains(s));
+    here || carried
+}
+
+/// The group number that a decision between wild cards is filed under.
+pub fn wild_group(stage: &Stage, place: usize) -> usize {
+    stage.groups.len() + place
+}
+
+/// The teams that finished `place` in each of these groups, best first: by record, then by points per
+/// bonus, or by points per game when any of them has no box scores.
+pub fn wild_cards(t: &Tournament, stage: StageId, groups: &[usize], place: usize) -> Option<Vec<Row>> {
+    let s = t.stage(stage)?;
+    let mut rows = vec![];
+    for g in groups {
+        let row = table(t, stage, *g)?.get(place.checked_sub(1)?)?.clone();
+        let (mut heard, mut points) = (0, 0);
+        for game in t.games.iter().filter(|x| x.stage == stage && x.group == *g) {
+            let sides = t.sides(game)?;
+            let Some(me) = sides.iter().position(|x| *x == row.team) else { continue };
+            if let Some(sheet) = t.results.get(&game.id).and_then(crate::boxes::read) {
+                heard += sheet.teams[me].bonuses_heard;
+                points += sheet.teams[me].bonus_points;
+            }
+        }
+        rows.push((row, (heard > 0).then(|| points as f64 / heard as f64)));
+    }
+    let bonuses = rows.iter().all(|(_, b)| b.is_some());
+    let measure = |r: &(Row, Option<f64>)| (record(&r.0), if bonuses { r.1 } else { r.0.points_per_game() }.unwrap_or(0.0));
+    let compare = |a: &(Row, Option<f64>), b: &(Row, Option<f64>)| {
+        let (a, b) = (measure(a), measure(b));
+        b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1))
+    };
+    rows.sort_by(compare);
+    let decided: Vec<&TieDecision> = t.ties.iter().filter(|d| d.stage == stage && d.group == wild_group(s, place)).collect();
+    let mut out: Vec<Row> = vec![];
+    let mut i = 0;
+    while i < rows.len() {
+        let same = rows[i..].iter().take_while(|r| compare(r, &rows[i]).is_eq()).count();
+        let level: Vec<Row> = rows[i..i + same].iter().map(|r| r.0.clone()).collect();
+        if let Err(level) = by_decision(level, &decided, i + 1, &mut out) {
+            for mut row in level {
+                (row.rank, row.level) = (i + 1, same > 1);
+                out.push(row);
+            }
+        }
+        i += same;
+    }
+    Some(out)
 }
 
 /// `None` while the group has no teams yet.

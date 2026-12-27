@@ -100,7 +100,9 @@ function Steps({ view, at, onRun }: SetupProps & { view: SetupView }) {
         {step === 'teams' && <Teams view={view} onNext={() => setStep('format')} />}
         {step === 'format' && <Format view={view} onNext={() => setStep('schedule')} />}
         {step === 'schedule' && <Schedule view={view} onNext={() => setStep('rooms')} />}
-        {step === 'rooms' && rooms && <Rooms view={rooms} first={at?.room ?? null} onNext={onRun} />}
+        {step === 'rooms' && rooms && (
+          <Rooms view={rooms} setup={view} first={at?.room ?? null} onNext={onRun} />
+        )}
       </main>
     </div>
   );

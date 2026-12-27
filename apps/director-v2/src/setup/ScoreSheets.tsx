@@ -35,7 +35,7 @@ function ScoreSheet({
       ),
     );
   return (
-    <article className="paper">
+    <article className="score-sheet">
       <header>
         <b>{tournament}</b>
         <span>{game ? `Round ${game.round}` : 'Round ______'}</span>

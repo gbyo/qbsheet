@@ -6,18 +6,18 @@ import type {
   Imported,
   ImportFile,
   Refusal,
+  ReportView,
   RoomsView,
   RunView,
   SendTo,
   SetupView,
-  StandingsView,
   Way,
 } from '@qbsheet/hub-types';
 
 interface Views {
   setup: SetupView;
   run: RunView;
-  standings: StandingsView;
+  reports: ReportView;
   rooms: RoomsView;
 }
 
@@ -60,6 +60,8 @@ export const hub = {
   create: (name: string) => request('/create', { name }),
   close: () => request('/close', {}),
   undo: () => request('/undo', {}),
+  /** The whole tournament as a QBJ document. */
+  qbj: () => request('/qbj'),
   device: (device: string, allow: boolean) => request('/devices', { device, allow }),
   /** Whether rooms may also connect over the internet. On also takes the connection from another computer. */
   mailbox: (on: boolean) => request('/mailbox', { on }),

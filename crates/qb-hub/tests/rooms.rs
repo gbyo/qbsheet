@@ -231,7 +231,8 @@ fn players_typed_in_one_room_reach_the_next() {
     phone.hear_until(|m| matches!(m, FromDirector::Ack { seq: 2, .. }));
     let setup = hub.view("setup");
     let found = setup["teams"].as_array().unwrap().iter().find(|t| t["id"] == team).unwrap();
-    assert_eq!(found["players"], serde_json::json!(["Ada", "Grace", "Alan"]));
+    let names: Vec<&str> = found["players"].as_array().unwrap().iter().filter_map(|p| p["name"].as_str()).collect();
+    assert_eq!(names, ["Ada", "Grace", "Alan"]);
     assert_eq!(hub.view("run")["day"][0]["finals"], 1, "two changes in one message both count");
     hub.close();
 }
@@ -577,8 +578,8 @@ fn another_apps_file_finds_its_game_by_teams_and_round() {
     assert_eq!((got.became, got.title.as_str()), (ImportedAs::Review, "Round 1, Room 1"), "{}", got.text);
     assert_eq!(got.score, Some(format!("{a} 105, {b} 205")));
     hub.go(Command::SettleHeld { game: game.id, accept: true, points: [105, 205] });
-    let players = hub.view("standings")["players"].clone();
-    let of = |team: &str| players.as_array().unwrap().iter().find(|p| p["team"] == team).unwrap()["points"].clone();
+    let players = hub.view("reports")["players"].clone();
+    let of = |team: &str| players.as_array().unwrap().iter().find(|p| p["team_name"] == team).unwrap()["points"].clone();
     assert_eq!((of(a), of(b)), (45.into(), 75.into()), "statistics follow the teams");
     assert_eq!(hub.import_one("copy.qbj", &bare(b, a)).became, ImportedAs::Had);
 
@@ -664,7 +665,7 @@ fn a_long_game_and_half_a_game_arrive_whole() {
     phone.say(&FromScorer::Copy { game: room.games[1].id });
     let FromDirector::Copy { entries, .. } = phone.hear_until(|m| matches!(m, FromDirector::Copy { .. })) else { unreachable!() };
     assert_eq!(entries, begun.entries);
-    let players = hub.view("standings")["players"].clone();
+    let players = hub.view("reports")["players"].clone();
     assert_eq!(players.as_array().unwrap().len(), 9, "four a side, and one who came late");
     hub.close();
 

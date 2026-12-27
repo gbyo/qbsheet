@@ -41,7 +41,7 @@ export function Service({
   onPress: () => void;
 }) {
   return (
-    <div className="service screen-only" data-service={id} data-status={status}>
+    <div className="service" data-service={id} data-status={status}>
       <Icon name={icon} />
       <p>
         <span role="status">
@@ -83,7 +83,7 @@ export function LivePage({ view }: { view: RoomsView }) {
   const [open, setOpen] = useState(false);
   const { status, host } = view.live;
   return (
-    <section className="for-spectators screen-only" aria-labelledby="live-title">
+    <section className="for-spectators" aria-labelledby="live-title">
       <h2 id="live-title">For spectators</h2>
       <Service
         id="live"

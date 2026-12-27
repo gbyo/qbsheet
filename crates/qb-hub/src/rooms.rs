@@ -54,9 +54,15 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
             tossups: r.tossups,
             tossup: r.tossup,
             power: r.power,
+            super_power: r.super_power,
             neg: r.neg,
             bonuses: r.bonuses,
             bouncebacks: r.bouncebacks,
+            bonus_parts: r.bonus_parts,
+            bonus_part: r.bonus_part,
+            overtime: r.overtime,
+            overtime_bonuses: r.overtime_bonuses,
+            lightning: r.lightning,
             players: r.players,
             timed: r.timed,
         },
@@ -66,7 +72,7 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
                 let sides = t.sides(g)?;
                 let team = |i: usize| {
                     let x = t.team(sides[i])?;
-                    Some(RoomTeam { id: x.id, name: x.name.clone(), players: x.players.clone() })
+                    Some(RoomTeam { id: x.id, name: x.name.clone(), players: x.players.iter().map(|p| p.name.clone()).collect() })
                 };
                 let result = t.results.get(&g.id);
                 let state = if t.held.iter().any(|h| h.game == g.id) {
@@ -83,6 +89,7 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
                 Some(RoomGame {
                     id: g.id,
                     round: g.round,
+                    packet: t.packet(g.round).map(str::to_string),
                     teams: [team(0)?, team(1)?],
                     state,
                     points: result.map(|r| r.points),

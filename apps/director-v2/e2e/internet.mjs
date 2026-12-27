@@ -47,7 +47,7 @@ try {
   await button(director, 'Add 4 teams').click();
   await button(director, 'Next: Format').click();
   await button(director, 'Change scoring').click();
-  await director.getByLabel('Tossups in a game').fill('2');
+  await director.getByLabel('Tossups', { exact: true }).fill('2');
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await button(director, 'Use the suggested format').click();
   await button(director, 'Next: Rooms').click();

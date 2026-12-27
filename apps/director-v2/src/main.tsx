@@ -4,7 +4,7 @@ import '@qbsheet/ui/tokens.css';
 import '@qbsheet/ui/components.css';
 import './app.css';
 import './places.css';
-import './print.css';
+import './print/print.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { Answers } from './Answers';

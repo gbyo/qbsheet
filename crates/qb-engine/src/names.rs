@@ -1,15 +1,40 @@
 //! Reading a pasted list of teams.
 
+use crate::model::Player;
+
 /// One team per line. Blank lines, numbering ("3. ") and bullets are ignored, and tabs or commas after
 /// the name start a list of players.
-pub fn parse_teams(text: &str) -> Vec<(String, Vec<String>)> {
-    text.lines()
-        .filter_map(|line| {
-            let mut parts = line.split(['\t', ',']).map(clean).filter(|p| !p.is_empty());
-            let name = strip_marker(&parts.next()?).to_string();
-            (!name.is_empty()).then(|| (name, parts.collect()))
-        })
-        .collect()
+pub fn parse_teams(text: &str) -> Vec<(String, Vec<Player>)> {
+    let mut teams: Vec<(String, Vec<Player>)> = vec![];
+    for line in text.lines() {
+        let mut parts = line.split(['\t', ',']).map(clean).filter(|p| !p.is_empty());
+        let Some(name) = parts.next().map(|p| strip_marker(&p).to_string()).filter(|n| !n.is_empty()) else { continue };
+        let mut players: Vec<Player> = vec![];
+        for part in parts {
+            // A spreadsheet often has the grade in a cell of its own, after the player.
+            match players.last_mut() {
+                Some(last) if last.grade.is_empty() && part.len() <= 4 && part.starts_with(|c: char| c.is_ascii_digit()) => last.grade = part,
+                _ => players.push(parse_player(&part)),
+            }
+        }
+        // A spreadsheet with a line for each player says the team's name every time.
+        match teams.last_mut() {
+            Some((same, already)) if *same == name && !players.is_empty() => already.extend(players),
+            _ => teams.push((name, players)),
+        }
+    }
+    teams
+}
+
+/// "Ana Ruiz (11)" is Ana Ruiz in grade 11.
+pub fn parse_player(text: &str) -> Player {
+    let text = clean(text);
+    if let Some((name, grade)) = text.strip_suffix(')').and_then(|t| t.rsplit_once('(')) {
+        if !name.trim().is_empty() && (1..=20).contains(&grade.trim().len()) {
+            return Player { name: name.trim().into(), grade: grade.trim().into(), tags: vec![] };
+        }
+    }
+    Player::named(text)
 }
 
 fn clean(part: &str) -> String {
@@ -41,12 +66,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_spreadsheet_with_a_line_for_each_player() {
+        let teams = parse_teams("Dixie\tAna Ruiz\t11\nDixie\tBo Chen\t12th\nEmerald\tCy Day (9)");
+        let read: Vec<(&str, Vec<(&str, &str)>)> =
+            teams.iter().map(|(t, p)| (t.as_str(), p.iter().map(|p| (p.name.as_str(), p.grade.as_str())).collect())).collect();
+        assert_eq!(read, [("Dixie", vec![("Ana Ruiz", "11"), ("Bo Chen", "12th")]), ("Emerald", vec![("Cy Day", "9")])]);
+    }
+
+    #[test]
     fn reads_what_people_actually_paste() {
-        let got = parse_teams("1. Greenwood A\n2) Greenwood B\n\n • Riverton\tAna Ruiz\tBo Chen\nSt.  Mark's, Cy, Di\n");
+        let got = parse_teams("1. Greenwood A\n2) Greenwood B\n\n • Riverton\tAna Ruiz\tBo Chen (11)\nSt.  Mark's, Cy, Di\n");
         let names: Vec<_> = got.iter().map(|t| t.0.as_str()).collect();
         assert_eq!(names, ["Greenwood A", "Greenwood B", "Riverton", "St. Mark's"]);
-        assert_eq!(got[2].1, ["Ana Ruiz", "Bo Chen"]);
-        assert_eq!(got[3].1, ["Cy", "Di"]);
+        assert_eq!(got[2].1, [Player::named("Ana Ruiz"), Player { grade: "11".into(), ..Player::named("Bo Chen") }]);
+        assert_eq!(got[3].1, [Player::named("Cy"), Player::named("Di")]);
     }
 
     #[test]

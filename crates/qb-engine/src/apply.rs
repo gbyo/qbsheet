@@ -10,11 +10,13 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             t.next_id = teams.iter().map(|x| x.id + 1).max().unwrap_or(0).max(t.next_id);
             t.teams.extend(teams);
         }
-        Event::TeamChanged { team, name, school, players } => {
+        Event::TeamChanged { team, name, school, players, tags } => {
             if let Some(x) = t.teams.iter_mut().find(|x| x.id == team) {
-                (x.name, x.school, x.players) = (name, school, players);
+                (x.name, x.school, x.players, x.tags) = (name, school, players, tags);
             }
         }
+        Event::DetailsSet { details } => t.details = details,
+        Event::PacketsSet { names } => t.packets = names,
         Event::TeamsOrdered { order } => {
             t.teams.sort_by_key(|x| order.iter().position(|id| *id == x.id).unwrap_or(usize::MAX));
         }
@@ -94,6 +96,7 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             }
         }
     }
+    t.deal_cards();
 }
 
 fn forget_play(t: &mut Tournament) {

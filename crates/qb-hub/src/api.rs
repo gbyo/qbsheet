@@ -71,6 +71,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/close", post(close))
         .route("/commands", post(command))
         .route("/undo", post(undo))
+        .route("/qbj", get(qbj))
         .route("/devices", post(device))
         .route("/mailbox", post(mailbox))
         .route("/mailbox/own", post(own_mailbox))
@@ -210,6 +211,17 @@ async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command }): Json<
 
 async fn undo(State(hub): State<Arc<Hub>>) -> Response {
     answer(hub.ask(|reply| Msg::Undo { reply }).await)
+}
+
+async fn qbj(State(hub): State<Arc<Hub>>) -> Response {
+    let (reply, file) = oneshot::channel();
+    if let Some(s) = hub.session.lock().await.as_ref() {
+        let _ = s.core.send(Msg::Qbj { reply });
+    }
+    match file.await {
+        Ok(file) => Json(file).into_response(),
+        Err(_) => answer(Err(Refusal::new("No tournament is open."))),
+    }
 }
 
 #[derive(Deserialize)]

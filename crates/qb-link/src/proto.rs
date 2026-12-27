@@ -173,9 +173,15 @@ pub struct RoomRules {
     pub tossups: u32,
     pub tossup: i32,
     pub power: Option<i32>,
+    pub super_power: Option<i32>,
     pub neg: Option<i32>,
     pub bonuses: bool,
     pub bouncebacks: bool,
+    pub bonus_parts: u32,
+    pub bonus_part: i32,
+    pub overtime: u32,
+    pub overtime_bonuses: bool,
+    pub lightning: bool,
     pub players: u32,
     pub timed: bool,
 }
@@ -200,6 +206,9 @@ pub enum RoomGameState {
 pub struct RoomGame {
     pub id: u32,
     pub round: u32,
+    /// Which questions to read, if the director has said.
+    #[serde(default)]
+    pub packet: Option<String>,
     pub teams: [RoomTeam; 2],
     pub state: RoomGameState,
     /// The score Director counted.

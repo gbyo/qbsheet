@@ -29,6 +29,8 @@ const proxy = createServer((request, response) => {
   const on = forward({ port: LIVE, host: '127.0.0.1', method, path: url, headers }, (r) =>
     r.pipe(response.writeHead(r.statusCode, r.headers)),
   );
+  // A connection Live drops is one Director sees dropped.
+  on.on('error', () => request.socket.destroy());
   request.pipe(on);
 });
 
@@ -95,7 +97,7 @@ try {
   await button(director, 'Add 6 teams').click();
   await button(director, 'Next: Format').click();
   await button(director, 'Change scoring').click();
-  await director.getByLabel('Tossups in a game').fill('2');
+  await director.getByLabel('Tossups', { exact: true }).fill('2');
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await button(director, 'Use the suggested format').click();
   await button(director, 'Next: Rooms').click();
@@ -131,7 +133,7 @@ try {
 
   // Room 1 has a card from before, and room 2 one from after. Neither can reach Director locally.
   const [one, two] = await Promise.all([join('one', cutOff(before[0])), join('two', cutOff(after[1]))]);
-  say('rooms with room cards from before and after the change both joined over the internet');
+  say('rooms with desk cards from before and after the change both joined over the internet');
 
   await toRun();
   await button(director, 'Start round 1').click();

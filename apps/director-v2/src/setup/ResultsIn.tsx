@@ -66,7 +66,7 @@ function Choose({ send, onClose }: { send: SendTo; onClose: () => void }) {
     <Sheet title="How results reach you" wide onClose={onClose}>
       <form className="fields results-in" noValidate onSubmit={(e) => void save(e)}>
         <div className="fields">
-          <p>Scorekeepers see the ways you choose in QBSheet after each game, and on their room’s card.</p>
+          <p>Scorekeepers see the ways you choose in QBSheet after each game, and on their desk card.</p>
           <div className="result-way">
             <Icon name="check" />
             <Icon name="device" />
@@ -273,22 +273,26 @@ export function AfterEachGame({ send }: { send: SendTo }) {
   const missing = how(false);
   return (
     <section className="after-each">
-      <h2>After each game</h2>
-      <ol>
-        <li>
-          Press <b>Submit result</b>. QBSheet sends it to the director.
-        </li>
-        {how(true).map((line, i) => (
-          <li key={i}>{line}</li>
-        ))}
-      </ol>
-      <h2>If QBSheet can’t reach the director</h2>
-      <ul>
-        <li>Keep scoring. It sends everything when it reconnects.</li>
-        {missing.map((line, i) => (
-          <li key={i}>{line}</li>
-        ))}
-      </ul>
+      <div>
+        <h2>After each game</h2>
+        <ol>
+          <li>
+            Press <b>Submit result</b>. QBSheet sends it to the director.
+          </li>
+          {how(true).map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ol>
+      </div>
+      <div>
+        <h2>If QBSheet can’t reach the director</h2>
+        <ul>
+          <li>Keep scoring. It sends everything when it reconnects.</li>
+          {missing.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
+      </div>
       {send.note && <p className="note">{send.note}</p>}
     </section>
   );
