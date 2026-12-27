@@ -55,7 +55,11 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             }
         }
         Event::ResultSet { game, result } => {
-            t.held.retain(|h| h.game != game);
+            // A different score from somewhere else is still a question. One the director typed answers it.
+            t.held.retain(|h| {
+                h.game != game
+                    || (result.source != Source::Director && h.result.source != result.source && !h.result.agrees_with(&result))
+            });
             t.results.insert(game, result);
         }
         Event::ResultCleared { game } => {
@@ -63,10 +67,12 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             t.results.remove(&game);
         }
         Event::ResultHeld { held } => {
-            t.held.retain(|h| h.game != held.game);
+            t.held.retain(|h| h.game != held.game || h.result.source != held.result.source);
             t.held.push(held);
         }
-        Event::HeldDropped { game } => t.held.retain(|h| h.game != game),
+        Event::HeldDropped { game, source } => {
+            t.held.retain(|h| h.game != game || source.as_ref().is_some_and(|s| *s != h.result.source));
+        }
         Event::BracketsSet { stage, groups } => {
             if let Some(s) = t.stages.iter_mut().find(|s| s.id == stage) {
                 for (group, teams) in s.groups.iter_mut().zip(groups) {

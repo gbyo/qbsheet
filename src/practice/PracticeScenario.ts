@@ -442,7 +442,7 @@ export const practiceSteps: IPracticeStep[] = [
     title: 'Finish the game',
     call: 'The round is over and the scoresheet is complete.',
     instruction: 'Read the finish review, then press the submit button at the bottom of it.',
-    hint: 'The review lists anything worth a second look before a result leaves the room, and refuses to send while a real blocker is outstanding. Nothing is uploaded or saved here — this is practice.',
+    hint: 'The review lists anything worth a second look before a result leaves the room, and refuses to send while a real blocker is outstanding. This practice game is not sent.',
     success: 'Practice complete.',
     section: 'Finish safely',
     expectation: { kind: 'submit' },

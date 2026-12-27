@@ -90,26 +90,115 @@
     position: static !important;
   }
   tr,
-  .door-card {
+  .room-card {
     break-inside: avoid;
   }
-  .door-card {
+  .room-card {
     display: grid;
     justify-items: center;
     align-content: center;
-    gap: 16px;
+    gap: 14px;
     height: 96vh;
     break-after: page;
-    font-size: 18px;
+    font-size: 17px;
     text-align: center;
   }
-  .door-card:last-child {
+  .after-each {
+    width: 100%;
+    max-width: 16cm;
+    margin-top: 10px;
+    text-align: left;
+  }
+  .after-each h2 {
+    margin: 12px 0 4px;
+    font-size: 19px;
+  }
+  .after-each :is(ol, ul) {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding-left: 22px;
+  }
+  .after-each ol {
+    list-style: decimal;
+  }
+  .after-each ul {
+    list-style: disc;
+  }
+  .after-each .note {
+    max-width: none;
+    margin-top: 16px;
+    padding: 10px 12px;
+    border: 1px solid #000;
+    font-weight: 600;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .room-card:last-child {
     break-after: auto;
   }
-  .door-card h1 {
+  .room-card h1 {
     font-size: 56px;
   }
-  .door-card .code svg {
-    width: 11cm;
+  .room-card .code svg {
+    width: 9cm;
+  }
+  /* One game to a page, on Letter and A4. */
+  .paper {
+    display: flex;
+    flex-direction: column;
+    gap: 3mm;
+    break-after: page;
+    font-size: 11px;
+  }
+  .paper:last-child {
+    break-after: auto;
+  }
+  .paper header,
+  .paper footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 6mm;
+    font-size: 13px;
+  }
+  .paper p {
+    margin: 0;
+  }
+  .paper table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .paper th,
+  .paper td {
+    height: 6.6mm;
+    padding: 0;
+    border: 1px solid #777;
+    font-weight: 400;
+    text-align: center;
+  }
+  .paper .end {
+    border-left: 3px solid #000;
+  }
+  .paper .paper-team {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .paper .paper-players th {
+    height: 28mm;
+    vertical-align: bottom;
+  }
+  .paper .paper-players span {
+    display: inline-block;
+    max-height: 27mm;
+    overflow: hidden;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+  .paper tbody tr:nth-child(5n) > * {
+    border-bottom-width: 2px;
+  }
+  .paper tfoot tr:first-child > * {
+    border-top: 3px solid #000;
   }
 }

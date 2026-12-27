@@ -15,6 +15,8 @@ export interface Membership {
   card: Card;
   key: string | null;
   room: RoomState | null;
+  /** When Director wrote `room`, by Director's clock. */
+  roomAt?: number;
   joined: number;
 }
 

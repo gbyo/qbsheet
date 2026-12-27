@@ -15,7 +15,7 @@ export function Teams({ view, onNext }: { view: SetupView; onNext: () => void })
     return (
       <>
         <PageHead title="Which teams are playing?">
-          Type or paste one team per line, strongest first. You can change the list later.
+          Type or paste one team per line, strongest first.
         </PageHead>
         <AddTeams rows={12} />
       </>
@@ -154,7 +154,7 @@ function EditTeam({ team, locked, onClose }: { team: SetupTeam; locked: boolean;
         <label>
           Players, one per line
           <textarea className="input" rows={6} value={players} onChange={(e) => setPlayers(e.target.value)} />
-          <small>You can leave this empty. Scorekeepers can type the players in when a game starts.</small>
+          <small>If this is empty, scorekeepers type the players in when a game starts.</small>
         </label>
         <footer>
           {!team.dropped && (

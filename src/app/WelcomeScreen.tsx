@@ -122,6 +122,8 @@ export default function WelcomeScreen(
     onOpenBackup: (backup: IQbsheetBackup) => void | Promise<void>;
     onOpenRecord: (record: IStoredGameRecord) => void | Promise<void>;
     /** Remove an unfinished game nobody wants, such as one started by mistake. */
+    /** Save a finished game some other way than as a plain download. */
+    onDownload?: (record: IStoredGameRecord) => boolean;
     onDeleteGame?: (record: IStoredGameRecord) => Promise<void>;
     onRetryResult: (recordId: string) => void | Promise<void>;
     canRetryResult: (record: IStoredGameRecord) => boolean;
@@ -153,6 +155,7 @@ export default function WelcomeScreen(
     onOpenPackage,
     onOpenBackup,
     onOpenRecord,
+    onDownload,
     onDeleteGame,
     onRetryResult,
     canRetryResult,
@@ -393,7 +396,7 @@ export default function WelcomeScreen(
                 </details>
               }
             >
-              Scan the code for your room. Its games appear by themselves, and the scores are sent back.
+              Scan the code for your room. It gets the room’s games and sends the scores back.
             </Choice>
           )}
           <Choice
@@ -422,7 +425,7 @@ export default function WelcomeScreen(
           >
             {practiceInProgress
               ? 'Carry on where you left off.'
-              : 'A short guided game on the real scoresheet. Nothing is sent anywhere.'}
+              : 'A short guided game on the real scoresheet.'}
           </Choice>
         </ul>
       </section>
@@ -430,7 +433,7 @@ export default function WelcomeScreen(
       <RecentGames
         records={completed}
         onOpen={(record) => void onOpenRecord(record)}
-        onDownload={(record) => downloadStoredGameQbj(record)}
+        onDownload={onDownload ?? downloadStoredGameQbj}
         onRetry={(record) => onRetryResult(record.id)}
         canRetry={canRetryResult}
       />

@@ -100,9 +100,13 @@ pub struct RunGame {
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct Ask {
     pub reason: HoldReason,
+    /// The score being asked about. Sent back with the answer.
+    pub points: [i32; 2],
     pub question: String,
     pub accept: String,
     pub keep: String,
+    /// Saying yes replaces a different score.
+    pub replaces: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -334,14 +338,28 @@ fn score(points: [i32; 2]) -> String {
     format!("{}{between}{}", points[0], points[1]).replace('-', "−")
 }
 
-fn ask(held: &Held, current: Option<&GameResult>, names: &[String; 2]) -> Ask {
+/// The question a waiting result puts to the director.
+pub fn ask(held: &Held, current: Option<&GameResult>, names: &[String; 2]) -> Ask {
     let new = score(held.result.points);
     let old = current.map_or(String::new(), |r| match r.outcome {
         Outcome::Played => score(r.points),
         Outcome::FirstForfeits => format!("a forfeit by {}", names[0]),
         Outcome::SecondForfeits => format!("a forfeit by {}", names[1]),
     });
+    let from = |what: &str| {
+        let what = if held.protest { format!("{what} It has a protest that is not settled.") } else { what.to_string() };
+        match current {
+            None => (what, format!("Use {new}"), "Don’t use it".to_string()),
+            Some(r) if r.agrees_with(&held.result) => {
+                (format!("{what} It has the same score and adds player statistics."), "Add statistics".into(), "Don’t use it".into())
+            }
+            Some(_) => (format!("{what} The score here is {old}."), format!("Use {new}"), format!("Keep {old}")),
+        }
+    };
     let (question, accept, keep) = match held.reason {
+        HoldReason::Unknown => from(&format!("An imported result says {new}. Director cannot tell which device made it.")),
+        HoldReason::Altered => from(&format!("A file was edited after Scorer saved it. Scorer’s score was {new}.")),
+        HoldReason::OtherApp => from(&format!("A file from another app says {new}.")),
         HoldReason::Conflict => {
             (format!("Two different scores arrived: {old} and {new}."), format!("Use {new}"), format!("Keep {old}"))
         }
@@ -355,7 +373,7 @@ fn ask(held: &Held, current: Option<&GameResult>, names: &[String; 2]) -> Ask {
             (format!("The room sent {new} with a protest that is not settled."), format!("Use {new}"), "Wait for a new score".into())
         }
     };
-    Ask { reason: held.reason, question, accept, keep }
+    Ask { reason: held.reason, points: held.result.points, question, accept, keep, replaces: current.is_some_and(|r| !r.agrees_with(&held.result)) }
 }
 
 fn next_step(t: &Tournament, live: &Live) -> Option<NextStep> {
@@ -364,8 +382,9 @@ fn next_step(t: &Tournament, live: &Live) -> Option<NextStep> {
     if let Some(stage) = undecided {
         return brackets(t, stage);
     }
-    let state = round_state(t, live, round);
-    if state == DayState::Playing {
+    // One early result does not start a round for everyone else. Only stop offering when nobody is waiting.
+    let begun = |g: &Game| t.is_settled(g) || live.games.contains_key(&g.id) || t.held.iter().any(|h| h.game == g.id);
+    if t.games.iter().filter(|g| g.round == round).all(begun) {
         return None;
     }
     let open = t

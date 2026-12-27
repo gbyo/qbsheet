@@ -315,6 +315,10 @@ textarea.input {
 .sheet {
   width: min(480px, 100vw - 32px);
 }
+.sheet.wide {
+  width: min(680px, 100vw - 32px);
+  max-width: none;
+}
 .sheet-body {
   padding: 24px;
   outline: none;
@@ -431,6 +435,6 @@ textarea.input {
     align-items: stretch;
   }
   .page-head .actions > * {
-    flex: 1;
+    flex: 1 1 auto;
   }
 }

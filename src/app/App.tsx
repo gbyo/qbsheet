@@ -45,6 +45,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import {
   GameRecordConflictError,
   GameStore,
+  type IFileSent,
   IStoredGameRecord,
   isActive,
   needsHandoff,
@@ -80,8 +81,10 @@ import ConnectedRoom, { ConnectedStartResult, IConnectedStart } from './Connecte
 import ManualGameSetup from './ManualGameSetup';
 import ScoringScreen from './ScoringScreen';
 import type { RoomGame } from '@qbsheet/hub-types';
-import { downloadQbj } from '../integrations/file/QbjDownload';
 import DirectorRoom from '../director-link/DirectorRoom';
+import SendFileDialog from '../director-link/SendFileDialog';
+import { nowSent, type WayBack } from '../director-link/ways';
+import { downloadStoredGameQbj } from './FinishedGameDownload';
 import { directorDefinition, directorGameOf } from '../director-link/directorGame';
 import type { ScoreEvent } from '../scoring/ScoreEvents';
 import { carriedGame } from '../director-link/carryOn';
@@ -1245,6 +1248,25 @@ export default function App() {
     [roomGamesNow, current],
   );
 
+  /** The game whose file is being sent to the director. */
+  const [sending, setSending] = useState<{ id: string; way?: WayBack } | null>(null);
+  const sendingRecord = records.find((r) => r.id === sending?.id);
+  const markSent = (record: IStoredGameRecord, how: IFileSent['how'], way?: WayBack) =>
+    void store
+      ?.update(record.id, { fileSent: nowSent(record, how, way) })
+      .then(() => refresh(store))
+      .catch(() => undefined);
+  const sendFile =
+    sendingRecord && directorRoom.link ? (
+      <SendFileDialog
+        link={directorRoom.link}
+        record={sendingRecord}
+        way={sending?.way}
+        onSent={(how, way) => markSent(sendingRecord, how, way)}
+        onClose={() => setSending(null)}
+      />
+    ) : null;
+
   /** The game just taken over from another device, until it is put down. */
   const [carriedOver, setCarriedOver] = useState('');
   const startDirectorGame = useCallback(
@@ -1464,22 +1486,24 @@ export default function App() {
 
   if (screen.kind === 'director-room') {
     return (
-      <DirectorRoom
-        room={directorRoom}
-        records={records}
-        notice={notice}
-        onStart={(game, players) => startDirectorGame(game, players)}
-        onCarryOn={carryOnDirectorGame}
-        onOpen={async (record) => {
-          await openRecord(record);
-        }}
-        onFix={(record) => backToScorekeeper(record.id)}
-        onDownload={(record) => {
-          if (record.finalQbj) downloadQbj(record.finalQbj, record.package);
-        }}
-        onOther={() => setScreen({ kind: 'home' })}
-        onLeave={() => void directorRoom.leave().then(() => setScreen({ kind: 'home' }))}
-      />
+      <>
+        {sendFile}
+        <DirectorRoom
+          room={directorRoom}
+          records={records}
+          notice={notice}
+          onStart={(game, players) => startDirectorGame(game, players)}
+          onCarryOn={carryOnDirectorGame}
+          onOpen={async (record) => {
+            await openRecord(record);
+          }}
+          onFix={(record) => backToScorekeeper(record.id)}
+          onSend={(record, way) => setSending({ id: record.id, way })}
+          onSent={markSent}
+          onOther={() => setScreen({ kind: 'home' })}
+          onLeave={() => void directorRoom.leave().then(() => setScreen({ kind: 'home' }))}
+        />
+      </>
     );
   }
 
@@ -1577,6 +1601,7 @@ export default function App() {
               writer: director,
               status: directorRoom.state.status === 'connected' ? 'Connected' : 'Saving on this device',
               news: directorNews,
+              onSendFile: () => setSending({ id: current.id }),
             }
           }
           onConnectionLost={() => {
@@ -1587,6 +1612,7 @@ export default function App() {
             if (current) queueRecoverySnapshot(current, backup);
           }}
         />
+        {sendFile}
       </>
     );
   }
@@ -1658,6 +1684,12 @@ export default function App() {
           setScreen({ kind: 'practice' });
         }}
         onCreateGame={() => setScreen({ kind: 'create' })}
+        onDownload={(record) => {
+          const from = directorGameOf(record.package)?.tournament;
+          if (!from || from !== directorRoom.link?.tournamentId) return downloadStoredGameQbj(record);
+          setSending({ id: record.id });
+          return true;
+        }}
         onDeleteGame={deleteGame}
         onStartManualGame={createManualGame}
         onEditManualGame={(initialInput) => setScreen({ kind: 'create', initialInput })}
@@ -1686,6 +1718,7 @@ export default function App() {
         canRetryResult={canRetryResult}
         onFindExisting={(identity) => store.findByIdentity(identity)}
       />
+      {sendFile}
     </>
   );
 }

@@ -17,14 +17,20 @@ export function NeedsYou({ view }: { view: RunView }) {
       </h2>
       <ul>
         {asks.map(
-          (g) =>
-            g.ask && (
-              <Item key={g.id} where={g.room_name} text={g.ask.question}>
-                <Button onPress={() => void go({ do: 'settle-held', game: g.id, accept: true })}>
-                  {g.ask.accept}
+          ({ ask, ...g }) =>
+            ask && (
+              <Item key={g.id} where={g.room_name} text={ask.question}>
+                <Button
+                  onPress={() => void go({ do: 'settle-held', game: g.id, accept: true, points: ask.points })}
+                >
+                  {ask.accept}
                 </Button>
-                <Button onPress={() => void go({ do: 'settle-held', game: g.id, accept: false })}>
-                  {g.ask.keep}
+                <Button
+                  onPress={() =>
+                    void go({ do: 'settle-held', game: g.id, accept: false, points: ask.points })
+                  }
+                >
+                  {ask.keep}
                 </Button>
               </Item>
             ),

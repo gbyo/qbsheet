@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import type { NextStep, RoundView, RunView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
+import { useImport } from '../import/Import';
 import { useGo } from '../Answers';
 import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
+import type { ByHand } from './Games';
 import { count, list } from '../ui/words';
 
 type StartRound = Extract<NextStep, { kind: 'start-round' }>;
 
 interface HeadProps {
+  byHand: ByHand;
   view: RunView;
   /** The round the day has reached, which may not be the one on screen. */
   current: number | null;
@@ -17,8 +20,9 @@ interface HeadProps {
 }
 
 /** The round on screen, how it is going, and the one thing to do next. */
-export function RunHead({ view, current, onShow, onStandings }: HeadProps) {
+export function RunHead({ view, byHand, current, onShow, onStandings }: HeadProps) {
   const { go } = useGo();
+  const importing = useImport();
   const { round, next } = view;
   if (!round) return null;
   const start = next?.kind === 'start-round' ? next : null;
@@ -28,23 +32,28 @@ export function RunHead({ view, current, onShow, onStandings }: HeadProps) {
       title={`Round ${round.round}`}
       aside={round.stage}
       actions={
-        view.finished ? (
-          <Button variant="primary" onPress={onStandings}>
-            See final standings
+        <>
+          <Button onPress={importing.open}>
+            <Icon name="import" /> Import results
           </Button>
-        ) : (
-          start && (
-            <Button
-              variant={early ? 'secondary' : 'primary'}
-              onPress={() =>
-                void go({ do: 'start-round', round: start.round }).then((ok) => ok && onShow(null))
-              }
-            >
-              Start round {start.round}
-              {early && ' early'}
+          {view.finished ? (
+            <Button variant="primary" onPress={onStandings}>
+              See final standings
             </Button>
-          )
-        )
+          ) : (
+            start && (
+              <Button
+                variant={early ? 'secondary' : 'primary'}
+                onPress={() =>
+                  void go({ do: 'start-round', round: start.round }).then((ok) => ok && onShow(null))
+                }
+              >
+                Start round {start.round}
+                {early && ' early'}
+              </Button>
+            )
+          )}
+        </>
       }
     >
       {current !== null && current !== round.round ? (
@@ -57,7 +66,7 @@ export function RunHead({ view, current, onShow, onStandings }: HeadProps) {
       ) : view.finished ? (
         'Every game is finished.'
       ) : (
-        [progress(round), start && nextUp(start, round)].filter(Boolean).join(' ')
+        [progress(round), start && nextUp(start, round, byHand)].filter(Boolean).join(' ')
       )}
     </PageHead>
   );
@@ -71,12 +80,14 @@ function progress(round: RoundView) {
   return done === all ? `All ${count(all, 'game')} finished.` : `${done} of ${count(all, 'game')} finished.`;
 }
 
-function nextUp(start: StartRound, round: RoundView) {
+function nextUp(start: StartRound, round: RoundView, byHand: ByHand) {
   if (start.round === round.round) {
-    const empty = round.games.filter((g) => !g.device && g.room !== null).map((g) => g.room_name);
+    const expected = round.games.filter((g) => g.room !== null && !byHand.has(g.room));
+    const empty = expected.filter((g) => !g.device).map((g) => g.room_name);
+    if (!expected.length) return 'Start when everyone is ready.';
     if (!empty.length) return 'Every room is connected. Start when everyone is ready.';
     if (empty.length === round.games.length)
-      return 'No rooms are connected yet. You can start anyway and type the scores yourself.';
+      return 'No rooms are connected yet. You can type the scores yourself.';
     return `${empty.length > 3 ? count(empty.length, 'room') : list(empty)} ${empty.length === 1 ? 'has' : 'have'} no device yet. You can type ${empty.length === 1 ? 'its' : 'their'} scores yourself.`;
   }
   if (start.after) return `${start.after} comes next, then round ${start.round}.`;

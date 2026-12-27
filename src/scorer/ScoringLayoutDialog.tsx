@@ -45,7 +45,7 @@ export default function ScoringLayoutDialog(props: IScoringLayoutDialogProps) {
 
   return (
     <ScorerDialog title="Scoring layout" onClose={() => answer(selected)}>
-      <p className="scorer-dialog-note">Switch whenever you like. The score stays the same.</p>
+      <p className="scorer-dialog-note">You can switch during a game.</p>
       <ScoringLayoutSwitcher
         variant="cards"
         value={selected}

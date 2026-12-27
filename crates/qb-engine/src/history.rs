@@ -150,6 +150,7 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::EnterResult { game: id, .. } => format!("Score for {}", game(id)),
         Command::ClearResult { game: id, .. } => format!("Erase score for {}", game(id)),
         Command::RecordFinal { game: id, .. } => format!("Final from the room: {}", game(id)),
+        Command::RecordImport { game: id, .. } => format!("Final from a file: {}", game(id)),
         Command::RecordPlayers { team: id, .. } => format!("Players for {}", team(id)),
         Command::SettleHeld { game: id, .. } => format!("Decide {}", game(id)),
         Command::ConfirmBrackets { .. } => "Confirm brackets".into(),

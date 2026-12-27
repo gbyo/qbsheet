@@ -367,7 +367,7 @@ test.describe('a server that speaks only QBTCP', () => {
     control.failNextResult(503, 'Tournament control is temporarily unavailable.');
     await endGameAndSubmit(page);
     await expect(page.getByText('Sending result…')).toBeVisible();
-    await expect(page.getByText('QBSheet is still trying automatically.')).toBeVisible();
+    await expect(page.getByText('Still trying to send it.')).toBeVisible();
     await expect.poll(() => control.resultAttempts.length).toBe(1);
     const firstAttempt = JSON.stringify(control.resultAttempts[0]);
     expect(control.results).toHaveLength(0);

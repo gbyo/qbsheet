@@ -159,6 +159,12 @@ pub enum HoldReason {
     LateChange,
     /// The room sent an unresolved protest.
     Protest,
+    /// A file nobody here can vouch for: no signature, or one from a device that never joined.
+    Unknown,
+    /// A file that was changed after Scorer saved it.
+    Altered,
+    /// A file from another scoring app.
+    OtherApp,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -167,6 +173,9 @@ pub struct Held {
     pub game: GameId,
     pub reason: HoldReason,
     pub result: GameResult,
+    /// The room left a protest open.
+    #[serde(default)]
+    pub protest: bool,
 }
 
 /// The director's own order for teams the numbers could not separate.

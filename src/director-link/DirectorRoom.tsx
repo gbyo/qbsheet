@@ -8,17 +8,19 @@
 import { useState } from 'react';
 import type { RoomGame } from '@qbsheet/hub-types';
 import type { LinkStatus } from '@qbsheet/link-client';
-import type { IStoredGameRecord } from '../game/GameStore';
+import type { IFileSent, IStoredGameRecord } from '../game/GameStore';
 import { isActive } from '../game/GameStore';
 import BrandLogo from '../BrandLogo';
 import QrScannerDialog from '../app/QrScannerDialog';
 import { parseScannedQbsheetCode, readScannedQbsheetCode } from '../app/ScannedQbsheetCode';
+import AfterGame from './AfterGame';
 import LeaveRoomDialog from './LeaveRoomDialog';
 import NextGame from './NextGame';
 import { directorGameOf } from './directorGame';
 import RoomStatus from './RoomStatus';
 import { matchup, roomGames } from './roomGames';
 import type { Room } from './useRoomLink';
+import { everyGame, ifMissing, sentSince, stillToDo, WAY_NAMES, type WayBack } from './ways';
 import './director-room.css';
 
 export interface DirectorRoomProps {
@@ -30,17 +32,23 @@ export interface DirectorRoomProps {
   onCarryOn: (game: RoomGame) => Promise<boolean>;
   /** Go back into a finished game to fix it. */
   onFix: (record: IStoredGameRecord) => Promise<void>;
-  onDownload: (record: IStoredGameRecord) => void;
+  /** Send a game to the director as a file. */
+  onSend: (record: IStoredGameRecord, way?: WayBack) => void;
+  /** It went into the director's form. */
+  onSent: (record: IStoredGameRecord, how: IFileSent['how'], way: WayBack) => void;
   onOther: () => void;
   onLeave: () => void;
 }
 
 export default function DirectorRoom(props: DirectorRoomProps) {
-  const { room, records, notice, onStart, onOpen, onCarryOn, onFix, onDownload, onOther, onLeave } = props;
+  const { room, records, notice, onStart, onOpen, onCarryOn, onFix, onSend, onSent, onOther, onLeave } =
+    props;
   const { link, state } = room;
   const [picked, setPicked] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** The finished game the scorekeeper has moved on from. */
+  const [passed, setPassed] = useState('');
   const { now, later, done, moved, mine } = roomGames(
     state.room?.games ?? [],
     records,
@@ -49,6 +57,18 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   );
   const unfinished = [...mine.values()].filter(isActive).length;
   const none = !now && !later.length && !done.length;
+
+  const send = state.room?.send;
+  const has = (record: IStoredGameRecord) =>
+    link?.delivered(directorGameOf(record.package)?.game ?? 0) ?? false;
+  const missing = (record: IStoredGameRecord) => !has(record) && state.status !== 'connected';
+  const last = [...mine.values()]
+    .filter((r) => !isActive(r) && !r.unsubmittedChange)
+    .sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''))
+    .at(-1);
+  const other = last && missing(last) && ifMissing(send).length > 0;
+  const asks = last && send && (everyGame(send).length > 0 || other || send.note);
+  const after = asks && last.id !== passed && !(now && mine.has(now.id)) ? last : null;
 
   return (
     <main className="shell director-room">
@@ -66,7 +86,25 @@ export default function DirectorRoom(props: DirectorRoomProps) {
         </p>
       )}
 
-      {now && (
+      {after && link && send && (
+        <AfterGame
+          key={after.id}
+          link={link}
+          record={after}
+          send={send}
+          delivered={has(after)}
+          missing={missing(after)}
+          status={has(after) ? 'Director has this result' : waitingWords(state.status)}
+          onSent={(how, way) => onSent(after, how, way)}
+          next={now?.round}
+          onSend={(way) => onSend(after, way)}
+          onNext={() => {
+            setPassed(after.id);
+            window.scrollTo?.({ top: 0 });
+          }}
+        />
+      )}
+      {now && !after && (
         <NextGame
           key={now.id}
           game={now}
@@ -74,14 +112,13 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           onStart={onStart}
           onOpen={onOpen}
           onCarryOn={onCarryOn}
+          onSend={onSend}
         />
       )}
-      {!now && !none && <p className="director-room-end">No more games in this room.</p>}
-      {none && state.room && (
-        <p className="director-room-end">No games here yet. They will appear by themselves.</p>
-      )}
+      {!now && !none && !after && <p className="director-room-end">No more games in this room.</p>}
+      {none && state.room && <p className="director-room-end">No games here yet. Keep this page open.</p>}
 
-      {moved.length > 0 && (
+      {moved.length > 0 && !after && (
         <section>
           <h2>No longer in this room</h2>
           <ul className="director-room-games">
@@ -95,7 +132,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
                       ? 'The director moved this game. What you scored is still saved here.'
                       : (link?.delivered(directorGameOf(record.package)?.game ?? 0) ?? false)
                         ? 'You scored this. Director has the result.'
-                        : unsentWords(state.status)}
+                        : unsentWords(state.status, record)}
                   </small>
                 </span>
                 <span className="director-room-actions">
@@ -107,13 +144,18 @@ export default function DirectorRoom(props: DirectorRoomProps) {
                   >
                     {isActive(record) ? 'Open' : 'Fix'}
                   </button>
+                  <SendFile
+                    record={record}
+                    delivered={link?.delivered(directorGameOf(record.package)?.game ?? 0) ?? false}
+                    onSend={onSend}
+                  />
                 </span>
               </li>
             ))}
           </ul>
         </section>
       )}
-      {later.length > 0 && (
+      {later.length > 0 && !after && (
         <section>
           <h2>Later</h2>
           <ul className="director-room-games">
@@ -142,7 +184,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           </ul>
         </section>
       )}
-      {done.length > 0 && (
+      {done.length > 0 && !after && (
         <section>
           <h2>Finished</h2>
           <ul className="director-room-games">
@@ -156,6 +198,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
                   <span>
                     {points ? `${g.teams[0].name} ${points[0]}, ${g.teams[1].name} ${points[1]}` : matchup(g)}
                     <small>{delivery(g, record, link?.delivered(g.id) ?? false, state.status)}</small>
+                    <StillToDo ways={record && !isActive(record) ? stillToDo(send, record) : []} />
                   </span>
                   {record && (
                     <span className="director-room-actions">
@@ -167,16 +210,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
                       >
                         {isActive(record) ? 'Open' : 'Fix'}
                       </button>
-                      {record.finalQbj && (
-                        <button
-                          type="button"
-                          className="shell-button shell-button-quiet"
-                          aria-label={`Save a copy of round ${g.round}`}
-                          onClick={() => onDownload(record)}
-                        >
-                          Save a copy
-                        </button>
-                      )}
+                      <SendFile record={record} delivered={link?.delivered(g.id) ?? false} onSend={onSend} />
                     </span>
                   )}
                 </li>
@@ -221,14 +255,52 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   );
 }
 
+function StillToDo({ ways }: { ways: WayBack[] }) {
+  if (!ways.length) return null;
+  return <small>Still to do: {ways.map((w) => WAY_NAMES[w]).join(' and ')}</small>;
+}
+
 /** Other kinds of code were turned away above. */
 const ignore = () => undefined;
 
-function unsentWords(status: LinkStatus) {
+function SendFile(props: {
+  record: IStoredGameRecord;
+  delivered: boolean;
+  onSend: (record: IStoredGameRecord) => void;
+}) {
+  const { record, delivered, onSend } = props;
+  return (
+    <button
+      type="button"
+      className={`shell-button${delivered ? ' shell-button-quiet' : ''}`}
+      aria-label={`Send file for ${record.package.round.name.toLowerCase()}`}
+      onClick={() => onSend(record)}
+    >
+      Send file
+    </button>
+  );
+}
+
+const SENT_WORDS: Record<IFileSent['how'], string> = {
+  shared: 'You shared its file',
+  downloaded: 'You downloaded its file',
+  copied: 'You copied it',
+};
+
+function waitingWords(status: LinkStatus) {
   if (status === 'connected') return 'Sending to Director…';
   return status === 'refused' || status === 'waiting'
     ? 'Saved here. It will be sent when the director lets this device in.'
     : 'Saved here. It will be sent when Director is in reach.';
+}
+
+function unsentWords(status: LinkStatus, record: IStoredGameRecord) {
+  if (status === 'connected') return waitingWords(status);
+  const sent = sentSince(record);
+  if (sent) {
+    return `${SENT_WORDS[sent.how]}. Director has not confirmed it yet.`;
+  }
+  return waitingWords(status);
 }
 
 function delivery(
@@ -246,7 +318,7 @@ function delivery(
   if (record?.unsubmittedChange) {
     return 'You changed this game but did not submit it. Press Fix, then submit it again.';
   }
-  if (record && !delivered) return unsentWords(status);
+  if (record && !delivered) return unsentWords(status, record);
   if (g.state === 'checking') return 'The director is checking this result';
   return 'Director has this result';
 }

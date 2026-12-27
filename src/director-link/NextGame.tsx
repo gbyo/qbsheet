@@ -11,10 +11,11 @@ interface NextGameProps {
   onOpen: (record: IStoredGameRecord) => Promise<void>;
   /** Score on from what another device recorded. False when Director could not be reached for it. */
   onCarryOn: (game: RoomGame) => Promise<boolean>;
+  onSend: (record: IStoredGameRecord) => void;
 }
 
 export default function NextGame(props: NextGameProps) {
-  const { game, record, onStart, onOpen, onCarryOn } = props;
+  const { game, record, onStart, onOpen, onCarryOn, onSend } = props;
   const [left, right] = game.teams;
   const [typed, setTyped] = useState<[string, string]>([left.players.join('\n'), right.players.join('\n')]);
   const [touched, setTouched] = useState(false);
@@ -96,14 +97,19 @@ export default function NextGame(props: NextGameProps) {
         ))}
       </div>
       {record ? (
-        <button
-          type="button"
-          className="shell-button is-primary"
-          disabled={busy}
-          onClick={() => go(() => onOpen(record))}
-        >
-          Go back to the game
-        </button>
+        <>
+          <button
+            type="button"
+            className="shell-button is-primary"
+            disabled={busy}
+            onClick={() => go(() => onOpen(record))}
+          >
+            Go back to the game
+          </button>
+          <button type="button" className="shell-button shell-button-quiet" onClick={() => onSend(record)}>
+            Send file
+          </button>
+        </>
       ) : (
         <>
           {game.state === 'later' && <p>The director has not started this round yet.</p>}
@@ -122,7 +128,7 @@ export default function NextGame(props: NextGameProps) {
       )}
       {failed && (
         <p className="shell-warning" role="alert">
-          The game did not open. Try again. If it still does not, reload this page. Nothing is lost.
+          The game did not open. Try again. If it still does not, reload this page.
         </p>
       )}
     </section>

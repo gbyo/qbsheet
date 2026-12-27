@@ -96,6 +96,7 @@ export interface IScorerHostProps {
   scoringPath?: string;
   onSubmit: (qbj: object) => Promise<IScorerSubmitResult>;
   onDownload: (qbj: object) => void;
+  onSendFile?: () => void;
   /** Passed through for an exact, credential-free QBSheet recovery export. */
   onDownloadQbsheetBackup?: (backup: IQbsheetBackup) => void;
   /** Passed straight through to the scorer's menu. See `Scorer`. */
@@ -192,6 +193,7 @@ export default function ScorerHost(props: IScorerHostProps) {
     scoringPath,
     onSubmit,
     onDownload,
+    onSendFile,
     onDownloadQbsheetBackup,
     onDownloadForm,
     onCorrectGame,
@@ -411,6 +413,7 @@ export default function ScorerHost(props: IScorerHostProps) {
       saved={events.saved}
       onSubmit={onSubmit}
       onDownload={onDownload}
+      onSendFile={onSendFile}
       onDownloadQbsheetBackup={onDownloadQbsheetBackup}
       onDownloadForm={onDownloadForm}
       onCorrectGame={onCorrectGame}

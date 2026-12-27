@@ -7,6 +7,7 @@ const PATHS = {
   down: 'M8 3v10M4 9l4 4 4-4',
   undo: 'M6 3 3 6l3 3M3 6h6a4 4 0 0 1 0 8H6',
   grip: 'M6 4v.1M10 4v.1M6 8v.1M10 8v.1M6 12v.1M10 12v.1',
+  import: 'M8 2.5v7M5 6.8 8 9.8l3-3M2.5 9.5v4h11v-4',
   print: 'M4.5 6V2.5h7V6M4.5 11.5h-2V6h11v5.5h-2M4.5 9.5h7v4h-7Z',
   code: 'M2.5 2.5h4v4h-4ZM9.5 2.5h4v4h-4ZM2.5 9.5h4v4h-4ZM9.5 9.5h1.5M13.5 9.5v1.5M11.5 13.5h2M9.5 12v1.5',
   edit: 'M3 13l.6-2.8L11 2.8 13.2 5 5.8 12.4Z',
@@ -15,6 +16,13 @@ const PATHS = {
   playing: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM8 5v3.2l2 1.3',
   quiet: 'M2.5 2.5l11 11M5.2 9.2a4 4 0 0 1 1.4-.9M3 6.8a7 7 0 0 1 2-1.4M8 4.6a7.3 7.3 0 0 1 5 2.2M8 12v.1',
   off: 'M4 8h8',
+  device: 'M3 2.5h10v11H3ZM7 11.5h2',
+  paper: 'M3.5 2h6l3 3v9h-9ZM9.5 2v3h3M5.5 8h5M5.5 10.5h5',
+  mail: 'M2 3.5h12v9H2ZM2.3 4l5.7 5 5.7-5',
+  folder: 'M2 3.5h4.2l1.5 2H14v7.5H2Z',
+  cloud: 'M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5Z',
+  live: 'M8 8v.1M5.5 10.5a3.6 3.6 0 0 1 0-5M10.5 5.5a3.6 3.6 0 0 1 0 5M3.3 12.7a6.7 6.7 0 0 1 0-9.4M12.7 3.3a6.7 6.7 0 0 1 0 9.4',
+  app: 'M3 2.5h7v3.5M10 10v3.5H3v-11M7 8h7M11.5 5.5 14 8l-2.5 2.5',
 } as const;
 
 export type IconName = keyof typeof PATHS;

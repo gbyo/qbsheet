@@ -37,10 +37,22 @@ pub enum Command {
         protest: bool,
         qbj: Option<serde_json::Value>,
     },
+    /// A finished game from a file that cannot be counted without asking. `why` says what is wrong with it.
+    RecordImport {
+        game: GameId,
+        log: String,
+        points: [i32; 2],
+        tossups: Option<u32>,
+        #[serde(default)]
+        protest: bool,
+        qbj: Option<serde_json::Value>,
+        why: HoldReason,
+    },
     /// Names typed in a room. They are added to the team, so the next room already has them.
     RecordPlayers { team: TeamId, players: Vec<String> },
-    /// Decide a result that is waiting: take the waiting one, or keep what was there.
-    SettleHeld { game: GameId, accept: bool },
+    /// Decide a result that is waiting: take the waiting one, or keep what was there. `points` is the score
+    /// the director was looking at, because another one may have come up since.
+    SettleHeld { game: GameId, accept: bool, points: [i32; 2] },
     ConfirmBrackets { stage: StageId, groups: Vec<Vec<TeamId>> },
     BreakTie { stage: StageId, group: usize, order: Vec<TeamId> },
     /// Move a game. If the other room is busy that round, the two games swap.
@@ -67,7 +79,12 @@ pub enum Event {
     ResultSet { game: GameId, result: GameResult },
     ResultCleared { game: GameId },
     ResultHeld { held: Held },
-    HeldDropped { game: GameId },
+    /// `source` is `None` for everything held for the game.
+    HeldDropped {
+        game: GameId,
+        #[serde(default)]
+        source: Option<Source>,
+    },
     BracketsSet { stage: StageId, groups: Vec<Vec<TeamId>> },
     TieBroken { tie: TieDecision },
     GamesMoved { moves: Vec<(GameId, RoomId)> },

@@ -126,8 +126,182 @@
   border-bottom: 1px solid var(--room-border);
   background: var(--room-surface-sunken);
 }
+/* After a game. Words start at the left edge and buttons, all one size, end at the right one. */
+.after-game h2 {
+  margin: 0 0 12px;
+  font-size: 1.625rem;
+}
+.after-game dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 1.25rem;
+}
+.after-game dt {
+  overflow-wrap: anywhere;
+}
+.after-game dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.after-game ul,
+.send-file-form {
+  display: grid;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.after-game ul {
+  margin-top: 28px;
+}
+.way-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  align-items: center;
+  gap: 12px 24px;
+}
+.way-row > :only-child {
+  grid-column: 1 / -1;
+}
+.way-row h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.way-row p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.way-row [role='alert'] {
+  color: var(--room-warning);
+}
+.way-row > .shell-button {
+  width: 100%;
+  min-height: 48px;
+  padding-inline: 8px;
+}
+.way-done {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--qbs-success-solid);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.way-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 20px;
+}
+.way-links :is(a, button) {
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--room-accent);
+  font: inherit;
+  line-height: 1.4;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.after-next {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 32px;
+}
+/* The game, where it goes, then the buttons, all on the dialog's own left edge. */
+.send-file .scorer-dialog-body {
+  display: grid;
+  gap: 16px;
+}
+.send-file p,
+.send-file h3 {
+  margin: 0;
+}
+.send-file h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.send-file-game p {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 1.125rem;
+}
+.send-file-game p:first-child {
+  margin-bottom: 4px;
+  color: var(--room-muted);
+  font-size: 0.875rem;
+}
+.send-file-game span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.send-file-to {
+  display: grid;
+  gap: 8px;
+}
+.send-file-to p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.send-file-to p > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.send-file-to .shell-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 200px;
+  min-height: 48px;
+  text-align: center;
+  text-decoration: none;
+}
+.send-file-to a:not(.shell-button) {
+  color: var(--room-accent);
+}
+.send-file .way-row {
+  grid-template-columns: minmax(0, 1fr) 200px;
+}
+.send-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.send-file-actions .shell-button {
+  flex: 1 1 140px;
+  min-height: 48px;
+}
+.send-file .shell-hint:empty {
+  display: none;
+}
 /* Names sit above each other on a phone, so a long one is not squeezed. */
 @media (max-width: 480px) {
+  .send-file-to p {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .send-file-to .shell-button {
+    width: 100%;
+  }
+  .send-file .way-row,
+  .way-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .director-room-teams {
     grid-template-columns: 1fr;
   }

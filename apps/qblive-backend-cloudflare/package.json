@@ -12,9 +12,6 @@
     "test": "vitest --run",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@qbsheet/cloudflare-runtime-core": "file:../../packages/cloudflare-runtime-core"
-  },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.22.0",
     "@cloudflare/workers-types": "^5.20260831.1",
@@ -26,5 +23,12 @@
     "esbuild@0.28.1": true,
     "workerd@1.20260815.1": true,
     "workerd@1.20260831.1": true
+  },
+  "cloudflare": {
+    "bindings": {
+      "QBLIVE_SETUP_TOKEN": {
+        "description": "Paste the setup token that Director shows you. It lets only you publish here."
+      }
+    }
   }
 }

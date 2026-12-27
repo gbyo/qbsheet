@@ -1,5 +1,5 @@
 //! `qbsheet-hub [--dir FOLDER] [--file NAME] [--ui FOLDER] [--scorer FOLDER] [--scorer-url URL]
-//!               [--port N] [--link-port N] [--token TEXT]`
+//!               [--port N] [--link-port N] [--token TEXT] [--mailbox URL|none]`
 //!
 //! Prints one line of JSON with its address once it is ready.
 
@@ -33,6 +33,10 @@ async fn start() -> Result<(), String> {
         ports: Ports::from(number("link-port", 4780)?),
         scorer_url: args.get("scorer-url").cloned().unwrap_or("https://qbsheet.com/".into()),
         scorer_dir: args.get("scorer").map(PathBuf::from),
+        mailbox_url: match args.get("mailbox").map(String::as_str) {
+            Some("none") => None,
+            url => Some(url.unwrap_or(qb_link::routes::mailbox::URL).into()),
+        },
     };
     let hub = Hub::new(dir.clone(), token.clone(), options);
     if let Some(name) = args.get("file") {

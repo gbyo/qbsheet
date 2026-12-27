@@ -41,7 +41,6 @@ export default function PracticeSummary(props: {
           Every ruling you just recorded with a button also has a key behind it, and a scorekeeper who knows
           them scores a tossup in two keystrokes without looking away from the room. The drill is the layout
           on its own — the seats, the four rulings, no buzz, a bonus total, undo and redo — in about a minute.
-          No game is scored and nothing is saved.
         </p>
         <button type="button" className="shell-button" onClick={onDrill}>
           Learn keyboard scoring

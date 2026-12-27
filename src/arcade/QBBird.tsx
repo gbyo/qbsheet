@@ -514,9 +514,7 @@ export default function QBBird() {
         Flap with <kbd>Space</kbd>, <kbd>↑</kbd>, or a tap on the board. Each pair of score columns you pass
         is one point. The keys work while the board has focus.
       </p>
-      {!bestSaved && (
-        <p className="arcade-note">This device is not saving a best score. The game still works.</p>
-      )}
+      {!bestSaved && <p className="arcade-note">This device is not saving a best score.</p>}
     </div>
   );
 }

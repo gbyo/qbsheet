@@ -110,9 +110,8 @@ export function checkStatusLine(state: {
   if (state.forbidden !== '') return 'Automatic checks paused · try tournament control again.';
   if (state.lastSuccessfulCheckAt === null) return 'Checking tournament control…';
   const age = Math.max(0, state.now - state.lastSuccessfulCheckAt);
-  if (state.failing)
-    return `QBSheet will keep trying automatically · last successful check ${lastCheckLabel(age)}`;
-  return `QBSheet checks automatically · checked ${age < 45_000 ? 'just now' : lastCheckLabel(age)}`;
+  if (state.failing) return `Trying again · last successful check ${lastCheckLabel(age)}`;
+  return `Checked ${age < 45_000 ? 'just now' : lastCheckLabel(age)}`;
 }
 
 function stateLine(assignment: INormalizedAssignment | null, busy: boolean): string {
@@ -749,7 +748,7 @@ export default function ConnectedRoom(props: {
           <p className="shell-warning" role="alert">
             {pollError || 'Tournament control could not be reached.'}
           </p>
-          <p className="shell-hint">QBSheet will keep trying automatically.</p>
+          <p className="shell-hint">Trying again…</p>
           <button type="button" className="shell-button" onClick={retryAssignment} disabled={busy}>
             Try now
           </button>

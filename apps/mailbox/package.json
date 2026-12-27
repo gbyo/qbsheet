@@ -1,0 +1,28 @@
+{
+  "name": "@qbsheet/mailbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Carries sealed messages between Director and its rooms when they cannot reach each other locally",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest --run",
+    "typecheck": "tsc --noEmit",
+    "deploy:hosted": "wrangler deploy --config wrangler.hosted.jsonc"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.22.0",
+    "@cloudflare/workers-types": "^5.20260831.1",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.11",
+    "wrangler": "^4.36.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "SETUP_SECRET": {
+        "description": "Paste the setup secret that Director shows you. It keeps strangers from using your copy."
+      }
+    }
+  }
+}

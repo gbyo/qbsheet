@@ -5,9 +5,12 @@
 
 pub mod api;
 pub mod core;
+pub mod import;
 pub mod lan;
+pub mod live;
 pub mod rooms;
 pub mod session;
+pub mod web;
 
 pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)

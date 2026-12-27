@@ -7,5 +7,7 @@
 pub mod address;
 pub mod join;
 pub mod proto;
+pub mod result;
 pub mod routes;
+pub mod seal;
 pub mod sync;

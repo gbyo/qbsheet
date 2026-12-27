@@ -1,0 +1,38 @@
+{
+  "version": "2.1.1",
+  "objects": [
+    {
+      "type": "Match",
+      "points": 240,
+      "zz": 17.142857142857142,
+      "a": 0.30000000000000004,
+      "tiny": 1e-7,
+      "_b": [
+        true,
+        "é/\\"
+      ]
+    }
+  ],
+  "_qbsheet": {
+    "v": 1,
+    "tournament": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "game": 12,
+    "log": "0123456789abcdef",
+    "device": "fedcba9876543210",
+    "tournamentName": "Fall \"Open\"\t \u0007",
+    "room": "Room 1 “Größe”",
+    "round": 3,
+    "teams": [
+      "Greenwood A",
+      "東京 🎓"
+    ],
+    "entries": [
+      "[{\"op\":\"roster\",\"team\":1,\"players\":[\"Zoë\"]}]",
+      "[]",
+      "[{\"op\":\"remove\",\"id\":\"x\"}]"
+    ],
+    "file": "dd99ee81365776631273fd7b44aa8c022ada2361eba86d60a75828369c56a72d",
+    "check": "db0c7b79d6775a064e9123dbbb258c61b3e2169803b6ae454b2c9049e8edc361",
+    "sign": "ec9367e0a272aac806a0f554ca53d9928d6d7afda21984c779106245a0f121a6"
+  }
+}

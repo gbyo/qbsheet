@@ -15,8 +15,19 @@ const START = new Uint32Array(8);
   }
 }
 
-export function sha256(text: string): string {
-  const input = new TextEncoder().encode(text);
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+
+export const sha256 = (text: string) => hex(digest(new TextEncoder().encode(text)));
+
+/** HMAC with SHA-256. The key must be shorter than 64 bytes. */
+export function hmac(key: string, text: string): string {
+  const block = new Uint8Array(64);
+  block.set(new TextEncoder().encode(key));
+  const pad = (x: number, rest: Uint8Array) => new Uint8Array([...block.map((b) => b ^ x), ...rest]);
+  return hex(digest(pad(0x5c, digest(pad(0x36, new TextEncoder().encode(text))))));
+}
+
+function digest(input: Uint8Array): Uint8Array {
   const bytes = new Uint8Array((((input.length + 8) >> 6) + 1) * 64);
   bytes.set(input);
   bytes[input.length] = 0x80;
@@ -46,7 +57,9 @@ export function sha256(text: string): string {
     }
     [a, b, c, d, e, f, g, k].forEach((x, i) => (h[i] += x));
   }
-  return Array.from(h, (x) => x.toString(16).padStart(8, '0')).join('');
+  const out = new DataView(new ArrayBuffer(32));
+  h.forEach((x, i) => out.setUint32(i * 4, x));
+  return new Uint8Array(out.buffer);
 }
 
 /** Must match `entry_hash` in crates/qb-link/src/proto.rs. */

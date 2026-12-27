@@ -6,13 +6,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use qb_link::address::{local, Named};
-use qb_link::join::{uuid, Card};
-use qb_link::routes::{rtc, wt};
+use qb_link::join::{hex, uuid, Card};
+use qb_link::routes::{mailbox, rtc, wt};
+use qb_link::seal::mailbox_id;
 use qb_store::Store;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::core::{Core, Msg, Reach};
+use crate::live::{self, Feed};
 use crate::{lan, now, random};
 
 #[derive(Clone)]
@@ -33,6 +36,8 @@ pub struct Options {
     pub scorer_url: String,
     /// A built copy of Scorer, for venues with no internet.
     pub scorer_dir: Option<PathBuf>,
+    /// The internet mailbox service. `None` never uses the internet, whatever the tournament says.
+    pub mailbox_url: Option<String>,
 }
 
 pub struct Session {
@@ -58,6 +63,8 @@ impl Session {
         let identity = rtc::Identity::from_bytes(&fact("identity", &|| rtc::Identity::create().map(|i| i.to_bytes()))?)
             .ok_or("The tournament's saved identity is damaged.")?;
         let name: [u8; 16] = fact("name", &|| Some(version4(random())))?.try_into().map_err(|_| "The saved name is damaged.")?;
+        let token = String::from_utf8(fact("mailbox-token", &|| Some(hex(&random::<32>()).into_bytes()))?)
+            .map_err(|_| "The tournament's saved mailbox is damaged.")?;
         let saved = wt::Pinned::from_bytes(&fact("certificate", &|| wt::Pinned::create(now()).map(|c| c.to_bytes()))?);
         let pinned = match saved.filter(|c| c.is_fresh(now())) {
             Some(c) => c,
@@ -75,7 +82,7 @@ impl Session {
         let (events, mut arriving) = unbounded_channel();
         let ids = Arc::new(AtomicU64::new(1));
         let mut tasks = vec![wt::serve(ports.wt, &pinned, ids.clone(), events.clone()).map_err(|_| taken(ports.wt))?];
-        tasks.push(tokio::spawn(rtc::serve(socket, identity.clone(), ids, events)));
+        tasks.push(tokio::spawn(rtc::serve(socket, identity.clone(), ids.clone(), events.clone())));
         tasks.push(lan::serve(options, core.clone()).await.map_err(|_| taken(ports.lan))?);
         let to_core = core.clone();
         tasks.push(tokio::spawn(async move {
@@ -105,6 +112,8 @@ impl Session {
                 name,
                 room: 0,
                 secret: [0; 16],
+                mailbox: mailbox_id(&token),
+                host: String::new(),
                 addresses: local(),
             },
             lan_port: ports.lan,
@@ -112,7 +121,28 @@ impl Session {
         };
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
         let backups = path.parent().map(|p| p.join("Backups").join(stem.as_ref()));
-        let owner = Core::new(store, reach, backups).map_err(|e| e.to_string())?;
+        let mut owner = Core::new(store, reach, backups).map_err(|e| e.to_string())?;
+        if let Some(url) = options.mailbox_url.clone() {
+            let hosted = mailbox::Slots { place: mailbox::Place { url, secret: None }, ..Default::default() };
+            let ((leave, slots), (leave_own, own_slots)) = (watch::channel(hosted), watch::channel(Default::default()));
+            owner = owner.with_mailbox([leave, leave_own]).map_err(|e| e.to_string())?;
+            for (own, slots) in [(false, slots), (true, own_slots)] {
+                let to_core = core.clone();
+                let post = mailbox::Mailbox { token: token.clone(), ids: ids.clone(), events: events.clone(), slots };
+                tasks.push(tokio::spawn(post.serve(move |status| {
+                    let _ = to_core.send(Msg::Mailbox { own, status });
+                })));
+            }
+        }
+        let (feed, newest) = watch::channel(Feed::default());
+        let to_core = core.clone();
+        // A tournament opens whether or not this works.
+        let started = live::start(newest, move |s| {
+            let _ = to_core.send(Msg::Live(s));
+        });
+        if started.is_ok() {
+            owner = owner.with_live(feed).map_err(|e| e.to_string())?;
+        }
         let thread = std::thread::Builder::new().name("tournament".into()).spawn(move || owner.run(inbox)).map_err(|e| e.to_string())?;
         Ok(Session { path: path.into(), core, tasks, thread: Some(thread), _name: Named::announce(&uuid(&name), ports.rtc) })
     }

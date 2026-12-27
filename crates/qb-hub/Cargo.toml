@@ -20,6 +20,9 @@ types = ["dep:ts-rs", "qb-engine/types", "qb-link/types"]
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }
 getrandom = "0.3"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 qb-engine = { path = "../qb-engine" }
 qb-link = { path = "../qb-link" }
 qb-store = { path = "../qb-store" }
@@ -28,6 +31,7 @@ serde_json.workspace = true
 ts-rs = { workspace = true, optional = true }
 sha2 = "0.10"
 tokio = { version = "1", features = ["net", "rt-multi-thread", "macros", "sync", "time", "signal"] }
+tokio-rustls = { version = "0.26", default-features = false }
 tower-http = { version = "0.6", features = ["fs"] }
 
 [dev-dependencies]

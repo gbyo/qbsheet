@@ -1,21 +1,27 @@
 //! Ways text gets between a browser and Director. A route knows nothing about tournaments.
 
+pub mod mailbox;
 pub mod rtc;
 pub mod wt;
 
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
+/// A device on the local network says something at least every five seconds.
+const LOCAL_QUIET: i64 = 12_000;
+
 /// One device's connection, whichever route it came by.
 #[derive(Clone, Debug)]
 pub struct Conn {
     pub id: u64,
+    /// Milliseconds without a word before it counts as gone.
+    pub quiet: i64,
     out: UnboundedSender<(u64, Option<String>)>,
 }
 impl Conn {
     /// A connection with no network behind it, for tests.
     pub fn pair(id: u64) -> (Conn, UnboundedReceiver<(u64, Option<String>)>) {
         let (out, sent) = tokio::sync::mpsc::unbounded_channel();
-        (Conn { id, out }, sent)
+        (Conn { id, quiet: LOCAL_QUIET, out }, sent)
     }
     pub fn send(&self, text: String) {
         let _ = self.out.send((self.id, Some(text)));

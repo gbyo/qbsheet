@@ -181,7 +181,8 @@ const groups: IGroup[] = [
         answer: (
           <>
             Games are stored on the device that scored them. There are no accounts and no analytics. A
-            connected room communicates with the tournament server you run and with nothing else.{' '}
+            connected room communicates with the tournament’s own computer. If the local network prevents
+            that, a mailbox this project runs passes on encrypted messages it cannot read.{' '}
             <a href={pageUrl(slug, 'privacy')}>What is stored and transmitted</a>.
           </>
         ),

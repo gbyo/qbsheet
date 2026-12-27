@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Home as HomeView } from '@qbsheet/hub-types';
 import { useGo } from './Answers';
 import { Home } from './home/Home';
+import { Importing } from './import/Import';
 import { hub, useView } from './hub';
 import { Run } from './run/Run';
 import { Setup, type SetupProps } from './setup/Setup';
@@ -65,55 +66,57 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
 
   if (!day.view) return null;
   return (
-    <div className="app">
-      <header className="bar">
-        <button type="button" className="bar-home" onClick={() => void run(hub.close).then(onLeave)}>
-          <Icon name="back" />
-          <span>Tournaments</span>
-        </button>
-        <strong className="bar-name">{day.view.name}</strong>
-        <nav aria-label="Tournament">
-          {PLACES.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={place === id ? 'page' : undefined}
-              onClick={() => setPlace(id)}
-            >
-              {label}
-              {id === 'run' && needs > 0 && (
-                <span className="needs-count" aria-label={`${needs} need you`}>
-                  {needs}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
-        <button
-          type="button"
-          className="bar-undo"
-          title={undo ?? undefined}
-          disabled={!undo}
-          onClick={() => void run(hub.undo)}
-        >
-          <Icon name="undo" />
-          <span>{undo ? `Undo: ${undo[0].toLowerCase()}${undo.slice(1)}` : 'Undo'}</span>
-        </button>
-      </header>
-      {day.stale && (
-        <p className="stale" role="alert">
-          Director stopped answering. Rooms are still saving their games. Trying again…
-        </p>
-      )}
-      {place === 'setup' && <Setup at={at} onRun={() => setPlace('run')} />}
-      {place === 'run' && (
-        <Run
-          onSetup={() => setPlace('setup')}
-          onRoom={(room) => setPlace('setup', { step: 'rooms', room })}
-          onStandings={() => setPlace('standings')}
-        />
-      )}
-      {place === 'standings' && <Standings day={day.view} />}
-    </div>
+    <Importing>
+      <div className="app">
+        <header className="bar">
+          <button type="button" className="bar-home" onClick={() => void run(hub.close).then(onLeave)}>
+            <Icon name="back" />
+            <span>Tournaments</span>
+          </button>
+          <strong className="bar-name">{day.view.name}</strong>
+          <nav aria-label="Tournament">
+            {PLACES.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-current={place === id ? 'page' : undefined}
+                onClick={() => setPlace(id)}
+              >
+                {label}
+                {id === 'run' && needs > 0 && (
+                  <span className="needs-count" aria-label={`${needs} need you`}>
+                    {needs}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+          <button
+            type="button"
+            className="bar-undo"
+            title={undo ?? undefined}
+            disabled={!undo}
+            onClick={() => void run(hub.undo)}
+          >
+            <Icon name="undo" />
+            <span>{undo ? `Undo: ${undo[0].toLowerCase()}${undo.slice(1)}` : 'Undo'}</span>
+          </button>
+        </header>
+        {day.stale && (
+          <p className="stale" role="alert">
+            Director stopped answering. Trying again…
+          </p>
+        )}
+        {place === 'setup' && <Setup at={at} onRun={() => setPlace('run')} />}
+        {place === 'run' && (
+          <Run
+            onSetup={() => setPlace('setup')}
+            onRoom={(room) => setPlace('setup', { step: 'rooms', room })}
+            onStandings={() => setPlace('standings')}
+          />
+        )}
+        {place === 'standings' && <Standings day={day.view} />}
+      </div>
+    </Importing>
   );
 }

@@ -92,7 +92,7 @@ pub fn serve(
 
 async fn talk(id: u64, (mut tx, mut rx): (wtransport::SendStream, wtransport::RecvStream), events: &UnboundedSender<Incoming>) {
     let (out, mut orders) = unbounded_channel();
-    let _ = events.send(Incoming::Open(Conn { id, out }));
+    let _ = events.send(Incoming::Open(Conn { id, quiet: super::LOCAL_QUIET, out }));
     let (mut held, mut buf) = (Vec::new(), vec![0u8; 32 * 1024]);
     loop {
         tokio::select! {

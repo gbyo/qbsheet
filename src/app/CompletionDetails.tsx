@@ -78,7 +78,7 @@ export function deliverySubline(record: IStoredGameRecord): string | undefined {
     if (record.serverDeliveryLedger?.acceptedAsDuplicate) return undefined;
     return 'Tournament control has this result.';
   }
-  if (record.serverDelivery === 'pending') return 'QBSheet is still trying automatically.';
+  if (record.serverDelivery === 'pending') return 'Still trying to send it.';
   if (record.serverDelivery === 'rejected') return 'Your game is still saved on this device.';
   if (gameRequiresHandoff(record)) return 'Save the tournament result file before leaving.';
   return undefined;

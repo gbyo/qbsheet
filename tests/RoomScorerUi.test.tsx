@@ -2119,7 +2119,7 @@ describe('recovering a game', () => {
     );
 
     expect(screen.getByText('Tossup 2 of 20')).toBeTruthy();
-    expect(screen.getByText('Your game is back, just as you left it.')).toBeTruthy();
+    expect(screen.getByText('Your game was restored.')).toBeTruthy();
   });
 
   test('a valid fast journal still takes precedence over its durable mirror', () => {
@@ -2700,7 +2700,7 @@ describe('operation notices', () => {
   test('the local recovery notice can be closed with its X', () => {
     renderScorer(formatFor(), undefined, undefined, undefined, undefined, {}, {}, true);
 
-    expect(screen.getByText('Your game is back, just as you left it.')).toBeTruthy();
+    expect(screen.getByText('Your game was restored.')).toBeTruthy();
     const dismiss = screen.getByRole('button', { name: 'Dismiss recovery notice' });
     // The × is drawn by .scorer-notice-dismiss::before, so it is a class here rather than text.
     expect(dismiss.classList.contains('scorer-notice-dismiss')).toBe(true);
@@ -2708,7 +2708,7 @@ describe('operation notices', () => {
 
     fireEvent.click(dismiss);
 
-    expect(screen.queryByText('Your game is back, just as you left it.')).toBeNull();
+    expect(screen.queryByText('Your game was restored.')).toBeNull();
   });
 
   test('the local recovery notice dismisses itself after fifteen seconds', () => {
@@ -2719,12 +2719,12 @@ describe('operation notices', () => {
       act(() => {
         vi.advanceTimersByTime(recoveryNoticeMs - 1);
       });
-      expect(screen.getByText('Your game is back, just as you left it.')).toBeTruthy();
+      expect(screen.getByText('Your game was restored.')).toBeTruthy();
 
       act(() => {
         vi.advanceTimersByTime(1);
       });
-      expect(screen.queryByText('Your game is back, just as you left it.')).toBeNull();
+      expect(screen.queryByText('Your game was restored.')).toBeNull();
     } finally {
       vi.useRealTimers();
     }

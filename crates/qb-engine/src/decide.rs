@@ -110,14 +110,20 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             };
             record_final(t, *game, result, *protest)
         }
-        Command::SettleHeld { game, accept } => {
-            let Some(held) = t.held.iter().find(|h| h.game == *game) else {
+        Command::RecordImport { game, log, points, tossups, protest, qbj, why } => {
+            let source = Source::Room { log: log.clone() };
+            let result =
+                GameResult { points: *points, outcome: Outcome::Played, source, tossups: *tossups, qbj: qbj.clone() };
+            record_import(t, *game, result, *protest, *why)
+        }
+        Command::SettleHeld { game, accept, points } => {
+            let Some(held) = t.held.iter().find(|h| h.game == *game && h.result.points == *points) else {
                 return no("That result has already been dealt with.");
             };
             ok(if *accept {
                 Event::ResultSet { game: *game, result: held.result.clone() }
             } else {
-                Event::HeldDropped { game: *game }
+                Event::HeldDropped { game: *game, source: Some(held.result.source.clone()) }
             })
         }
         Command::ConfirmBrackets { stage, groups } => confirm_brackets(t, *stage, groups),
@@ -311,7 +317,7 @@ fn enter_result(t: &Tournament, game: GameId, points: [i32; 2], outcome: Outcome
     if t.sides(g).is_none() {
         return no("This game does not have its teams yet.");
     }
-    if points.iter().any(|p| !(-2000..=5000).contains(p)) {
+    if !real(points) {
         return no("Check the score. It is outside anything a real game reaches.");
     }
     let points = if outcome == Outcome::Played { points } else { [0, 0] };
@@ -319,7 +325,7 @@ fn enter_result(t: &Tournament, game: GameId, points: [i32; 2], outcome: Outcome
     if let Some(old) = t.results.get(&game) {
         if old.agrees_with(&result) {
             let held = t.held.iter().any(|h| h.game == game);
-            return Ok(if held { vec![Event::HeldDropped { game }] } else { vec![] });
+            return Ok(if held { vec![Event::HeldDropped { game, source: None }] } else { vec![] });
         }
         if t.built_on(g.stage) && !force {
             return later_games_depend(t, g);
@@ -328,13 +334,34 @@ fn enter_result(t: &Tournament, game: GameId, points: [i32; 2], outcome: Outcome
     ok(Event::ResultSet { game, result })
 }
 
+fn real(points: [i32; 2]) -> bool {
+    points.iter().all(|p| (-2000..=5000).contains(p))
+}
+
+/// A file says a game is over, but nobody vouches for it. Always ask, unless it says nothing new.
+fn record_import(t: &Tournament, game: GameId, result: GameResult, protest: bool, why: HoldReason) -> Decision {
+    let g = find(t, game)?;
+    if t.sides(g).is_none() {
+        return no("This game does not have its teams yet.");
+    }
+    if !real(result.points) {
+        return no("Its score is outside anything a real game reaches.");
+    }
+    let says_more = |r: &GameResult| !r.agrees_with(&result) || (r.qbj.is_none() && result.qbj.is_some());
+    let known = t.results.get(&game).into_iter().chain(t.held.iter().filter(|h| h.game == game).map(|h| &h.result));
+    if !known.into_iter().all(says_more) {
+        return Ok(vec![]);
+    }
+    ok(Event::ResultHeld { held: Held { game, reason: why, result, protest } })
+}
+
 /// A room says its game is over. Accept it unless a person needs to look.
 fn record_final(t: &Tournament, game: GameId, result: GameResult, protest: bool) -> Decision {
     let g = find(t, game)?;
     if t.sides(g).is_none() {
         return no("This game does not have its teams yet.");
     }
-    let hold = |reason| ok(Event::ResultHeld { held: Held { game, reason, result: result.clone() } });
+    let hold = |reason| ok(Event::ResultHeld { held: Held { game, reason, result: result.clone(), protest } });
     if let Some(old) = t.results.get(&game) {
         if *old == result {
             return Ok(vec![]);

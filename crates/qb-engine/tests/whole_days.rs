@@ -194,9 +194,50 @@ fn a_second_different_score_waits_for_a_person() {
     let v = view::run(day.t(), &Live::default(), None);
     let ask = v.round.unwrap().games[0].ask.clone().unwrap();
     assert_eq!((ask.accept.as_str(), ask.keep.as_str()), ("Use 90–100", "Keep 210–100"));
-    day.go(Command::SettleHeld { game: g, accept: true });
+    day.go(Command::SettleHeld { game: g, accept: true, points: [90, 100] });
     assert_eq!(day.t().results[&g].points, [90, 100]);
     assert!(day.t().held.is_empty());
+}
+
+#[test]
+fn a_file_is_never_counted_or_lost_without_asking() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: false } });
+    let g = day.t().games[0].id;
+    let file = |log: &str, points, qbj: Option<&str>| Command::RecordImport {
+        game: g,
+        log: log.into(),
+        points,
+        tossups: None,
+        protest: false,
+        qbj: qbj.map(Into::into),
+        why: HoldReason::Unknown,
+    };
+    let ask = |d: &Day| view::run(d.t(), &Live::default(), None).round.unwrap().games[0].ask.clone();
+    day.go(file("a", [200, 100], None));
+    assert!(day.t().results.is_empty());
+    let next = view::run(day.t(), &Live::default(), None).next;
+    assert!(matches!(next, Some(view::NextStep::StartRound { round: 1, .. })), "the other room still has to be told to start");
+    day.go(file("b", [200, 100], None));
+    assert_eq!(day.t().held.len(), 1, "the same score is one question");
+    day.go(file("c", [150, 100], None));
+    day.room_final(g, "room", [300, 100]);
+    assert_eq!(day.t().held.len(), 2, "the room's own score does not answer what the files say");
+
+    assert_eq!(ask(&day).unwrap().keep, "Keep 300–100");
+    let late = Command::SettleHeld { game: g, accept: true, points: [1, 2] };
+    assert!(day.try_go(late).is_err(), "an answer to a question that is gone does nothing");
+    day.go(Command::SettleHeld { game: g, accept: false, points: [200, 100] });
+    assert_eq!(ask(&day).unwrap().accept, "Use 150–100");
+    day.go(Command::SettleHeld { game: g, accept: true, points: [150, 100] });
+    assert_eq!((day.t().results[&g].points, ask(&day)), ([150, 100], None));
+
+    day.go(Command::EnterResult { game: g, points: [120, 100], outcome: Outcome::Played, force: false });
+    day.go(file("d", [120, 100], None));
+    assert_eq!(ask(&day), None, "it says nothing new");
+    day.go(file("d", [120, 100], Some("box score")));
+    assert_eq!(ask(&day).unwrap().accept, "Add statistics");
+    assert!(day.try_go(file("e", [99_999, 0], None)).is_err());
 }
 
 #[test]

@@ -20,9 +20,7 @@ export function Standings({ day }: { day: RunView }) {
   if (!view.stages.length) {
     return (
       <main className="standings">
-        <PageHead title="Standings">
-          These appear once there is a schedule, and update by themselves as games finish.
-        </PageHead>
+        <PageHead title="Standings">These appear once there is a schedule.</PageHead>
       </main>
     );
   }
