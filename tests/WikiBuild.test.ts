@@ -87,7 +87,7 @@ describe('production wiki output', () => {
     const html = readFileSync(startHerePath, 'utf8');
 
     expect(html).toContain('<a href="../../../">Scorer</a>');
-    expect(html).toContain('<a href="../../director/">Director</a>');
+    expect(html).not.toContain('<a href="../../director/">');
     expect(html).toContain('<a href="../../qblive/">QBLive</a>');
     // The website no longer has a Director application entry to link at, at any depth.
     expect(html).not.toContain('director.html');
@@ -175,26 +175,17 @@ describe('production product surfaces', () => {
 
     expect(files).not.toContain('director.html');
     expect(files.filter((file) => file.startsWith('director/'))).toEqual([]);
-    // The one place the word may appear is the marketing page's own directory.
-    expect(files.filter((file) => file.includes('director')).sort()).toEqual(['about/director/index.html']);
+    expect(files.filter((file) => file.includes('director'))).toEqual([]);
   });
 
-  test('emits both product pages as complete documents', () => {
-    for (const page of ['about/director/index.html', 'about/qblive/index.html']) {
-      const html = readFileSync(join(dist, page), 'utf8');
-
-      expect(html, page).toContain('<div id="about-root"><div class="about-page">');
-      expect(html, page).not.toContain('<div id="about-root"></div>');
-      expect(html, page).toContain('<header class="about-header">');
-      expect(html, page).toContain('<footer class="about-footer">');
+  test('emits the QBLive page, and none of the pages held back for Director V2', () => {
+    for (const held of ['director', 'tournaments', 'wiki/qbtcp-for-implementers']) {
+      expect(emittedFiles(dist)).not.toContain(`about/${held}/index.html`);
     }
 
-    const director = readFileSync(join(dist, 'about', 'director', 'index.html'), 'utf8');
-    expect(director).toContain('Director is a desktop application.');
-    // The page must never offer a way into an application this deployment does not contain.
-    expect(director).not.toContain('Open Director');
-
     const qblive = readFileSync(join(dist, 'about', 'qblive', 'index.html'), 'utf8');
+    expect(qblive).toContain('<header class="about-header">');
+    expect(qblive).toContain('QBLive is waiting for Director V2');
     expect(qblive).toContain('https://live.qbsheet.com/');
   });
 

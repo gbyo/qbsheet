@@ -488,6 +488,26 @@ body:has(.welcome-shell .update-notice-hero) {
   background: var(--room-surface);
 }
 
+/* With no third row below it, the pair closes its own corners. */
+.welcome-start-options.is-direct {
+  border-radius: 3px;
+}
+
+.welcome-direct-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.welcome-v2-notice {
+  margin-bottom: 16px;
+}
+
+.welcome-v2-notice p {
+  margin: 4px 0 0;
+}
+
 .welcome-start-option {
   display: flex;
   flex-direction: column;

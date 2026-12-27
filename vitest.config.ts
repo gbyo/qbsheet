@@ -54,6 +54,8 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
+    // The connected screens are off in a released build until Director V2. See `TournamentConnection`.
+    env: { VITE_TOURNAMENT_CONNECTION: 'on' },
     css: false,
     // Worker threads avoid the process-startup cost of Vitest's default fork pool. Vitest gives
     // each file its own module registry and its own jsdom, so anything jsdom defines is per file.

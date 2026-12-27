@@ -167,11 +167,6 @@ describe('the tournaments page', () => {
     expect(protocol).toHaveAttribute('rel', 'noopener noreferrer');
     expect(protocol.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(protocol.textContent).toContain('(opens in a new tab)');
-
-    const footer = container.querySelector('.about-footer nav');
-    const self = within(footer as HTMLElement).getByRole('link', { name: 'Tournaments' });
-    expect(self).toHaveAttribute('href', './');
-    expect(self).toHaveAttribute('aria-current', 'page');
   });
 
   /**
@@ -188,12 +183,11 @@ describe('the tournaments page', () => {
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../');
 
     const header = container.querySelector('.about-nav') as HTMLElement;
-    expect(within(header).getAllByRole('link')).toHaveLength(4);
+    expect(within(header).getAllByRole('link')).toHaveLength(3);
     expect(within(header).getByRole('link', { name: 'Scorer' })).toHaveAttribute('href', '../../');
     // Both product entries are pages on this site now, one directory across from this one. None
     // is a jump into an application: Director is not deployed here at all, and QBLive is
     // somebody else's server, so the header offers the pages that say so.
-    expect(within(header).getByRole('link', { name: 'Director' })).toHaveAttribute('href', '../director/');
     expect(within(header).getByRole('link', { name: 'QBLive' })).toHaveAttribute('href', '../qblive/');
     expect(within(header).queryByRole('link', { name: /live\.qbsheet\.com/ })).toBeNull();
 

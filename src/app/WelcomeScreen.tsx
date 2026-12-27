@@ -80,6 +80,7 @@ import { readScannedQbsheetCode } from './ScannedQbsheetCode';
 import { IPairingLaunchIntent } from './PairingLaunch';
 import { readOperatorNameAsked, writeOperatorNameAsked } from './OperatorIdentity';
 import SettingsDialog, { ISettingsConnection } from './SettingsDialog';
+import { tournamentConnectionEnabled } from './TournamentConnection';
 import type { IRecoveryUi } from './DeviceReadiness';
 import { downloadStoredGameQbj } from './FinishedGameDownload';
 
@@ -379,7 +380,46 @@ export default function WelcomeScreen(
         </section>
       )}
 
-      {!pairedRoom ? (
+      {!tournamentConnectionEnabled() ? (
+        <section className="shell-section welcome-start">
+          <div className="shell-notice welcome-v2-notice">
+            <h2 className="welcome-option-heading">QBSheet Director V2 is coming soon</h2>
+            <p>Tournament connection is off until then. Score games directly on this device.</p>
+          </div>
+          <h2 className="shell-heading">Start scoring</h2>
+          <div className="welcome-start-options is-direct">
+            <section className="welcome-start-option" aria-labelledby="welcome-create-heading">
+              <h3 id="welcome-create-heading" className="welcome-option-heading">
+                Create a game
+              </h3>
+              <p className="welcome-option-copy">Enter teams, players, and scoring rules.</p>
+              <div className="welcome-direct-actions">
+                <button type="button" className="shell-button is-primary" onClick={onCreateGame}>
+                  Create game
+                </button>
+                <button
+                  type="button"
+                  className="shell-button welcome-scan-button"
+                  onClick={() => setScanning(true)}
+                >
+                  <ControlIcon name="qr" />
+                  Scan QR
+                </button>
+              </div>
+            </section>
+
+            <section className="welcome-start-option" aria-labelledby="welcome-file-heading">
+              <h3 id="welcome-file-heading" className="welcome-option-heading">
+                Open a game file
+              </h3>
+              <p className="welcome-option-copy">
+                Open a QBJ, QBG, or QBSheet backup provided by tournament staff.
+              </p>
+              <GameFileOpen onOpen={openPackage} onOpenBackup={onOpenBackup} />
+            </section>
+          </div>
+        </section>
+      ) : !pairedRoom ? (
         <section className="shell-section welcome-start">
           <h2 className="shell-heading">Start scoring</h2>
           <div className="welcome-start-options">

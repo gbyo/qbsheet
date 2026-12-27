@@ -49,5 +49,7 @@ export default defineConfig({
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,
+    // The connected screens are off in a released build until Director V2. See `TournamentConnection`.
+    env: { VITE_TOURNAMENT_CONNECTION: 'on' },
   },
 });

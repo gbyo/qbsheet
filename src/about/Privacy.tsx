@@ -1,37 +1,7 @@
 /**
- * What QBSheet stores and what it transmits.
- *
- * # A description, not a policy
- *
- * Standalone QBSheet transmits nothing: the whole application is a static site, and the only module in
- * this repository that makes a network request is `FruityServerClient`, which talks to the tournament
- * server the reader operates. There is no service here to make undertakings on behalf of, so the page
- * describes behaviour and storage rather than stating a policy. Every sentence can be checked against
- * the source, which is what the last section says.
- *
- * # The transmissions are stated, not only the absences
- *
- * A page listing only what does not happen would be incomplete about the one case where data leaves
- * the device. A connected room sends the scorekeeper's name and an opaque per-device identifier to the
- * tournament server, and both are documented here in a section of their own rather than left in
- * `docs/QBTCP.md` for somebody to find. The recipient is named as well, because it is the reader's own
- * server rather than anything this project runs.
- *
- * The section on web-server requests is deliberately general. Serving a file means a server receives a
- * request for it, and this page cannot describe the log configuration of a host it does not control —
- * a self-hosted copy is somebody else's infrastructure entirely. Stating that and pointing at
- * self-hosting is the accurate answer.
- *
- * # Nothing here is aspirational
- *
- * The absence of analytics is checkable: no telemetry, tag manager, or third-party script appears in
- * this repository, and the webfont is bundled from `@fontsource` rather than requested from a CDN, so
- * a loaded page issues no third-party request. On-device storage is `GameDatabase` and `GameStore`;
- * the retention windows are `completedGameRetentionMs` and `manualGameRetentionMs`, seven and thirty
- * days. The rule that no credential, device identifier, operator name, or server address enters a QBJ
- * document is the third rule of the QBTCP security model.
+ * What QBSheet stores. Connected rooms are off until Director V2, so nothing here describes one.
  */
-import { ActionLinks, PageFooter, PageHeader, githubUrl, pageUrl, qbtcpDocsUrl } from './PageChrome';
+import { ActionLinks, PageFooter, PageHeader, githubUrl, pageUrl } from './PageChrome';
 
 const slug = 'privacy' as const;
 
@@ -64,7 +34,7 @@ export default function Privacy() {
           <h1 id="privacy-title">Privacy</h1>
           <p className="about-hero-copy">
             QBSheet has no user accounts, no analytics, and no application server. This page describes what
-            the software stores on a device and what a connected room transmits.
+            the software stores on a device.
           </p>
           <ActionLinks slug={slug} />
         </section>
@@ -109,45 +79,15 @@ export default function Privacy() {
             <div>
               <dt>Settings</dt>
               <dd>
-                The keyboard preference, progress through the guided practice game, and the tournament server
-                a room last paired with.
+                The keyboard preference, progress through the guided practice game, and any tournament server
+                this device was paired with before.
               </dd>
             </div>
             <div>
               <dt>Removal</dt>
-              <dd>
-                Clearing the browser&apos;s data for the site removes the local copy from that browser.
-                Connected tournament servers may retain data they have received under their operators’
-                policies.
-              </dd>
+              <dd>Clearing the browser&apos;s data for the site removes the local copy from that browser.</dd>
             </div>
           </dl>
-        </section>
-
-        <section className="about-section about-connected" aria-labelledby="connected-heading">
-          <div className="about-section-heading about-section-heading-narrow">
-            <p className="about-kicker">Connected rooms</p>
-            <h2 id="connected-heading">Data sent by a connected room</h2>
-          </div>
-          <div className="about-prose">
-            <p>
-              A room connected to tournament control communicates with the server the tournament operates.
-              That server is not run by this project, and QBSheet retains no copy of what it receives.
-            </p>
-            <p>
-              The room sends the game: the scoresheet as it is filled in, and the completed result. It also
-              sends two further items. The scorekeeper&apos;s name, which tournament control displays in its
-              view of the rooms, and an opaque per-device identifier, used to determine which device currently
-              holds write access when two are open on one game.
-            </p>
-            <p>
-              Neither is a user account. Credentials, device identifiers, operator names, and server addresses
-              are not written into QBJ documents, log lines, or error messages, so an exported scoresheet
-              carries no access to the tournament.{' '}
-              <a href={qbtcpDocsUrl}>The protocol&apos;s security model</a> states these rules in full.
-            </p>
-            <p>A room that is not connected transmits none of this.</p>
-          </div>
         </section>
 
         <section className="about-section about-hosting-note" aria-labelledby="hosting-heading">

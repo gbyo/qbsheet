@@ -109,11 +109,15 @@ export default function WikiPage({
               {/* The wiki's own `Home`, which is its front page. There is no index page above these
                   articles: the section is the wiki, and the wiki already has one. */}
               <p className="about-kicker">
-                <a href="../home/">Wiki</a>
+                <a href="../start-here/">Wiki</a>
               </p>
               <h1>{page.title}</h1>
               <EditLink href={editUrl} />
             </div>
+            <p className="about-wiki-notice">
+              <strong>Director V2 is coming soon.</strong> Tournament connection is off until then, so skip
+              any steps for connected rooms.
+            </p>
             <div className="about-wiki-prose" dangerouslySetInnerHTML={{ __html: page.bodyHtml }} />
           </article>
         </div>

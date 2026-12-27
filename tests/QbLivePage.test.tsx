@@ -67,7 +67,7 @@ describe('the QBLive page', () => {
     ).toBeInTheDocument();
 
     // Relative links to the sibling pages, one directory across.
-    expect(screen.getByRole('link', { name: 'About Director' })).toHaveAttribute('href', '../director/');
+    expect(screen.getByText(/QBLive is waiting for Director V2/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'What scoring a game involves' })).toHaveAttribute(
       'href',
       '../scoring/',
@@ -125,9 +125,8 @@ describe('the QBLive page', () => {
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../');
 
     const nav = container.querySelector('.about-nav') as HTMLElement;
-    expect(within(nav).getAllByRole('link')).toHaveLength(4);
+    expect(within(nav).getAllByRole('link')).toHaveLength(3);
     expect(within(nav).getByRole('link', { name: 'Scorer' })).toHaveAttribute('href', '../../');
-    expect(within(nav).getByRole('link', { name: 'Director' })).toHaveAttribute('href', '../director/');
     const self = within(nav).getByRole('link', { name: 'QBLive' });
     expect(self).toHaveAttribute('href', './');
     expect(self).toHaveAttribute('aria-current', 'page');
