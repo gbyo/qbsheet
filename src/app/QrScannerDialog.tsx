@@ -24,6 +24,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import NativeDialog from './NativeDialog';
+import { tournamentConnectionEnabled } from './TournamentConnection';
 import { IQrDecoder, loadQrDecoder } from './QrDecoding';
 
 /**
@@ -38,6 +39,8 @@ export const scanIntervalMs = 250;
 /** How many refused payloads are remembered before the set is dropped. See `refused` below. */
 const maxRememberedRejections = 32;
 
+export const cameraOffConnectionMessage =
+  'The camera could not be used. Close this and create the game or open a game file instead.';
 export const cameraDeniedMessage =
   'This browser did not allow QBSheet to use the camera. Allow it in the browser’s site settings, or close this and type the address instead.';
 export const cameraMissingMessage =
@@ -46,6 +49,13 @@ export const cameraFailedMessage =
   'The camera could not be started. Close this and type the address tournament control gave you.';
 export const decoderMissingMessage =
   'This browser cannot read QR codes. Close this and type the address tournament control gave you.';
+
+const cameraMessagesNamingAnAddress = [
+  cameraDeniedMessage,
+  cameraMissingMessage,
+  cameraFailedMessage,
+  decoderMissingMessage,
+];
 
 /** What went wrong with the camera, in words for the person holding the device. */
 export function cameraFailureMessage(thrown: unknown): string {
@@ -193,14 +203,15 @@ export default function QrScannerDialog(props: {
 
   return (
     <NativeDialog
-      title="Scan tournament QR code"
+      title={tournamentConnectionEnabled() ? 'Scan tournament QR code' : 'Scan game QR code'}
       onClose={onClose}
       className="qr-dialog"
       bodyClassName="qr-dialog-body"
     >
       <p className="scorer-dialog-note">
-        Point the camera at the QR code tournament control is showing. QBSheet will not connect to anything
-        until you confirm.
+        {tournamentConnectionEnabled()
+          ? 'Point the camera at the QR code tournament control is showing. QBSheet will not connect to anything until you confirm.'
+          : 'Point the camera at a QBSheet game QR code.'}
       </p>
       {/*
         No alternative text and no label. The preview carries no information a person who cannot see
@@ -219,7 +230,9 @@ export default function QrScannerDialog(props: {
       </p>
       {failure !== '' && (
         <p className="shell-errors" role="alert">
-          {failure}
+          {!tournamentConnectionEnabled() && cameraMessagesNamingAnAddress.includes(failure)
+            ? cameraOffConnectionMessage
+            : failure}
         </p>
       )}
       <div className="shell-modal-actions">

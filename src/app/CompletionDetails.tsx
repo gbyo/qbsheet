@@ -24,6 +24,7 @@
  */
 import { ReactNode } from 'react';
 import NativeDialog from './NativeDialog';
+import { tournamentConnectionEnabled } from './TournamentConnection';
 import { IStoredGameRecord, gameRequiresHandoff } from '../game/GameStore';
 import { IGamePackage, gamePackageMatchup } from '../game/GamePackage';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
@@ -60,7 +61,9 @@ export function deliveryHeadline(record: IStoredGameRecord): string {
     if (record.serverDeliveryLedger?.acceptedAsDuplicate) return 'Result already on record';
     return 'Result sent';
   }
-  if (record.serverDelivery === 'pending') return 'Sending result…';
+  if (record.serverDelivery === 'pending') {
+    return tournamentConnectionEnabled() ? 'Sending result…' : 'Result needs to be handed over';
+  }
   if (record.serverDelivery === 'rejected') return 'Result was not accepted';
   return gameRequiresHandoff(record) ? 'Result needs to be handed over' : 'Saved on this device';
 }
@@ -77,7 +80,11 @@ export function deliverySubline(record: IStoredGameRecord): string | undefined {
     if (record.serverDeliveryLedger?.acceptedAsDuplicate) return undefined;
     return 'Tournament control has this result.';
   }
-  if (record.serverDelivery === 'pending') return 'QBSheet is still trying automatically.';
+  if (record.serverDelivery === 'pending') {
+    return tournamentConnectionEnabled()
+      ? 'QBSheet is still trying automatically.'
+      : 'Save the tournament result file before leaving.';
+  }
   if (record.serverDelivery === 'rejected') return 'Your game is still saved on this device.';
   if (gameRequiresHandoff(record)) return 'Save the tournament result file before leaving.';
   return undefined;

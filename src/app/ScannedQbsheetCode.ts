@@ -1,6 +1,7 @@
 import { IManualGameInput } from '../game/ManualGame';
 import { parsePortableGameSetup } from '../game/PortableGameSetup';
 import { IPairingLaunchIntent, parsePairingLaunchUrl } from './PairingLaunch';
+import { tournamentConnectionEnabled, tournamentConnectionOffMessage } from './TournamentConnection';
 
 export type ScannedQbsheetCode =
   | { kind: 'pairing'; intent: IPairingLaunchIntent }
@@ -30,9 +31,13 @@ export function readScannedQbsheetCode(
   onSetup: (input: IManualGameInput) => void,
 ): string | null {
   const result = parseScannedQbsheetCode(text);
+  const connectionOn = tournamentConnectionEnabled();
+  if (!connectionOn && result.kind === 'pairing') return tournamentConnectionOffMessage;
   if (result.kind === 'problem') return result.message;
   if (result.kind === 'other')
-    return 'That is not a QBSheet pairing code or game package. Look for a QR code from QBSheet or tournament control.';
+    return connectionOn
+      ? 'That is not a QBSheet pairing code or game package. Look for a QR code from QBSheet or tournament control.'
+      : 'That is not a QBSheet game package.';
   setScanning(false);
   if (result.kind === 'pairing') onPairing(result.intent);
   else onSetup(result.input);

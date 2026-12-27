@@ -30,7 +30,20 @@ const outputDirectory = join(root, 'about', 'wiki');
 const siteUrl = 'https://qbsheet.com';
 
 /** GitHub's own furniture, which becomes navigation rather than a page. See `wikiContent`. */
-const notPages = new Set(['_Sidebar', '_Footer']);
+const notPages = new Set([
+  '_Sidebar',
+  '_Footer',
+  // Held back until Director V2. The same list as `hiddenPages` in `src/about/wikiContent.ts`.
+  'Develop-and-contribute',
+  'Files-and-formats',
+  'Glossary',
+  'Home',
+  'Install-and-host',
+  'Move-from-QBG-and-api-v1',
+  'QBTCP-for-implementers',
+  'Score-a-connected-game',
+  'Writing-rules-for-this-wiki',
+]);
 
 /** The wiki's names are already hyphenated words, so a slug is the name lowercased and nothing else. */
 const slugFor = (name) => name.toLowerCase();
