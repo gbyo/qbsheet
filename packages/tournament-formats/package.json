@@ -19,6 +19,6 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.4"
   }
 }
