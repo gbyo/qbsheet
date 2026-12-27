@@ -1,0 +1,22 @@
+{
+  "name": "@qbsheet/link-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The browser half of QBLink: saves every scoring action on the device and delivers it to Director when it can",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest --run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@qbsheet/hub-types": "0.1.0"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.0.0",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.11"
+  }
+}

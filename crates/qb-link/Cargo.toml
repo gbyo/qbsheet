@@ -1,0 +1,23 @@
+[package]
+name = "qb-link"
+description = "QBLink: how a scoring device in a browser reaches Director on the same network, and never loses an entry."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+
+[features]
+# Describes the types to TypeScript. Only the type export uses it.
+types = ["dep:ts-rs"]
+
+[dependencies]
+base64 = "0.22"
+if-addrs = "0.13.4"
+mdns-sd = "0.13"
+serde.workspace = true
+serde_json.workspace = true
+ts-rs = { workspace = true, optional = true }
+sha2 = "0.10"
+str0m = "0.26.0"
+tokio = { version = "1", features = ["net", "rt", "macros", "sync", "time"] }
+wtransport = "0.7.2"

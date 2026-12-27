@@ -469,16 +469,18 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() =>
           caches
-            .match(new URL('index.html', self.registration.scope))
+            .match(new URL('index.html', self.registration.scope), { ignoreVary: true })
             .then((cached) => cached ?? Response.error()),
         ),
     );
     return;
   }
 
-  // Built assets are content-hashed, so a hit is the right file by construction.
+  // Built assets are content-hashed, so a hit is the right file by construction. That is also why
+  // Vary is ignored: a host that sends "Vary: Origin" would otherwise make every stored file miss,
+  // and an offline reload would be a blank page.
   event.respondWith(
-    caches.match(request).then((cached) => {
+    caches.match(request, { ignoreVary: true }).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
         if (response.ok && response.type === 'basic') {

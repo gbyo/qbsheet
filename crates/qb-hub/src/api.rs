@@ -1,0 +1,245 @@
+//! The local API the Director window uses. Loopback only, and every request carries a token.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{Query, Request, State};
+use axum::http::{header, StatusCode};
+use axum::middleware::{from_fn_with_state, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use qb_engine::{Command, Refusal};
+use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::{oneshot, Mutex, Notify};
+
+use crate::core::{Answer, Msg, Watch};
+use crate::session::{Options, Session};
+
+pub struct Hub {
+    /// Where tournaments are kept.
+    pub dir: PathBuf,
+    pub token: String,
+    pub options: Options,
+    pub session: Mutex<Option<Session>>,
+    pub quit: Notify,
+    watchers: AtomicU64,
+}
+
+impl Hub {
+    pub fn new(dir: PathBuf, token: String, options: Options) -> Arc<Hub> {
+        Arc::new(Hub { dir, token, options, session: Mutex::new(None), quit: Notify::new(), watchers: AtomicU64::new(1) })
+    }
+
+    pub async fn open(&self, path: PathBuf) -> Result<(), String> {
+        let mut held = self.session.lock().await;
+        if held.as_ref().is_some_and(|s| s.path == path) {
+            return Ok(());
+        }
+        if let Some(old) = held.take() {
+            old.close().await;
+        }
+        *held = Some(Session::open(&path, &self.options).await?);
+        Ok(())
+    }
+
+    async fn ask(&self, make: impl FnOnce(oneshot::Sender<Answer>) -> Msg) -> Answer {
+        let (reply, answer) = oneshot::channel();
+        match self.session.lock().await.as_ref() {
+            Some(s) => {
+                let _ = s.core.send(make(reply));
+            }
+            None => return Err(Refusal::new("No tournament is open.")),
+        }
+        answer.await.unwrap_or_else(|_| Err(Refusal::new("The tournament closed before this finished.")))
+    }
+}
+
+pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
+    let api = Router::new()
+        .route("/home", get(home))
+        .route("/open", post(open))
+        .route("/create", post(create))
+        .route("/close", post(close))
+        .route("/commands", post(command))
+        .route("/undo", post(undo))
+        .route("/devices", post(device))
+        .route("/watch", get(watch))
+        .route("/quit", post(quit))
+        .layer(from_fn_with_state(hub.clone(), guard))
+        .with_state(hub);
+    let app = Router::new().nest("/api", api);
+    match ui {
+        Some(dir) => app.fallback_service(tower_http::services::ServeDir::new(dir)),
+        None => app,
+    }
+}
+
+/// The token stops other programs; the host check stops web pages that point a name at this computer.
+async fn guard(State(hub): State<Arc<Hub>>, request: Request, next: Next) -> Response {
+    let host = request.headers().get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    let name = host.rsplit_once(':').map_or(host, |(n, _)| n);
+    let bearer = request.headers().get(header::AUTHORIZATION).and_then(|h| h.to_str().ok()).and_then(|h| h.strip_prefix("Bearer "));
+    // Browsers cannot set headers on a WebSocket, so that one request carries the token in its address.
+    let query = request.uri().query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("token=")));
+    if !matches!(name, "127.0.0.1" | "localhost") || bearer.or(query) != Some(hub.token.as_str()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    next.run(request).await
+}
+
+fn answer(a: Answer) -> Response {
+    match a {
+        Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Err(no) => (StatusCode::CONFLICT, Json(no)).into_response(),
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Home {
+    /// The open tournament's file name, if there is one.
+    pub open: Option<String>,
+    pub tournaments: Vec<Saved>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Saved {
+    pub name: String,
+    /// Milliseconds since 1970.
+    pub changed: i64,
+}
+
+async fn home(State(hub): State<Arc<Hub>>) -> Json<Home> {
+    let mut tournaments: Vec<Saved> = std::fs::read_dir(&hub.dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|f| {
+            let path = f.path();
+            let changed = f.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+            (path.extension()? == "qbst").then(|| Saved {
+                name: path.file_stem().unwrap_or_default().to_string_lossy().into(),
+                changed: changed.as_millis() as i64,
+            })
+        })
+        .collect();
+    tournaments.sort_by_key(|t| std::cmp::Reverse(t.changed));
+    let open = hub.session.lock().await.as_ref().and_then(|s| Some(s.path.file_stem()?.to_string_lossy().into()));
+    Json(Home { open, tournaments })
+}
+
+#[derive(Deserialize)]
+struct Named {
+    name: String,
+}
+
+/// A file name that means the same thing on every computer.
+fn file_name(name: &str) -> String {
+    let clean: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { ' ' } else { c }).collect();
+    clean.split_whitespace().collect::<Vec<_>>().join(" ").trim_matches('.').chars().take(80).collect()
+}
+
+async fn open(State(hub): State<Arc<Hub>>, Json(Named { name }): Json<Named>) -> Response {
+    let path = hub.dir.join(format!("{}.qbst", file_name(&name)));
+    if !path.exists() {
+        return answer(Err(Refusal::new("That tournament is not in the folder any more.")));
+    }
+    answer(hub.open(path).await.map_err(Refusal::new))
+}
+
+async fn create(State(hub): State<Arc<Hub>>, Json(Named { name }): Json<Named>) -> Response {
+    let file = file_name(&name);
+    if file.is_empty() {
+        return answer(Err(Refusal::new("Give the tournament a name.")));
+    }
+    let _ = std::fs::create_dir_all(&hub.dir);
+    let path = (1..)
+        .map(|n| hub.dir.join(if n == 1 { format!("{file}.qbst") } else { format!("{file} {n}.qbst") }))
+        .find(|p| !p.exists())
+        .expect("some number is free");
+    if let Err(e) = hub.open(path).await {
+        return answer(Err(Refusal::new(e)));
+    }
+    let id = qb_link::join::hex(&crate::random::<16>());
+    answer(hub.ask(|reply| Msg::Do { id, command: Command::Rename { name }, reply }).await)
+}
+
+async fn close(State(hub): State<Arc<Hub>>) -> Response {
+    if let Some(s) = hub.session.lock().await.take() {
+        s.close().await;
+    }
+    answer(Ok(()))
+}
+
+async fn quit(State(hub): State<Arc<Hub>>) -> Response {
+    hub.quit.notify_one();
+    answer(Ok(()))
+}
+
+#[derive(Deserialize)]
+struct Asked {
+    /// Made by the caller, so sending the same request twice does it once.
+    id: String,
+    command: Command,
+}
+
+async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command }): Json<Asked>) -> Response {
+    if matches!(command, Command::RecordFinal { .. } | Command::RecordPlayers { .. }) {
+        return answer(Err(Refusal::new("Only a room can send that.")));
+    }
+    answer(hub.ask(|reply| Msg::Do { id, command, reply }).await)
+}
+
+async fn undo(State(hub): State<Arc<Hub>>) -> Response {
+    answer(hub.ask(|reply| Msg::Undo { reply }).await)
+}
+
+#[derive(Deserialize)]
+struct DeviceChoice {
+    device: String,
+    allow: bool,
+}
+
+async fn device(State(hub): State<Arc<Hub>>, Json(c): Json<DeviceChoice>) -> Response {
+    answer(hub.ask(|reply| Msg::Device { id: c.device, allow: c.allow, reply }).await)
+}
+
+#[derive(Deserialize)]
+struct Ignored {}
+
+async fn watch(State(hub): State<Arc<Hub>>, Query(_): Query<Ignored>, up: WebSocketUpgrade) -> Response {
+    up.on_upgrade(move |socket| watching(hub, socket))
+}
+
+/// The window says which screen it is showing; it gets that screen again whenever it changes.
+async fn watching(hub: Arc<Hub>, mut socket: WebSocket) {
+    let Some(core) = hub.session.lock().await.as_ref().map(|s| s.core.clone()) else { return };
+    let watcher = hub.watchers.fetch_add(1, Ordering::Relaxed);
+    let (out, mut views) = unbounded_channel::<String>();
+    loop {
+        tokio::select! {
+            view = views.recv() => {
+                let Some(text) = view else { break };
+                if socket.send(Message::Text(text.into())).await.is_err() {
+                    break;
+                }
+            }
+            () = core.closed() => break,
+            asked = socket.recv() => match asked {
+                Some(Ok(Message::Text(text))) => {
+                    if let Ok(watch) = serde_json::from_str::<Watch>(&text) {
+                        let _ = core.send(Msg::Watch { watcher, watch, out: out.clone() });
+                    }
+                }
+                Some(Ok(_)) => {}
+                _ => break,
+            }
+        }
+    }
+    let _ = core.send(Msg::Unwatch { watcher });
+}

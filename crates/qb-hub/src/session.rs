@@ -1,0 +1,138 @@
+//! An open tournament: its file, its thread, and the ports rooms use.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
+use std::sync::Arc;
+use std::time::Duration;
+
+use qb_link::address::{local, Named};
+use qb_link::join::{uuid, Card};
+use qb_link::routes::{rtc, wt};
+use qb_store::Store;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::task::JoinHandle;
+
+use crate::core::{Core, Msg, Reach};
+use crate::{lan, now, random};
+
+#[derive(Clone)]
+pub struct Ports {
+    pub lan: u16,
+    pub rtc: u16,
+    pub wt: u16,
+}
+impl Ports {
+    pub fn from(first: u16) -> Ports {
+        Ports { lan: first, rtc: first + 1, wt: first + 2 }
+    }
+}
+
+#[derive(Clone)]
+pub struct Options {
+    pub ports: Ports,
+    pub scorer_url: String,
+    /// A built copy of Scorer, for venues with no internet.
+    pub scorer_dir: Option<PathBuf>,
+}
+
+pub struct Session {
+    pub path: PathBuf,
+    pub core: UnboundedSender<Msg>,
+    tasks: Vec<JoinHandle<()>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    _name: Option<Named>,
+}
+
+impl Session {
+    pub async fn open(path: &Path, options: &Options) -> Result<Session, String> {
+        let mut store = Store::open(path).map_err(|e| e.to_string())?;
+        let mut fact = |name: &str, make: &dyn Fn() -> Option<Vec<u8>>| -> Result<Vec<u8>, String> {
+            if let Some(b) = store.fact(name).map_err(|e| e.to_string())? {
+                return Ok(b);
+            }
+            let b = make().ok_or("This computer could not create a secure identity.")?;
+            store.set_fact(name, &b).map_err(|e| e.to_string())?;
+            Ok(b)
+        };
+        // Identity lives in the file. Opening a backup on another laptop keeps every room's link working.
+        let identity = rtc::Identity::from_bytes(&fact("identity", &|| rtc::Identity::create().map(|i| i.to_bytes()))?)
+            .ok_or("The tournament's saved identity is damaged.")?;
+        let name: [u8; 16] = fact("name", &|| Some(version4(random())))?.try_into().map_err(|_| "The saved name is damaged.")?;
+        let saved = wt::Pinned::from_bytes(&fact("certificate", &|| wt::Pinned::create(now()).map(|c| c.to_bytes()))?);
+        let pinned = match saved.filter(|c| c.is_fresh(now())) {
+            Some(c) => c,
+            None => {
+                let c = wt::Pinned::create(now()).ok_or("This computer could not create a certificate.")?;
+                store.set_fact("certificate", &c.to_bytes()).map_err(|e| e.to_string())?;
+                c
+            }
+        };
+
+        let ports = &options.ports;
+        let taken = |port: u16| format!("Another program is using port {port}. Close it, or restart this computer.");
+        let socket = tokio::net::UdpSocket::bind(("0.0.0.0", ports.rtc)).await.map_err(|_| taken(ports.rtc))?;
+        let (core, inbox) = unbounded_channel();
+        let (events, mut arriving) = unbounded_channel();
+        let ids = Arc::new(AtomicU64::new(1));
+        let mut tasks = vec![wt::serve(ports.wt, &pinned, ids.clone(), events.clone()).map_err(|_| taken(ports.wt))?];
+        tasks.push(tokio::spawn(rtc::serve(socket, identity.clone(), ids, events)));
+        tasks.push(lan::serve(options, core.clone()).await.map_err(|_| taken(ports.lan))?);
+        let to_core = core.clone();
+        tasks.push(tokio::spawn(async move {
+            while let Some(event) = arriving.recv().await {
+                if to_core.send(Msg::Link(event)).is_err() {
+                    return;
+                }
+            }
+        }));
+        let to_core = core.clone();
+        tasks.push(tokio::spawn(async move {
+            let mut clock = tokio::time::interval(Duration::from_secs(1));
+            loop {
+                clock.tick().await;
+                if to_core.send(Msg::Tick).is_err() {
+                    return;
+                }
+            }
+        }));
+
+        let reach = Reach {
+            card: Card {
+                identity: identity.fingerprint(),
+                certificate: pinned.hash(),
+                rtc_port: ports.rtc,
+                wt_port: ports.wt,
+                name,
+                room: 0,
+                secret: [0; 16],
+                addresses: local(),
+            },
+            lan_port: ports.lan,
+            scorer_url: options.scorer_url.clone(),
+        };
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let backups = path.parent().map(|p| p.join("Backups").join(stem.as_ref()));
+        let owner = Core::new(store, reach, backups).map_err(|e| e.to_string())?;
+        let thread = std::thread::Builder::new().name("tournament".into()).spawn(move || owner.run(inbox)).map_err(|e| e.to_string())?;
+        Ok(Session { path: path.into(), core, tasks, thread: Some(thread), _name: Named::announce(&uuid(&name), ports.rtc) })
+    }
+
+    /// Finish what is being saved, then let go of the file and the ports.
+    pub async fn close(mut self) {
+        let _ = self.core.send(Msg::Stop);
+        for t in self.tasks.drain(..) {
+            t.abort();
+            let _ = t.await;
+        }
+        if let Some(t) = self.thread.take() {
+            let _ = tokio::task::spawn_blocking(move || t.join()).await;
+        }
+    }
+}
+
+/// Browsers expect generated `.local` names to look like random UUIDs.
+fn version4(mut b: [u8; 16]) -> Vec<u8> {
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    b.to_vec()
+}

@@ -1,0 +1,229 @@
+import 'fake-indexeddb/auto';
+import { createHash } from 'node:crypto';
+import type { FromDirector, FromScorer, Op, RoomState } from '@qbsheet/hub-types';
+import { describe, expect, it } from 'vitest';
+import { entryHash, Outbox, RoomLink, sha256, type Card, type Pipe } from '../src';
+
+const card: Card = {
+  identity: 'aa'.repeat(32),
+  certificate: 'bb'.repeat(32),
+  rtcPort: 1,
+  wtPort: 2,
+  name: 'x.local',
+  room: 1,
+  secret: 'cc',
+  addresses: ['10.0.0.1'],
+};
+const room: RoomState = {
+  tournament: 'Day',
+  room: 'Room 1',
+  rules: {
+    tossups: 20,
+    tossup: 10,
+    power: 15,
+    neg: -5,
+    bonuses: true,
+    bouncebacks: false,
+    players: 4,
+    timed: false,
+  },
+  games: [],
+};
+const op = (n: number): Op[] => [{ op: 'summary', points: [n, 0], question: n }];
+const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+/** Behaves like the real hub's rules in crates/qb-link/src/sync.rs, over a connection that breaks. */
+class FakeDirector {
+  logs = new Map<string, { hash: string; body: string }[]>();
+  up = true;
+  /** Chance that any message, either way, kills the connection instead of arriving. */
+  drop = 0;
+  pipes: Pipe[] = [];
+  open = async (): Promise<Pipe> => {
+    await wait(0);
+    if (!this.up) throw new Error('down');
+    let alive = true;
+    const pipe: Pipe = {
+      route: 'webrtc',
+      onText: () => {},
+      onClose: () => {},
+      close: () => (alive = false),
+      send: (t) => void wait(0).then(() => alive && pass(() => this.hear(JSON.parse(t) as FromScorer, say))),
+    };
+    const pass = (f: () => void) => {
+      if (this.up && Math.random() >= this.drop) return f();
+      alive = false;
+      pipe.onClose();
+    };
+    const say = (m: FromDirector) =>
+      void wait(0).then(() => alive && pass(() => pipe.onText(JSON.stringify(m))));
+    this.pipes.push(pipe);
+    return pipe;
+  };
+  head(log: string) {
+    const l = this.logs.get(log) ?? [];
+    return { log, seq: l.length, hash: l.at(-1)?.hash ?? '' };
+  }
+  hear(m: FromScorer, say: (m: FromDirector) => void) {
+    if (m.t === 'ping') say({ t: 'pong' });
+    if (m.t === 'copy') {
+      const all = [...this.logs.values()].sort((a, b) => b.length - a.length);
+      say({ t: 'copy', game: m.game, entries: (all[0] ?? []).map((e) => e.body) });
+    }
+    if (m.t === 'hello') {
+      const logs = m.logs.map((h) => this.head(h.log));
+      say({ t: 'welcome', key: 'k', logs, addresses: [], certificate: card.certificate, room });
+    }
+    if (m.t === 'push') {
+      const l = this.logs.get(m.log) ?? [];
+      this.logs.set(m.log, l);
+      for (const e of m.entries) {
+        const have = l[e.seq - 1];
+        if (have) {
+          if (have.hash !== e.hash) return say({ t: 'fork', log: m.log, seq: e.seq });
+          continue;
+        }
+        expect(e.seq).toBe(l.length + 1);
+        if (entryHash(l.at(-1)?.hash ?? '', m.log, e.seq, e.body) !== e.hash) {
+          return say({ t: 'fork', log: m.log, seq: e.seq });
+        }
+        l.push(e);
+      }
+      say({ t: 'ack', ...this.head(m.log) });
+    }
+  }
+}
+
+let n = 0;
+const fresh = () => `test-${n++}`;
+const settle = async (link: RoomLink) => {
+  for (let i = 0; i < 2000 && (link.getState().unsent || link.getState().status !== 'connected'); i++)
+    await wait(5);
+};
+
+describe('hashing', () => {
+  it('matches the standard for every length around a block', () => {
+    for (let i = 0; i < 200; i++) {
+      const text = 'é'.repeat(i % 3) + 'x'.repeat(i);
+      expect(sha256(text)).toBe(createHash('sha256').update(text).digest('hex'));
+    }
+  });
+});
+
+describe('RoomLink', () => {
+  it('delivers what was scored while Director was away, after the page was reloaded', async () => {
+    const director = new FakeDirector();
+    const name = fresh();
+    let link = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+    await link.join(card);
+    await settle(link);
+    director.up = false;
+    director.pipes.at(-1)?.onClose();
+    for (let i = 1; i <= 30; i++) await link.record(7, op(i));
+    expect(link.getState()).toMatchObject({ status: 'offline', unsent: 30, room });
+    link.close();
+
+    director.up = true;
+    link = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+    expect(link.getState().room, 'the schedule is there before any connection').toEqual(room);
+    await settle(link);
+    expect(link.getState()).toMatchObject({ status: 'connected', unsent: 0 });
+    const [log] = [...director.logs.values()];
+    expect(log.map((e) => e.body)).toEqual(Array.from({ length: 30 }, (_, i) => JSON.stringify(op(i + 1))));
+    link.close();
+  });
+
+  it('loses and repeats nothing when connections keep breaking', async () => {
+    const director = new FakeDirector();
+    director.drop = 0.12;
+    const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    await link.join(card);
+    for (let i = 1; i <= 60; i++) {
+      await link.record(7, op(i));
+      if (i % 3 === 0) await wait(2);
+    }
+    director.drop = 0.03;
+    await settle(link);
+    expect([...director.logs.values()].map((l) => l.length)).toEqual([60]);
+    link.close();
+  }, 30_000);
+
+  it('sends its own version again when Director has a different one', async () => {
+    const director = new FakeDirector();
+    const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    await link.join(card);
+    await link.record(7, op(1));
+    await settle(link);
+    const [first] = [...director.logs.keys()];
+    director.logs.set(first, [{ hash: 'someone else', body: '[]' }]);
+    await link.record(7, op(2));
+    for (let i = 0; i < 200 && director.logs.size < 2; i++) await wait(5);
+    await settle(link);
+    const second = [...director.logs.entries()].find(([id]) => id !== first)?.[1];
+    expect(second?.map((e) => e.body)).toEqual([JSON.stringify(op(1)), JSON.stringify(op(2))]);
+    link.close();
+  });
+
+  it('keeps a replayed game apart from the first attempt', async () => {
+    const director = new FakeDirector();
+    const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    await link.join(card);
+    await link.record(7, op(1));
+    await wait(3);
+    link.begin(7);
+    await link.record(7, op(2));
+    await settle(link);
+    expect([...director.logs.values()].map((l) => l.length)).toEqual([1, 1]);
+    link.close();
+  });
+
+  it('still works when the browser will not save anything', async () => {
+    const director = new FakeDirector();
+    const real = globalThis.indexedDB;
+    Object.defineProperty(globalThis, 'indexedDB', { value: undefined, configurable: true });
+    const outbox = await Outbox.open();
+    Object.defineProperty(globalThis, 'indexedDB', { value: real, configurable: true });
+    const link = await RoomLink.start({ outbox, open: director.open });
+    await link.join(card);
+    await link.record(7, op(1));
+    await settle(link);
+    expect(link.getState().durable).toBe(false);
+    expect([...director.logs.values()][0]).toHaveLength(1);
+    link.close();
+  });
+
+  it('hands a new device what the first one recorded, and says when it cannot', async () => {
+    const director = new FakeDirector();
+    const first = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    await first.join(card);
+    await first.record(7, op(1));
+    await first.record(7, op(2));
+    await settle(first);
+    first.close();
+    const second = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    await second.join(card);
+    await settle(second);
+    expect(await second.copy(7)).toEqual([...op(1), ...op(2)]);
+    director.up = false;
+    director.pipes.at(-1)?.onClose();
+    expect(await second.copy(7)).toBeNull();
+    second.close();
+  });
+
+  it('moves the room to the tab that asks for it', async () => {
+    const director = new FakeDirector();
+    const name = fresh();
+    const one = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+    await one.join(card);
+    await settle(one);
+    const two = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+    for (let i = 0; i < 200 && one.getState().status !== 'elsewhere'; i++) await wait(5);
+    expect(one.getState().status).toBe('elsewhere');
+    one.takeOver();
+    for (let i = 0; i < 200 && two.getState().status !== 'elsewhere'; i++) await wait(5);
+    await settle(one);
+    expect([one, two].map((l) => l.getState().status)).toEqual(['connected', 'elsewhere']);
+    one.close();
+    two.close();
+  });
+});

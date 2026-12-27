@@ -5,6 +5,7 @@
   "description": "QBSheet, an offline-first electronic quiz bowl scoresheet that runs entirely in the browser",
   "workspaces": [
     "apps/director",
+    "apps/director-v2",
     "apps/live-web",
     "packages/*"
   ],
@@ -57,6 +58,7 @@
     "test:mutation:dry": "stryker run --dryRunOnly",
     "prepare": "npm run build --workspace=@qbsheet/tournament-domain && npm run build --workspace=@qbsheet/qblive-protocol && npm run build --workspace=@qbsheet/qblive-projection && npm run build --workspace=@qbsheet/qblive-activity && npm run build --workspace=@qbsheet/qblive-conformance && npm run build:core && npm run build --workspace=@qbsheet/tournament-core && npm run build --workspace=@qbsheet/tournament-formats",
     "director:domain:test": "npm run test --workspace=@qbsheet/tournament-domain",
+    "director-v2": "node apps/director-v2/start.mjs",
     "live:dev": "npm run dev --workspace=@qbsheet/live-web",
     "live:build": "npm run build --workspace=@qbsheet/live-web",
     "live:bundle-local": "npm run build --workspace=@qbsheet/live-web && node scripts/bundle-local-live-web.mjs",
@@ -69,6 +71,8 @@
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.2.5",
+    "@qbsheet/hub-types": "0.1.0",
+    "@qbsheet/link-client": "0.1.0",
     "@qbsheet/tournament-core": "0.1.0",
     "@qbsheet/tournament-domain": "0.1.0",
     "@qbsheet/tournament-formats": "0.1.0",

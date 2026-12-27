@@ -1,0 +1,33 @@
+//! Keeps `packages/hub-types` the same as the Rust types. To update it:
+//! `UPDATE_TYPES=1 cargo test -p qb-hub --features types --test types`
+#![cfg(feature = "types")]
+
+use qb_engine::{plan::*, view::*, *};
+use qb_hub::{api::*, core::*, rooms::*};
+use qb_link::proto::*;
+use ts_rs::TS;
+
+macro_rules! all {
+    ($($t:ty),* $(,)?) => { vec![$(<$t as TS>::decl()),*] };
+}
+
+#[test]
+fn typescript_types_are_up_to_date() {
+    let decls = all![
+        OfferStage, Rules, RoomRules, Team, Room, Outcome, HoldReason, Command, Refusal, Shape, Offer, SetupView, SetupTeam, ScheduleRound, ScheduleGame,
+        RunView, DayState, DayItem, RoundView, GameState, RunGame, Ask, NextStep, TiedTeam, BracketGroup, BracketSeat,
+        Elsewhere, Joining, StandingsView, StageTable, GroupTable, TeamRow, PlayerRow, RoomsView, RoomCard, RoomDevice,
+        Screen, Watch, Home, Saved, Head, WireEntry, Op, FromScorer, Refused, FromDirector, RoomState, RoomGameState,
+        RoomGame, RoomTeam,
+    ];
+    let mut text = String::from("// Generated from the Rust types. See crates/qb-hub/tests/types.rs.\n");
+    text += "type JsonValue = unknown;\n";
+    for d in decls {
+        text += &format!("export {}\n", d.replace("bigint", "number"));
+    }
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/hub-types/src/index.ts");
+    if std::env::var_os("UPDATE_TYPES").is_some() {
+        std::fs::write(path, &text).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), text, "run the command at the top of this file");
+}

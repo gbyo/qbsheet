@@ -1,0 +1,34 @@
+[package]
+name = "qb-hub"
+description = "The program that runs a tournament. It has no window; the Director app is one way to look at it."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+
+[lib]
+name = "qb_hub"
+
+[[bin]]
+name = "qbsheet-hub"
+path = "src/main.rs"
+
+[features]
+# Describes the types to TypeScript. Only the type export uses it.
+types = ["dep:ts-rs", "qb-engine/types", "qb-link/types"]
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+getrandom = "0.3"
+qb-engine = { path = "../qb-engine" }
+qb-link = { path = "../qb-link" }
+qb-store = { path = "../qb-store" }
+serde.workspace = true
+serde_json.workspace = true
+ts-rs = { workspace = true, optional = true }
+sha2 = "0.10"
+tokio = { version = "1", features = ["net", "rt-multi-thread", "macros", "sync", "time", "signal"] }
+tower-http = { version = "0.6", features = ["fs"] }
+
+[dev-dependencies]
+tempfile = "3"

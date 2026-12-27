@@ -1,0 +1,23 @@
+//! The rules of a quiz bowl tournament.
+//!
+//! Three functions are the whole idea. [`decide`] turns a command into events or a refusal, [`apply`]
+//! folds one event into the tournament, and the functions in [`view`] turn a tournament into exactly
+//! what one screen needs. Nothing here reads a clock, a disk or a network, so the same events always
+//! produce the same tournament.
+
+mod apply;
+mod command;
+mod decide;
+pub mod history;
+mod model;
+pub mod names;
+pub mod plan;
+pub mod schedule;
+pub mod standings;
+pub mod view;
+
+pub use apply::apply;
+pub use command::{Command, Event, Refusal};
+pub use decide::decide;
+pub use history::{History, Recorded};
+pub use model::*;

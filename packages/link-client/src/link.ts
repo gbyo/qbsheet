@@ -1,0 +1,437 @@
+import type { FromDirector, FromScorer, Op, RoomState } from '@qbsheet/hub-types';
+import type { Card } from './card';
+import { newId, Outbox, type Membership } from './outbox';
+import { openAny, type Pipe, type RouteName } from './routes';
+
+export type LinkStatus =
+  /** Not part of a tournament. */
+  | 'none'
+  | 'connecting'
+  | 'connected'
+  /** The room already has a device, so the director is being asked. */
+  | 'waiting'
+  /** Keep scoring. Everything is saved here and sent when the connection returns. */
+  | 'offline'
+  /** Director turned this device away. Scan the room's code again. */
+  | 'refused'
+  /** This page is too old or too new for this Director. */
+  | 'version'
+  /** The tournament is open in a newer tab. */
+  | 'elsewhere';
+
+export interface LinkState {
+  status: LinkStatus;
+  room: RoomState | null;
+  /** Actions Director has not confirmed yet. */
+  unsent: number;
+  /** False when this browser is not saving anything. */
+  durable: boolean;
+}
+
+export interface LinkOptions {
+  outbox?: Outbox;
+  open?: (card: Card, first: RouteName) => Promise<Pipe>;
+}
+
+const PING_MS = 4000;
+const QUIET_MS = 11_000;
+/** Director answers a push at once, so this much silence means something went wrong with it. */
+const UNANSWERED_MS = 8000;
+const WAITS = [300, 800, 2000, 4000, 8000, 15_000];
+const VERSION = 1;
+
+function deviceName() {
+  const ua = navigator.userAgent;
+  const kind =
+    /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+      ? 'iPad'
+      : /iPhone/.test(ua)
+        ? 'iPhone'
+        : /CrOS/.test(ua)
+          ? 'Chromebook'
+          : /Android/.test(ua)
+            ? 'Android'
+            : /Windows/.test(ua)
+              ? 'Windows'
+              : /Mac/.test(ua)
+                ? 'Mac'
+                : 'Device';
+  const app = /Edg\//.test(ua)
+    ? 'Edge'
+    : /Firefox|FxiOS/.test(ua)
+      ? 'Firefox'
+      : /Chrome|CriOS/.test(ua)
+        ? 'Chrome'
+        : 'Safari';
+  return `${kind} (${app})`;
+}
+
+/** One device's place in one tournament. */
+export class RoomLink {
+  private pipe: Pipe | null = null;
+  private member: Membership | null = null;
+  private listeners = new Set<() => void>();
+  private snapshot: LinkState;
+  private status: LinkStatus = 'none';
+  private route: RouteName = 'webrtc';
+  private attempt = 0;
+  private trying = false;
+  private closed = false;
+  private retry: ReturnType<typeof setTimeout> | undefined;
+  private clock: ReturnType<typeof setInterval> | undefined;
+  private heard = 0;
+  private asked = 0;
+  /** How far each log has been sent on this connection. */
+  private sent = new Map<string, number>();
+  private pumping: Promise<void> | null = null;
+  private pumpAgain = false;
+  private writes: Promise<unknown> = Promise.resolve();
+  private copies = new Map<number, (entries: string[]) => void>();
+  private tab = newId();
+  private tabs: BroadcastChannel | null = null;
+
+  private constructor(
+    private outbox: Outbox,
+    private open: (card: Card, first: RouteName) => Promise<Pipe>,
+  ) {
+    this.snapshot = { status: 'none', room: null, unsent: 0, durable: outbox.durable };
+  }
+
+  static async start(options: LinkOptions = {}): Promise<RoomLink> {
+    const link = new RoomLink(options.outbox ?? (await Outbox.open()), options.open ?? openAny);
+    link.member = link.outbox.membership();
+    if (typeof BroadcastChannel !== 'undefined') {
+      link.tabs = new BroadcastChannel('qbsheet-link');
+      link.tabs.onmessage = (e: MessageEvent<string>) => {
+        if (e.data !== link.tab && link.member) link.stop('elsewhere');
+      };
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', link.wake);
+      window.addEventListener('pageshow', link.wake);
+      document.addEventListener('visibilitychange', link.wake);
+    }
+    link.clock = setInterval(() => link.tick(), 1000);
+    if (link.member) link.connect();
+    link.publish();
+    return link;
+  }
+
+  /** Join the room on a card. Scanning another room's card moves this device there. */
+  async join(card: Card): Promise<void> {
+    const before = this.outbox.member(card.identity);
+    const moved = before?.card.room !== card.room;
+    this.member = {
+      identity: card.identity,
+      device: before?.device ?? newId(),
+      card,
+      key: before?.key ?? null,
+      room: moved ? null : (before?.room ?? null),
+      joined: Date.now(),
+    };
+    await this.outbox.saveMember(this.member);
+    // Ask the browser not to clear this site's data when space is short.
+    void navigator.storage?.persist?.().catch(() => false);
+    this.drop();
+    this.attempt = 0;
+    this.connect();
+  }
+
+  /** Stop taking part. Anything unsent stays on the device. */
+  async leave(): Promise<void> {
+    if (this.member) await this.outbox.leave(this.member.identity);
+    this.member = null;
+    this.stop('none');
+  }
+
+  /** Carry on in this tab. The tab that had the room stands down. */
+  takeOver(): void {
+    this.attempt = 0;
+    void this.outbox
+      .refresh()
+      .catch(() => {})
+      .then(() => this.connect());
+  }
+
+  /** Begin a game from its first question. A game being resumed carries on with {@link record}. */
+  begin(game: number): void {
+    if (this.member) this.outbox.start(this.member.identity, game);
+  }
+
+  /** Save an action on this device, then deliver it whenever possible. Resolves once it is saved. */
+  record(game: number, ops: Op[]): Promise<void> {
+    const identity = this.member?.identity;
+    if (!identity || !ops.length) return Promise.resolve();
+    const saved = this.writes.then(async () => {
+      const log = this.outbox.current(identity, game) ?? this.outbox.start(identity, game);
+      await this.outbox.append(log.id, ops);
+      this.publish();
+      void this.pump();
+    });
+    this.writes = saved.catch(() => {});
+    return saved;
+  }
+
+  /** Everything recorded for the game so far, so a reloaded page can carry on from it. */
+  async recorded(game: number): Promise<Op[]> {
+    await this.writes;
+    const log = this.member && this.outbox.current(this.member.identity, game);
+    if (!log) return [];
+    const entries = await this.outbox.entries(log.id, 0, 100_000);
+    return entries.flatMap((e) => JSON.parse(e.body) as Op[]);
+  }
+
+  /**
+   * What another device recorded for a game, from Director. Null when Director is out of reach or does
+   * not answer, so the caller can say so.
+   */
+  async copy(game: number): Promise<Op[] | null> {
+    if (!this.pipe || this.status !== 'connected') return null;
+    const entries = await new Promise<string[] | null>((ok) => {
+      const timer = setTimeout(() => ok(null), UNANSWERED_MS);
+      this.copies.set(game, (found) => {
+        clearTimeout(timer);
+        this.copies.delete(game);
+        ok(found);
+      });
+      this.say({ t: 'copy', game });
+    });
+    return entries && entries.flatMap((body) => JSON.parse(body) as Op[]);
+  }
+
+  /** Whether Director has confirmed everything recorded for a game. */
+  delivered(game: number): boolean {
+    const log = this.member && this.outbox.current(this.member.identity, game);
+    return !!log && log.seq > 0 && log.acked >= log.seq;
+  }
+
+  /** The tournament this device is in, as a short stable name. */
+  get tournamentId(): string | null {
+    return this.member?.identity.slice(0, 16) ?? null;
+  }
+
+  readonly getState = () => this.snapshot;
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  close() {
+    this.closed = true;
+    clearInterval(this.clock);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.wake);
+      window.removeEventListener('pageshow', this.wake);
+      document.removeEventListener('visibilitychange', this.wake);
+    }
+    this.tabs?.close();
+    this.drop();
+  }
+
+  private publish() {
+    const logs = this.member ? this.outbox.unsent(this.member.identity) : [];
+    const next: LinkState = {
+      status: this.status,
+      room: this.member?.room ?? null,
+      unsent: logs.reduce((n, l) => n + l.seq - l.acked, 0),
+      durable: this.outbox.durable,
+    };
+    const now = this.snapshot;
+    if (next.status === now.status && next.room === now.room && next.unsent === now.unsent) return;
+    this.snapshot = next;
+    this.listeners.forEach((f) => f());
+  }
+
+  private set(status: LinkStatus) {
+    this.status = status;
+    this.publish();
+  }
+  private drop() {
+    clearTimeout(this.retry);
+    const pipe = this.pipe;
+    this.pipe = null;
+    pipe?.close();
+  }
+  private stop(status: LinkStatus) {
+    this.drop();
+    this.set(status);
+  }
+
+  /** The page came back, or the network did. Do not wait for the timer. */
+  private wake = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (this.pipe && Date.now() - this.heard > PING_MS * 2) this.lost();
+    if (this.pipe || !this.member || this.status === 'refused' || this.status === 'version') return;
+    this.attempt = 0;
+    void this.outbox.refresh().catch(() => {});
+    this.connect();
+  };
+
+  private connect() {
+    clearTimeout(this.retry);
+    const member = this.member;
+    if (this.trying || this.closed || this.pipe || !member) return;
+    this.trying = true;
+    this.tabs?.postMessage(this.tab);
+    this.set(this.attempt === 0 ? 'connecting' : 'offline');
+    this.open(member.card, this.route)
+      .then(
+        (pipe) => {
+          this.trying = false;
+          // Something changed while this was opening.
+          if (this.closed || this.member !== member || this.status === 'elsewhere') {
+            pipe.close();
+            if (this.status !== 'elsewhere') this.connect();
+            return;
+          }
+          this.opened(pipe, member);
+        },
+        () => {
+          this.trying = false;
+          if (this.member !== member) this.connect();
+          else if (this.status !== 'elsewhere') this.later();
+        },
+      )
+      .catch(() => this.lost());
+  }
+
+  private later() {
+    if (this.closed || !this.member) return;
+    this.set('offline');
+    const wait = WAITS[Math.min(this.attempt, WAITS.length - 1)];
+    this.attempt += 1;
+    // Spread out, so forty rooms do not all return at the same moment.
+    this.retry = setTimeout(() => this.connect(), wait * (0.7 + Math.random() * 0.6));
+  }
+
+  private lost() {
+    if (!this.pipe) return;
+    this.drop();
+    if (this.status === 'connected' || this.status === 'waiting') this.attempt = 0;
+    this.later();
+  }
+
+  private opened(pipe: Pipe, member: Membership) {
+    this.pipe = pipe;
+    this.route = pipe.route;
+    this.heard = Date.now();
+    this.asked = 0;
+    this.sent.clear();
+    pipe.onClose = () => {
+      if (this.pipe === pipe) this.lost();
+    };
+    pipe.onText = (text) => {
+      if (this.pipe !== pipe) return;
+      this.heard = Date.now();
+      void this.hear(JSON.parse(text) as FromDirector).catch(() => this.pipe === pipe && this.lost());
+    };
+    this.say({
+      t: 'hello',
+      v: VERSION,
+      device: member.device,
+      name: deviceName(),
+      room: member.card.room,
+      secret: member.card.secret,
+      key: member.key,
+      logs: this.outbox.unsent(member.identity).map((l) => ({ log: l.id, seq: l.seq, hash: l.hash })),
+    });
+  }
+
+  private say(m: FromScorer) {
+    try {
+      this.pipe?.send(JSON.stringify(m));
+    } catch {
+      this.lost();
+    }
+  }
+
+  private async hear(m: FromDirector) {
+    const member = this.member;
+    if (!member) return;
+    switch (m.t) {
+      case 'welcome': {
+        this.attempt = 0;
+        const card = { ...member.card, certificate: m.certificate };
+        if (m.addresses.length) card.addresses = m.addresses;
+        await this.remember({ ...member, key: m.key, card, room: m.room });
+        for (const h of m.logs) await this.confirmed(h.log, h.seq, h.hash);
+        this.set('connected');
+        void this.pump();
+        return;
+      }
+      case 'wait':
+        return this.set('waiting');
+      case 'no':
+        return this.stop(m.why === 'version' ? 'version' : 'refused');
+      case 'ack':
+        this.asked = 0;
+        await this.confirmed(m.log, m.seq, m.hash);
+        this.publish();
+        void this.pump();
+        return;
+      case 'fork':
+        this.asked = 0;
+        await this.replace(m.log);
+        void this.pump();
+        return;
+      case 'room':
+        await this.remember({ ...member, room: m.room });
+        this.publish();
+        return;
+      case 'copy':
+        this.copies.get(m.game)?.(m.entries);
+        return;
+      case 'pong':
+        return;
+    }
+  }
+
+  private async remember(m: Membership) {
+    if (this.member?.identity !== m.identity) return;
+    this.member = m;
+    await this.outbox.saveMember(m);
+  }
+  private async confirmed(log: string, seq: number, hash: string) {
+    if ((await this.outbox.confirm(log, seq, hash)) === 'different') return this.replace(log);
+    this.sent.set(log, Math.max(seq, this.sent.get(log) ?? 0));
+  }
+  private replace(log: string) {
+    const made = this.writes.then(() => this.outbox.fork(log));
+    this.writes = made.catch(() => {});
+    return made;
+  }
+
+  /** Send what Director lacks. One batch per log at a time; its acknowledgement asks for the next. */
+  private pump(): Promise<void> {
+    if (this.pumping) {
+      this.pumpAgain = true;
+      return this.pumping;
+    }
+    this.pumping = (async () => {
+      do {
+        this.pumpAgain = false;
+        const pipe = this.pipe;
+        if (!pipe || this.status !== 'connected' || !this.member) return;
+        for (const log of this.outbox.unsent(this.member.identity)) {
+          const from = this.sent.get(log.id) ?? 0;
+          if (from >= log.seq || from > log.acked) continue;
+          const entries = await this.outbox.entries(log.id, from);
+          if (this.pipe !== pipe || !entries.length) continue;
+          this.sent.set(log.id, entries[entries.length - 1].seq);
+          this.asked ||= Date.now();
+          this.say({ t: 'push', log: log.id, game: log.game, entries });
+        }
+      } while (this.pumpAgain);
+    })().finally(() => (this.pumping = null));
+    return this.pumping;
+  }
+
+  private tick() {
+    if (!this.pipe) return;
+    const now = Date.now();
+    if (now - this.heard > QUIET_MS || (this.asked && now - this.asked > UNANSWERED_MS)) return this.lost();
+    if (now - this.heard > PING_MS) this.say({ t: 'ping' });
+  }
+}

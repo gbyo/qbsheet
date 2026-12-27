@@ -74,6 +74,11 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node } },
   },
   {
+    // Run by Node, with functions inside them that run in a page.
+    files: ['crates/*/browser-tests/**/*.mjs', 'apps/director-v2/e2e/**/*.mjs', 'apps/director-v2/start.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     // Cloudflare Workers. Not Node and not a browser: `workerd` supplies the web platform globals
     // and its own `crypto`, and the runtime types come from `@cloudflare/workers-types`.
     files: ['apps/qblive-backend-cloudflare/src/**/*.ts', 'apps/qblive-push*/src/**/*.ts'],

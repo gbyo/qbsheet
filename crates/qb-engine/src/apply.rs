@@ -1,0 +1,98 @@
+//! Folding events into the tournament. Never refuses: whether something may happen was settled in `decide`.
+
+use crate::command::Event;
+use crate::model::*;
+
+pub fn apply(t: &mut Tournament, event: &Event) {
+    match event.clone() {
+        Event::Renamed { name } => t.name = name,
+        Event::TeamsAdded { teams } => {
+            t.next_id = teams.iter().map(|x| x.id + 1).max().unwrap_or(0).max(t.next_id);
+            t.teams.extend(teams);
+        }
+        Event::TeamChanged { team, name, school, players } => {
+            if let Some(x) = t.teams.iter_mut().find(|x| x.id == team) {
+                (x.name, x.school, x.players) = (name, school, players);
+            }
+        }
+        Event::TeamsOrdered { order } => {
+            t.teams.sort_by_key(|x| order.iter().position(|id| *id == x.id).unwrap_or(usize::MAX));
+        }
+        Event::TeamRemoved { team } => t.teams.retain(|x| x.id != team),
+        Event::TeamDropped { team } => {
+            if let Some(x) = t.teams.iter_mut().find(|x| x.id == team) {
+                x.dropped = true;
+            }
+        }
+        Event::RoomsSet { rooms } => {
+            t.next_id = rooms.iter().map(|x| x.id + 1).max().unwrap_or(0).max(t.next_id);
+            t.rooms = rooms;
+        }
+        Event::RulesSet { rules } => t.rules = rules,
+        Event::RoundsSet { count } => t.rounds_wanted = Some(count),
+        Event::PlanSet { shape, stages, games } => {
+            let highest = stages.iter().map(|s| s.id).chain(games.iter().map(|g| g.id)).max().unwrap_or(0);
+            t.next_id = t.next_id.max(highest + 1);
+            forget_play(t);
+            (t.plan, t.stages, t.games) = (Some(shape), stages, games);
+            let last = t.last_round();
+            t.breaks.retain(|b| b.after_round < last);
+        }
+        Event::PlanCleared => {
+            forget_play(t);
+            (t.plan, t.stages, t.games) = (None, vec![], vec![]);
+        }
+        Event::BreakSet { after_round, name } => {
+            t.breaks.retain(|b| b.after_round != after_round);
+            if let Some(name) = name {
+                t.breaks.push(Break { after_round, name });
+                t.breaks.sort_by_key(|b| b.after_round);
+            }
+        }
+        Event::RoundStarted { round } => {
+            if !t.started.contains(&round) {
+                t.started.push(round);
+            }
+        }
+        Event::ResultSet { game, result } => {
+            t.held.retain(|h| h.game != game);
+            t.results.insert(game, result);
+        }
+        Event::ResultCleared { game } => {
+            t.held.retain(|h| h.game != game);
+            t.results.remove(&game);
+        }
+        Event::ResultHeld { held } => {
+            t.held.retain(|h| h.game != held.game);
+            t.held.push(held);
+        }
+        Event::HeldDropped { game } => t.held.retain(|h| h.game != game),
+        Event::BracketsSet { stage, groups } => {
+            if let Some(s) = t.stages.iter_mut().find(|s| s.id == stage) {
+                for (group, teams) in s.groups.iter_mut().zip(groups) {
+                    group.teams = Some(teams);
+                }
+            }
+        }
+        Event::TieBroken { tie } => {
+            // A group can have several separate ties, so only a decision about the same teams is replaced.
+            let same = |x: &TieDecision| x.order.len() == tie.order.len() && x.order.iter().all(|id| tie.order.contains(id));
+            t.ties.retain(|x| x.stage != tie.stage || x.group != tie.group || !same(x));
+            t.ties.push(tie);
+        }
+        Event::GamesMoved { moves } => {
+            for (game, room) in moves {
+                if let Some(g) = t.games.iter_mut().find(|g| g.id == game) {
+                    g.room = Some(room);
+                }
+            }
+        }
+    }
+}
+
+fn forget_play(t: &mut Tournament) {
+    t.started.clear();
+    t.results.clear();
+    t.held.clear();
+    t.ties.clear();
+}

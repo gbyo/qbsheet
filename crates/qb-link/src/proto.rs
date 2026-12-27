@@ -1,0 +1,161 @@
+//! The messages. Each is one JSON object.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+pub const VERSION: u32 = 1;
+
+/// How far one game log goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Head {
+    pub log: String,
+    pub seq: u64,
+    pub hash: String,
+}
+
+/// One entry of a game log. `body` is a JSON list of [`Op`]s, kept as text so its hash never depends on
+/// how some library orders keys.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct WireEntry {
+    pub seq: u64,
+    pub hash: String,
+    pub body: String,
+}
+
+/// What a scorekeeper's action did to the game.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(tag = "op", rename_all = "kebab-case")]
+pub enum Op {
+    /// A scoring event. `after` is the id of the event it follows, or `None` for the start.
+    Add { event: serde_json::Value, after: Option<String> },
+    Replace { event: serde_json::Value },
+    Remove { id: String },
+    /// Players typed in the room for one team.
+    Roster { team: u32, players: Vec<String> },
+    /// Where the game stands, for Director's Run screen.
+    Summary { points: [i32; 2], question: u32 },
+    Final { points: [i32; 2], tossups: Option<u32>, #[serde(default)] protest: bool, qbj: serde_json::Value },
+    /// Something a newer Scorer sends. Stored, and otherwise ignored.
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(tag = "t", rename_all = "kebab-case")]
+pub enum FromScorer {
+    Hello {
+        v: u32,
+        device: String,
+        name: String,
+        room: u32,
+        /// From the room card, the first time.
+        secret: Option<String>,
+        /// Given to this device when it joined.
+        key: Option<String>,
+        logs: Vec<Head>,
+    },
+    Push { log: String, game: u32, entries: Vec<WireEntry> },
+    /// The device that was scoring this game is gone, and this one carries on. Ask for what it recorded.
+    Copy { game: u32 },
+    Ping,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(rename_all = "kebab-case")]
+pub enum Refused {
+    /// The card or key is not from this tournament, or the director removed the device.
+    NotAllowed,
+    /// This Scorer is too old or too new.
+    Version,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(tag = "t", rename_all = "kebab-case")]
+pub enum FromDirector {
+    /// `key` replaces the card's secret from now on. `addresses` and `certificate` are how to find
+    /// Director next time, which may differ from the card.
+    Welcome { key: String, logs: Vec<Head>, addresses: Vec<String>, certificate: String, room: RoomState },
+    /// This room already has a device, so the director is being asked.
+    Wait,
+    No { why: Refused },
+    /// Everything up to `seq` is on Director's disk.
+    Ack { log: String, seq: u64, hash: String },
+    /// Director holds something different at `seq`. Continue in a new log; both are kept.
+    Fork { log: String, seq: u64 },
+    Room { room: RoomState },
+    /// The bodies of the fullest log Director has for a game, in order. Empty if there is none.
+    Copy { game: u32, entries: Vec<String> },
+    Pong,
+}
+
+/// Everything a room needs, including its later games, so it can carry on alone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoomState {
+    pub tournament: String,
+    pub room: String,
+    pub rules: RoomRules,
+    pub games: Vec<RoomGame>,
+}
+
+/// The same fields as the engine's `Rules`. This crate does not know about tournaments.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoomRules {
+    pub tossups: u32,
+    pub tossup: i32,
+    pub power: Option<i32>,
+    pub neg: Option<i32>,
+    pub bonuses: bool,
+    pub bouncebacks: bool,
+    pub players: u32,
+    pub timed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(rename_all = "kebab-case")]
+pub enum RoomGameState {
+    /// Its round has not been started by the director.
+    Later,
+    Ready,
+    /// Counted.
+    Accepted,
+    /// The director is looking at the result.
+    Checking,
+    /// Nobody plays this one.
+    Off,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoomGame {
+    pub id: u32,
+    pub round: u32,
+    pub teams: [RoomTeam; 2],
+    pub state: RoomGameState,
+    /// The score Director counted.
+    pub points: Option<[i32; 2]>,
+    /// Some device has scored at least one tossup of it.
+    pub begun: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoomTeam {
+    pub id: u32,
+    pub name: String,
+    pub players: Vec<String>,
+}
+
+/// Each entry's hash covers the one before it, so equal heads mean equal logs.
+pub fn entry_hash(previous: &str, log: &str, seq: u64, body: &str) -> String {
+    let digest = Sha256::digest(format!("{previous}\n{log}\n{seq}\n{body}"));
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}

@@ -1,0 +1,198 @@
+//! Who is ahead, and why.
+
+use std::cmp::Ordering;
+
+use serde::{Deserialize, Serialize};
+
+use crate::model::*;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Row {
+    pub team: TeamId,
+    /// Teams that cannot be separated share a rank.
+    pub rank: usize,
+    pub wins: u32,
+    pub losses: u32,
+    pub ties: u32,
+    pub points_for: i32,
+    pub points_against: i32,
+    /// Games with a real score, so not forfeits.
+    pub scored: u32,
+    /// Why this team is above the next one with the same record.
+    pub because: Option<String>,
+    /// Still level after everything we can measure. A person has to decide.
+    pub level: bool,
+}
+
+impl Row {
+    pub fn played(&self) -> u32 {
+        self.wins + self.losses + self.ties
+    }
+    pub fn points_per_game(&self) -> Option<f64> {
+        (self.scored > 0).then(|| self.points_for as f64 / self.scored as f64)
+    }
+}
+
+struct Met {
+    sides: [TeamId; 2],
+    result: GameResult,
+}
+
+/// The finished games that count for a group, including carried ones.
+fn ledger(t: &Tournament, stage: &Stage, members: &[TeamId], group: usize) -> Vec<Met> {
+    t.games
+        .iter()
+        .filter_map(|g| {
+            let result = t.results.get(&g.id)?.clone();
+            let sides = t.sides(g)?;
+            let here = g.stage == stage.id && g.group == group;
+            let carried = stage.ledger == Ledger::CarryOver
+                && g.round < stage.rounds.0
+                && sides.iter().all(|s| members.contains(s));
+            (here || carried).then_some(Met { sides, result })
+        })
+        .collect()
+}
+
+/// `None` while the group has no teams yet.
+pub fn table(t: &Tournament, stage: StageId, group: usize) -> Option<Vec<Row>> {
+    let stage = t.stage(stage)?;
+    let members = stage.groups.get(group)?.teams.clone()?;
+    let games = ledger(t, stage, &members, group);
+    let decided: Vec<&TieDecision> = t.ties.iter().filter(|d| d.stage == stage.id && d.group == group).collect();
+
+    let mut rows: Vec<Row> = members.iter().map(|m| tally(*m, &games)).collect();
+    rows.sort_by(|a, b| record(b).total_cmp(&record(a)));
+
+    let mut out: Vec<Row> = vec![];
+    for cluster in split(rows, |a, b| record(a) == record(b)) {
+        separate(cluster, &games, &decided, &mut out);
+    }
+    // `separate` leaves equal markers on rows it could not split; turn the markers into places.
+    let markers: Vec<usize> = out.iter().map(|r| r.rank).collect();
+    for i in 0..out.len() {
+        out[i].rank = if i > 0 && markers[i] == markers[i - 1] { out[i - 1].rank } else { i + 1 };
+    }
+    Some(out)
+}
+
+fn tally(team: TeamId, games: &[Met]) -> Row {
+    let mut row = Row {
+        team,
+        rank: 0,
+        wins: 0,
+        losses: 0,
+        ties: 0,
+        points_for: 0,
+        points_against: 0,
+        scored: 0,
+        because: None,
+        level: false,
+    };
+    for g in games {
+        let Some(me) = g.sides.iter().position(|s| *s == team) else { continue };
+        match g.result.winner() {
+            Some(w) if w == me => row.wins += 1,
+            Some(_) => row.losses += 1,
+            None => row.ties += 1,
+        }
+        if g.result.outcome == Outcome::Played {
+            row.scored += 1;
+            row.points_for += g.result.points[me];
+            row.points_against += g.result.points[1 - me];
+        }
+    }
+    row
+}
+
+fn record(r: &Row) -> f64 {
+    if r.played() == 0 { 0.5 } else { (r.wins as f64 + r.ties as f64 / 2.0) / r.played() as f64 }
+}
+
+fn split(rows: Vec<Row>, same: impl Fn(&Row, &Row) -> bool) -> Vec<Vec<Row>> {
+    let mut out: Vec<Vec<Row>> = vec![];
+    for row in rows {
+        match out.last_mut() {
+            Some(last) if same(&last[0], &row) => last.push(row),
+            _ => out.push(vec![row]),
+        }
+    }
+    out
+}
+
+/// Order teams with the same record: the director's decision, then head to head, then points per game.
+/// Rows that stay level leave with the same non-zero `rank` marker.
+fn separate(mut rows: Vec<Row>, games: &[Met], decided: &[&TieDecision], out: &mut Vec<Row>) {
+    let marker = 1_000 + out.len();
+    if rows.len() == 1 {
+        rows[0].rank = marker;
+        out.append(&mut rows);
+        return;
+    }
+    let Err(mut rows) = by_decision(rows, decided, marker, out) else { return };
+    let ids: Vec<TeamId> = rows.iter().map(|r| r.team).collect();
+    let among: Vec<&Met> = games.iter().filter(|g| g.sides.iter().all(|s| ids.contains(s))).collect();
+    let met = |a, b| among.iter().any(|g| g.sides.contains(&a) && g.sides.contains(&b));
+    let everyone_met = ids.iter().enumerate().all(|(i, a)| ids[i + 1..].iter().all(|b| met(*a, *b)));
+    if everyone_met {
+        let score = |r: &Row| {
+            among.iter().fold(0.0, |sum, g| match g.sides.iter().position(|s| *s == r.team) {
+                Some(me) => sum + g.result.winner().map_or(0.5, |w| if w == me { 1.0 } else { 0.0 }),
+                None => sum,
+            }) / among.iter().filter(|g| g.sides.contains(&r.team)).count() as f64
+        };
+        rows.sort_by(|a, b| score(b).total_cmp(&score(a)));
+        let parts = split(rows, |a, b| score(a) == score(b));
+        if parts.len() > 1 {
+            for mut part in parts {
+                part.iter_mut().for_each(|r| r.because = Some("Head to head".into()));
+                separate(part, games, decided, out);
+            }
+            return;
+        }
+        rows = parts.into_iter().flatten().collect();
+    }
+    let ppg = |r: &Row| r.points_per_game();
+    if rows.iter().all(|r| ppg(r).is_some()) {
+        rows.sort_by(|a, b| ppg(b).partial_cmp(&ppg(a)).unwrap_or(Ordering::Equal));
+        for part in split(rows, |a, b| ppg(a) == ppg(b)) {
+            let marker = 1_000 + out.len();
+            // The numbers may leave two of five teams level, and the director decided about just those two.
+            let part = if part.len() > 1 {
+                match by_decision(part, decided, marker, out) {
+                    Ok(()) => continue,
+                    Err(part) => part,
+                }
+            } else {
+                part
+            };
+            let level = part.len() > 1;
+            for mut row in part {
+                row.rank = marker;
+                row.because = Some("Points per game".into());
+                row.level = level;
+                out.push(row);
+            }
+        }
+        return;
+    }
+    let played = rows.iter().any(|r| r.played() > 0);
+    for mut row in rows {
+        row.rank = marker;
+        row.level = played;
+        out.push(row);
+    }
+}
+
+/// Use the director's order if they gave one for exactly these teams.
+fn by_decision(mut rows: Vec<Row>, decided: &[&TieDecision], marker: usize, out: &mut Vec<Row>) -> Result<(), Vec<Row>> {
+    let covers = |d: &&&TieDecision| d.order.len() == rows.len() && rows.iter().all(|r| d.order.contains(&r.team));
+    let Some(d) = decided.iter().find(covers) else { return Err(rows) };
+    rows.sort_by_key(|r| d.order.iter().position(|id| *id == r.team));
+    for (i, mut row) in rows.into_iter().enumerate() {
+        row.rank = marker + i;
+        row.because = Some("Director's decision".into());
+        out.push(row);
+    }
+    Ok(())
+}

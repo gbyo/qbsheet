@@ -1,0 +1,26 @@
+/** Build everything, start Director and open it. Until there is an installed app, this is how to run it. */
+import { execSync, spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const env = { ...process.env, CARGO_TARGET_DIR: path.join(root, 'crates/target') };
+const run = (command, cwd = root) => execSync(command, { cwd, env, stdio: 'inherit' });
+run('npx vite build');
+run('npx vite build', path.join(root, 'apps/director-v2'));
+run('cargo build -p qb-hub', path.join(root, 'crates'));
+
+// Room codes open the scoresheet on this computer until a Scorer that knows them is on qbsheet.com.
+const args = ['--ui', path.join(root, 'apps/director-v2/dist'), '--scorer', path.join(root, 'dist')];
+args.push('--scorer-url', 'http://localhost:4780/scorer/', ...process.argv.slice(2));
+const hub = spawn(path.join(root, 'crates/target/debug/qbsheet-hub'), args, {
+  stdio: ['ignore', 'pipe', 'inherit'],
+});
+hub.stdout.once('data', (line) => {
+  const { url, token } = JSON.parse(line);
+  const address = `${url}#token=${token}`;
+  console.log(`\nDirector is running at ${address}\nPress Control-C to stop it.`);
+  if (process.platform === 'darwin' && !process.env.NO_OPEN) spawn('open', [address]);
+});
+hub.on('exit', (code) => process.exit(code ?? 0));
+process.on('SIGINT', () => hub.kill('SIGINT'));

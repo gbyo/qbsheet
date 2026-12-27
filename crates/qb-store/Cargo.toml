@@ -1,0 +1,15 @@
+[package]
+name = "qb-store"
+description = "One tournament in one SQLite file: the event log, what rooms sent, and the devices that may send."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+
+[dependencies]
+qb-engine = { path = "../qb-engine" }
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

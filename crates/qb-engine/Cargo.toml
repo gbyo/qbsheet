@@ -1,0 +1,16 @@
+[package]
+name = "qb-engine"
+description = "Quiz bowl tournament rules: commands in, events out. No clock, disk, network or randomness."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+
+[features]
+# Describes the types to TypeScript. Only the type export uses it.
+types = ["dep:ts-rs"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ts-rs = { workspace = true, optional = true }

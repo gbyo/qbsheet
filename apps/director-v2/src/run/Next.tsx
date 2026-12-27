@@ -1,0 +1,204 @@
+import { useState } from 'react';
+import type { NextStep, RoundView, RunView } from '@qbsheet/hub-types';
+import { Button } from '@qbsheet/ui';
+import { useGo } from '../Answers';
+import { Icon } from '../ui/Icon';
+import { PageHead } from '../ui/PageHead';
+import { count, list } from '../ui/words';
+
+type StartRound = Extract<NextStep, { kind: 'start-round' }>;
+
+interface HeadProps {
+  view: RunView;
+  /** The round the day has reached, which may not be the one on screen. */
+  current: number | null;
+  onShow: (round: number | null) => void;
+  onStandings: () => void;
+}
+
+/** The round on screen, how it is going, and the one thing to do next. */
+export function RunHead({ view, current, onShow, onStandings }: HeadProps) {
+  const { go } = useGo();
+  const { round, next } = view;
+  if (!round) return null;
+  const start = next?.kind === 'start-round' ? next : null;
+  const early = start !== null && start.open.length > 0;
+  return (
+    <PageHead
+      title={`Round ${round.round}`}
+      aside={round.stage}
+      actions={
+        view.finished ? (
+          <Button variant="primary" onPress={onStandings}>
+            See final standings
+          </Button>
+        ) : (
+          start && (
+            <Button
+              variant={early ? 'secondary' : 'primary'}
+              onPress={() =>
+                void go({ do: 'start-round', round: start.round }).then((ok) => ok && onShow(null))
+              }
+            >
+              Start round {start.round}
+              {early && ' early'}
+            </Button>
+          )
+        )
+      }
+    >
+      {current !== null && current !== round.round ? (
+        <>
+          {progress(round)}{' '}
+          <button type="button" className="link" onClick={() => onShow(null)}>
+            Back to round {current}
+          </button>
+        </>
+      ) : view.finished ? (
+        'Every game is finished.'
+      ) : (
+        [progress(round), start && nextUp(start, round)].filter(Boolean).join(' ')
+      )}
+    </PageHead>
+  );
+}
+
+function progress(round: RoundView) {
+  const all = round.games.length;
+  const done = round.games.filter((g) => g.state === 'final' || g.state === 'off').length;
+  if (round.state === 'later') return 'This round has not started.';
+  if (round.state === 'next') return round.round === 1 ? '' : 'This round is next.';
+  return done === all ? `All ${count(all, 'game')} finished.` : `${done} of ${count(all, 'game')} finished.`;
+}
+
+function nextUp(start: StartRound, round: RoundView) {
+  if (start.round === round.round) {
+    const empty = round.games.filter((g) => !g.device && g.room !== null).map((g) => g.room_name);
+    if (!empty.length) return 'Every room is connected. Start when everyone is ready.';
+    if (empty.length === round.games.length)
+      return 'No rooms are connected yet. You can start anyway and type the scores yourself.';
+    return `${empty.length > 3 ? count(empty.length, 'room') : list(empty)} ${empty.length === 1 ? 'has' : 'have'} no device yet. You can type ${empty.length === 1 ? 'its' : 'their'} scores yourself.`;
+  }
+  if (start.after) return `${start.after} comes next, then round ${start.round}.`;
+  return start.open.length > 0 && start.open.length <= 3 ? `Still playing: ${list(start.open)}.` : '';
+}
+
+/** A tie or a bracket only the director can settle before the day can go on. */
+export function Decision({ step }: { step: NextStep }) {
+  if (step.kind === 'settle-tie') return <Tie key={step.teams.map((t) => t.team).join()} step={step} />;
+  if (step.kind === 'confirm-brackets') return <Brackets key={step.stage} step={step} />;
+  return null;
+}
+
+function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
+  const { go } = useGo();
+  const [teams, setTeams] = useState(step.teams);
+  const move = (at: number, by: number) => {
+    const order = [...teams];
+    [order[at], order[at + by]] = [order[at + by], order[at]];
+    setTeams(order);
+  };
+  return (
+    <section className="decide" aria-labelledby="tie-title">
+      <header>
+        <div>
+          <h2 id="tie-title">Break a tie in {step.group_name}</h2>
+          <p>{step.why} Play a tiebreaker or use your own rule, then put the winner first.</p>
+        </div>
+        <Button
+          variant="primary"
+          onPress={() =>
+            void go({
+              do: 'break-tie',
+              stage: step.stage,
+              group: step.group,
+              order: teams.map((t) => t.team),
+            })
+          }
+        >
+          Use this order
+        </Button>
+      </header>
+      <ol>
+        {teams.map((t, i) => (
+          <li key={t.team}>
+            <span>{t.name}</span>
+            <button
+              type="button"
+              className="plain-icon"
+              disabled={i === 0}
+              aria-label={`Move ${t.name} up`}
+              onClick={() => move(i, -1)}
+            >
+              <Icon name="up" />
+            </button>
+            <button
+              type="button"
+              className="plain-icon"
+              disabled={i === teams.length - 1}
+              aria-label={`Move ${t.name} down`}
+              onClick={() => move(i, 1)}
+            >
+              <Icon name="down" />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Brackets({ step }: { step: Extract<NextStep, { kind: 'confirm-brackets' }> }) {
+  const { go } = useGo();
+  const all = step.groups.flatMap((g) => g.seats);
+  const [seats, setSeats] = useState(step.groups.map((g) => g.seats.map((s) => s.team)));
+  const swap = (group: number, seat: number, team: number) => {
+    const old = seats[group][seat];
+    setSeats(
+      seats.map((g, i) => g.map((id, j) => (i === group && j === seat ? team : id === team ? old : id))),
+    );
+  };
+  return (
+    <section className="decide" aria-labelledby="brackets-title">
+      <header>
+        <div>
+          <h2 id="brackets-title">Check the brackets</h2>
+          <p>
+            These come from the standings, and the next round uses them. To change a place, choose another
+            team and the two trade places.
+          </p>
+        </div>
+        <Button
+          variant="primary"
+          onPress={() => void go({ do: 'confirm-brackets', stage: step.stage, groups: seats })}
+        >
+          Use these brackets
+        </Button>
+      </header>
+      <div className="brackets">
+        {step.groups.map((g, i) => (
+          <fieldset key={g.name}>
+            <legend>{g.name}</legend>
+            {seats[i].map((team, j) => (
+              <label key={j}>
+                <select
+                  className="input"
+                  aria-label={`${g.name}, seat ${j + 1}`}
+                  value={team}
+                  onChange={(e) => swap(i, j, Number(e.target.value))}
+                >
+                  {all.map((s) => (
+                    <option key={s.team} value={s.team}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <small>{all.find((s) => s.team === team)?.from}</small>
+              </label>
+            ))}
+          </fieldset>
+        ))}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,159 @@
+//! The log a tournament is made from, and undo.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{apply, decide, Command, Event, Refusal, Tournament};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Actor {
+    Director,
+    Room,
+}
+
+/// One command and what it did. This is what gets stored; it is never changed or removed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Recorded {
+    pub seq: u64,
+    /// Milliseconds since 1970, supplied by the caller.
+    pub at: i64,
+    pub actor: Actor,
+    pub label: String,
+    pub events: Vec<Event>,
+    /// This entry cancels an earlier one.
+    pub undoes: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct History {
+    records: Vec<Recorded>,
+    state: Tournament,
+}
+
+impl History {
+    /// Rebuild from stored entries.
+    pub fn load(records: Vec<Recorded>) -> Self {
+        let state = replay(&records);
+        History { records, state }
+    }
+    pub fn state(&self) -> &Tournament {
+        &self.state
+    }
+    pub fn records(&self) -> &[Recorded] {
+        &self.records
+    }
+
+    /// Work out what a command does without doing it. Store the entry, then call [`History::commit`].
+    pub fn prepare(&self, command: &Command, actor: Actor, at: i64) -> Result<Option<Recorded>, Refusal> {
+        let events = decide(&self.state, command)?;
+        Ok((!events.is_empty()).then(|| Recorded {
+            seq: self.next_seq(),
+            at,
+            actor,
+            label: label(&self.state, command),
+            events,
+            undoes: None,
+        }))
+    }
+
+    /// Undo the director's latest change. Results that arrive from rooms are never undone this way.
+    pub fn prepare_undo(&self, at: i64) -> Result<Recorded, Refusal> {
+        let target = self.undoable().ok_or_else(|| Refusal::new("There is nothing to undo."))?;
+        let kept: Vec<Recorded> = self.records.iter().filter(|r| r.seq != target.seq).cloned().collect();
+        let after = replay_without(&kept, &self.cancelled());
+        // Later work, such as a result from a room, must still make sense without this change.
+        for later in self.records.iter().filter(|r| r.seq > target.seq && !self.cancelled().contains(&r.seq)) {
+            for event in &later.events {
+                if let Event::ResultSet { game, .. } | Event::ResultHeld { held: crate::Held { game, .. } } = event {
+                    let teams = |t: &Tournament| t.game(*game).and_then(|g| t.sides(g));
+                    if teams(&after) != teams(&self.state) {
+                        return Err(Refusal::new(format!(
+                            "“{}” cannot be undone, because games have been played since.",
+                            target.label
+                        )));
+                    }
+                }
+            }
+        }
+        Ok(Recorded {
+            seq: self.next_seq(),
+            at,
+            actor: Actor::Director,
+            label: format!("Undid: {}", target.label),
+            events: vec![],
+            undoes: Some(target.seq),
+        })
+    }
+
+    pub fn commit(&mut self, record: Recorded) {
+        if record.undoes.is_some() {
+            self.records.push(record);
+            self.state = replay(&self.records);
+        } else {
+            record.events.iter().for_each(|e| apply(&mut self.state, e));
+            self.records.push(record);
+        }
+    }
+
+    /// The change undo would take back. Naming a new tournament is not one: there is nothing before it.
+    pub fn undoable(&self) -> Option<&Recorded> {
+        let cancelled = self.cancelled();
+        self.records
+            .iter()
+            .rev()
+            .filter(|r| r.seq > 1 || !matches!(r.events[..], [Event::Renamed { .. }]))
+            .find(|r| r.actor == Actor::Director && r.undoes.is_none() && !cancelled.contains(&r.seq))
+    }
+
+    fn next_seq(&self) -> u64 {
+        self.records.last().map_or(1, |r| r.seq + 1)
+    }
+    fn cancelled(&self) -> Vec<u64> {
+        self.records.iter().filter_map(|r| r.undoes).collect()
+    }
+}
+
+fn replay(records: &[Recorded]) -> Tournament {
+    let cancelled: Vec<u64> = records.iter().filter_map(|r| r.undoes).collect();
+    replay_without(records, &cancelled)
+}
+
+fn replay_without(records: &[Recorded], cancelled: &[u64]) -> Tournament {
+    let mut t = Tournament::default();
+    for event in records.iter().filter(|r| !cancelled.contains(&r.seq)).flat_map(|r| &r.events) {
+        apply(&mut t, event);
+    }
+    t
+}
+
+/// What the undo button and the history list call a change.
+fn label(t: &Tournament, command: &Command) -> String {
+    let team = |id: &u32| t.team(*id).map_or("a team".to_string(), |x| x.name.clone());
+    let game = |id: &u32| match t.game(*id).and_then(|g| t.sides(g)) {
+        Some([a, b]) => format!("{} – {}", team(&a), team(&b)),
+        None => "a game".into(),
+    };
+    match command {
+        Command::Rename { .. } => "Rename tournament".into(),
+        Command::AddTeams { .. } => "Add teams".into(),
+        Command::SetTeam { team: id, .. } => format!("Edit {}", team(id)),
+        Command::OrderTeams { .. } => "Reorder teams".into(),
+        Command::RemoveTeam { team: id } => format!("Remove {}", team(id)),
+        Command::SetRoomCount { count } => format!("Use {count} rooms"),
+        Command::RenameRoom { .. } => "Rename room".into(),
+        Command::SetRounds { count } => format!("Plan for {count} rounds"),
+        Command::SetRules { .. } => "Change scoring".into(),
+        Command::ChoosePlan { .. } => "Choose format".into(),
+        Command::SetBreak { name: Some(n), .. } => format!("Add {}", n.to_lowercase()),
+        Command::SetBreak { .. } => "Remove break".into(),
+        Command::StartRound { round } => format!("Start round {round}"),
+        Command::EnterResult { game: id, .. } => format!("Score for {}", game(id)),
+        Command::ClearResult { game: id, .. } => format!("Erase score for {}", game(id)),
+        Command::RecordFinal { game: id, .. } => format!("Final from the room: {}", game(id)),
+        Command::RecordPlayers { team: id, .. } => format!("Players for {}", team(id)),
+        Command::SettleHeld { game: id, .. } => format!("Decide {}", game(id)),
+        Command::ConfirmBrackets { .. } => "Confirm brackets".into(),
+        Command::BreakTie { .. } => "Break tie".into(),
+        Command::MoveGame { game: id, .. } => format!("Move {}", game(id)),
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@qbsheet/hub-types",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript descriptions of what the Director hub says, generated from its Rust types",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

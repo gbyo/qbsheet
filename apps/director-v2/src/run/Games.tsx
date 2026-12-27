@@ -1,0 +1,118 @@
+import { useEffect, useState } from 'react';
+import type { RunGame } from '@qbsheet/hub-types';
+import { Icon, type IconName } from '../ui/Icon';
+import { ago, count, list, points } from '../ui/words';
+
+const ICONS: Record<RunGame['state'], IconName> = {
+  undecided: 'waiting',
+  waiting: 'waiting',
+  playing: 'playing',
+  'no-contact': 'quiet',
+  'needs-you': 'alert',
+  final: 'check',
+  off: 'off',
+};
+
+/** One line per room, always in room order so each stays where you last saw it. */
+export function Games({
+  games,
+  tossups,
+  byes,
+  started,
+  onOpen,
+}: {
+  games: RunGame[];
+  tossups: number | null;
+  byes: string[];
+  started: boolean;
+  onOpen: (id: number) => void;
+}) {
+  const now = useNow();
+  const mixed = new Set(games.map((g) => g.group)).size > 1;
+  return (
+    <ul className={games.length > 8 ? 'games two' : 'games'}>
+      {games.map((g) => (
+        <li key={g.id}>
+          <button
+            type="button"
+            className={`game ${g.state}${g.behind ? ' behind' : ''}`}
+            onClick={() => onOpen(g.id)}
+            disabled={g.state === 'undecided'}
+          >
+            <span className="game-room">
+              {g.room_name}
+              {mixed && <small>{g.group}</small>}
+            </span>
+            <span className="game-teams">
+              {g.names.map((n, i) => (
+                <span key={i} className={g.winner === i ? 'side won' : 'side'}>
+                  <span>{n}</span>
+                  <b>{g.forfeit ? (g.winner === i ? 'W' : 'F') : g.points && points(g.points[i])}</b>
+                </span>
+              ))}
+            </span>
+            <span className="game-state">
+              <Icon name={ICONS[g.state]} />
+              <span>
+                {status(g, tossups)}
+                <small>{detail(g, now, started)}</small>
+              </span>
+            </span>
+            <span className="row-action">
+              {g.state === 'undecided'
+                ? ''
+                : g.state === 'final' || g.state === 'off'
+                  ? 'Edit'
+                  : 'Enter score'}
+            </span>
+          </button>
+        </li>
+      ))}
+      {byes.length > 0 && (
+        <li className="byes">
+          <span>Bye</span>
+          <span>{list(byes)}</span>
+        </li>
+      )}
+    </ul>
+  );
+}
+
+function status(g: RunGame, tossups: number | null) {
+  switch (g.state) {
+    case 'undecided':
+      return 'Teams not decided';
+    case 'waiting':
+      return g.device ? 'Ready' : 'No device';
+    case 'playing':
+      if (!g.question) return 'Playing';
+      if (tossups === null) return `${count(g.question, 'tossup')} played`;
+      return g.question > tossups ? 'Overtime' : `${g.question} of ${tossups} tossups`;
+    case 'no-contact':
+      return 'Lost connection';
+    case 'needs-you':
+      return 'Needs you';
+    case 'final':
+      return g.forfeit ? 'Forfeit' : 'Final';
+    case 'off':
+      return 'Not played';
+  }
+}
+
+function detail(g: RunGame, now: number, started: boolean) {
+  if (g.state === 'no-contact')
+    return g.last_heard ? `${ago(g.last_heard, now)} ago. Scores are safe.` : 'Scores are safe in the room.';
+  if (g.state === 'final' && g.typed) return 'Typed by you';
+  if (g.state === 'waiting' && g.device) return started ? 'Has not started' : 'Connected';
+  if (g.state === 'playing' && g.behind) return 'Behind the other rooms';
+  return '';
+}
+
+function useNow() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 20_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}

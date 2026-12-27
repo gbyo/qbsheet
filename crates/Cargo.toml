@@ -1,0 +1,20 @@
+# Director V2. The other crates in this folder belong to V1 and QBSheet Live and keep their own lockfiles.
+[workspace]
+resolver = "2"
+members = ["qb-engine", "qb-store", "qb-link", "qb-hub"]
+exclude = ["qblive-server", "qbtcp-server", "tournament-store"]
+
+[workspace.package]
+edition = "2021"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/gbyo/qbsheet"
+version = "0.1.0"
+
+[workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.145"
+ts-rs = { version = "11", features = ["serde-json-impl"] }
+
+[profile.release]
+strip = true
+lto = "thin"

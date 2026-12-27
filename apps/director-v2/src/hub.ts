@@ -1,0 +1,112 @@
+/** Everything this window knows comes from the hub, and everything it does is a request to it. */
+import { useEffect, useRef, useState } from 'react';
+import type {
+  Command,
+  Home,
+  Refusal,
+  RoomsView,
+  RunView,
+  SetupView,
+  StandingsView,
+} from '@qbsheet/hub-types';
+
+interface Views {
+  setup: SetupView;
+  run: RunView;
+  standings: StandingsView;
+  rooms: RoomsView;
+}
+
+/** The hub opens this page with its token after the `#`. Keep it for reloads and take it out of sight. */
+function token(): string {
+  const given = /[#&]token=([\w-]+)/.exec(location.hash)?.[1];
+  if (given) {
+    sessionStorage.setItem('hub-token', given);
+    history.replaceState(null, '', location.pathname);
+  }
+  return sessionStorage.getItem('hub-token') ?? '';
+}
+const TOKEN = token();
+
+export class Refused extends Error {
+  constructor(readonly refusal: Refusal) {
+    super(refusal.message);
+  }
+}
+
+async function request(route: string, body?: unknown): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(`api${route}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new Refused({ message: 'Director stopped responding. Nothing was changed.', can_force: false });
+  }
+  if (response.ok) return response.json();
+  const no = (await response.json().catch(() => null)) as Refusal | null;
+  throw new Refused(no ?? { message: 'Director could not do that.', can_force: false });
+}
+
+export const hub = {
+  home: () => request('/home') as Promise<Home>,
+  open: (name: string) => request('/open', { name }),
+  create: (name: string) => request('/create', { name }),
+  close: () => request('/close', {}),
+  undo: () => request('/undo', {}),
+  device: (device: string, allow: boolean) => request('/devices', { device, allow }),
+  /** The id makes a repeated request harmless. */
+  do: (command: Command) => request('/commands', { id: crypto.randomUUID(), command }),
+};
+
+export interface Shown<V> {
+  view: V | null;
+  /** What Undo would take back. */
+  undo: string | null;
+  /** The hub has stopped answering, so what is shown may be old. */
+  stale: boolean;
+}
+
+/** One screen, kept up to date. */
+export function useView<S extends keyof Views>(screen: S, round: number | null = null): Shown<Views[S]> {
+  const [shown, setShown] = useState<Shown<Views[S]>>({ view: null, undo: null, stale: false });
+  const socket = useRef<WebSocket | null>(null);
+  const watch = useRef('');
+
+  useEffect(() => {
+    watch.current = JSON.stringify({ screen, round });
+    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(watch.current);
+  }, [screen, round]);
+
+  useEffect(() => {
+    let over = false;
+    let retry: ReturnType<typeof setTimeout>;
+    const connect = () => {
+      const address = new URL(`api/watch?token=${TOKEN}`, location.href);
+      address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:';
+      address.hash = '';
+      const ws = new WebSocket(address);
+      socket.current = ws;
+      ws.onopen = () => ws.send(watch.current);
+      ws.onmessage = (e: MessageEvent<string>) => {
+        const frame = JSON.parse(e.data) as { view: Views[S]; undo: string | null };
+        if (!over) setShown({ view: frame.view, undo: frame.undo, stale: false });
+      };
+      ws.onclose = () => {
+        if (over) return;
+        setShown((s) => ({ ...s, stale: true }));
+        retry = setTimeout(connect, 700);
+      };
+    };
+    connect();
+    return () => {
+      over = true;
+      clearTimeout(retry);
+      socket.current?.close();
+    };
+  }, []);
+
+  return shown;
+}
