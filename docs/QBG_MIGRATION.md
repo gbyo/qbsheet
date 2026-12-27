@@ -6,7 +6,7 @@ opens and the response that a room fetches become the same document.
     FILES:       QBJ
     NETWORK:     QBTCP
     APP:         QBSheet
-    TOURNAMENT:  Fruity
+    TOURNAMENT:  the tournament-control software
 
 ## Part 1 — the `.qbg` game package
 
@@ -43,7 +43,7 @@ Five fields survive as extension data. QBJ already expressed everything else.
 
 ### Support timeline
 
-| Capability | QBSheet | Fruity |
+| Capability | QBSheet | Tournament control |
 | --- | --- | --- |
 | **Read** official serialized `.qbj` | Yes | Yes |
 | **Read** Match-only `.qbj`, in the MODAQ style | Yes | Yes |
@@ -51,7 +51,7 @@ Five fields survive as extension data. QBJ already expressed everything else.
 | **Write** `.qbj` | Yes — the only output | Yes — assignments |
 | **Write** `.qbg` | No | No — stops on this change |
 
-Fruity stops the generation of `.qbg` as soon as QBJ assignment export is in place. QBSheet retains
+Tournament control writes QBJ assignments and no longer generates `.qbg`. QBSheet retains
 `.qbg` import, so that a director who holds a folder of them loses no access.
 
 When a scorekeeper opens a `.qbg` file, QBSheet shows a small note that does not block:
@@ -156,7 +156,7 @@ Tournament Scoring/
       R04_Room-204_Ninety-Six_vs_Greenwood.assignment.qbj
 ```
 
-The workflow does not change. Fruity still writes one file per scheduled match, still writes only the
+The workflow does not change. Tournament control still writes one file per scheduled match, still writes only the
 released round, still pre-generates no match that depends on a rebracket, and still groups by room.
 
 The file is now the same QBJ document that the room receives over QBTCP, and any QBJ tool can open it.

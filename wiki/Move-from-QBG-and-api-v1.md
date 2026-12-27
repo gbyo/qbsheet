@@ -6,7 +6,7 @@ become the same document.
     FILES:       QBJ
     NETWORK:     QBTCP
     APP:         QBSheet
-    TOURNAMENT:  Fruity
+    TOURNAMENT:  the tournament-control software
 
 The normative document is
 [`docs/QBG_MIGRATION.md`](https://github.com/gbyo/qbsheet/blob/main/docs/QBG_MIGRATION.md).
@@ -45,7 +45,7 @@ for the change.
 
 ### What still works
 
-| Capability | QBSheet | Fruity |
+| Capability | QBSheet | Tournament control |
 | --- | --- | --- |
 | Read an official serialised `.qbj` document | Yes | Yes |
 | Read a match-only `.qbj` document | Yes | Yes |
@@ -53,7 +53,7 @@ for the change.
 | Write `.qbj` | Yes, the only output | Yes, for assignments |
 | Write `.qbg` | No | No |
 
-Fruity stops the creation of `.qbg` files. QBSheet keeps the import. A director with a folder of old
+Tournament control no longer creates `.qbg` files. QBSheet keeps the import. A director with a folder of old
 files loses nothing.
 
 When you open a `.qbg` file, QBSheet shows a small note:

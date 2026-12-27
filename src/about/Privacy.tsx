@@ -4,7 +4,7 @@
  * # A description, not a policy
  *
  * Standalone QBSheet transmits nothing: the whole application is a static site, and the only module in
- * this repository that makes a network request is `FruityServerClient`, which talks to the tournament
+ * this repository that makes a network request is `QbtcpClient`, which talks to the tournament
  * server the reader operates. There is no service here to make undertakings on behalf of, so the page
  * describes behaviour and storage rather than stating a policy. Every sentence can be checked against
  * the source, which is what the last section says.

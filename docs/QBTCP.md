@@ -16,7 +16,7 @@ defines no framing, no retransmission, and no congestion control.
 
 ## Product neutrality
 
-Fruity is one tournament-control implementation of QBTCP. QBSheet is one scoresheet implementation.
+QBSheet Director is one tournament-control implementation of QBTCP. QBSheet is one scoresheet implementation.
 Neither product owns the protocol.
 
 Another tournament manager must be able to implement this specification without a read of either
@@ -55,7 +55,7 @@ misread this specification.
 
 | Term                    | Meaning                                                                                                                                                             |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tournament control**  | The software that owns the schedule and collects the results. Fruity is one.                                                                                        |
+| **Tournament control**  | The software that owns the schedule and collects the results. Director is one.                                                                                      |
 | **Scoresheet**          | The client that scores one game at a time. QBSheet is one.                                                                                                          |
 | **Room**                | A scoring position in the tournament. The room is the unit that pairs and authenticates.                                                                            |
 | **Session**             | The work of one scoresheet on one assigned game. The session is the unit that writes snapshots and a result.                                                        |
@@ -700,21 +700,3 @@ that never receives QBTCP discovery may continue using them; a QBTCP client uses
 If an older pre-QBTCP server exposes only `POST /help`, the client keeps that request action
 available but reports lifecycle reads and withdrawal as unavailable; it does not hide a request that
 may still be open on that server.
-
-## Cross-repository contract harness
-
-QBSheet includes a browser contract test against YellowFruit's real QBTCP server. It is enabled when
-the YellowFruit checkout is available at the sibling path used by the development workspace, or when
-`YELLOWFRUIT_REPO` points to another checkout. `YELLOWFRUIT_REF` is optional and only verifies the
-checkout's current `HEAD`; the harness never changes a branch or working tree.
-
-```sh
-YELLOWFRUIT_REPO=/path/to/yellowfruit-link \
-YELLOWFRUIT_REF=main \
-npm run test:browser:yellowfruit
-```
-
-The test starts YellowFruit on a temporary loopback port with temporary QBTCP state, drives the real
-QBSheet page through pairing, scoring, progress, and final submission, then resolves the durable
-result review explicitly. If no YellowFruit checkout is present, this optional test is skipped and the
-QBSheet-only QBTCP browser contract suite remains available through `npm run test:browser`.

@@ -29,7 +29,7 @@
  */
 import { DeliveryOutcome, IResultDestination } from '../../game/GameSource';
 import { IGamePackage } from '../../game/GamePackage';
-import FruityServerClient from './FruityServerClient';
+import QbtcpClient from './QbtcpClient';
 import { ApiResult, IResultReceipt, ISessionCredentials } from './ServerTypes';
 
 /** At most one progress update per this interval, carrying whatever the latest state is. */
@@ -129,7 +129,7 @@ export function classifyFinalDelivery(result: ApiResult<IResultReceipt>): IFinal
 
 /** Send one frozen result through the normalized QBTCP result boundary. */
 export async function deliverFinalResult(
-  client: FruityServerClient,
+  client: QbtcpClient,
   credentials: ISessionCredentials,
   frozenQbj: object,
   onResponse?: (result: ApiResult<IResultReceipt>) => void,
@@ -150,11 +150,11 @@ export async function deliverFinalResult(
   }
 }
 
-export class FruityResultDestination implements IResultDestination {
+export class QbtcpResultDestination implements IResultDestination {
   readonly kind = 'tournament-control';
 
   constructor(
-    private client: FruityServerClient,
+    private client: QbtcpClient,
     private credentials: ISessionCredentials,
   ) {}
 

@@ -10,22 +10,20 @@ The [Code of Conduct](CODE_OF_CONDUCT.md) governs participation.
 
 | Change | Repository |
 | --- | --- |
-| The scoresheet app, the scorer core, QBJ parsing and output, practice mode, PWA and static hosting | this one |
+| The scoresheet app, the scoring engine, QBJ parsing and output, practice mode, PWA and static hosting | this one |
+| Running a tournament: Director, the room host, reports, `.yft` and SQBS | this one |
 | The QBTCP specification or the QBJ assignment profile | this one — `docs/` is the specification, not a copy of it |
-| Desktop statkeeping, Match Plan, Tournament Control, reports, `.yft` and SQBS, the room host | [`gbyo/fruity`](https://github.com/gbyo/fruity) |
 
-QBSheet is one scoresheet implementation of QBTCP, and Fruity is one tournament-control
-implementation. Neither product owns the protocol. A change to the wire surface usually needs a pull
-request in both repositories, and each request links to the other.
+QBSheet is one scoresheet implementation of QBTCP, and Director is one tournament-control
+implementation. Neither product owns the protocol. A change to the wire surface usually changes both,
+in the same pull request.
 
 ## Two boundaries that shape most reviews
 
 Most review comments trace back to one of these two boundaries.
 
-**The core is browser-independent.** `src/core/index.ts` is the package entry point that Fruity
-consumes as a Git dependency. It must stay free of React, DOM, and persistence imports, so that the
-desktop host runs the same engine rather than a second copy of it. Anything that you export there
-becomes a dependency of another project.
+**The scoring engine is browser-independent.** `src/scoring/` and `src/qbj/` must stay free of React,
+DOM, and persistence imports, so that the rules can be tested and reasoned about on their own.
 
 **Portable files carry no operational secret.** A QBJ document that QBSheet writes never contains a
 room or session token, a pairing code, a device identifier, a server address, or the local recovery
@@ -71,16 +69,14 @@ Director and QBLive have static marketing pages on the website, prerendered from
 `/about/director/` and `/about/qblive/`. Those are pages describing an application, not the
 application.
 
-To exercise the connected path, run Fruity's Local Tournament Server, add the Vite origin to its
-QBSheet origin setting, then enter the local network address of the server in the scoresheet. The
-origin allowlist covers CORS only. Every operation on a paired room still needs a valid room or
+To exercise the connected path, start a tournament in Director, then enter the address it shows in
+the scoresheet. Director already accepts the Vite origin, `http://localhost:5173`. The origin allowlist covers CORS only. Every operation on a paired room still needs a valid room or
 session credential.
 
 ## Repository layout
 
 | Path | What lives there |
 | --- | --- |
-| `src/core/` | the package entry point — a barrel over the browser-independent modules |
 | `src/scoring/` | score events, the guard that decides what applies, and the reducers that derive a game |
 | `src/scorer/` | the scoring UI over those reducers |
 | `src/qbj/` | QBJ serialization, assignment parsing, scoring rules, the `_qbtcp` extension |
@@ -134,7 +130,6 @@ Also run the following, by what you changed:
 | the scorer UI or the app shell | `npm run test:browser` (needs `npx playwright install --with-deps chromium` once) |
 | anything in `src/scoring/` | `npm run test:property` and `npm run test:state-space` |
 | `canApplyScoreEvent.ts`, `questionCorrection.ts`, or `bonusOptions.ts` | `npm run test:mutation` |
-| the core barrel or anything it exports | `npm run build:core` |
 
 `npm run test:mutation` runs Stryker over the three files in `stryker.config.json`. It fails below a
 mutation score of 75 percent. CI runs it weekly and on demand. Run it locally before you change a
@@ -160,6 +155,7 @@ that can reach the scoresheet does.
 | `director-ui` | the Director application build, its tests, and `e2e/director/Director.spec.ts` against `apps/director` | `src/director/`, `apps/director/` outside `src-tauri/`, `e2e/director/`, and the packages Director imports |
 | `tournament-js` | the tournament-core, -formats, and -domain suites | `packages/tournament-*/` |
 | `qblive-js` | the QBLive package suites and Live Web | only a *shared* change, because `qblive.yml` owns the QBLive paths |
+| `rust-hub` | `cargo test` for the Director V2 crates | `crates/Cargo.*` and `crates/qb-*/` |
 | `rust-director`, `rust-tournament-store`, `rust-qbtcp` | `cargo fmt`, `clippy`, `test` for one crate | that crate, plus `crates/qbtcp-server/` for the Director crate, which path-depends on it |
 
 `verify` runs last and is the aggregate: it passes when every job that was relevant passed, and a
@@ -227,7 +223,7 @@ The build needs no backend.
 implement.
 
 * **Write for an implementer who will not read this codebase.** Another tournament manager must be able
-  to implement the specification without an import of QBSheet or Fruity. A rule that makes sense only
+  to implement the specification without an import of QBSheet. A rule that makes sense only
   next to our source is underspecified.
 * **QBTCP does not restate QBJ.** `Tournament`, `Phase`, `Round`, `Team`, `Player`, `Match`,
   `ScoringRules`, and the statistics belong to QBJ. Where the protocol needs them, it carries a QBJ
@@ -239,8 +235,8 @@ implement.
   independent behaviour. Never give an alias its own implementation.
 * **Legacy names are opaque strings.** Do not rename a wire field for tidiness, because a deployed
   client reads it.
-* Update the specification and the implementation in the same pull request. Open the matching Fruity
-  pull request, so that the two sides land together.
+* Update the specification and the implementation in the same pull request, on both the scoresheet
+  side and the Director side.
 
 ## Code style
 
@@ -287,6 +283,6 @@ For a security vulnerability, do not open a public issue. Follow [`SECURITY.md`]
 AGPL-3.0-or-later. See [`LICENSE`](LICENSE). By a contribution you agree that the same terms license
 your contribution.
 
-QBSheet was extracted from the first-party scorer in YellowFruit/Fruity, and [`NOTICE.md`](NOTICE.md)
+QBSheet was extracted from the first-party scorer in YellowFruit, and [`NOTICE.md`](NOTICE.md)
 records that provenance. Leave an existing copyright header and attribution in place when you move or
 refactor a file.

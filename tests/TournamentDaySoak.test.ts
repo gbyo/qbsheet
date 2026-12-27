@@ -53,8 +53,8 @@ import { ConnectionTimeline, timelineLimit } from '../src/app/ConnectionTimeline
 import { ErrorLog, errorLogLimit } from '../src/app/ErrorLog';
 import useConnectedRuntime, { assignmentPollIntervalMs } from '../src/app/useConnectedRuntime';
 import { RoomConnectionState } from '../src/app/ConnectionState';
-import FruityServerClient from '../src/integrations/fruity/FruityServerClient';
-import { progressIntervalMs } from '../src/integrations/fruity/FruityResultDestination';
+import QbtcpClient from '../src/integrations/qbtcp/QbtcpClient';
+import { progressIntervalMs } from '../src/integrations/qbtcp/QbtcpResultDestination';
 import { validPackage } from './packages';
 import { event } from './events';
 
@@ -544,7 +544,7 @@ class FakeControl {
     return null;
   }
 
-  asClient(): FruityServerClient {
+  asClient(): QbtcpClient {
     return {
       ensureDiscovered: async () => null,
       assignment: async () =>
@@ -578,7 +578,7 @@ class FakeControl {
       requestHelp: async () => this.answer({}),
       readHelp: async () => this.helpFailure() ?? { kind: 'idle' as const },
       cancelHelp: async () => this.helpFailure() ?? { kind: 'cleared' as const },
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
   }
 }
 

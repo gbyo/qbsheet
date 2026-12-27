@@ -15,7 +15,6 @@ on:
       - 'package-lock.json'
       - 'tsconfig.json'
       - 'tsconfig.build.json'
-      - 'tsconfig.core.json'
       - 'vite.config.ts'
       - '.github/workflows/pages.yml'
   workflow_dispatch:

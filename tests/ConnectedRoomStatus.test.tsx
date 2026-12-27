@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { INormalizedAssignment } from '../src/integrations/fruity/FruityServerClient';
+import { INormalizedAssignment } from '../src/integrations/qbtcp/QbtcpClient';
 import { assignmentPollIntervalMs } from '../src/app/useConnectedRuntime';
 import { IGameDefinition } from '../src/game/GameDefinition';
 import { validPackage } from './packages';
@@ -22,7 +22,7 @@ let assignmentEndpoints: string[] = [];
 let sessionEndpoints: string[] = [];
 let helpMessages: string[] = [];
 
-vi.mock('../src/integrations/fruity/FruityServerClient', () => {
+vi.mock('../src/integrations/qbtcp/QbtcpClient', () => {
   class StubClient {
     constructor(public baseUrl: string) {}
 

@@ -33,9 +33,8 @@ complexity should be caused by the tournament, not by QBSheet.
 
 ### One consequence to know about
 
-QBTCP is also how Scorer talks to `gbyo/yellowfruit-link`. This spec assumes Scorer **keeps its QBTCP
-client, frozen and in its own folder**, so YellowFruit events keep working. Nothing in V2 uses it.
-Deleting it later is a separate decision.
+QBTCP is also how Scorer talks to the current Director. Scorer **keeps its QBTCP client, frozen and in its
+own folder** (`src/integrations/qbtcp`), until V2 replaces that Director. Nothing in V2 uses it.
 
 ## 3. Architecture
 
@@ -431,7 +430,7 @@ person who has run a tournament but never seen Director finishes setup without h
 | `crates/qbtcp-server`                                   | Deleted with V1                                                     |
 | `crates/tournament-store`                               | Not reused; only its own tests use it                               |
 | Scorer's scoring code                                   | Unchanged                                                           |
-| Scorer's `useConnectedRuntime`, `ResultDelivery`        | Replaced by `link-client`; the old path stays for YellowFruit only  |
+| Scorer's `useConnectedRuntime`, `ResultDelivery`        | Replaced by `link-client`; the old path stays for the current Director  |
 | V1 tournament files                                     | Opened once by an importer. The original is never modified          |
 
 ## 9. Build order
@@ -467,5 +466,5 @@ managed Chromebook.
 
 1. Does route 1 work on a real iPad, in Firefox, and through Windows Firewall? Phase 1 answers this first.
    If WebRTC fails on real iPads, WebTransport becomes the main route there.
-2. How long does YellowFruit support need to last? Assumed: until you say otherwise.
+2. When does the current Director retire? Scorer's QBTCP client goes with it.
 3. Should a second laptop be able to follow along as a live spare? Left out for now; backups cover it.

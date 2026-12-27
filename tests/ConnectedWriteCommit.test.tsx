@@ -4,7 +4,7 @@ import { render } from '@testing-library/react';
 import { useLayoutEffect, useRef } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import useConnectedRuntime from '../src/app/useConnectedRuntime';
-import FruityServerClient from '../src/integrations/fruity/FruityServerClient';
+import QbtcpClient from '../src/integrations/qbtcp/QbtcpClient';
 
 describe('connected write authorization commits', () => {
   test('a final cannot be sent from the commit that disables connected delivery', () => {
@@ -18,7 +18,7 @@ describe('connected write authorization commits', () => {
       // while this test isolates the permission mirror's commit timing.
       assignment: vi.fn(() => new Promise(() => undefined)),
       postFinal,
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
 
     function Harness({ enabled }: { enabled: boolean }) {
       const runtime = useConnectedRuntime({

@@ -13,8 +13,8 @@ import {
   routesFor,
   supports,
 } from '../src/qbtcp/QbtcpRoutes';
-import FruityServerClient, { qbjMediaType } from '../src/integrations/fruity/FruityServerClient';
-import { readAssignmentStatus } from '../src/integrations/fruity/ProtocolAdapters';
+import QbtcpClient, { qbjMediaType } from '../src/integrations/qbtcp/QbtcpClient';
+import { readAssignmentStatus } from '../src/integrations/qbtcp/ProtocolAdapters';
 import { classifyPoll, classifyWrite } from '../src/app/useConnectedRuntime';
 import { RoomConnectionState } from '../src/app/ConnectionState';
 import { IStoredGameRecord, needsHandoff } from '../src/game/GameStore';
@@ -200,7 +200,7 @@ describe('what the client puts on the wire', () => {
   test('discovery happens before the first authenticated call, without being asked for', async () => {
     const { calls, fetchImpl } = qbtcpServer();
     // No `discover()` here on purpose: a caller that forgets must not end up on the old surface.
-    await new FruityServerClient('http://control.test', fetchImpl).assignment(identity);
+    await new QbtcpClient('http://control.test', fetchImpl).assignment(identity);
 
     expect(calls[0].path).toBe('/qbtcp/v1');
     expect(calls.map((call) => call.path)).toContain('/qbtcp/v1/assignment');
@@ -225,7 +225,7 @@ describe('what the client puts on the wire', () => {
       }
       return { body: {} };
     });
-    const client = new FruityServerClient('http://control.test', fetchImpl);
+    const client = new QbtcpClient('http://control.test', fetchImpl);
 
     const result = await client.assignment(identity);
 
@@ -249,7 +249,7 @@ describe('what the client puts on the wire', () => {
         if (path.startsWith('/api/v1')) return { status: 503, body: { error: 'legacy unavailable' } };
         return { body: assignmentDocument() };
       });
-      const client = new FruityServerClient('http://control.test', fetchImpl);
+      const client = new QbtcpClient('http://control.test', fetchImpl);
 
       const first = await client.assignment(identity);
       expect(first.ok).toBe(false);
@@ -274,7 +274,7 @@ describe('what the client puts on the wire', () => {
       if (path.startsWith('/api/v1')) return { status: 404, body: { error: 'Not found' } };
       return { body: assignmentDocument() };
     });
-    const client = new FruityServerClient('http://control.test', fetchImpl);
+    const client = new QbtcpClient('http://control.test', fetchImpl);
 
     const first = await client.assignment(identity);
     expect(first.ok).toBe(false);
@@ -302,7 +302,7 @@ describe('what the client puts on the wire', () => {
         },
       },
     });
-    const client = new FruityServerClient('http://control.test', fetchImpl);
+    const client = new QbtcpClient('http://control.test', fetchImpl);
 
     const result = await client.requestHelp(identity, 'protest', 'The ruling needs a director.');
 
@@ -336,7 +336,7 @@ describe('what the client puts on the wire', () => {
       },
     });
 
-    const client = new FruityServerClient('http://control.test', fetchImpl);
+    const client = new QbtcpClient('http://control.test', fetchImpl);
 
     await expect(client.readHelp(identity)).resolves.toMatchObject({
       kind: 'outstanding',
@@ -357,7 +357,7 @@ describe('what the client puts on the wire', () => {
     const { fetchImpl } = qbtcpServer({ '/qbtcp/v1/help': { body: {} } });
 
     await expect(
-      new FruityServerClient('http://control.test', fetchImpl).requestHelp(identity, 'protest', 'Help.'),
+      new QbtcpClient('http://control.test', fetchImpl).requestHelp(identity, 'protest', 'Help.'),
     ).resolves.toMatchObject({
       kind: 'server-error',
     });
@@ -380,7 +380,7 @@ describe('what the client puts on the wire', () => {
         body: { request: { id: 'help-8', status: 'cancelled' } },
       },
     });
-    const client = new FruityServerClient('http://control.test', fetchImpl);
+    const client = new QbtcpClient('http://control.test', fetchImpl);
 
     await expect(client.readHelp(identity)).resolves.toEqual({
       kind: 'outstanding',
@@ -405,7 +405,7 @@ describe('what the client puts on the wire', () => {
     const { fetchImpl } = qbtcpServer({ '/qbtcp/v1/help': { status, body: { error: 'No help.' } } });
 
     await expect(
-      new FruityServerClient('http://control.test', fetchImpl).requestHelp(identity, 'protest', 'Help.'),
+      new QbtcpClient('http://control.test', fetchImpl).requestHelp(identity, 'protest', 'Help.'),
     ).resolves.toMatchObject(expected);
   });
 
@@ -427,7 +427,7 @@ describe('what the client puts on the wire', () => {
       }
       return { ok: true, status: 200, text: async () => '{}' } as Response;
     }) as unknown as typeof fetch;
-    const client = new FruityServerClient('http://control.test', fetchImpl);
+    const client = new QbtcpClient('http://control.test', fetchImpl);
 
     await expect(client.requestHelp(identity, 'rules-question', 'Rule.')).resolves.toMatchObject({
       kind: 'accepted',
@@ -472,7 +472,7 @@ describe('what the client puts on the wire', () => {
       }
       return { ok: false, status: 404, text: async () => '{}' } as Response;
     }) as unknown as typeof fetch;
-    const client = new FruityServerClient('http://control.test', fetchImpl);
+    const client = new QbtcpClient('http://control.test', fetchImpl);
 
     await expect(client.readHelp(identity)).resolves.toMatchObject({ kind: 'unavailable' });
     await expect(client.requestHelp(identity, 'protest', 'Help.')).resolves.toMatchObject({
@@ -489,7 +489,7 @@ describe('what the client puts on the wire', () => {
 
   test('progress travels in a sequenced envelope, and the sequence is not inside the match', async () => {
     const { calls, fetchImpl } = qbtcpServer();
-    const client = new FruityServerClient('http://control.test', fetchImpl);
+    const client = new QbtcpClient('http://control.test', fetchImpl);
 
     await client.putSnapshot(credentials, { tossups_read: 3 }, 41);
     await client.putSnapshot(credentials, { tossups_read: 4 }, 42);
@@ -509,11 +509,7 @@ describe('what the client puts on the wire', () => {
       path === '/qbtcp/v1' ? { status: 404, body: {} } : { body: {} },
     );
 
-    await new FruityServerClient('http://control.test', fetchImpl).putSnapshot(
-      credentials,
-      { tossups_read: 3 },
-      41,
-    );
+    await new QbtcpClient('http://control.test', fetchImpl).putSnapshot(credentials, { tossups_read: 3 }, 41);
 
     const sent = calls.find((call) => call.path === '/api/v1/sessions/sess-1/snapshot');
     expect(sent?.body).toEqual({ tossups_read: 3 });
@@ -526,7 +522,7 @@ describe('what the client puts on the wire', () => {
       },
     });
 
-    const result = await new FruityServerClient('http://control.test', fetchImpl).postFinal(credentials, {
+    const result = await new QbtcpClient('http://control.test', fetchImpl).postFinal(credentials, {
       tossups_read: 20,
     });
 
@@ -548,10 +544,7 @@ describe('what the client puts on the wire', () => {
       '/qbtcp/v1/sessions': { body: { session_id: 'sess-9f13', token: 'session-token', writer: true } },
     });
 
-    const opened = await new FruityServerClient('http://control.test', fetchImpl).openSession(
-      identity,
-      'sm-4471',
-    );
+    const opened = await new QbtcpClient('http://control.test', fetchImpl).openSession(identity, 'sm-4471');
 
     const sent = calls.find((call) => call.path === '/qbtcp/v1/sessions');
     expect(sent?.body).toEqual({ match_id: 'sm-4471', device_id: 'device-1' });
@@ -568,7 +561,7 @@ describe('what the client puts on the wire', () => {
       '/qbtcp/v1/pair': { body: { room_id: 'room-204', room_name: 'Room 204', token: 'opaque-room-token' } },
     });
 
-    const joined = await new FruityServerClient('http://control.test', fetchImpl).join('48213906');
+    const joined = await new QbtcpClient('http://control.test', fetchImpl).join('48213906');
 
     expect(joined.ok && joined.value.accessToken).toBe('opaque-room-token');
   });
@@ -580,7 +573,7 @@ describe('what the client puts on the wire', () => {
       },
     });
 
-    const result = await new FruityServerClient('http://control.test', fetchImpl).assignment(identity);
+    const result = await new QbtcpClient('http://control.test', fetchImpl).assignment(identity);
 
     expect(result.ok && result.value.state).toBe('assigned');
     expect(result.ok && result.value.scheduledMatchId).toBe('Match_sm-4471');
@@ -600,7 +593,7 @@ describe('what the client puts on the wire', () => {
         },
       });
 
-      const result = await new FruityServerClient('http://control.test', fetchImpl).assignment(identity);
+      const result = await new QbtcpClient('http://control.test', fetchImpl).assignment(identity);
 
       expect(result.ok && result.value.state).toBe(state);
       expect(result.ok && result.value.definition).toBeNull();
@@ -617,7 +610,7 @@ describe('what the client puts on the wire', () => {
       '/qbtcp/v1/assignment': { status: 204 },
     });
 
-    const result = await new FruityServerClient('http://control.test', fetchImpl).assignment(identity);
+    const result = await new QbtcpClient('http://control.test', fetchImpl).assignment(identity);
 
     expect(result.ok && result.value.state).toBe('none');
     expect(result.ok && result.value.definition).toBeNull();
@@ -634,7 +627,7 @@ describe('what the client puts on the wire', () => {
       if (path === '/qbtcp/v1/assignment/status') return { body: { state: 'none', session: null } };
       return { body: {} };
     });
-    const client = new FruityServerClient('http://control.test', fetchImpl);
+    const client = new QbtcpClient('http://control.test', fetchImpl);
 
     await client.assignment(identity);
     expect(client.isQbtcp).toBe(false);
@@ -659,7 +652,7 @@ describe('what the client puts on the wire', () => {
       },
     });
 
-    const result = await new FruityServerClient('http://control.test', fetchImpl).assignment(identity);
+    const result = await new QbtcpClient('http://control.test', fetchImpl).assignment(identity);
 
     expect(result.ok && result.value.session).toEqual({ sessionId: 'sess-9f13', resumable: true });
   });
@@ -669,7 +662,7 @@ describe('what the client puts on the wire', () => {
       '/qbtcp/v1/assignment': { body: { version: '2.1.1', objects: [{ type: 'Tournament', name: 'T' }] } },
     });
 
-    const result = await new FruityServerClient('http://control.test', fetchImpl).assignment(identity);
+    const result = await new QbtcpClient('http://control.test', fetchImpl).assignment(identity);
 
     expect(result.ok && result.value.state).toBe('assigned');
     expect(result.ok && result.value.definition).toBeNull();
@@ -695,7 +688,7 @@ describe('what the client puts on the wire', () => {
     };
     const every = Object.keys(routeFor);
 
-    const attempt = (client: FruityServerClient, capability: string) => {
+    const attempt = (client: QbtcpClient, capability: string) => {
       if (capability === 'pairing') return client.join('48213906');
       if (capability === 'assignment') return client.assignment(identity);
       if (capability === 'progress') return client.putSnapshot(credentials, { tossups_read: 3 }, 41);
@@ -711,7 +704,7 @@ describe('what the client puts on the wire', () => {
         const { calls, fetchImpl } = recordingFetch((path) =>
           path === '/qbtcp/v1' ? { body: { ...qbtcpDiscovery, capabilities: withoutIt } } : { body: {} },
         );
-        const client = new FruityServerClient('http://control.test', fetchImpl);
+        const client = new QbtcpClient('http://control.test', fetchImpl);
 
         const result = await attempt(client, capability);
 
@@ -732,7 +725,7 @@ describe('what the client puts on the wire', () => {
           ? { body: { ...qbtcpDiscovery, capabilities: ['pairing', 'assignment'] } }
           : { body: {} },
       );
-      const client = new FruityServerClient('http://control.test', fetchImpl);
+      const client = new QbtcpClient('http://control.test', fetchImpl);
       await client.verify();
 
       // A server that cannot take a result is not one this room can score against, and finding that
@@ -744,7 +737,7 @@ describe('what the client puts on the wire', () => {
       const { fetchImpl } = recordingFetch((path) =>
         path === '/qbtcp/v1' ? { status: 404, body: {} } : { body: {} },
       );
-      const client = new FruityServerClient('http://control.test', fetchImpl);
+      const client = new QbtcpClient('http://control.test', fetchImpl);
       await client.verify();
 
       expect(client.isQbtcp).toBe(false);

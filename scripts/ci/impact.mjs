@@ -35,8 +35,9 @@
  *   (`tournament-core`, `tournament-domain`, `tournament-formats`, `qblive-protocol`,
  *   `qblive-projection`), which is why a tournament or QBLive package change routes to
  *   `director-ui` and not to the scorer.
- * * There is no Cargo workspace. Each crate has its own `Cargo.toml` and `Cargo.lock`, so the three
- *   Rust jobs are genuinely independent — with one real edge:
+ * * The Director V2 crates (`crates/qb-*`) are one Cargo workspace with one lockfile. Every other crate
+ *   has its own `Cargo.toml` and `Cargo.lock`, so the Rust jobs are genuinely independent — with one
+ *   real edge:
  *   `apps/director/src-tauri/Cargo.toml` path-depends on `crates/qbtcp-server`, so a QBTCP change
  *   must also build the Director crate.
  * * `wiki/` is not prose to CI. `vite.config.ts` reads it at build time to prerender
@@ -63,6 +64,7 @@ export const DOMAINS = [
   'rust-director',
   'rust-tournament-store',
   'rust-qbtcp',
+  'rust-hub',
 ];
 
 /** A one-line description of each domain, for the step summary. */
@@ -76,6 +78,7 @@ export const DOMAIN_LABELS = {
   'rust-director': 'Director native crate (apps/director/src-tauri)',
   'rust-tournament-store': 'tournament-store crate',
   'rust-qbtcp': 'qbtcp-server crate',
+  'rust-hub': 'Director V2 crates (crates/qb-*)',
 };
 
 /** Everything. What an unrecognised path, or an unreadable lockfile, resolves to. */
@@ -109,7 +112,7 @@ export const RULES = [
   },
 
   // ---------------------------------------------------------------------------------------------
-  // Rust. No Cargo workspace, so the crates are independent except for one path dependency.
+  // Rust. The Director V2 crates share a workspace; the rest are independent but for one path dependency.
   // ---------------------------------------------------------------------------------------------
   {
     glob: 'crates/qbtcp-server/**',
@@ -121,6 +124,13 @@ export const RULES = [
     domains: ['rust-tournament-store'],
     why: 'a standalone crate; nothing else depends on it',
   },
+  {
+    glob: 'crates/qb-*/**',
+    domains: ['rust-hub'],
+    why: 'the Director V2 workspace',
+  },
+  { glob: 'crates/Cargo.*', domains: ['rust-hub'], why: 'the Director V2 workspace and its lockfile' },
+  { glob: 'crates/.gitignore', domains: [], why: 'ignores build output' },
   {
     glob: 'crates/qblive-server/**',
     domains: ['rust-director'],
@@ -211,6 +221,11 @@ export const RULES = [
   // Director. The desktop application's user interface and the shell that hosts it. There is no
   // `director.html` rule any more: the root website no longer has a Director entry to build.
   // ---------------------------------------------------------------------------------------------
+  {
+    glob: 'apps/director-v2/**',
+    domains: [],
+    why: 'the Director V2 interface; its end-to-end days in e2e/ run by hand, not in CI yet',
+  },
   { glob: 'apps/director/README.md', domains: [], why: 'prose' },
   {
     glob: 'apps/director/**',
@@ -283,11 +298,6 @@ export const RULES = [
     why: 'the root unit-test projects; it cannot reach the browser suite',
   },
   {
-    glob: 'scripts/write-core-package.mjs',
-    domains: ['scorer'],
-    why: 'writes the core package manifest during npm run build:core',
-  },
-  {
     glob: 'scripts/generate-wiki-pages.mjs',
     domains: SCORER,
     why: 'writes the about/wiki build entries',
@@ -314,7 +324,6 @@ export const RULES = [
     why: 'the root TypeScript config, extended by every workspace package',
   },
   { glob: 'tsconfig.build.json', domains: ['scorer'], why: 'the production type check' },
-  { glob: 'tsconfig.core.json', domains: ['scorer'], why: 'the core export build' },
   {
     // A lint or format rule cannot change what any product does. It can only change whether the
     // quality job passes, and `qualityFor` turns that on for these files.

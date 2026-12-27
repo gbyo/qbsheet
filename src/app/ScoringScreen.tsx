@@ -54,8 +54,8 @@ import { buildLegacyMatchOnly, buildResultDocument } from '../qbj/QbjResult';
 import { IDerivedGame } from '../scoring/deriveGame';
 import { RoomConnectionState } from './ConnectionState';
 import { IConnectedSession } from './ConnectedSession';
-import FruityServerClient from '../integrations/fruity/FruityServerClient';
-import type { IRosterAddResult, IRosterAmendment } from '../integrations/fruity/FruityServerClient';
+import QbtcpClient from '../integrations/qbtcp/QbtcpClient';
+import type { IRosterAddResult, IRosterAmendment } from '../integrations/qbtcp/QbtcpClient';
 import useConnectedRuntime, { ICredentialRepair } from './useConnectedRuntime';
 import { connectionTimeline } from './ConnectionTimeline';
 import type { GameWriter } from '../director-link/GameWriter';
@@ -203,7 +203,7 @@ export default function ScoringScreen(props: {
   const live = useMemo(() => {
     if (!record.connected || !connection || !connectionBelongsTo(connection, record)) return null;
     return {
-      client: new FruityServerClient(connection.baseUrl),
+      client: new QbtcpClient(connection.baseUrl),
       identity: {
         roomId: connection.roomId,
         token: connection.roomToken,
@@ -244,7 +244,7 @@ export default function ScoringScreen(props: {
   const runtime = useConnectedRuntime({
     // A file game still constructs a runtime, pointed at a client it never calls, because hooks may
     // not be conditional. `enabled` is what actually decides whether anything is polled.
-    client: live?.client ?? new FruityServerClient(''),
+    client: live?.client ?? new QbtcpClient(''),
     identity: live?.identity ?? { roomId: '', token: '' },
     credentials: live?.credentials ?? { sessionId: '', token: '' },
     scheduledMatchId: record.package.scheduledMatchId,
@@ -736,7 +736,7 @@ export default function ScoringScreen(props: {
  * asked for, because only the code is what expired.
  */
 function RepairConnectionDialog(props: {
-  client: FruityServerClient;
+  client: QbtcpClient;
   roomId: string;
   roomName: string;
   onRepaired: (roomToken: string) => void;

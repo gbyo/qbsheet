@@ -49,11 +49,7 @@ import useGameEvents from './useGameEvents';
 import { IGameSessionHistory, loadGame } from './GameSession';
 import { readScorerRecovery, scorerRecoveryIdentity } from './ScorerRecovery';
 import { IQbsheetBackup } from './QBSheetBackup';
-import type {
-  IRosterAddResult,
-  IRosterAmendment,
-  ISessionRecovery,
-} from '../integrations/fruity/FruityServerClient';
+import type { IRosterAddResult, IRosterAmendment, ISessionRecovery } from '../integrations/qbtcp/QbtcpClient';
 
 export interface IScorerHostProps {
   /** The session or emergency game id. Also what the saved game is filed under. */

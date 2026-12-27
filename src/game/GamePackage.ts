@@ -114,7 +114,7 @@ export interface IGamePackageTeam extends ITeamRoster {
 export interface IGamePackage {
   format: typeof gamePackageFormat;
   version: number;
-  /** Optional on legacy files; new Fruity exports identify the canonical QBSheet producer. */
+  /** Optional on legacy files; newer files identify the canonical QBSheet producer. */
   producer?: typeof gamePackageProducer;
   tournament: IGamePackageTournament;
   /**

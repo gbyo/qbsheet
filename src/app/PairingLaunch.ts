@@ -45,7 +45,7 @@
  * path routes, no application state in the URL, and a reload after the fragment has been consumed is
  * the ordinary QBSheet address. See the note at the top of `App`.
  */
-import { normalizeBaseUrl } from '../integrations/fruity/FruityServerClient';
+import { normalizeBaseUrl } from '../integrations/qbtcp/QbtcpClient';
 
 /** The standardised fragment namespace. Product-neutral: it names the protocol, not the scoresheet. */
 export const pairingLaunchNamespace = 'qbtcp-pair';

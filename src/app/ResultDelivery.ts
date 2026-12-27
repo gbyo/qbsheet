@@ -5,9 +5,9 @@
  * submission semantics. Both use the normalizer below, and both persist through the same bounded
  * ledger updater. The retry service additionally owns the private device-only capability store.
  */
-import FruityServerClient from '../integrations/fruity/FruityServerClient';
-import { deliverFinalResult } from '../integrations/fruity/FruityResultDestination';
-import type { IFinalDelivery } from '../integrations/fruity/FruityResultDestination';
+import QbtcpClient from '../integrations/qbtcp/QbtcpClient';
+import { deliverFinalResult } from '../integrations/qbtcp/QbtcpResultDestination';
+import type { IFinalDelivery } from '../integrations/qbtcp/QbtcpResultDestination';
 import {
   GameStore,
   IServerDeliveryLedger,
@@ -139,8 +139,7 @@ export class ResultDeliveryService {
   constructor(
     private store: GameStore,
     private capabilities: ResultDeliveryCapabilityStore,
-    private makeClient: (baseUrl: string) => FruityServerClient = (baseUrl) =>
-      new FruityServerClient(baseUrl),
+    private makeClient: (baseUrl: string) => QbtcpClient = (baseUrl) => new QbtcpClient(baseUrl),
   ) {}
 
   remember(recordId: string, capability: IResultDeliveryCapability, completedAt: string): boolean {

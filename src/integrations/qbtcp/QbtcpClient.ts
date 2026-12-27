@@ -255,7 +255,7 @@ export function localNetworkFetchInit(baseUrl: string): { targetAddressSpace?: '
   }
 }
 
-export default class FruityServerClient {
+export default class QbtcpClient {
   /**
    * Which surface this client is having its conversation on.
    *

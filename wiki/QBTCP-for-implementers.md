@@ -15,7 +15,7 @@ name says what the protocol controls, which is a quiz bowl tournament. QBTCP run
 HTTP. An implementation opens no socket of its own. It defines no framing, no retransmission, and no
 congestion control.
 
-QBTCP is also not the API of one product. QBSheet is one scoresheet. Fruity is one tournament
+QBTCP is also not the API of one product. QBSheet is one scoresheet. Director is one tournament
 control implementation. Neither owns the protocol. You can implement QBTCP without a read of either
 codebase.
 

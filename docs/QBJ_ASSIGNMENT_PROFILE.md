@@ -229,7 +229,7 @@ to `Tournament` would imply that the block describes the whole event, which `rou
 
 Two compatibility facts apply to the reference parser:
 
-1. **Unknown keys survive it.** Fruity's `snakeCaseToCamelCase` converts only an explicit table of
+1. **Unknown keys survive it.** A YellowFruit-style `snakeCaseToCamelCase` converts only an explicit table of
    known QBJ key names, and it deletes the snake-case originals. It leaves a key that it does not
    recognise untouched, so `_qbtcp` arrives intact.
 
@@ -275,12 +275,12 @@ Selection rules:
   only when it can reconstruct the match faithfully from standard QBJ. Otherwise it reports the limit
   instead of a partial restore.
 
-The normal Fruity workflow still exports one assignment file per game. Whole-tournament support serves
+The normal workflow still exports one assignment file per game. Whole-tournament support serves
 interoperability. It is not a recommendation to give every room the entire schedule.
 
 ## Graceful degradation
 
-Generic QBJ will lack things that Fruity always provides. Each gap has a defined behaviour, and none
+Generic QBJ will lack things that an assignment always provides. Each gap has a defined behaviour, and none
 of the behaviours is a guess.
 
 | Missing | Behaviour |

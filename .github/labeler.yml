@@ -10,7 +10,6 @@
       - any-glob-to-any-file:
           - "src/scoring/**"
           - "src/game/**"
-          - "src/core/**"
 
 "area: practice":
   - changed-files:

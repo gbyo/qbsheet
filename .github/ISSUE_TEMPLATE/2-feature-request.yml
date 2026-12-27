@@ -8,9 +8,8 @@ body:
         The most useful requests describe what a scorekeeper was trying to do in a room and what got in
         the way, rather than a specific control to add.
 
-        Two things to check first: a change to the **QBTCP protocol or the QBJ profile** should use the
-        *Protocol or format change* form instead, and desktop statkeeping, Match Plan, Tournament
-        Control, and reports belong in [`gbyo/fruity`](https://github.com/gbyo/fruity/issues).
+        A change to the **QBTCP protocol or the QBJ profile** should use the *Protocol or format change*
+        form instead.
 
   - type: dropdown
     id: area

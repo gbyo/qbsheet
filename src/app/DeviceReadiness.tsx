@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import FruityServerClient, { normalizeBaseUrl } from '../integrations/fruity/FruityServerClient';
+import QbtcpClient, { normalizeBaseUrl } from '../integrations/qbtcp/QbtcpClient';
 import { buildLabel } from '../pwa/BuildVersion';
 import { IWorkerBuild, serviceWorkerBuild } from '../pwa/AppUpdate';
 import { useAppUpdate } from '../pwa/useAppUpdate';
@@ -492,7 +492,7 @@ export default function DeviceReadiness(props: {
     }
 
     setServerTest({ kind: 'testing' });
-    const client = new FruityServerClient(normalized.value);
+    const client = new QbtcpClient(normalized.value);
     try {
       // The client discovers on its first call, exactly as it does for a live room, so the protocol
       // this reports is the one a scorekeeper would actually get at this address.

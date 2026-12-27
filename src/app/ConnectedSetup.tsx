@@ -13,7 +13,7 @@
  */
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import BrandLogo from '../BrandLogo';
-import FruityServerClient from '../integrations/fruity/FruityServerClient';
+import QbtcpClient from '../integrations/qbtcp/QbtcpClient';
 import { IControlConnection, exchangePairingCode, openControl } from './ControlPairing';
 import { IPairedRoom } from './ConnectedSession';
 import { IPairingLaunchIntent } from './PairingLaunch';
@@ -31,7 +31,7 @@ type Stage =
   | { kind: 'launch'; intent: IPairingLaunchIntent }
   | {
       kind: 'pair';
-      client: FruityServerClient;
+      client: QbtcpClient;
       tournamentName: string;
       rooms: IControlConnection['rooms'];
       roomsError?: string;

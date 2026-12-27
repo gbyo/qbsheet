@@ -21,7 +21,7 @@
  * # Credentials are types here and nothing else
  *
  * A room token and a session token are strings this file names. They are never rendered, never
- * logged, and never put in a URL; see `FruityServerClient` for the rule and `PortableQbj` for the
+ * logged, and never put in a URL; see `QbtcpClient` for the rule and `PortableQbj` for the
  * boundary that keeps them out of anything that leaves the device.
  */
 import { IGameDefinition } from '../../game/GameDefinition';

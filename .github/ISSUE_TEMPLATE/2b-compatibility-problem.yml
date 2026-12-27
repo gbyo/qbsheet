@@ -27,8 +27,7 @@ body:
     attributes:
       label: What is QBSheet interacting with?
       options:
-        - Fruity
-        - yellowfruit-link
+        - QBSheet Director
         - Another QBTCP implementation
         - Another QBJ producer
         - Another QBJ consumer
@@ -86,7 +85,7 @@ body:
     id: other-version
     attributes:
       label: Other application and version
-      placeholder: Fruity 0.x / yellowfruit-link commit abc1234 / custom implementation
+      placeholder: QBSheet Director 0.1.0 / custom implementation
     validations:
       required: true
 

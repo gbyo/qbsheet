@@ -171,7 +171,7 @@ import { extraTimeoutsGranted, substitutionAllowed } from '../scoring/ProcedureE
 import removeOvertime, { overtimeQuestionNumbers, overtimeRemovalNote } from '../scoring/overtimeCorrection';
 import { canonicalSideForDisplay, displaySideForCanonical, mapSides } from './DisplaySideMapping';
 import useDisplaySideMapping from './useDisplaySideMapping';
-import type { IRosterAddResult } from '../integrations/fruity/FruityServerClient';
+import type { IRosterAddResult } from '../integrations/qbtcp/QbtcpClient';
 
 export type { IScorerAlert, IScorerRecoveryStatus } from './ConnectionStatus';
 

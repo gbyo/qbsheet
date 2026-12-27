@@ -14,12 +14,12 @@ import { IGameDefinition } from '../game/GameDefinition';
 import { gamePackageMatchup } from '../game/GamePackage';
 import deriveGame from '../scoring/deriveGame';
 import ControlIcon from '../scorer/ControlIcon';
-import FruityServerClient, {
+import QbtcpClient, {
   ApiResult,
   INormalizedAssignment,
   IRoomIdentity,
   ISessionCredentials,
-} from '../integrations/fruity/FruityServerClient';
+} from '../integrations/qbtcp/QbtcpClient';
 import { IPairedRoom } from './ConnectedSession';
 import { assignmentPollIntervalMs, forbiddenIn } from './useConnectedRuntime';
 import { connectionTimeline } from './ConnectionTimeline';
@@ -260,7 +260,7 @@ export default function ConnectedRoom(props: {
   const startGeneration = useRef(0);
   const approvedProcedureAssignmentKey = useRef<string | null>(null);
 
-  const client = useMemo(() => new FruityServerClient(pairedRoom.baseUrl), [pairedRoom.baseUrl]);
+  const client = useMemo(() => new QbtcpClient(pairedRoom.baseUrl), [pairedRoom.baseUrl]);
   const identity = useMemo(() => identityFor(pairedRoom, operatorName), [pairedRoom, operatorName]);
 
   const loadAssignmentFromServer = useCallback(async () => {
@@ -835,7 +835,7 @@ function RoomPairingRepair(props: {
     setError('');
     try {
       const result = await exchangePairingCode(
-        new FruityServerClient(room.baseUrl),
+        new QbtcpClient(room.baseUrl),
         code,
         room.roomId,
         room.deviceId,

@@ -27,13 +27,12 @@ Extra suites, if they apply:
 - [ ] `npm run test:browser` — scorer UI or app shell changed
 - [ ] `npm run test:property` and `npm run test:state-space` — anything in `src/scoring/` changed
 - [ ] `npm run test:mutation` — `canApplyScoreEvent.ts`, `questionCorrection.ts`, or `bonusOptions.ts` changed
-- [ ] `npm run build:core` — the core barrel or something it exports changed
 
 ## Boundaries touched
 
 <!-- Tick what applies. These are the three things a downstream implementation can break on. -->
 
-- [ ] **Core export surface** (`src/core/index.ts`) — still free of React, DOM, and persistence imports, so Fruity runs the same engine
+- [ ] **Scoring engine** (`src/scoring/`, `src/qbj/`) — still free of React, DOM, and persistence imports
 - [ ] **Portable file contents** — still no room token, session token, pairing code, device id, server address, or recovery journal in any QBJ this writes
 - [ ] **Wire surface** (QBTCP) — see the section below
 - [ ] None of the above
@@ -58,7 +57,6 @@ Extra suites, if they apply:
 - [ ] No existing wire field is renamed — legacy names are opaque strings deployed clients still read
 - [ ] `/api/v1` aliases still resolve to the same behavior, with no independent implementation
 - [ ] Implementable from the spec alone, without reading this repository
-- [ ] The matching [`gbyo/fruity`](https://github.com/gbyo/fruity) PR is open and linked here
 
 ## Screenshots
 

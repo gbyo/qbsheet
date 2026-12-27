@@ -38,7 +38,7 @@ import {
   unresolvedQbtcpRoutes,
   unsupportedQbtcpRoutes,
 } from '../../qbtcp/QbtcpRoutes';
-import { assignmentToGamePackage, qbtcpAssignmentToDefinition } from './FruityGameSource';
+import { assignmentToGamePackage, qbtcpAssignmentToDefinition } from './QbtcpGameSource';
 import {
   ApiResult,
   AssignmentState,

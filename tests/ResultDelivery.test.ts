@@ -10,9 +10,9 @@ import {
   IResultDeliveryCapabilityStorage,
   ResultDeliveryCapabilityStore,
 } from '../src/app/ResultDeliveryCapability';
-import FruityServerClient from '../src/integrations/fruity/FruityServerClient';
-import { classifyFinalDelivery } from '../src/integrations/fruity/FruityResultDestination';
-import { readResultReceipt } from '../src/integrations/fruity/ProtocolAdapters';
+import QbtcpClient from '../src/integrations/qbtcp/QbtcpClient';
+import { classifyFinalDelivery } from '../src/integrations/qbtcp/QbtcpResultDestination';
+import { readResultReceipt } from '../src/integrations/qbtcp/ProtocolAdapters';
 import { validPackage } from './packages';
 import { buildDiagnostics, findLeaks } from '../src/app/Diagnostics';
 
@@ -38,8 +38,8 @@ class RefusingStorage extends MemoryStorage {
   }
 }
 
-function fakeClient(postFinal: (...args: never[]) => Promise<unknown>): FruityServerClient {
-  return { postFinal } as unknown as FruityServerClient;
+function fakeClient(postFinal: (...args: never[]) => Promise<unknown>): QbtcpClient {
+  return { postFinal } as unknown as QbtcpClient;
 }
 
 async function completedStore(): Promise<{ store: GameStore; record: IStoredGameRecord }> {

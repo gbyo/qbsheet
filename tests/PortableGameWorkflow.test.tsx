@@ -8,7 +8,7 @@ import { defineManualGame } from '../src/game/ManualGame';
 import { manualDraftStorageKey } from '../src/app/ManualGameDraft';
 import ConnectedSetup from '../src/app/ConnectedSetup';
 import PortableGameReview from '../src/app/PortableGameReview';
-import FruityServerClient from '../src/integrations/fruity/FruityServerClient';
+import QbtcpClient from '../src/integrations/qbtcp/QbtcpClient';
 import { portableInput } from './portableSetupFixtures';
 
 const scanner = vi.hoisted(() => ({ decoded: undefined as undefined | ((text: string) => string | null) }));
@@ -95,7 +95,7 @@ test('Edit opens the existing editor populated with the scan and only then saves
 test('ConnectedSetup preserves address, selected room, pairing code, stage and error after canceling a package review', async () => {
   const onPaired = vi.fn(),
     onPairingLaunch = vi.fn();
-  const client = new FruityServerClient('http://control.example');
+  const client = new QbtcpClient('http://control.example');
   const join = vi.spyOn(client, 'join').mockRejectedValue(new Error('offline'));
   render(
     <ConnectedSetup

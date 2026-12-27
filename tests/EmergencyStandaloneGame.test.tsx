@@ -116,6 +116,8 @@ async function startGame(): Promise<void> {
       setTimeout(resolve, claimResponseTimeoutMs + 50);
     });
   });
+  // The scoresheet is its own file, so it can arrive after the claim has settled.
+  await waitFor(() => expect(document.querySelector('.scorer')).not.toBeNull());
 }
 
 /** Stop the game where it is, so the review screen is reached from a real terminal event. */

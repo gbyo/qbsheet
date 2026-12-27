@@ -335,7 +335,7 @@ describe('what the header says', () => {
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ninety Six Invitational');
     expect(screen.getByText(/Round 4/).textContent).toContain('Room 204');
-    expect(document.body.textContent).not.toMatch(/YellowFruit|MODAQ|Fruity/);
+    expect(document.body.textContent).not.toMatch(/YellowFruit|MODAQ/);
   });
 
   // The round arrives already named, from Round.displayName(). A header that adds "Round" itself

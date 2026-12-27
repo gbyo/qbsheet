@@ -121,6 +121,8 @@ async function startGame(): Promise<void> {
       setTimeout(resolve, claimResponseTimeoutMs + 50);
     });
   });
+  // The scoresheet is its own file, so it can arrive after the claim has settled.
+  await waitFor(() => expect(document.querySelector('.scorer')).not.toBeNull());
 }
 
 async function createGame(values: ISetupValues = {}): Promise<void> {

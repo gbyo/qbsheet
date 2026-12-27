@@ -226,6 +226,11 @@ describe('the Rust crates are independent, except where Cargo says otherwise', (
     expect(affected(['crates/qbtcp-server/src/main.rs'])).toEqual(['rust-director', 'rust-qbtcp']);
   });
 
+  it('runs only the Director V2 crates for a change to one of them', () => {
+    expect(affected(['crates/qb-engine/src/plan.rs'])).toEqual(['rust-hub']);
+    expect(affected(['crates/Cargo.lock'])).toEqual(['rust-hub']);
+  });
+
   it('runs the Director crate for a qblive-server change, because it path-depends on it', () => {
     // apps/director/src-tauri/Cargo.toml: qblive-server = { path = "../../../crates/qblive-server" }
     expect(affected(['crates/qblive-server/src/lib.rs'])).toEqual(['rust-director']);

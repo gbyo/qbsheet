@@ -40,7 +40,7 @@ moving an unfinished game between devices. It contains no credentials and restor
 
 **Snapshot** — The current game state, sent to the server. Each snapshot replaces the last one.
 
-**Tournament control software** — The software that owns the schedule and collects the results. Fruity
+**Tournament control software** — The software that owns the schedule and collects the results. Director
 is one such program.
 
 **Warning** — A message worth a look, which does not stop a result. Compare with a blocker.

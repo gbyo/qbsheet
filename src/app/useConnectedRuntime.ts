@@ -50,7 +50,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RoomConnectionState } from './ConnectionState';
 import { IScorerAlert } from '../scorer/ConnectionStatus';
-import FruityServerClient, {
+import QbtcpClient, {
   ApiResult,
   HelpClearResult,
   HelpReadResult,
@@ -61,9 +61,9 @@ import FruityServerClient, {
   ISessionCredentials,
   IWriterConflict,
   readWriterConflict,
-} from '../integrations/fruity/FruityServerClient';
-import { deliverFinalResult, ProgressSender } from '../integrations/fruity/FruityResultDestination';
-import type { IFinalDelivery } from '../integrations/fruity/FruityResultDestination';
+} from '../integrations/qbtcp/QbtcpClient';
+import { deliverFinalResult, ProgressSender } from '../integrations/qbtcp/QbtcpResultDestination';
+import type { IFinalDelivery } from '../integrations/qbtcp/QbtcpResultDestination';
 import {
   ControlRequestState,
   HelpRequestCategory,
@@ -84,7 +84,7 @@ export interface ICredentialRepair {
 }
 
 export interface IConnectedRuntimeInput {
-  client: FruityServerClient;
+  client: QbtcpClient;
   identity: IRoomIdentity;
   credentials: ISessionCredentials;
   /** The scheduled game this room is scoring, so a reassignment is detectable and a reopen is possible. */

@@ -5,9 +5,9 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { connectionVersion, readConnection, writeConnection } from '../src/app/ConnectedSession';
 import useConnectedRuntime, { assignmentPollIntervalMs } from '../src/app/useConnectedRuntime';
-import FruityServerClient, { INormalizedAssignment } from '../src/integrations/fruity/FruityServerClient';
-import { progressIntervalMs } from '../src/integrations/fruity/FruityResultDestination';
-import type { IFinalDelivery } from '../src/integrations/fruity/FruityResultDestination';
+import QbtcpClient, { INormalizedAssignment } from '../src/integrations/qbtcp/QbtcpClient';
+import { progressIntervalMs } from '../src/integrations/qbtcp/QbtcpResultDestination';
+import type { IFinalDelivery } from '../src/integrations/qbtcp/QbtcpResultDestination';
 import { HelpRequestCategory, IHelpRequestSummary } from '../src/app/HelpRequests';
 
 class TestStorage {
@@ -82,7 +82,7 @@ describe('connected room durability', () => {
         snapshots.push(qbj);
         return { ok: true as const, value: {} };
       }),
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
 
     const hook = renderHook(() =>
       useConnectedRuntime({
@@ -132,7 +132,7 @@ describe('connected room durability', () => {
         sequences.push(sequence);
         return { ok: true as const, value: {} };
       }),
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
 
     const room = (progressSequence?: number) =>
       renderHook(() =>
@@ -180,7 +180,7 @@ describe('connected room durability', () => {
         sequences.push(sequence);
         return { ok: true as const, value: {} };
       }),
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
 
     const hook = renderHook(() =>
       useConnectedRuntime({
@@ -224,7 +224,7 @@ describe('connected room durability', () => {
       ensureDiscovered: vi.fn(async () => null),
       assignment: vi.fn(async () => ({ ok: true as const, value: assignmentWithNothingToPlay })),
       putSnapshot,
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
 
     const hook = renderHook(() =>
       useConnectedRuntime({
@@ -282,7 +282,7 @@ describe('connected room durability', () => {
         payload: { can_take_over: true },
       })),
       postFinal,
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
 
     const hook = renderHook(() =>
       useConnectedRuntime({
@@ -328,7 +328,7 @@ describe('connected room durability', () => {
         snapshots.push(qbj);
         return { ok: true as const, value: { accepted: true } };
       }),
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
 
     let scored = false;
     const hook = renderHook(() => {
@@ -386,7 +386,7 @@ describe('connected room durability', () => {
         value: { sessionId: 'session-1', token: 'session-token' },
       })),
       postFinal,
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
 
     let armed = false;
     let submitted: Promise<IFinalDelivery> | null = null;
@@ -439,7 +439,7 @@ describe('connected room durability', () => {
       ensureDiscovered: vi.fn(async () => null),
       assignment: vi.fn(async () => ({ ok: true as const, value: assignmentWithNothingToPlay })),
       postFinal: vi.fn(async () => ({ ok: false as const, error: 'Could not reach tournament control.' })),
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
 
     const hook = renderHook(() =>
       useConnectedRuntime({
@@ -477,7 +477,7 @@ describe('connected room durability', () => {
       requestHelp,
       readHelp,
       cancelHelp,
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
     const hook = renderHook(() =>
       useConnectedRuntime({
         client,
@@ -538,7 +538,7 @@ describe('connected room durability', () => {
         openHelp ? { kind: 'outstanding' as const, request: openHelp } : { kind: 'idle' as const },
       ),
       cancelHelp: vi.fn(async () => ({ kind: 'cleared' as const })),
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
     const hook = renderHook(() =>
       useConnectedRuntime({
         client,
@@ -581,7 +581,7 @@ describe('connected room durability', () => {
         kind: 'unsupported' as const,
         error: 'This older server has no DELETE route.',
       })),
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
     const hook = renderHook(() =>
       useConnectedRuntime({
         client,
@@ -614,7 +614,7 @@ describe('connected room durability', () => {
         error: 'This tournament connection does not support remote control requests.',
       })),
       cancelHelp: vi.fn(async () => ({ kind: 'unsupported' as const, error: 'Unsupported.' })),
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
     const hook = renderHook(() =>
       useConnectedRuntime({
         client,
@@ -649,7 +649,7 @@ describe('connected room durability', () => {
       })),
       readHelp: vi.fn(async () => ({ kind: 'idle' as const })),
       cancelHelp: vi.fn(async () => ({ kind: 'cleared' as const })),
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
     const hook = renderHook(() =>
       useConnectedRuntime({
         client,
@@ -683,7 +683,7 @@ describe('connected room durability', () => {
       })),
       readHelp: vi.fn(async () => ({ kind: 'idle' as const })),
       cancelHelp: vi.fn(async () => ({ kind: 'cleared' as const })),
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
     const hook = renderHook(() =>
       useConnectedRuntime({
         client,

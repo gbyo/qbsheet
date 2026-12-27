@@ -80,9 +80,8 @@ The application is fully usable with a QBJ file and no server at all. Open a gam
 
 ## Test the connected path locally
 
-1. Start the Local Tournament Server in Fruity.
-2. Add the Vite address to the QBSheet origin setting of that server.
-3. Type the local network address of the server in the scoresheet.
+1. Start a tournament in Director. It already accepts the Vite address, `http://localhost:5173`.
+2. Type the address that Director shows in the scoresheet.
 
 The origin allowlist covers CORS only. A room credential and a session credential still authenticate
 every room operation.
@@ -96,18 +95,6 @@ Keep these constraints. They are features, not current limits.
 - The assets must work at the root of a domain, below a repository path, and from a local directory.
 - The application must stay usable when storage is unavailable. It then says that storage is not
   durable.
-
-## Use the core package in other software
-
-The repository also publishes a browser-independent core. Fruity consumes it as a Git dependency, so
-the desktop application and the browser application run the same scoring engine.
-
-```sh
-npm run build:core
-```
-
-The entry point is `src/core/index.ts`. It must stay free of React imports, DOM imports, and
-persistence imports.
 
 ## Related pages
 

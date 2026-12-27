@@ -22,15 +22,12 @@
  * `exchangePairingCode` takes the short code, spends it, and returns a room capability. It is not
  * stored, not returned, not logged and not attached to the result. See `PairingLaunch`.
  */
-import FruityServerClient, {
-  IRoomListEntry,
-  normalizeBaseUrl,
-} from '../integrations/fruity/FruityServerClient';
+import QbtcpClient, { IRoomListEntry, normalizeBaseUrl } from '../integrations/qbtcp/QbtcpClient';
 import { IPairedRoom, newDeviceId } from './ConnectedSession';
 
 /** A tournament-control server that has answered, been checked, and named itself. */
 export interface IControlConnection {
-  client: FruityServerClient;
+  client: QbtcpClient;
   tournamentName: string;
   /** Empty when the server offers no room picker, which is not an error. */
   rooms: IRoomListEntry[];
@@ -66,7 +63,7 @@ export async function openControl(address: string): Promise<ControlOpenResult> {
   const normalized = normalizeBaseUrl(address);
   if (!normalized.ok) return { ok: false, error: normalized.error, unreachable: false };
 
-  const client = new FruityServerClient(normalized.value);
+  const client = new QbtcpClient(normalized.value);
   const verified = await client.verify();
   if (!verified.ok) {
     return {
@@ -122,7 +119,7 @@ export type PairingExchangeResult = { ok: true; value: IPairedRoom } | { ok: fal
  * room a code actually opened, and a launch link's `room` is a request rather than an answer.
  */
 export async function exchangePairingCode(
-  client: FruityServerClient,
+  client: QbtcpClient,
   code: string,
   roomId: string | undefined,
   existingDeviceId?: string,

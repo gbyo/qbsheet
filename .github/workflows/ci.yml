@@ -57,6 +57,7 @@ jobs:
       rust-director: ${{ steps.impact.outputs.rust-director }}
       rust-tournament-store: ${{ steps.impact.outputs.rust-tournament-store }}
       rust-qbtcp: ${{ steps.impact.outputs.rust-qbtcp }}
+      rust-hub: ${{ steps.impact.outputs.rust-hub }}
       docs-only: ${{ steps.impact.outputs.docs-only }}
       affected: ${{ steps.impact.outputs.affected }}
       file-count: ${{ steps.impact.outputs.file-count }}
@@ -486,6 +487,40 @@ jobs:
         working-directory: crates/qbtcp-server
         run: cargo test --all-targets --all-features
 
+  rust-hub:
+    name: Rust - Director V2
+    needs: changes
+    if: needs.changes.outputs.rust-hub == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies and target
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crates/target
+          key: ${{ runner.os }}-cargo-hub-${{ hashFiles('crates/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-hub-
+
+      - name: Run Rust tests
+        working-directory: crates
+        run: cargo test --workspace
+
+      - name: Check the generated TypeScript types
+        working-directory: crates
+        run: cargo test -p qb-hub --features types --test types
+
   # -----------------------------------------------------------------------------------------------
   # The aggregate status check.
   #
@@ -507,6 +542,7 @@ jobs:
       - rust-director
       - rust-tournament-store
       - rust-qbtcp
+      - rust-hub
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -48,5 +48,5 @@ QBTCP.
 ## Licence
 
 QBSheet is available under the GNU Affero General Public Licence, version 3 or later. QBSheet comes
-from the first-party scorer in YellowFruit and Fruity. The `NOTICE.md` file in the repository
+from the first-party scorer in YellowFruit. The `NOTICE.md` file in the repository
 records that history.

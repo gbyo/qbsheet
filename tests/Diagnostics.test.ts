@@ -21,7 +21,7 @@ import { ConnectionTimeline } from '../src/app/ConnectionTimeline';
 import { ErrorLog } from '../src/app/ErrorLog';
 import { HelpRequestCategory } from '../src/app/HelpRequests';
 import useConnectedRuntime from '../src/app/useConnectedRuntime';
-import FruityServerClient from '../src/integrations/fruity/FruityServerClient';
+import QbtcpClient from '../src/integrations/qbtcp/QbtcpClient';
 
 const at = new Date('2026-04-11T14:32:07.000Z');
 
@@ -156,7 +156,7 @@ describe('what the bundle contains', () => {
           request: { id: 'help-privacy', category, message },
         };
       },
-    } as unknown as FruityServerClient;
+    } as unknown as QbtcpClient;
     const hook = renderHook(() =>
       useConnectedRuntime({
         client,
