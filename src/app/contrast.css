@@ -155,7 +155,7 @@
   .arcade-primary,
   .arcade-pad-key,
   .arcade-board,
-  /* The homepage promotion for the same arcade. Its ground is a gradient, which is one of the first
+  /* The waiting-room promotion for the same arcade. Its ground is a gradient, which is one of the first
      things Forced Colors discards, so the edge is all it has left. */
   .arcade-promo {
     border: 1px solid CanvasText;

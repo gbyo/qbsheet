@@ -20,27 +20,23 @@ document is mostly a list of the ways they are kept that way.
 
 Two entry points, one arcade.
 
-A small promotional banner — **Want a break?** — is the casual door, and it appears on the two
-screens where somebody has time on their hands. `ArcadePromo.tsx` is the banner and the one key it
-remembers; the two hosts decide when it is offered:
+A small promotional banner — **Want a break?** — is the casual door, and it appears on the one screen
+where somebody has time on their hands: a paired room waiting for its next game. `ArcadePromo.tsx` is
+the banner and the one key it remembers; `ConnectedRoom.tsx` decides when it is offered, which is
+when there is nothing to resume, nothing startable, no connection problem on screen, and tournament
+control is either silent or holding the room.
 
-| Screen              | Offered when                                                                                                                       |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `WelcomeScreen.tsx` | there is no unfinished game                                                                                                        |
-| `ConnectedRoom.tsx` | nothing to resume, nothing startable, no connection problem on screen, and tournament control is either silent or holding the room |
+An animated advertisement must never sit beside a Resume button, a startable assignment, or a message
+the room has to read. It goes _under_ the assignment card, because what that room is watching is the
+state of its next game. The homepage does not offer the arcade at all.
 
-Both conditions say the same thing: an animated advertisement must never sit beside a Resume button,
-a startable assignment, or a message the room has to read. On the homepage it goes above Start
-scoring; in a room it goes _under_ the assignment card, because what that room is watching is the
-state of its next game.
-
-Each host holds `arcadeOpen` and renders `ArcadeLauncher` itself, outside the condition. That is not
+The room holds `arcadeOpen` and renders `ArcadeLauncher` itself, outside the condition. That is not
 tidiness: a room polls, and an assignment arriving while somebody is mid-game would otherwise unmount
 the banner and take the arcade down with it.
 
 It is dismissible, under `qbsheet.arcade-promo.dismissed.v1` — versioned so a later promotion can
-decide to be seen again. Dismissing it hides the banner on both screens and nothing else; the arcade
-itself is unaffected.
+decide to be seen again. Dismissing it hides the banner and nothing else; the arcade itself is
+unaffected.
 
 The scoresheet's Game menu offers **Take a break…** through the same `dialog` state as every other
 infrequent action (see `scorerMenu.ts` and `Scorer.tsx`). That is the other door, for a scorekeeper

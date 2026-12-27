@@ -3,13 +3,13 @@
  *
  * # Where it appears, and where it must not
  *
- * Two idle screens show it: the homepage with nothing unfinished on it, and a paired room waiting
- * for its next assignment. Both are somebody with time on their hands. It is deliberately absent
- * from every screen that is not -- an unfinished game, a startable assignment, a room being told
- * something by tournament control -- because an animated advertisement beside a Resume button is the
- * application competing with the scorekeeper's actual problem.
+ * One idle screen shows it: a paired room waiting for its next assignment, which is somebody with
+ * time on their hands. It is deliberately absent from every screen that is not -- the homepage, an
+ * unfinished game, a startable assignment, a room being told something by tournament control --
+ * because an animated advertisement beside a Resume button is the application competing with the
+ * scorekeeper's actual problem.
  *
- * The hosts hold `ArcadeLauncher` rather than this component, which matters more than it looks: a
+ * The host holds `ArcadeLauncher` rather than this component, which matters more than it looks: a
  * room polls, and an assignment arriving while somebody is mid-game would otherwise unmount the
  * banner and take the arcade down with it.
  *
@@ -19,7 +19,7 @@
  * "no" to it has said it about a feature, not about a message, so the answer is kept the way the
  * other device preferences are kept -- one key, written once, read on every load -- rather than
  * queued, expired or re-offered. Nothing else in the application reads this: dismissing the promo
- * takes the banner off both screens and changes nothing about the arcade itself, which the
+ * takes the banner off that screen and changes nothing about the arcade itself, which the
  * scoresheet's Game menu still opens.
  *
  * # Why the key is versioned
