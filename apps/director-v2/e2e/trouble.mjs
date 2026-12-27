@@ -141,7 +141,7 @@ try {
   await director.getByRole('combobox').last().selectOption({ index: 1 });
   await shot(director, 'move-game');
   await director.getByRole('button', { name: 'Save', exact: true }).click();
-  await spare.getByText('The director moved this game to another room').waitFor();
+  await spare.getByText('This game is no longer in this room').waitFor();
   await shot(spare, 'moved-while-scoring');
   await button(spare, 'No buzz').click();
   await finish(spare);

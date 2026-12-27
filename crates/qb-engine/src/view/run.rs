@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{ordinal, setup::byes, side_names, team_name, Live, LiveDevice};
+use crate::command::Command;
 use crate::model::*;
 use crate::standings::table;
 
@@ -19,6 +20,8 @@ pub struct RunView {
     pub elsewhere: Vec<Elsewhere>,
     /// Devices asking to join a room that already has one.
     pub joining: Vec<Joining>,
+    /// Finished games that are not on the schedule.
+    pub strays: Vec<Ask>,
     pub notices: Vec<String>,
     pub finished: bool,
 }
@@ -48,9 +51,9 @@ pub struct RoundView {
     pub round: u32,
     pub stage: String,
     pub state: DayState,
-    /// How many tossups a game has, or `None` when the clock decides.
-    pub tossups: Option<u32>,
     pub games: Vec<RunGame>,
+    /// Rooms with no game this round, so one can be moved there.
+    pub free_rooms: Vec<Room>,
     pub byes: Vec<String>,
 }
 
@@ -65,6 +68,8 @@ pub enum GameState {
     /// Was playing; the device has gone quiet. The room is probably fine.
     NoContact,
     NeedsYou,
+    /// The director turned down or erased its score.
+    Again,
     Final,
     /// A team left, so nobody plays.
     Off,
@@ -84,6 +89,8 @@ pub struct RunGame {
     pub forfeit: bool,
     /// Tossups finished so far.
     pub question: Option<u32>,
+    /// How many tossups this game has, or `None` when the clock decides.
+    pub tossups: Option<u32>,
     /// Well behind the other rooms, so the next round may have to wait for this one.
     pub behind: bool,
     /// Only when the device has gone quiet. Milliseconds since 1970.
@@ -95,14 +102,19 @@ pub struct RunGame {
     pub ask: Option<Ask>,
 }
 
-/// A question about one game, with both answers ready.
+/// A question only a person can settle, with every answer ready to send.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct Ask {
-    pub reason: HoldReason,
     pub question: String,
-    pub accept: String,
-    pub keep: String,
+    pub choices: Vec<Choice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Choice {
+    pub label: String,
+    pub command: Command,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -161,7 +173,7 @@ fn round_state(t: &Tournament, live: &Live, round: u32) -> DayState {
         .games
         .iter()
         .filter(|g| g.round == round)
-        .any(|g| t.results.contains_key(&g.id) || live.games.contains_key(&g.id) || t.held.iter().any(|h| h.game == g.id));
+        .any(|g| t.results.contains_key(&g.id) || live.games.contains_key(&g.id) || t.begun.contains_key(&g.id) || t.held.iter().any(|h| h.game == g.id));
     if t.started.contains(&round) || any {
         return DayState::Playing;
     }
@@ -212,7 +224,7 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
             day.push(DayItem::Break { name: b.name.clone(), after_round: round, done });
         }
     }
-    let finished = last > 0 && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty();
+    let finished = last > 0 && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty() && t.strays.is_empty();
     RunView {
         name: t.name.clone(),
         day,
@@ -230,6 +242,7 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
                 room_name: t.room(d.room).map_or(String::new(), |r| r.name.clone()),
             })
             .collect(),
+        strays: t.strays.iter().map(|s| stray(t, s)).collect(),
         notices: live.notices.clone(),
         finished,
     }
@@ -250,7 +263,7 @@ fn round_view(t: &Tournament, live: &Live, round: u32) -> RoundView {
         },
         state: round_state(t, live, round),
         byes: byes(t, round),
-        tossups: (!t.rules.timed).then_some(t.rules.tossups),
+        free_rooms: t.rooms.iter().filter(|r| !shown.iter().any(|g| g.room == Some(r.id))).cloned().collect(),
         games: shown,
     }
 }
@@ -261,7 +274,7 @@ const BEHIND: u32 = 5;
 fn mark_behind(games: &mut [RunGame], tossups: u32) {
     let done = |g: &RunGame| match g.state {
         GameState::Off | GameState::Undecided => None,
-        GameState::Final | GameState::NeedsYou => Some(tossups),
+        GameState::Final | GameState::NeedsYou | GameState::Again => Some(g.tossups.unwrap_or(tossups)),
         _ => Some(g.question.unwrap_or(0)),
     };
     let mut all: Vec<u32> = games.iter().filter_map(done).collect();
@@ -277,7 +290,7 @@ fn mark_behind(games: &mut [RunGame], tossups: u32) {
 
 fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
     let result = t.results.get(&g.id);
-    let held = t.held.iter().find(|h| h.game == g.id);
+    let held: Vec<&Held> = t.held.iter().filter(|h| h.game == g.id).collect();
     let playing = live.games.get(&g.id);
     let device: Option<&LiveDevice> = live
         .devices
@@ -285,7 +298,8 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
         .filter(|d| Some(d.room) == g.room && !d.waiting)
         .max_by_key(|d| (d.connected, d.last_heard));
     let connected = device.is_some_and(|d| d.connected);
-    let state = if held.is_some() {
+    let rules = t.begun.get(&g.id).map_or(&t.rules, |b| &b.rules);
+    let state = if !held.is_empty() {
         GameState::NeedsYou
     } else if result.is_some() {
         GameState::Final
@@ -293,7 +307,9 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
         GameState::Off
     } else if t.sides(g).is_none() {
         GameState::Undecided
-    } else if playing.is_some() {
+    } else if t.again.contains(&g.id) {
+        GameState::Again
+    } else if playing.is_some() || t.begun.contains_key(&g.id) {
         if connected { GameState::Playing } else { GameState::NoContact }
     } else {
         GameState::Waiting
@@ -309,7 +325,8 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
             _ => String::new(),
         },
         state,
-        points: match (result, held, playing) {
+        points: match (result, held.last(), playing) {
+            _ if state == GameState::Again => None,
             (Some(r), _, _) if r.outcome == Outcome::Played => Some(r.points),
             (Some(_), _, _) => None,
             (_, Some(h), _) => Some(h.result.points),
@@ -319,11 +336,12 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
         winner: result.and_then(GameResult::winner),
         forfeit: result.is_some_and(|r| r.outcome != Outcome::Played),
         question: playing.map(|l| l.question).filter(|_| result.is_none()),
+        tossups: (!rules.timed).then_some(rules.tossups),
         behind: false,
         last_heard: device.filter(|d| !d.connected).and_then(|d| d.last_heard),
         device: connected,
         typed: result.is_some_and(|r| r.source == Source::Director),
-        ask: held.map(|h| ask(h, result, &names)),
+        ask: (!held.is_empty()).then(|| ask(&held, result, &names)),
         names,
     }
 }
@@ -334,28 +352,55 @@ fn score(points: [i32; 2]) -> String {
     format!("{}{between}{}", points[0], points[1]).replace('-', "−")
 }
 
-fn ask(held: &Held, current: Option<&GameResult>, names: &[String; 2]) -> Ask {
-    let new = score(held.result.points);
-    let old = current.map_or(String::new(), |r| match r.outcome {
+fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask {
+    let written = |r: &GameResult| match r.outcome {
         Outcome::Played => score(r.points),
         Outcome::FirstForfeits => format!("a forfeit by {}", names[0]),
         Outcome::SecondForfeits => format!("a forfeit by {}", names[1]),
-    });
-    let (question, accept, keep) = match held.reason {
-        HoldReason::Conflict => {
-            (format!("Two different scores arrived: {old} and {new}."), format!("Use {new}"), format!("Keep {old}"))
-        }
-        HoldReason::Tied => (format!("The room sent a tie, {new}."), "Accept the tie".into(), "Wait for a new score".into()),
-        HoldReason::LateChange => (
-            format!("The room corrected its score from {old} to {new}, but the brackets already used it."),
-            format!("Use {new}"),
-            format!("Keep {old}"),
-        ),
-        HoldReason::Protest => {
-            (format!("The room sent {new} with a protest that is not settled."), format!("Use {new}"), "Wait for a new score".into())
-        }
     };
-    Ask { reason: held.reason, question, accept, keep }
+    let game = held[0].game;
+    let take = |h: &Held, label: String| {
+        let log = match &h.result.source {
+            Source::Room { log } => Some(log.clone()),
+            Source::Director => None,
+        };
+        Choice { label, command: Command::SettleHeld { game, take: log } }
+    };
+    let none = |label: String| Choice { label, command: Command::SettleHeld { game, take: None } };
+    let keep = || none(current.map_or("Wait for a new score".into(), |r| format!("Keep {}", written(r))));
+    if let [one] = held {
+        let new = written(&one.result);
+        let old = current.map_or(String::new(), written);
+        let question = match one.reason {
+            HoldReason::Conflict => format!("Two different scores arrived: {old} and {new}."),
+            HoldReason::Tied => format!("The room sent a tie, {new}."),
+            HoldReason::LateChange => {
+                format!("The room corrected its score from {old} to {new}, but the brackets already used it.")
+            }
+            HoldReason::Protest => format!("The room sent {new} with a protest that is not settled."),
+        };
+        let accept = if one.reason == HoldReason::Tied { "Accept the tie".into() } else { format!("Use {new}") };
+        return Ask { question, choices: vec![take(one, accept), keep()] };
+    }
+    let mut scores: Vec<String> = current.into_iter().map(written).collect();
+    scores.extend(held.iter().map(|h| written(&h.result)));
+    let last = scores.pop().unwrap_or_default();
+    let mut choices: Vec<Choice> = held.iter().map(|h| take(h, format!("Use {}", written(&h.result)))).collect();
+    choices.push(keep());
+    let protest = if held.iter().any(|h| h.reason == HoldReason::Protest) { " One has a protest that is not settled." } else { "" };
+    Ask { question: format!("Different scores arrived: {} and {last}.{protest}", scores.join(", ")), choices }
+}
+
+fn stray(t: &Tournament, s: &Stray) -> Ask {
+    let [a, b] = &s.names;
+    let [x, y] = s.result.points.map(|p| p.to_string().replace('-', "−"));
+    let protest = if s.protest { " It has a protest that is not settled." } else { "" };
+    let place = |game| Command::PlaceStray { log: s.log.clone(), game };
+    let home = t.home_for(s).map(|(g, _)| Choice { label: format!("Use it for round {}", g.round), command: place(Some(g.id)) });
+    Ask {
+        question: format!("A room finished {a} {x}, {b} {y}, but that game is not on the schedule.{protest}"),
+        choices: home.into_iter().chain([Choice { label: "Leave it out".into(), command: place(None) }]).collect(),
+    }
 }
 
 fn next_step(t: &Tournament, live: &Live) -> Option<NextStep> {

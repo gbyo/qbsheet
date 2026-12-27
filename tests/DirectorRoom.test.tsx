@@ -86,11 +86,21 @@ describe('which game is next', () => {
     const record = recordOf(at(2));
     expect(newsAbout(undefined, record)).toBeNull();
     expect(newsAbout([at(1), at(2)], record)).toBeNull();
-    expect(newsAbout([at(1)], record)?.title).toMatch(/moved this game/);
+    expect(newsAbout([at(1)], record)?.title).toMatch(/no longer in this room/);
     expect(newsAbout([{ ...at(2), state: 'off' }], record)?.title).toMatch(/called this game off/);
     const scored: RoomGame[] = [{ ...at(2), state: 'accepted' }];
     expect(newsAbout(scored, record)?.title).toMatch(/already has a score/);
     expect(newsAbout(scored, { ...record, finalQbj: {} } as never)).toBeNull();
+  });
+  it('never opens a scoresheet for a game between other teams', () => {
+    const teams: RoomGame['teams'] = [
+      { id: 90, name: 'Newcomers', players: [] },
+      { id: 91, name: 'Others', players: [] },
+    ];
+    const old = recordOf(at(1));
+    const { now, mine, moved } = roomGames([at(1, { teams })], [old], TOURNAMENT, null);
+    expect([now?.id, mine.size, moved]).toEqual([1, 0, [old]]);
+    expect(newsAbout([at(1, { teams })], old)?.title).toMatch(/no longer in this room/);
   });
 });
 
@@ -148,6 +158,16 @@ describe('the room screen', () => {
     fireEvent.click(button('Fix round 1'));
     expect(props.onFix).toHaveBeenCalled();
   });
+  it('asks for another score when the director turned one down', () => {
+    const g = at(1, { state: 'again' });
+    const props = show({ games: [g, at(2)] }, { records: [recordOf(g, finished)] });
+    expect(screen.getByRole('heading', { name: 'Needs a new score' })).toBeInTheDocument();
+    expect(screen.getByText(/needs a new score\. Press Fix/)).toBeInTheDocument();
+    expect(screen.queryByText('Director has this result')).toBeNull();
+    expect(button('Start round 2')).toBeEnabled();
+    fireEvent.click(button('Fix round 1'));
+    expect(props.onFix).toHaveBeenCalled();
+  });
   it('carries on a game another device began, and says when Director cannot send it', async () => {
     const onCarryOn = vi.fn(async () => false);
     show({ games: [at(1, { begun: true })] }, { onCarryOn });
@@ -160,6 +180,13 @@ describe('the room screen', () => {
 });
 
 describe('carrying on from another device', () => {
+  it('keeps the rules the game began with', () => {
+    const changed = { ...room, rules: { ...room.rules, tossups: 24, power: 20 } };
+    const formatOf = (state: RoomState, g: RoomGame) =>
+      directorDefinition(TOURNAMENT, state, g, [['Ada'], ['Bo']])?.scorekeeperFormat;
+    expect(formatOf(changed, at(1, { rules: room.rules }))).toEqual(formatOf(room, at(1)));
+    expect(formatOf(changed, at(2))).not.toEqual(formatOf(room, at(2)));
+  });
   it('brings the scoring and everyone it names', () => {
     const event = (id: string, more: object) => ({ id, questionNumber: 1, ...more }) as unknown as ScoreEvent;
     const added = event('a', { type: 'roster-add', team: 'left', playerName: 'Late' });

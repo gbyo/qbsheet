@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::apply::next_id_after;
 use crate::{apply, decide, Command, Event, Refusal, Tournament};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,11 +65,14 @@ impl History {
         // Later work, such as a result from a room, must still make sense without this change.
         for later in self.records.iter().filter(|r| r.seq > target.seq && !self.cancelled().contains(&r.seq)) {
             for event in &later.events {
-                if let Event::ResultSet { game, .. } | Event::ResultHeld { held: crate::Held { game, .. } } = event {
+                if let Event::ResultSet { game, .. }
+                | Event::ResultHeld { held: crate::Held { game, .. } }
+                | Event::GameBegun { game, .. } = event
+                {
                     let teams = |t: &Tournament| t.game(*game).and_then(|g| t.sides(g));
                     if teams(&after) != teams(&self.state) {
                         return Err(Refusal::new(format!(
-                            "“{}” cannot be undone, because games have been played since.",
+                            "“{}” cannot be undone, because games have started since.",
                             target.label
                         )));
                     }
@@ -115,7 +119,9 @@ impl History {
 
 fn replay(records: &[Recorded]) -> Tournament {
     let cancelled: Vec<u64> = records.iter().filter_map(|r| r.undoes).collect();
-    replay_without(records, &cancelled)
+    let mut t = replay_without(records, &cancelled);
+    t.next_id = records.iter().flat_map(|r| &r.events).map(next_id_after).fold(t.next_id, u32::max);
+    t
 }
 
 fn replay_without(records: &[Recorded], cancelled: &[u64]) -> Tournament {
@@ -150,8 +156,11 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::EnterResult { game: id, .. } => format!("Score for {}", game(id)),
         Command::ClearResult { game: id, .. } => format!("Erase score for {}", game(id)),
         Command::RecordFinal { game: id, .. } => format!("Final from the room: {}", game(id)),
+        Command::RecordBegun { game: id, .. } => format!("Room started {}", game(id)),
         Command::RecordPlayers { team: id, .. } => format!("Players for {}", team(id)),
         Command::SettleHeld { game: id, .. } => format!("Decide {}", game(id)),
+        Command::PlaceStray { game: Some(id), .. } => format!("Use a score for {}", game(id)),
+        Command::PlaceStray { .. } => "Leave a score out".into(),
         Command::ConfirmBrackets { .. } => "Confirm brackets".into(),
         Command::BreakTie { .. } => "Break tie".into(),
         Command::MoveGame { game: id, .. } => format!("Move {}", game(id)),

@@ -11,26 +11,30 @@ use crate::plan::Shape;
 pub enum Command {
     Rename { name: String },
     /// A pasted list, one team per line.
-    AddTeams { text: String },
+    AddTeams { text: String, #[serde(default)] force: bool },
     SetTeam { team: TeamId, name: String, players: Vec<String> },
     /// The whole list in its new seed order.
-    OrderTeams { order: Vec<TeamId> },
+    OrderTeams { order: Vec<TeamId>, #[serde(default)] force: bool },
     /// Before play this deletes the team. Afterwards it leaves, and its remaining games are off.
     RemoveTeam { team: TeamId },
     SetRoomCount { count: u32 },
     RenameRoom { room: RoomId, name: String },
     SetRounds { count: u32 },
     SetRules { rules: Rules, #[serde(default)] force: bool },
-    ChoosePlan { shape: Shape },
+    ChoosePlan { shape: Shape, #[serde(default)] force: bool },
     /// `name: None` removes the break.
     SetBreak { after_round: u32, name: Option<String> },
     StartRound { round: u32 },
     EnterResult { game: GameId, points: [i32; 2], outcome: Outcome, #[serde(default)] force: bool },
     ClearResult { game: GameId, #[serde(default)] force: bool },
-    /// A finished game arriving from a room.
+    /// A room opened the scoresheet for a game.
+    RecordBegun { game: GameId, teams: [TeamId; 2], rules: Rules },
+    /// A finished game arriving from a room. `teams` is who the room says played.
     RecordFinal {
         game: GameId,
         log: String,
+        #[serde(default)]
+        teams: Option<[TeamId; 2]>,
         points: [i32; 2],
         tossups: Option<u32>,
         #[serde(default)]
@@ -39,8 +43,10 @@ pub enum Command {
     },
     /// Names typed in a room. They are added to the team, so the next room already has them.
     RecordPlayers { team: TeamId, players: Vec<String> },
-    /// Decide a result that is waiting: take the waiting one, or keep what was there.
-    SettleHeld { game: GameId, accept: bool },
+    /// Decide a game with scores waiting: take the one from this log, or none of them.
+    SettleHeld { game: GameId, take: Option<String> },
+    /// Count a stray for this game, or leave it out.
+    PlaceStray { log: String, game: Option<GameId> },
     ConfirmBrackets { stage: StageId, groups: Vec<Vec<TeamId>> },
     BreakTie { stage: StageId, group: usize, order: Vec<TeamId> },
     /// Move a game. If the other room is busy that round, the two games swap.
@@ -68,6 +74,9 @@ pub enum Event {
     ResultCleared { game: GameId },
     ResultHeld { held: Held },
     HeldDropped { game: GameId },
+    GameBegun { game: GameId, begun: Begun },
+    ResultStray { stray: Stray },
+    StrayDropped { log: String },
     BracketsSet { stage: StageId, groups: Vec<Vec<TeamId>> },
     TieBroken { tie: TieDecision },
     GamesMoved { moves: Vec<(GameId, RoomId)> },

@@ -335,7 +335,8 @@ export class RoomLink {
       room: member.card.room,
       secret: member.card.secret,
       key: member.key,
-      logs: this.outbox.unsent(member.identity).map((l) => ({ log: l.id, seq: l.seq, hash: l.hash })),
+      // Every log, not only unsent ones: Director may have come back from an older copy of its file.
+      logs: this.outbox.logsOf(member.identity).map((l) => ({ log: l.id, seq: l.seq, hash: l.hash })),
     });
   }
 
@@ -356,7 +357,7 @@ export class RoomLink {
         const card = { ...member.card, certificate: m.certificate };
         if (m.addresses.length) card.addresses = m.addresses;
         await this.remember({ ...member, key: m.key, card, room: m.room });
-        for (const h of m.logs) await this.confirmed(h.log, h.seq, h.hash);
+        for (const h of m.logs) await this.resume(h.log, h.seq, h.hash);
         this.set('connected');
         void this.pump();
         return;
@@ -396,6 +397,11 @@ export class RoomLink {
   private async confirmed(log: string, seq: number, hash: string) {
     if ((await this.outbox.confirm(log, seq, hash)) === 'different') return this.replace(log);
     this.sent.set(log, Math.max(seq, this.sent.get(log) ?? 0));
+  }
+  /** Carry on from what Director holds now, which can be less than it once confirmed. */
+  private async resume(log: string, seq: number, hash: string) {
+    if ((await this.outbox.resume(log, seq, hash)) === 'different') return this.replace(log);
+    this.sent.set(log, seq);
   }
   private replace(log: string) {
     const made = this.writes.then(() => this.outbox.fork(log));

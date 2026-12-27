@@ -82,7 +82,7 @@ import ScoringScreen from './ScoringScreen';
 import type { RoomGame } from '@qbsheet/hub-types';
 import { downloadQbj } from '../integrations/file/QbjDownload';
 import DirectorRoom from '../director-link/DirectorRoom';
-import { directorDefinition, directorGameOf } from '../director-link/directorGame';
+import { directorDefinition, directorGameOf, rulesOf } from '../director-link/directorGame';
 import type { ScoreEvent } from '../scoring/ScoreEvents';
 import { carriedGame } from '../director-link/carryOn';
 import { changes } from '../director-link/eventLog';
@@ -1266,13 +1266,18 @@ export default function App() {
       if (!created) return;
       setNotice('');
       link.begin(game.id);
+      const begin = {
+        op: 'begin' as const,
+        teams: [game.teams[0].id, game.teams[1].id] as [number, number],
+        rules: rulesOf(state.room, game),
+      };
       const rosters = game.teams.map((team, i) => ({
         op: 'roster' as const,
         team: team.id,
         players: players[i],
       }));
       // The finished result carries the names too, so the game does not have to wait for this.
-      await link.record(game.id, [...rosters, ...changes([], events)]).catch(() => undefined);
+      await link.record(game.id, [begin, ...rosters, ...changes([], events)]).catch(() => undefined);
       setCarriedOver(events.length > 0 ? created.id : '');
       if (events.length > 0) {
         await store?.update(created.id, { events });

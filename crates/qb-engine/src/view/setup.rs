@@ -83,11 +83,11 @@ pub fn setup(t: &Tournament) -> SetupView {
         rooms: t.rooms.clone(),
         rounds,
         rules: t.rules.clone(),
-        offers: if t.results.is_empty() { offers(active, t.rooms.len() as u32, rounds) } else { vec![] },
+        offers: if !t.has_scores() { offers(active, t.rooms.len() as u32, rounds) } else { vec![] },
         chosen: t.plan.clone(),
         chosen_title: t.plan.as_ref().filter(|_| !t.stages.is_empty()).map(|p| title(p, &t.stages)),
         schedule: schedule(t),
-        locked: !t.results.is_empty(),
+        locked: t.has_scores(),
     }
 }
 

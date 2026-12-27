@@ -3,13 +3,23 @@
 use crate::command::Event;
 use crate::model::*;
 
+/// The first number not used by what this event made. Numbers are never used twice, even after an undo,
+/// because a room may still be scoring a game that was undone.
+pub fn next_id_after(event: &Event) -> u32 {
+    let highest = match event {
+        Event::TeamsAdded { teams } => teams.iter().map(|x| x.id).max(),
+        Event::RoomsSet { rooms } => rooms.iter().map(|x| x.id).max(),
+        Event::PlanSet { stages, games, .. } => stages.iter().map(|s| s.id).chain(games.iter().map(|g| g.id)).max(),
+        _ => None,
+    };
+    highest.map_or(0, |id| id + 1)
+}
+
 pub fn apply(t: &mut Tournament, event: &Event) {
+    t.next_id = t.next_id.max(next_id_after(event));
     match event.clone() {
         Event::Renamed { name } => t.name = name,
-        Event::TeamsAdded { teams } => {
-            t.next_id = teams.iter().map(|x| x.id + 1).max().unwrap_or(0).max(t.next_id);
-            t.teams.extend(teams);
-        }
+        Event::TeamsAdded { teams } => t.teams.extend(teams),
         Event::TeamChanged { team, name, school, players } => {
             if let Some(x) = t.teams.iter_mut().find(|x| x.id == team) {
                 (x.name, x.school, x.players) = (name, school, players);
@@ -25,14 +35,14 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             }
         }
         Event::RoomsSet { rooms } => {
-            t.next_id = rooms.iter().map(|x| x.id + 1).max().unwrap_or(0).max(t.next_id);
+            t.gone_rooms.append(&mut t.rooms);
+            t.gone_rooms.retain(|old| !rooms.iter().any(|r| r.id == old.id));
+            t.gone_rooms.sort_by_key(|r| r.id);
             t.rooms = rooms;
         }
         Event::RulesSet { rules } => t.rules = rules,
         Event::RoundsSet { count } => t.rounds_wanted = Some(count),
         Event::PlanSet { shape, stages, games } => {
-            let highest = stages.iter().map(|s| s.id).chain(games.iter().map(|g| g.id)).max().unwrap_or(0);
-            t.next_id = t.next_id.max(highest + 1);
             forget_play(t);
             (t.plan, t.stages, t.games) = (Some(shape), stages, games);
             let last = t.last_round();
@@ -56,17 +66,34 @@ pub fn apply(t: &mut Tournament, event: &Event) {
         }
         Event::ResultSet { game, result } => {
             t.held.retain(|h| h.game != game);
+            t.again.remove(&game);
             t.results.insert(game, result);
         }
         Event::ResultCleared { game } => {
             t.held.retain(|h| h.game != game);
             t.results.remove(&game);
+            t.again.insert(game);
         }
         Event::ResultHeld { held } => {
-            t.held.retain(|h| h.game != held.game);
+            // A room's correction replaces its own score. Another device's score waits beside it.
+            t.held.retain(|h| h.game != held.game || h.result.source != held.result.source);
+            t.again.remove(&held.game);
             t.held.push(held);
         }
-        Event::HeldDropped { game } => t.held.retain(|h| h.game != game),
+        Event::HeldDropped { game } => {
+            t.held.retain(|h| h.game != game);
+            if !t.results.contains_key(&game) {
+                t.again.insert(game);
+            }
+        }
+        Event::GameBegun { game, begun } => {
+            t.begun.insert(game, begun);
+        }
+        Event::ResultStray { stray } => {
+            t.strays.retain(|s| s.log != stray.log);
+            t.strays.push(stray);
+        }
+        Event::StrayDropped { log } => t.strays.retain(|s| s.log != log),
         Event::BracketsSet { stage, groups } => {
             if let Some(s) = t.stages.iter_mut().find(|s| s.id == stage) {
                 for (group, teams) in s.groups.iter_mut().zip(groups) {
@@ -95,4 +122,5 @@ fn forget_play(t: &mut Tournament) {
     t.results.clear();
     t.held.clear();
     t.ties.clear();
+    t.again.clear();
 }

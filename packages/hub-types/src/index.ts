@@ -23,7 +23,7 @@ dropped: boolean, };
 export type Room = { id: number, name: string, };
 export type Outcome = "played" | "first-forfeits" | "second-forfeits";
 export type HoldReason = "conflict" | "tied" | "late-change" | "protest";
-export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, } | { "do": "set-team", team: number, name: string, players: Array<string>, } | { "do": "order-teams", order: Array<number>, } | { "do": "remove-team", team: number, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", shape: Shape, } | { "do": "set-break", after_round: number, name: string | null, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-final", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, accept: boolean, } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, };
+export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<string>, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, };
 export type Refusal = { message: string, 
 /**
  * Sending the same command with `force` would work.
@@ -75,20 +75,28 @@ elsewhere: Array<Elsewhere>,
 /**
  * Devices asking to join a room that already has one.
  */
-joining: Array<Joining>, notices: Array<string>, finished: boolean, };
+joining: Array<Joining>, 
+/**
+ * Finished games that are not on the schedule.
+ */
+strays: Array<Ask>, notices: Array<string>, finished: boolean, };
 export type DayState = "done" | "playing" | "next" | "later";
 export type DayItem = { "kind": "round", round: number, state: DayState, finals: number, games: number, needs_you: number, } | { "kind": "break", name: string, after_round: number, done: boolean, };
-export type RoundView = { round: number, stage: string, state: DayState, 
+export type RoundView = { round: number, stage: string, state: DayState, games: Array<RunGame>, 
 /**
- * How many tossups a game has, or `None` when the clock decides.
+ * Rooms with no game this round, so one can be moved there.
  */
-tossups: number | null, games: Array<RunGame>, byes: Array<string>, };
-export type GameState = "undecided" | "waiting" | "playing" | "no-contact" | "needs-you" | "final" | "off";
+free_rooms: Array<Room>, byes: Array<string>, };
+export type GameState = "undecided" | "waiting" | "playing" | "no-contact" | "needs-you" | "again" | "final" | "off";
 export type RunGame = { id: number, room: number | null, room_name: string, group: string, names: [string, string], state: GameState, points: [number, number] | null, winner: number | null, forfeit: boolean, 
 /**
  * Tossups finished so far.
  */
 question: number | null, 
+/**
+ * How many tossups this game has, or `None` when the clock decides.
+ */
+tossups: number | null, 
 /**
  * Well behind the other rooms, so the next round may have to wait for this one.
  */
@@ -105,7 +113,8 @@ device: boolean,
  * Typed by the director rather than sent by the room.
  */
 typed: boolean, ask: Ask | null, };
-export type Ask = { reason: HoldReason, question: string, accept: string, keep: string, };
+export type Ask = { question: string, choices: Array<Choice>, };
+export type Choice = { label: string, command: Command, };
 export type NextStep = { "kind": "start-round", round: number, after: string | null, open: Array<string>, } | { "kind": "settle-tie", stage: number, group: number, group_name: string, teams: Array<TiedTeam>, why: string, } | { "kind": "confirm-brackets", stage: number, name: string, first_round: number, groups: Array<BracketGroup>, };
 export type TiedTeam = { team: number, name: string, };
 export type BracketGroup = { name: string, seats: Array<BracketSeat>, };
@@ -170,7 +179,7 @@ export type Saved = { name: string,
 changed: number, };
 export type Head = { log: string, seq: number, hash: string, };
 export type WireEntry = { seq: number, hash: string, body: string, };
-export type Op = { "op": "add", event: JsonValue, after: string | null, } | { "op": "replace", event: JsonValue, } | { "op": "remove", id: string, } | { "op": "roster", team: number, players: Array<string>, } | { "op": "summary", points: [number, number], question: number, } | { "op": "final", points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue, } | { "op": "unknown" };
+export type Op = { "op": "add", event: JsonValue, after: string | null, } | { "op": "replace", event: JsonValue, } | { "op": "remove", id: string, } | { "op": "begin", teams: [number, number], rules: RoomRules, } | { "op": "roster", team: number, players: Array<string>, } | { "op": "summary", points: [number, number], question: number, } | { "op": "final", points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue, } | { "op": "unknown" };
 export type FromScorer = { "t": "hello", v: number, device: string, name: string, room: number, 
 /**
  * From the room card, the first time.
@@ -183,7 +192,7 @@ key: string | null, logs: Array<Head>, } | { "t": "push", log: string, game: num
 export type Refused = "not-allowed" | "version";
 export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, } | { "t": "wait" } | { "t": "no", why: Refused, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "pong" };
 export type RoomState = { tournament: string, room: string, rules: RoomRules, games: Array<RoomGame>, };
-export type RoomGameState = "later" | "ready" | "accepted" | "checking" | "off";
+export type RoomGameState = "later" | "ready" | "accepted" | "checking" | "again" | "off";
 export type RoomGame = { id: number, round: number, teams: [RoomTeam, RoomTeam], state: RoomGameState, 
 /**
  * The score Director counted.
@@ -192,5 +201,9 @@ points: [number, number] | null,
 /**
  * Some device has scored at least one tossup of it.
  */
-begun: boolean, };
+begun: boolean, 
+/**
+ * The rules it began with, when the tournament's have changed since.
+ */
+rules: RoomRules | null, };
 export type RoomTeam = { id: number, name: string, players: Array<string>, };

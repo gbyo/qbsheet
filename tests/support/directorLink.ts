@@ -10,6 +10,7 @@ const game: RoomGame = {
   state: 'ready',
   points: null,
   begun: false,
+  rules: null,
 };
 const room: RoomState = {
   tournament: 'Winter Classic',

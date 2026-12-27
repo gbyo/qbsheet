@@ -1,11 +1,12 @@
 //! The local API the Director window uses. Loopback only, and every request carries a token.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Query, Request, State};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Query, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::{from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
@@ -67,6 +68,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/commands", post(command))
         .route("/undo", post(undo))
         .route("/devices", post(device))
+        .route("/copy", get(copy).post(open_copy).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
         .route("/watch", get(watch))
         .route("/quit", post(quit))
         .layer(from_fn_with_state(hub.clone(), guard))
@@ -152,16 +154,50 @@ async fn open(State(hub): State<Arc<Hub>>, Json(Named { name }): Json<Named>) ->
     answer(hub.open(path).await.map_err(Refusal::new))
 }
 
+fn free_path(dir: &Path, file: &str) -> PathBuf {
+    let _ = std::fs::create_dir_all(dir);
+    (1..)
+        .map(|n| dir.join(if n == 1 { format!("{file}.qbst") } else { format!("{file} {n}.qbst") }))
+        .find(|p| !p.exists())
+        .expect("some number is free")
+}
+
+/// The open tournament as one file, for a USB stick.
+async fn copy(State(hub): State<Arc<Hub>>) -> Response {
+    let (reply, bytes) = oneshot::channel();
+    if let Some(s) = hub.session.lock().await.as_ref() {
+        let _ = s.core.send(Msg::Copy { reply });
+    }
+    match bytes.await {
+        Ok(Ok(bytes)) => bytes.into_response(),
+        Ok(Err(why)) => answer(Err(Refusal::new(why))),
+        Err(_) => answer(Err(Refusal::new("No tournament is open."))),
+    }
+}
+
+/// Add a copy from another computer to this one's tournaments, and open it.
+async fn open_copy(State(hub): State<Arc<Hub>>, Query(Named { name }): Query<Named>, bytes: Bytes) -> Response {
+    if !bytes.starts_with(b"SQLite format 3\0") {
+        return answer(Err(Refusal::new("This file is not a Director tournament.")));
+    }
+    let file = file_name(name.trim_end_matches(".qbst"));
+    let path = free_path(&hub.dir, if file.is_empty() { "Tournament" } else { &file });
+    if let Err(e) = std::fs::write(&path, &bytes) {
+        return answer(Err(Refusal::new(format!("The copy could not be saved. {e}"))));
+    }
+    let opened = hub.open(path.clone()).await;
+    if opened.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    answer(opened.map_err(Refusal::new))
+}
+
 async fn create(State(hub): State<Arc<Hub>>, Json(Named { name }): Json<Named>) -> Response {
     let file = file_name(&name);
     if file.is_empty() {
         return answer(Err(Refusal::new("Give the tournament a name.")));
     }
-    let _ = std::fs::create_dir_all(&hub.dir);
-    let path = (1..)
-        .map(|n| hub.dir.join(if n == 1 { format!("{file}.qbst") } else { format!("{file} {n}.qbst") }))
-        .find(|p| !p.exists())
-        .expect("some number is free");
+    let path = free_path(&hub.dir, &file);
     if let Err(e) = hub.open(path).await {
         return answer(Err(Refusal::new(e)));
     }
@@ -189,7 +225,7 @@ struct Asked {
 }
 
 async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command }): Json<Asked>) -> Response {
-    if matches!(command, Command::RecordFinal { .. } | Command::RecordPlayers { .. }) {
+    if matches!(command, Command::RecordBegun { .. } | Command::RecordFinal { .. } | Command::RecordPlayers { .. }) {
         return answer(Err(Refusal::new("Only a room can send that.")));
     }
     answer(hub.ask(|reply| Msg::Do { id, command, reply }).await)

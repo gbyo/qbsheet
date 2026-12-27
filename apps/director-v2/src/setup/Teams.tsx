@@ -58,7 +58,7 @@ function AddTeams({ rows }: { rows: number }) {
   const n = text.split('\n').filter((l) => l.trim()).length;
   const add = async (e: FormEvent) => {
     e.preventDefault();
-    if (n && (await go({ do: 'add-teams', text }))) {
+    if (n && (await go({ do: 'add-teams', text, force: false }))) {
       setText('');
       field.current?.focus();
     }
@@ -93,7 +93,11 @@ function TeamList({ teams, locked }: { teams: SetupTeam[]; locked: boolean }) {
       const moved = [...keys].map(Number);
       const rest = teams.map((t) => t.id).filter((id) => !moved.includes(id));
       const at = rest.indexOf(Number(target.key)) + (target.dropPosition === 'after' ? 1 : 0);
-      void go({ do: 'order-teams', order: [...rest.slice(0, at), ...moved, ...rest.slice(at)] });
+      void go({
+        do: 'order-teams',
+        order: [...rest.slice(0, at), ...moved, ...rest.slice(at)],
+        force: false,
+      });
     },
   });
   const open = teams.find((t) => t.id === editing);

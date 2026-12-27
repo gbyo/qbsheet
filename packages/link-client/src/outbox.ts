@@ -145,9 +145,15 @@ export class Outbox {
     await tx?.finished;
   }
 
+  /** Oldest first, so a game that was begun again reaches Director in the order it was played. */
+  logsOf(identity: string): GameLog[] {
+    return [...this.logs.values()]
+      .filter((l) => l.identity === identity && !l.replaced && l.seq > 0)
+      .sort((a, b) => a.changed - b.changed);
+  }
   /** Logs with anything Director has not confirmed. */
   unsent(identity: string): GameLog[] {
-    return [...this.logs.values()].filter((l) => l.identity === identity && !l.replaced && l.acked < l.seq);
+    return this.logsOf(identity).filter((l) => l.acked < l.seq);
   }
   current(identity: string, game: number): GameLog | null {
     const mine = [...this.logs.values()].filter(
@@ -212,12 +218,26 @@ export class Outbox {
     this.logs.set(id, next);
   }
 
+  private async agrees(log: GameLog, seq: number, hash: string) {
+    if (seq === 0) return true;
+    const mine = seq === log.seq ? log.hash : (await this.entries(log.id, seq - 1, 1))[0]?.hash;
+    return mine === hash;
+  }
+
+  /** Director holds exactly this much, even if it once held more. The rest is unsent again. */
+  async resume(id: string, seq: number, hash: string): Promise<'same' | 'different'> {
+    const log = this.logs.get(id);
+    if (!log) return 'same';
+    if (!(await this.agrees(log, seq, hash))) return 'different';
+    if (seq !== log.acked) await this.change(id, (l) => ({ ...l, acked: seq }));
+    return 'same';
+  }
+
   /** Director holds everything up to `seq`, and its hash says it is the same everything. */
   async confirm(id: string, seq: number, hash: string): Promise<'same' | 'different'> {
     const log = this.logs.get(id);
     if (!log || seq === 0) return 'same';
-    const mine = seq === log.seq ? log.hash : (await this.entries(id, seq - 1, 1))[0]?.hash;
-    if (mine !== hash) return 'different';
+    if (!(await this.agrees(log, seq, hash))) return 'different';
     if (seq > log.acked) await this.change(id, (l) => ({ ...l, acked: Math.max(l.acked, seq) }));
     return 'same';
   }
