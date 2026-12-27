@@ -1,19 +1,11 @@
 /** Everything this window knows comes from the hub, and everything it does is a request to it. */
 import { useEffect, useRef, useState } from 'react';
-import type {
-  Command,
-  Home,
-  Refusal,
-  RoomsView,
-  RunView,
-  SetupView,
-  StandingsView,
-} from '@qbsheet/hub-types';
+import type { Command, Home, Refusal, RoomsView, RunView, SetupView, ReportView } from '@qbsheet/hub-types';
 
 interface Views {
   setup: SetupView;
   run: RunView;
-  standings: StandingsView;
+  reports: ReportView;
   rooms: RoomsView;
 }
 
@@ -56,6 +48,8 @@ export const hub = {
   create: (name: string) => request('/create', { name }),
   close: () => request('/close', {}),
   undo: () => request('/undo', {}),
+  /** The whole tournament as a QBJ document. */
+  qbj: () => request('/qbj'),
   device: (device: string, allow: boolean) => request('/devices', { device, allow }),
   /** The id makes a repeated request harmless. */
   do: (command: Command) => request('/commands', { id: crypto.randomUUID(), command }),

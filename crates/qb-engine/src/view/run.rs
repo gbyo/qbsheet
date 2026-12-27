@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{ordinal, setup::byes, side_names, team_name, Live, LiveDevice};
 use crate::model::*;
-use crate::standings::table;
+use crate::standings::{table, wild_cards, wild_group};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -47,6 +47,7 @@ pub enum DayItem {
 pub struct RoundView {
     pub round: u32,
     pub stage: String,
+    pub packet: Option<String>,
     pub state: DayState,
     /// How many tossups a game has, or `None` when the clock decides.
     pub tossups: Option<u32>,
@@ -248,6 +249,7 @@ fn round_view(t: &Tournament, live: &Live, round: u32) -> RoundView {
             0 | 1 => String::new(),
             _ => stage,
         },
+        packet: t.packet(round).map(str::to_string),
         state: round_state(t, live, round),
         byes: byes(t, round),
         tossups: (!t.rules.timed).then_some(t.rules.tossups),
@@ -364,8 +366,9 @@ fn next_step(t: &Tournament, live: &Live) -> Option<NextStep> {
     if let Some(stage) = undecided {
         return brackets(t, stage);
     }
-    let state = round_state(t, live, round);
-    if state == DayState::Playing {
+    // In a card system, who plays depends on the round before.
+    let known = t.games.iter().filter(|g| g.round == round).all(|g| t.sides(g).is_some());
+    if round_state(t, live, round) == DayState::Playing || !known {
         return None;
     }
     let open = t
@@ -383,21 +386,31 @@ fn next_step(t: &Tournament, live: &Live) -> Option<NextStep> {
 
 /// Fill the next stage from the standings, or say which tie stands in the way.
 fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
-    let sources = stage.groups.iter().flat_map(|g| &g.slots).filter_map(|s| match s {
-        Slot::Place { stage, group, place } => Some((*stage, *group, *place)),
-        Slot::Team { .. } => None,
-    });
-    let mut from: Vec<_> = sources.collect();
-    if from.iter().any(|(s, ..)| !t.stage_done(*s)) {
+    let slots: Vec<&Slot> = stage.groups.iter().flat_map(|g| &g.slots).collect();
+    if slots.iter().filter_map(|s| s.source()).any(|s| !t.stage_done(s)) {
         return None;
     }
-    from.sort_unstable();
 
-    // A tie only matters if it crosses from one bracket to another.
-    let bracket_of = |s: StageId, g: usize, place: usize| {
-        stage.groups.iter().position(|b| b.slots.contains(&Slot::Place { stage: s, group: g, place }))
+    // A tie only matters if it crosses from one bracket to another. Wild cards are a destination too.
+    #[derive(PartialEq)]
+    enum Home {
+        Bracket(usize),
+        Wild,
+    }
+    let home = |s: StageId, g: usize, p: usize| {
+        let wild = |x: &&Slot| matches!(x, Slot::Wild { stage, groups, place, .. } if *stage == s && *place == p && groups.contains(&g));
+        let seat = |b: &Group| b.slots.contains(&Slot::Place { stage: s, group: g, place: p });
+        if slots.iter().any(wild) { Some(Home::Wild) } else { stage.groups.iter().position(seat).map(Home::Bracket) }
     };
-    let mut groups: Vec<(StageId, usize)> = from.iter().map(|(s, g, _)| (*s, *g)).collect();
+    let mut groups: Vec<(StageId, usize)> = slots
+        .iter()
+        .flat_map(|s| match s {
+            Slot::Place { stage, group, .. } => vec![(*stage, *group)],
+            Slot::Wild { stage, groups, .. } => groups.iter().map(|g| (*stage, *g)).collect(),
+            Slot::Team { .. } => vec![],
+        })
+        .collect();
+    groups.sort_unstable();
     groups.dedup();
     for (s, g) in groups {
         let rows = table(t, s, g)?;
@@ -405,7 +418,7 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
         while i < rows.len() {
             let same = rows[i..].iter().take_while(|r| r.rank == rows[i].rank).count();
             let level = &rows[i..i + same];
-            let homes: Vec<_> = (0..same).map(|k| bracket_of(s, g, i + k + 1)).collect();
+            let homes: Vec<_> = (0..same).map(|k| home(s, g, i + k + 1)).collect();
             if same > 1 && level.iter().all(|r| r.level) && homes.iter().any(|h| *h != homes[0]) {
                 let name = t.stage(s)?.groups[g].name.clone();
                 return Some(NextStep::SettleTie {
@@ -423,6 +436,28 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
         }
     }
 
+    // The same for wild cards: level teams matter when they would land in different brackets.
+    for slot in &slots {
+        let Slot::Wild { stage: s, groups, place, nth: 1 } = slot else { continue };
+        let rows = wild_cards(t, *s, groups, *place)?;
+        let to = |nth: usize| {
+            let seat = Slot::Wild { stage: *s, groups: groups.clone(), place: *place, nth };
+            stage.groups.iter().position(|b| b.slots.contains(&seat))
+        };
+        for i in 0..rows.len() {
+            let level: Vec<usize> = (0..rows.len()).filter(|k| rows[*k].level && rows[*k].rank == rows[i].rank).collect();
+            if level.len() > 1 && level[0] == i && level.iter().any(|k| to(k + 1) != to(i + 1)) {
+                return Some(NextStep::SettleTie {
+                    stage: *s,
+                    group: wild_group(t.stage(*s)?, *place),
+                    group_name: format!("{}-place teams", ordinal(*place)),
+                    teams: level.iter().map(|k| TiedTeam { team: rows[*k].team, name: team_name(t, rows[*k].team) }).collect(),
+                    why: "These teams are competing for a wild card, and their numbers are exactly the same.".into(),
+                });
+            }
+        }
+    }
+
     let groups = stage
         .groups
         .iter()
@@ -436,6 +471,14 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
                         team: row.team,
                         name: team_name(t, row.team),
                         from: format!("{}, {}–{}", super::slot_label(t, slot), row.wins, row.losses),
+                    })
+                }
+                Slot::Wild { stage: s, groups, place, nth } => {
+                    let row = wild_cards(t, *s, groups, *place)?.into_iter().nth(nth - 1)?;
+                    Some(BracketSeat {
+                        team: row.team,
+                        name: team_name(t, row.team),
+                        from: format!("wild card, {} place, {}–{}", ordinal(*place), row.wins, row.losses),
                     })
                 }
             });

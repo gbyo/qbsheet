@@ -27,7 +27,7 @@ const QUIET_MS: i64 = 12_000;
 pub enum Screen {
     Setup,
     Run,
-    Standings,
+    Reports,
     Rooms,
 }
 
@@ -45,6 +45,8 @@ pub enum Msg {
     Link(Incoming),
     Do { id: String, command: Command, reply: oneshot::Sender<Answer> },
     Undo { reply: oneshot::Sender<Answer> },
+    /// The whole tournament as a QBJ file.
+    Qbj { reply: oneshot::Sender<serde_json::Value> },
     /// Let a waiting device in, or send any device away.
     Device { id: String, allow: bool, reply: oneshot::Sender<Answer> },
     Watch { watcher: u64, watch: Watch, out: UnboundedSender<String> },
@@ -165,6 +167,9 @@ impl Core {
             Msg::Undo { reply } => {
                 let done = self.history.prepare_undo(now()).and_then(|r| self.save(r, None));
                 let _ = reply.send(done);
+            }
+            Msg::Qbj { reply } => {
+                let _ = reply.send(view::qbj(self.history.state()));
             }
             Msg::Device { id, allow, reply } => {
                 let _ = reply.send(self.decide_device(&id, allow));
@@ -478,7 +483,7 @@ impl Core {
             let view = match w.watch.screen {
                 Screen::Setup => serde_json::to_value(view::setup(t)),
                 Screen::Run => serde_json::to_value(view::run(t, &live, w.watch.round)),
-                Screen::Standings => serde_json::to_value(view::standings(t)),
+                Screen::Reports => serde_json::to_value(view::reports(t)),
                 Screen::Rooms => serde_json::to_value(self.rooms_view(&live)),
             };
             let frame = serde_json::json!({ "screen": w.watch.screen, "undo": undo, "view": view.unwrap_or_default() });

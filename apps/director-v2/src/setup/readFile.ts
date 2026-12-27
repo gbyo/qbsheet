@@ -1,0 +1,167 @@
+/**
+ * Teams, players and rules from another program's file. YellowFruit files and QBJ files are the same
+ * tree: one keeps everything nested, the other points at records by id. SQBS files start with the teams.
+ */
+import type { Details, NewTeam, Player, Rules, Tag } from '@qbsheet/hub-types';
+
+export interface Found {
+  /** "YellowFruit file", for telling the director what this was. */
+  kind: string;
+  teams: NewTeam[];
+  rules: Rules | null;
+  details: Details | null;
+  /** Finished games in the file. Only their teams come across. */
+  games: number;
+}
+
+type Node = Record<string, unknown>;
+const node = (x: unknown): Node =>
+  typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Node) : {};
+const many = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+const text = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
+
+export function readFile(name: string, contents: string): Found {
+  const source = contents.replace(/^\uFEFF/, '');
+  if (/^\s*[{[]/.test(source)) return readTree(source);
+  if (/^\s*\d+\s*\r?\n/.test(source)) return readSqbs(source);
+  throw new Error(
+    `${name} is not a YellowFruit, SQBS or QBJ file. If it is a list, open it and paste the teams instead.`,
+  );
+}
+
+function readTree(source: string): Found {
+  let root: unknown;
+  try {
+    root = JSON.parse(source);
+  } catch {
+    throw new Error('This file is damaged or incomplete, so it could not be read.');
+  }
+  const objects = (Array.isArray(root) ? root : many(node(root).objects)).map(node);
+  const byId = new Map(objects.map((o) => [text(o.id), o]));
+  /** The record itself, whether it is here or somewhere else in the file. */
+  const at = (x: unknown): Node => {
+    const ref = text(node(x).$ref);
+    return ref ? (byId.get(ref) ?? {}) : node(x);
+  };
+  const of = (type: string) => objects.filter((o) => o.type === type);
+  const tournament = of('Tournament')[0] ?? {};
+  const extra = node(tournament.YfData);
+
+  const grouped = many(tournament.registrations).map(at);
+  const schools = grouped.length ? grouped : of('Registration');
+  const listed = schools.flatMap((school) =>
+    many(school.teams).map((t) => ({ team: at(t), id: text(node(t).$ref) || text(node(t).id), school })),
+  );
+  const all = listed.length
+    ? listed
+    : of('Team').map((team) => ({ team, id: text(team.id), school: {} as Node }));
+  const seeds = many(extra.seeds).map((s) => text(node(s).$ref));
+  const place = (id: string) => (seeds.includes(id) ? seeds.indexOf(id) : seeds.length);
+  const teams = [...all]
+    .sort((a, b) => place(a.id) - place(b.id))
+    .map(({ team, school }): NewTeam => ({
+      name: text(team.name),
+      school: text(school.name),
+      tags: tags(node(school.YfData), node(team.YfData)),
+      players: many(team.players)
+        .map(at)
+        .map((p): Player => ({
+          name: text(p.name),
+          grade: text(node(p.YfData).yearString) || (p.year == null ? text(p.grade) : year(Number(p.year))),
+          tags: tags(node(p.YfData)),
+        }))
+        .filter((p) => p.name),
+    }))
+    .filter((t) => t.name);
+  if (!teams.length) throw new Error('There are no teams in this file.');
+
+  const rounds = many(tournament.phases).flatMap((p) => many(at(p).rounds).map(at));
+  const played = rounds.flatMap((r) => many(r.matches).map(at)).filter((m) => m.tossups_read != null);
+  const details = {
+    date: text(tournament.start_date).slice(0, 10),
+    place: text(node(tournament.tournament_site).name),
+    question_set: text(tournament.question_set),
+  };
+  return {
+    kind: tournament.YfData ? 'YellowFruit file' : 'QBJ file',
+    teams,
+    rules: rules(at(tournament.scoring_rules), at),
+    details: Object.values(details).some(Boolean) ? details : null,
+    games: played.length,
+  };
+}
+
+/** QBJ counts college years on from 12th grade. */
+const COLLEGE = ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Graduate student'];
+const year = (n: number) => (n > 12 ? (COLLEGE[n - 13] ?? '') : n >= 0 ? String(n) : '');
+
+function tags(...sources: Node[]): Tag[] {
+  const has = (key: string) => sources.some((s) => s[key] === true);
+  const found: [string, Tag][] = [
+    ['isSmallSchool', 'small-school'],
+    ['isJV', 'junior-varsity'],
+    ['isUG', 'undergraduate'],
+    ['isD2', 'division-two'],
+  ];
+  return found.filter(([key]) => has(key)).map(([, tag]) => tag);
+}
+
+function rules(r: Node, at: (x: unknown) => Node): Rules | null {
+  const values = many(r.answer_types)
+    .map((a) => Number(at(a).value))
+    .filter(Number.isFinite)
+    .sort((a, b) => b - a);
+  const up = values.filter((v) => v > 0);
+  const down = values.filter((v) => v < 0);
+  // Four different ways to be right, or two to be wrong, is more than a scoresheet here can hold.
+  if (!up.length || up.length > 3 || down.length > 1) return null;
+  const n = (key: string, otherwise: number) => (typeof r[key] === 'number' ? r[key] : otherwise);
+  const part = n('points_per_bonus_part', n('bonus_divisor', 10));
+  const most = n('maximum_bonus_score', 0);
+  return {
+    tossups: n('maximum_regulation_tossup_count', n('regulation_tossup_count', 20)),
+    tossup: up[up.length - 1],
+    power: up.length > 1 ? up[up.length - 2] : null,
+    super_power: up.length > 2 ? up[0] : null,
+    neg: down[0] ?? null,
+    bonuses: most > 0,
+    bouncebacks: r.bonuses_bounce_back === true,
+    bonus_parts: most > 0 && part > 0 ? Math.round(most / part) : 3,
+    bonus_part: part || 10,
+    overtime: n('minimum_overtime_question_count', 3),
+    overtime_bonuses: r.overtime_includes_bonuses === true,
+    lightning: n('lightning_count_per_team', 0) > 0,
+    players: n('maximum_players_per_team', 4),
+    timed: node(r.YfData).timed === true,
+  };
+}
+
+function readSqbs(source: string): Found {
+  const lines = source.split(/\r?\n/);
+  const damaged = (line: number) =>
+    new Error(`This SQBS file is not laid out as expected at line ${line + 1}.`);
+  let at = 0;
+  const number = () => {
+    const n = Number(lines[at]);
+    if (!lines[at]?.trim() || !Number.isInteger(n) || n < 0) throw damaged(at);
+    at += 1;
+    return n;
+  };
+  const teams: NewTeam[] = [];
+  for (let left = number(); left > 0; left--) {
+    // Each team's count includes the line with its name.
+    const size = number();
+    const [name, ...players] = lines.slice(at, at + size).map((l) => l.trim());
+    if (!name) throw damaged(at);
+    at += size;
+    teams.push({ name, school: '', tags: [], players: players.filter(Boolean).map(player) });
+  }
+  if (!teams.length) throw new Error('There are no teams in this file.');
+  return { kind: 'SQBS file', teams, rules: null, details: null, games: Number(lines[at]) || 0 };
+}
+
+/** "Ana Ruiz (11)" is Ana Ruiz in grade 11. */
+export function player(line: string): Player {
+  const [, name, grade] = /^(.+?)\s*\(([^()]{1,20})\)$/.exec(line.trim()) ?? [null, line.trim(), ''];
+  return { name, grade, tags: [] };
+}

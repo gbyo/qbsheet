@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Radio, RadioGroup } from 'react-aria-components';
 import type { Offer, SetupView, Shape } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
@@ -7,17 +8,16 @@ import { PageHead } from '../ui/PageHead';
 import { count } from '../ui/words';
 import { Scoring } from './Scoring';
 
-const key = (s: Shape) =>
-  s.kind === 'pools'
-    ? `pools-${s.pools}-${s.per_tier}`
-    : s.kind === 'round-robin'
-      ? `all-${s.legs}-${s.last_game}`
-      : `some-${s.rounds}`;
+const key = (s: Shape) => JSON.stringify(s);
 
 export function Format({ view, onNext }: { view: SetupView; onNext: () => void }) {
   const { go } = useGo();
-  const fits = view.offers.filter((o) => o.fits);
-  const others = view.offers.filter((o) => !o.fits);
+  const [all, setAll] = useState(false);
+  const chosen = view.chosen && key(view.chosen);
+  const shown = view.offers.filter((o) => all || o.best || key(o.shape) === chosen);
+  const hidden = view.offers.length - shown.length;
+  const fits = shown.filter((o) => o.fits);
+  const others = shown.filter((o) => !o.fits);
   const choose = (o: Offer) => go({ do: 'choose-plan', shape: o.shape });
   if (view.locked) {
     return (
@@ -70,9 +70,9 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
       <RadioGroup
         className="plans"
         aria-label="Format"
-        value={view.chosen && key(view.chosen)}
+        value={chosen}
         onChange={(k) => {
-          const offer = fits.find((o) => key(o.shape) === k);
+          const offer = view.offers.find((o) => key(o.shape) === k);
           if (offer) void choose(offer);
         }}
       >
@@ -84,13 +84,20 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
           </p>
         )}
         {fits.map((o, i) => (
-          <Plan key={key(o.shape)} offer={o} suggested={i === 0} />
+          <Plan key={key(o.shape)} offer={o} suggested={i === 0 && o.best} />
         ))}
         {others.length > 0 && <h2>With more rooms or rounds</h2>}
         {others.map((o) => (
           <Plan key={key(o.shape)} offer={o} />
         ))}
       </RadioGroup>
+      {(hidden > 0 || all) && (
+        <div>
+          <Button onPress={() => setAll(!all)}>
+            {all ? 'Show fewer formats' : `Show ${count(hidden, 'more format')}`}
+          </Button>
+        </div>
+      )}
     </>
   );
 }

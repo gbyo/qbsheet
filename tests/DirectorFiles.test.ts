@@ -1,0 +1,201 @@
+/** The files Director reads teams from, and the ones it writes for other statistics programs. */
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { ReportView, SideReport, TeamLine } from '@qbsheet/hub-types';
+import { parseSqbsTournamentFile } from '@qbsheet/tournament-formats';
+import { sqbs, webPages } from '../apps/director-v2/src/reports/files';
+import { readFile } from '../apps/director-v2/src/setup/readFile';
+
+const fixture = (name: string) => readFileSync(`packages/tournament-formats/tests/fixtures/${name}`, 'utf8');
+
+describe('teams from another program', () => {
+  it('reads a YellowFruit file: teams in seed order, players, grades, scoring and details', () => {
+    const file = JSON.parse(fixture('yft-sample.yft.json'));
+    const tournament = file.objects[0];
+    const found = readFile('sample.yft', JSON.stringify(file));
+    expect(found.kind).toBe('YellowFruit file');
+    const seeds = tournament.YfData.seeds.map((s: { $ref: string }) => s.$ref.replace('Team_', ''));
+    expect(found.teams.map((t) => t.name)).toEqual(seeds);
+    const inFile = tournament.registrations.flatMap((r: { teams: { players: unknown[] }[] }) =>
+      r.teams.flatMap((t) => t.players),
+    );
+    expect(found.teams.flatMap((t) => t.players)).toHaveLength(inFile.length);
+    expect(found.teams.every((t) => t.school)).toBe(true);
+    expect(found.teams[0].players[0].grade).toMatch(/\d+th/);
+    expect(found.rules).toMatchObject({ tossup: 10, power: 15, neg: -5, bonuses: true, bonus_parts: 3 });
+    expect(found.games).toBeGreaterThan(0);
+  });
+
+  it('reads a QBJ file, following its references', () => {
+    const found = readFile('sample.qbj', fixture('sample.qbj'));
+    expect(found.kind).toBe('QBJ file');
+    expect(found.teams).toHaveLength(2);
+    expect(found.teams.every((t) => t.players.length > 0)).toBe(true);
+    expect(found.rules?.tossup).toBe(10);
+  });
+
+  it('reads an SQBS file, taking the grade out of the name', () => {
+    const { kind, teams } = readFile('sample.sqbs', fixture('sample.sqbs'));
+    expect(kind).toBe('SQBS file');
+    expect(teams.map((t) => t.name)).toEqual(['Alpha A', 'Beta A']);
+    expect(teams[0].players.map((p) => [p.name, p.grade])).toEqual([
+      ['Alice', '12'],
+      ['Arun', ''],
+    ]);
+  });
+
+  it('says what is wrong with a file it cannot use', () => {
+    expect(() => readFile('list.csv', 'Team,Player\nAlpha,Ana')).toThrow(/paste the teams instead/);
+    expect(() => readFile('half.yft', '{"objects": [')).toThrow(/damaged or incomplete/);
+    expect(() => readFile('short.sqbs', '2\n3\nAlpha A\n')).toThrow(/not laid out as expected/);
+    expect(() => readFile('empty.qbj', '{"version":"2.1.1","objects":[]}')).toThrow(/no teams/);
+  });
+});
+
+const line = (team: number, name: string, wins: number, points: number, against: number): TeamLine => ({
+  team,
+  name,
+  tags: [],
+  wins,
+  losses: 1 - wins,
+  ties: 0,
+  win_rate: wins,
+  points_for: points,
+  points_against: against,
+  points_per_game: points,
+  against_per_game: against,
+  per_regulation: points,
+  counts: [1, 2, 1],
+  heard: 20,
+  bonuses_heard: 3,
+  bonus_points: 40,
+  per_bonus: 13.33,
+  bounceback_rate: null,
+  lightning_per_game: null,
+});
+const side = (team: number, name: string, points: number): SideReport => ({
+  team,
+  name,
+  points,
+  counts: [1, 2, 1],
+  bonuses_heard: 3,
+  bonus_points: points - 30,
+  per_bonus: 10,
+  bounceback_points: 0,
+  bouncebacks_heard: 0,
+  lightning: 0,
+  players: [
+    { name: 'Ana', heard: 20, counts: [1, 1, 1], points: 20 },
+    { name: 'Ben', heard: 10, counts: [0, 1, 0], points: 10 },
+  ],
+});
+const names = ['Alpha <A>', 'Beta'];
+const view: ReportView = {
+  name: 'Winter Classic',
+  details: { date: '2027-01-16', place: 'Greenwood', question_set: '' },
+  rules: {
+    tossups: 20,
+    tossup: 10,
+    power: 15,
+    super_power: null,
+    neg: -5,
+    bonuses: true,
+    bouncebacks: false,
+    bonus_parts: 3,
+    bonus_part: 10,
+    overtime: 1,
+    overtime_bonuses: false,
+    lightning: false,
+    players: 4,
+    timed: false,
+  },
+  values: [15, 10, -5],
+  stages: [
+    {
+      name: 'Prelims',
+      carries_over: false,
+      groups: [
+        {
+          name: '',
+          rows: names.map((name, i) => ({
+            rank: i + 1,
+            shared: false,
+            line: line(i + 1, name, 1 - i, i ? 60 : 70, i ? 70 : 60),
+            because: null,
+            to: null,
+          })),
+        },
+      ],
+    },
+  ],
+  teams: names.map((name, i) => ({
+    rank: i + 1,
+    shared: false,
+    line: line(i + 1, name, 1 - i, i ? 60 : 70, i ? 70 : 60),
+    school: '',
+    dropped: false,
+    opponents_win_rate: null,
+    path: [],
+  })),
+  players: names.flatMap((team_name, i) =>
+    ['Ana', 'Ben'].map((name, k) => ({
+      rank: 1,
+      shared: false,
+      name,
+      team: i + 1,
+      team_name,
+      grade: '',
+      tags: [],
+      games: k ? 0.5 : 1,
+      heard: k ? 10 : 20,
+      counts: [1, 1, 1],
+      points: 20,
+      points_per_game: 20,
+      per_regulation: 20,
+      share: 0.5,
+    })),
+  ),
+  games: [
+    {
+      id: 1,
+      round: 1,
+      stage: 'Prelims',
+      group: '',
+      room: 'Room 1',
+      packet: 'Packet 1',
+      sides: [side(1, names[0], 70), side(2, names[1], 60)],
+      winner: 0,
+      forfeit: false,
+      tossups: 20,
+      overtime: false,
+      notes: '',
+      detailed: true,
+    },
+  ],
+  rounds: [],
+  overall: null,
+  packets: [],
+  bests: [],
+  typed: 0,
+  finished: true,
+};
+
+describe('reports for another program', () => {
+  it('writes an SQBS file that reads back the same', async () => {
+    const read = parseSqbsTournamentFile(await sqbs(view));
+    if (!read.ok) throw new Error(read.errors[0].message);
+    const [game] = read.value.games;
+    expect(read.value.teams.map((t) => t.name)).toEqual(names);
+    expect([game.left.score, game.right.score]).toEqual([70, 60]);
+    expect(game.left.players.map((p) => p.gamesPlayed)).toEqual([1, 0.5]);
+    // And Director can take its own file back in.
+    expect(readFile('out.sqbs', await sqbs(view)).teams.map((t) => t.players.length)).toEqual([2, 2]);
+  });
+
+  it('writes web pages as a zip', async () => {
+    const zip = await webPages(view);
+    const bytes = new TextDecoder('latin1').decode(zip);
+    expect(bytes.startsWith('PK')).toBe(true);
+    for (const page of ['index.html', 'individuals.html', 'scoreboard.html']) expect(bytes).toContain(page);
+  });
+});

@@ -1,12 +1,14 @@
 //! What each screen shows. The app draws these and decides nothing.
 
+mod qbj;
+mod reports;
 mod run;
 mod setup;
-mod standings;
 
+pub use qbj::qbj;
+pub use reports::*;
 pub use run::*;
 pub use setup::*;
-pub use standings::*;
 
 use std::collections::BTreeMap;
 
@@ -61,6 +63,9 @@ pub fn slot_label(t: &Tournament, slot: &Slot) -> String {
                 _ => format!("{nth} place"),
             }
         }
+        Slot::Wild { place, nth, .. } => {
+            format!("Wild card {nth} ({} place)", ordinal(*place))
+        }
     }
 }
 
@@ -79,6 +84,9 @@ pub fn ordinal(n: usize) -> String {
 pub fn side_names(t: &Tournament, game: &Game) -> [String; 2] {
     if let Some([a, b]) = t.sides(game) {
         return [team_name(t, a), team_name(t, b)];
+    }
+    if t.stage(game.stage).is_some_and(|s| s.cards) {
+        return game.seats.map(|seat| format!("Card {}", seat + 1));
     }
     let slot = |seat: usize| {
         t.stage(game.stage)

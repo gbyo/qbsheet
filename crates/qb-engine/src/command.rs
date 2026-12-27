@@ -12,7 +12,12 @@ pub enum Command {
     Rename { name: String },
     /// A pasted list, one team per line.
     AddTeams { text: String },
-    SetTeam { team: TeamId, name: String, players: Vec<String> },
+    SetTeam { team: TeamId, name: String, players: Vec<Player>, #[serde(default)] tags: Vec<Tag> },
+    /// Teams read from a file. One already on the list gets the file's players added to it.
+    ImportTeams { teams: Vec<NewTeam>, #[serde(default)] rules: Option<Rules>, #[serde(default)] details: Option<Details> },
+    SetDetails { details: Details },
+    /// One name for each round, in order. An empty name means nobody has said.
+    SetPackets { names: Vec<String> },
     /// The whole list in its new seed order.
     OrderTeams { order: Vec<TeamId> },
     /// Before play this deletes the team. Afterwards it leaves, and its remaining games are off.
@@ -47,13 +52,25 @@ pub enum Command {
     MoveGame { game: GameId, room: RoomId },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct NewTeam {
+    pub name: String,
+    /// Empty to work it out from the name.
+    pub school: String,
+    pub players: Vec<Player>,
+    pub tags: Vec<Tag>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 #[serde(tag = "event", rename_all = "kebab-case")]
 pub enum Event {
     Renamed { name: String },
     TeamsAdded { teams: Vec<Team> },
-    TeamChanged { team: TeamId, name: String, school: String, players: Vec<String> },
+    TeamChanged { team: TeamId, name: String, school: String, players: Vec<Player>, #[serde(default)] tags: Vec<Tag> },
+    DetailsSet { details: Details },
+    PacketsSet { names: Vec<String> },
     TeamsOrdered { order: Vec<TeamId> },
     TeamRemoved { team: TeamId },
     TeamDropped { team: TeamId },

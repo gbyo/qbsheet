@@ -12,3 +12,15 @@ export function ago(at: number, now: number) {
   if (minutes < 1) return 'under a minute';
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
+
+/** "Saturday, January 16, 2027" from "2027-01-16". Anything else is shown as it was typed. */
+export function longDate(date: string) {
+  const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(date) ?? [];
+  if (!y) return date;
+  return new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString(undefined, {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}

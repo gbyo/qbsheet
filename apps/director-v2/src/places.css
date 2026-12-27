@@ -64,24 +64,22 @@
   padding: 24px 32px 56px;
 }
 
-/* Teams */
+/* Teams: the list, and beside it the players of whichever team is chosen. */
 .teams-page {
   display: grid;
-  grid-template-columns: minmax(0, 620px) minmax(220px, 300px);
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
   align-items: start;
   gap: 40px;
 }
-.teams-page > section {
-  position: sticky;
-  top: 80px;
+.teams-list {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 .add-teams {
   display: grid;
   justify-items: start;
   gap: 10px;
-  max-width: 520px;
+  max-width: 560px;
 }
 .teams {
   border-top: 1px solid var(--qbs-border);
@@ -91,12 +89,18 @@
   align-items: center;
   gap: 10px;
   min-height: 42px;
-  padding-right: 8px;
+  padding-right: 12px;
   border-bottom: 1px solid var(--qbs-border);
   cursor: pointer;
 }
 .team[data-hovered] {
   background: var(--qbs-surface-hover);
+}
+.team[data-selected] {
+  background: var(--qbs-surface-selected);
+}
+.team[data-selected] .team-name {
+  font-weight: var(--strong);
 }
 .team[data-dragging] {
   opacity: 0.4;
@@ -108,15 +112,14 @@
 .teams .react-aria-DropIndicator[data-drop-target] {
   outline: 1px solid var(--qbs-accent);
 }
+/* Names are never cut short: the last letter is what tells A from B. */
 .team-name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
-.team .row-action {
-  width: 44px;
+.team small {
+  flex: none;
 }
 .seed {
   width: 24px;
@@ -134,6 +137,88 @@
   background: none;
   color: var(--qbs-text-muted);
   cursor: grab;
+}
+.team-panel {
+  position: sticky;
+  top: 80px;
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--qbs-border);
+  border-radius: var(--qbs-radius);
+}
+.team-title {
+  display: grid;
+  gap: 6px;
+}
+.team-title span,
+.players-entry th,
+.awards legend {
+  padding: 0;
+  font-weight: var(--strong);
+  text-align: left;
+}
+.players-entry {
+  width: 100%;
+  border-collapse: collapse;
+}
+.players-entry th {
+  padding-bottom: 6px;
+}
+.players-entry td {
+  padding: 0 8px 6px 0;
+}
+.players-entry td:last-child {
+  padding-right: 0;
+}
+.players-entry th:nth-child(2) {
+  width: 92px;
+}
+.players-entry .tick {
+  width: 34px;
+  text-align: center;
+}
+.players-entry input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--qbs-accent);
+}
+.awards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.awards .check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+.team-panel > .link {
+  justify-self: start;
+  text-align: left;
+}
+.team-panel footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.team-panel footer .qbs-button:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.import-list {
+  max-height: 40vh;
+  overflow-y: auto;
+  border-block: 1px solid var(--qbs-border);
+}
+.import-list li {
+  display: grid;
+  padding: 8px 4px;
+}
+.import-list li + li {
+  border-top: 1px solid var(--qbs-border);
 }
 
 /* Format */
@@ -186,6 +271,28 @@
 }
 .counter-box input:focus-visible {
   outline: none;
+}
+.rule-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 24px;
+}
+.rule-grid > label,
+.worth {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rule-grid > label {
+  font-weight: 400;
+}
+.rule-grid input.input {
+  flex: none;
+  width: 76px;
+}
+.rule-checks .check {
+  min-height: 34px;
 }
 .plans h2 {
   padding-bottom: 10px;
@@ -273,14 +380,20 @@
 }
 
 /* Schedule */
-.lunch {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-weight: var(--strong);
-}
-.lunch .input {
+.setting .input {
   width: auto;
+}
+.schedule th small {
+  display: block;
+  white-space: nowrap;
+}
+.packet-list {
+  display: grid;
+  gap: 8px;
+}
+.fields .packet-list label {
+  grid-template-columns: 84px 1fr;
+  align-items: center;
 }
 .schedule-scroll {
   overflow-x: auto;
@@ -307,7 +420,7 @@
 .schedule th[scope='col']:first-child {
   position: sticky;
   left: 0;
-  width: 64px;
+  width: 84px;
   background: var(--qbs-surface);
   font-weight: 400;
 }
@@ -405,15 +518,17 @@
 
 /* Run */
 .run,
-.standings {
+.stats {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 24px;
   width: min(1120px, 100%);
   margin: 0 auto;
   padding: 20px 24px 56px;
 }
 .run:has(.games.two),
-.standings {
+.stats {
   width: min(1240px, 100%);
 }
 .day {
@@ -693,89 +808,41 @@
   gap: 3px;
 }
 
-/* Standings */
-.switch {
+/* Stats */
+.report-tabs {
   display: flex;
-  justify-self: start;
-  border: 1px solid var(--qbs-border-strong);
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.report-tabs button {
+  padding: 6px 12px;
+  border: 1px solid transparent;
   border-radius: var(--qbs-radius);
-  overflow: hidden;
-}
-.switch button {
-  min-width: 92px;
-  padding: 7px 16px;
-  border: 0;
   background: none;
+  color: var(--qbs-text-muted);
 }
-.switch button[aria-pressed='true'] {
+.report-tabs button:hover {
+  background: var(--qbs-surface-hover);
+}
+.report-tabs button[aria-current] {
+  border-color: var(--qbs-accent-border);
   background: var(--qbs-surface-selected);
   color: var(--qbs-accent);
   font-weight: var(--strong);
 }
-.standings h2 {
-  margin-bottom: 12px;
+.exports li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 0;
+  border-top: 1px solid var(--qbs-border);
 }
-.standings h2 small {
-  margin-left: 10px;
-}
-.tables {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
-  align-items: start;
-  gap: 28px 48px;
-}
-/* One table alone stays narrow enough to read across. */
-.tables > :only-child {
-  max-width: 820px;
-}
-.table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.table caption {
-  padding-bottom: 2px;
-  font-weight: var(--strong);
-  text-align: left;
-}
-.table th,
-.table td {
-  padding: 9px 10px;
-  border-bottom: 1px solid var(--qbs-border);
-  font-weight: 400;
-  text-align: right;
-  white-space: nowrap;
-}
-.table thead th {
-  position: sticky;
-  top: 56px;
-  background: var(--qbs-surface);
-  color: var(--qbs-text-muted);
-  font: var(--small);
-  vertical-align: bottom;
-}
-.table .wide,
-.table th[scope='row'] {
-  text-align: left;
-}
-.table td:first-child {
-  width: 40px;
-  min-width: 40px;
+.exports p {
   color: var(--qbs-text-muted);
 }
-.table th[scope='row'] small {
-  margin-left: 8px;
-}
-/* Every number column is as narrow as it can be, so tables beside each other line up. */
-.table:not(.players) .wide {
-  width: 100%;
-}
-.table .dropped {
-  color: var(--qbs-text-muted);
-}
-.table-note {
+.exports + p {
   margin-top: 8px;
-  color: var(--qbs-text-muted);
-  font: var(--small);
 }
 
 @media (width < 1000px) {
@@ -806,14 +873,11 @@
   .rooms {
     gap: 28px;
   }
-  .teams-page > section {
+  .team-panel {
     position: static;
-  }
-  .teams-page > section {
     order: -1;
   }
-  .games.two,
-  .tables {
+  .games.two {
     grid-template-columns: minmax(0, 1fr);
   }
   .game {
@@ -824,16 +888,14 @@
 
 /* A phone, for a director walking between rooms. */
 @media (width < 640px) {
-  /* Team names are never cut short: the last letter is what tells A from B. */
   .team {
     display: grid;
-    grid-template-columns: 24px 24px minmax(0, 1fr) 44px;
+    grid-template-columns: 24px 24px minmax(0, 1fr);
     gap: 0 10px;
     padding-block: 8px;
   }
   .team .grip,
-  .team .seed,
-  .team .row-action {
+  .team .seed {
     grid-row: 1 / span 2;
   }
   .team .seed {
@@ -842,28 +904,13 @@
   .team .team-name {
     grid-row: 1;
     grid-column: 3;
-    white-space: normal;
   }
   .team small {
     grid-row: 2;
     grid-column: 3;
   }
-  .team .row-action {
-    grid-column: 4;
-  }
-  .table th,
-  .table td {
-    padding-inline: 6px;
-  }
-  .table:not(.players) th {
-    white-space: normal;
-  }
-  .table td:first-child {
-    width: 28px;
-    min-width: 28px;
-  }
   .run,
-  .standings {
+  .stats {
     padding: 16px 16px 48px;
   }
   .rooms {
@@ -931,12 +978,5 @@
   }
   .needs li p {
     flex-basis: 60%;
-  }
-  .table {
-    display: block;
-    overflow-x: auto;
-  }
-  .table thead th {
-    position: static;
   }
 }

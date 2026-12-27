@@ -5,87 +5,149 @@ import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
-import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
 import { count } from '../ui/words';
+import { ImportTeams } from './ImportTeams';
+import { TeamPanel } from './TeamPanel';
 
+/** The list of teams, with the chosen team's players beside it so both can be filled in one pass. */
 export function Teams({ view, onNext }: { view: SetupView; onNext: () => void }) {
-  const playing = view.teams.filter((t) => !t.dropped).length;
+  const [picked, setPicked] = useState<number | null>(null);
+  /** Set when the director is moving through teams by typing, so the cursor follows. */
+  const [typing, setTyping] = useState(false);
+  const playing = view.teams.filter((t) => !t.dropped);
   if (view.teams.length === 0) {
     return (
       <>
-        <PageHead title="Which teams are playing?">
-          Type or paste one team per line, strongest first. You can change the list later.
+        <PageHead title="Which teams are playing?" actions={<ImportTeams view={view} />}>
+          Type or paste one team per line, strongest first. You add players next, or you can put them on the
+          same line, after commas.
         </PageHead>
-        <AddTeams rows={12} />
+        <AddTeams rows={12} onAdded={() => setTyping(true)} />
+        <p className="muted">
+          Teams registered with NAQT? Its statistics file already has the teams and players in it. Import the
+          YellowFruit or SQBS one.
+        </p>
       </>
     );
   }
+  const at = Math.max(
+    view.teams.findIndex((t) => t.id === picked),
+    0,
+  );
+  const team = view.teams[at];
+  const after = view.teams.slice(at + 1).find((t) => !t.dropped);
+  const without = playing.filter((t) => !t.players.length).length;
   return (
     <>
       <PageHead
-        title={count(playing, 'team')}
+        title={count(playing.length, 'team')}
         aside={`from ${count(view.schools, 'school')}`}
         actions={
-          !view.locked && (
-            <Button variant="primary" isDisabled={playing < 2} onPress={onNext}>
-              Next: Format
-            </Button>
-          )
+          <>
+            <ImportTeams view={view} />
+            {!view.locked && (
+              <Button variant="primary" isDisabled={playing.length < 2} onPress={onNext}>
+                Next: Format
+              </Button>
+            )}
+          </>
         }
       >
-        {view.locked
-          ? 'Games have been played, so the order is set. You can still edit a team.'
-          : 'Strongest first, so the pools come out fair. Drag a team to move it.'}
+        {without === 0
+          ? 'Every team has its players.'
+          : `${without === playing.length ? 'No teams have' : without === 1 ? '1 team has no' : `${without} teams have no`} players yet. You can leave that to the scorekeepers, who are asked before a team’s first game.`}
       </PageHead>
       <div className="teams-page">
-        <TeamList teams={view.teams} locked={view.locked} />
-        {!view.locked && (
-          <section aria-labelledby="more-teams">
-            <h2 id="more-teams">Add more teams</h2>
-            <AddTeams rows={5} />
-          </section>
-        )}
+        <div className="teams-list">
+          <p className="muted">
+            {view.locked
+              ? 'Games have been played, so the order is set.'
+              : 'Strongest first, so the pools come out fair. Drag to reorder.'}
+          </p>
+          <TeamList
+            teams={view.teams}
+            locked={view.locked}
+            picked={team.id}
+            onPick={(id) => {
+              setTyping(false);
+              setPicked(id);
+            }}
+          />
+          {!view.locked && <AddTeams rows={2} />}
+        </div>
+        <TeamPanel
+          key={team.id}
+          team={team}
+          locked={view.locked}
+          focus={typing}
+          next={after?.name ?? null}
+          onNext={() => {
+            setTyping(true);
+            if (after) setPicked(after.id);
+          }}
+        />
       </div>
     </>
   );
 }
 
-function AddTeams({ rows }: { rows: number }) {
+function AddTeams({ rows, onAdded }: { rows: number; onAdded?: () => void }) {
   const { go } = useGo();
   const [text, setText] = useState('');
-  const field = useFocus<HTMLTextAreaElement>();
-  const n = text.split('\n').filter((l) => l.trim()).length;
+  const first = useFocus<HTMLTextAreaElement>();
+  const big = rows > 5;
+  const n = new Set(
+    text
+      .split('\n')
+      .map((l) => l.split(/[\t,]/)[0].trim())
+      .filter(Boolean),
+  ).size;
   const add = async (e: FormEvent) => {
     e.preventDefault();
     if (n && (await go({ do: 'add-teams', text }))) {
       setText('');
-      field.current?.focus();
+      onAdded?.();
     }
   };
   return (
     <form className="add-teams" onSubmit={(e) => void add(e)}>
       <textarea
         className="input"
-        ref={field}
-        aria-label="Teams, one per line"
+        ref={big ? first : undefined}
+        aria-label={big ? 'Teams, one per line' : 'More teams, one per line'}
         rows={rows}
         spellCheck={false}
-        placeholder={rows > 5 ? 'Greenwood A\nGreenwood B\nRiverton\nSt. Mark’s' : 'One per line'}
+        placeholder={
+          big
+            ? 'Greenwood A\nGreenwood B\nRiverton, Ana Ruiz (11), Bo Chen (12)\nSt. Mark’s'
+            : 'More teams, one per line'
+        }
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      <Button type="submit" variant={rows > 5 ? 'primary' : 'secondary'} isDisabled={!n}>
-        {n ? `Add ${count(n, 'team')}` : 'Add teams'}
-      </Button>
+      {(big || n > 0) && (
+        <Button type="submit" variant={big ? 'primary' : 'secondary'} isDisabled={!n}>
+          {n ? `Add ${count(n, 'team')}` : 'Add teams'}
+        </Button>
+      )}
     </form>
   );
 }
 
 /** In seed order. Dragging a row, or moving it with the keyboard, changes its seed. */
-function TeamList({ teams, locked }: { teams: SetupTeam[]; locked: boolean }) {
+function TeamList({
+  teams,
+  locked,
+  picked,
+  onPick,
+}: {
+  teams: SetupTeam[];
+  locked: boolean;
+  picked: number;
+  onPick: (team: number) => void;
+}) {
   const { go } = useGo();
-  const [editing, setEditing] = useState<number | null>(null);
   const { dragAndDropHooks } = useDragAndDrop({
     isDisabled: locked,
     getItems: (keys) => [...keys].map((k) => ({ 'text/plain': teams.find((t) => t.id === k)?.name ?? '' })),
@@ -96,80 +158,39 @@ function TeamList({ teams, locked }: { teams: SetupTeam[]; locked: boolean }) {
       void go({ do: 'order-teams', order: [...rest.slice(0, at), ...moved, ...rest.slice(at)] });
     },
   });
-  const open = teams.find((t) => t.id === editing);
   return (
-    <>
-      <GridList
-        className="teams"
-        aria-label="Teams, strongest first"
-        items={teams.map((t, i) => ({ ...t, seed: i + 1 }))}
-        dragAndDropHooks={dragAndDropHooks}
-        onAction={(k) => setEditing(Number(k))}
-      >
-        {(t) => (
-          <GridListItem textValue={t.name} className={t.dropped ? 'team dropped' : 'team'}>
-            {!locked && (
-              <AriaButton slot="drag" className="grip" aria-label={`Move ${t.name}`}>
-                <Icon name="grip" />
-              </AriaButton>
-            )}
-            <span className="seed">{t.seed}</span>
-            <span className="team-name">{t.name}</span>
-            <small>
-              {t.dropped
-                ? 'Left the tournament'
-                : t.players.length
-                  ? count(t.players.length, 'player')
-                  : 'No players yet'}
-            </small>
-            <span className="row-action">Edit</span>
-          </GridListItem>
-        )}
-      </GridList>
-      {open && <EditTeam key={open.id} team={open} locked={locked} onClose={() => setEditing(null)} />}
-    </>
-  );
-}
-
-function EditTeam({ team, locked, onClose }: { team: SetupTeam; locked: boolean; onClose: () => void }) {
-  const { go } = useGo();
-  const [name, setName] = useState(team.name);
-  const field = useFocus<HTMLInputElement>();
-  const [players, setPlayers] = useState(team.players.join('\n'));
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    const names = players
-      .split('\n')
-      .map((p) => p.trim())
-      .filter(Boolean);
-    if (await go({ do: 'set-team', team: team.id, name, players: names })) onClose();
-  };
-  return (
-    <Sheet title={`Edit ${team.name}`} onClose={onClose}>
-      <form className="fields" onSubmit={(e) => void save(e)}>
-        <label>
-          Team name
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} ref={field} />
-        </label>
-        <label>
-          Players, one per line
-          <textarea className="input" rows={6} value={players} onChange={(e) => setPlayers(e.target.value)} />
-          <small>You can leave this empty. Scorekeepers can type the players in when a game starts.</small>
-        </label>
-        <footer>
-          {!team.dropped && (
-            <Button
-              variant="quiet"
-              onPress={() => void go({ do: 'remove-team', team: team.id }).then((ok) => ok && onClose())}
-            >
-              {locked ? 'This team has left' : 'Remove team'}
-            </Button>
+    <GridList
+      className="teams"
+      aria-label="Teams, strongest first"
+      items={teams.map((t, i) => ({ ...t, seed: i + 1 }))}
+      dragAndDropHooks={dragAndDropHooks}
+      selectionMode="single"
+      selectionBehavior="replace"
+      disallowEmptySelection
+      selectedKeys={[picked]}
+      onSelectionChange={(keys) => {
+        const [key] = keys === 'all' ? [] : [...keys];
+        if (key !== undefined) onPick(Number(key));
+      }}
+    >
+      {(t) => (
+        <GridListItem textValue={t.name} className={t.dropped ? 'team dropped' : 'team'}>
+          {!locked && (
+            <AriaButton slot="drag" className="grip" aria-label={`Move ${t.name}`}>
+              <Icon name="grip" />
+            </AriaButton>
           )}
-          <Button type="submit" variant="primary">
-            Save
-          </Button>
-        </footer>
-      </form>
-    </Sheet>
+          <span className="seed">{t.seed}</span>
+          <span className="team-name">{t.name}</span>
+          <small>
+            {t.dropped
+              ? 'Left the tournament'
+              : t.players.length
+                ? count(t.players.length, 'player')
+                : 'No players'}
+          </small>
+        </GridListItem>
+      )}
+    </GridList>
   );
 }

@@ -5,6 +5,8 @@ import { useGo } from '../Answers';
 import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import { count } from '../ui/words';
+import { SchedulePaper } from '../print/SchedulePaper';
+import { About, Packets } from './Packets';
 
 export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void }) {
   const { go } = useGo();
@@ -17,10 +19,7 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
   };
   return (
     <>
-      <div className="print-only print-title">
-        <h1>{view.name}</h1>
-        <p>Schedule</p>
-      </div>
+      <SchedulePaper view={view} />
       <PageHead
         title="Schedule"
         aside={`${count(view.schedule.length, 'round')} in ${count(used.length, 'room')}`}
@@ -41,17 +40,21 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
           ? 'Made from your format. The later rounds fill in as results arrive.'
           : 'Made from your format. If the teams or the format change, it is made again.'}
       </PageHead>
-      <label className="lunch">
-        Lunch break
-        <select className="input" value={lunch} onChange={(e) => void setLunch(Number(e.target.value))}>
-          <option value={0}>No break</option>
-          {view.schedule.slice(0, -1).map((s) => (
-            <option key={s.round} value={s.round}>
-              After round {s.round}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="settings">
+        <label className="setting">
+          <span>Lunch break</span>
+          <select className="input" value={lunch} onChange={(e) => void setLunch(Number(e.target.value))}>
+            <option value={0}>No break</option>
+            {view.schedule.slice(0, -1).map((s) => (
+              <option key={s.round} value={s.round}>
+                After round {s.round}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Packets view={view} />
+        <About view={view} />
+      </div>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- so the arrow keys can scroll it */}
       <div className="schedule-scroll" tabIndex={0} role="region" aria-label="Schedule">
         <table className={used.length > 8 ? 'schedule many' : 'schedule'}>
@@ -78,7 +81,10 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
                     </tr>
                   )}
                 <tr>
-                  <th scope="row">{s.round}</th>
+                  <th scope="row">
+                    {s.round}
+                    {s.packet && <small>{s.packet}</small>}
+                  </th>
                   {used.map((r) => {
                     const g = s.games.find((x) => x.room === r.id);
                     return (

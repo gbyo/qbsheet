@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const env = { ...process.env, CARGO_TARGET_DIR: path.join(root, 'crates/target') };
 const run = (command, cwd = root) => execSync(command, { cwd, env, stdio: 'inherit' });
+run('npm run build --workspace=@qbsheet/tournament-formats');
 run('npx vite build');
 run('npx vite build', path.join(root, 'apps/director-v2'));
 run('cargo build -p qb-hub', path.join(root, 'crates'));

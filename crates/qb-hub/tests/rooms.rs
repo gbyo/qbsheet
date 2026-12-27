@@ -221,7 +221,8 @@ fn players_typed_in_one_room_reach_the_next() {
     phone.hear_until(|m| matches!(m, FromDirector::Ack { seq: 2, .. }));
     let setup = hub.view("setup");
     let found = setup["teams"].as_array().unwrap().iter().find(|t| t["id"] == team).unwrap();
-    assert_eq!(found["players"], serde_json::json!(["Ada", "Grace", "Alan"]));
+    let names: Vec<&str> = found["players"].as_array().unwrap().iter().filter_map(|p| p["name"].as_str()).collect();
+    assert_eq!(names, ["Ada", "Grace", "Alan"]);
     assert_eq!(hub.view("run")["day"][0]["finals"], 1, "two changes in one message both count");
     hub.close();
 }
