@@ -37,6 +37,46 @@ const openGames = (round) =>
     };
   });
 
+/** Every game in a YellowFruit file, without the ids, which are the program's own business. */
+function plain(text) {
+  const [t] = JSON.parse(text).objects;
+  const players = new Map(
+    t.registrations.flatMap((r) => r.teams.flatMap((x) => x.players.map((p) => [p.id, p.name]))),
+  );
+  const counts = (list) =>
+    Object.fromEntries(list.filter((c) => c.number).map((c) => [c.answer_type.$ref, c.number]));
+  const side = (s) => ({
+    team: s.team.$ref,
+    points: s.points,
+    bonus: s.bonus_points,
+    without: s.correct_tossups_without_bonuses,
+    overtime: counts(s.YfData.overTimeBuzzes),
+    players: s.match_players
+      .filter((p) => p.tossups_heard)
+      .map((p) => [players.get(p.player.$ref), p.tossups_heard, counts(p.answer_counts)])
+      .sort(([a], [b]) => a.localeCompare(b)),
+  });
+  return t.phases.map((p) => ({
+    name: p.name,
+    pools: p.pools.map((g) => [
+      g.name,
+      g.position,
+      g.YfData.hasCarryover,
+      g.pool_teams.map((x) => x.team.$ref).sort(),
+    ]),
+    rounds: p.rounds.map((r) =>
+      r.matches
+        .map((m) => ({
+          read: m.tossups_read,
+          overtime: m.overtime_tossups_read ?? 0,
+          carried: m.carryover_phases.length,
+          sides: m.match_teams.map(side),
+        }))
+        .sort((a, b) => a.sides[0].team.localeCompare(b.sides[0].team)),
+    ),
+  }));
+}
+
 const SAMPLE = 'packages/tournament-formats/tests/fixtures/yft-sample.yft.json';
 
 let failed = false;
@@ -80,6 +120,19 @@ try {
     assert.deepEqual(cells.slice(1, 3).map(Number), records.get(name), name);
   }
   say('a finished YellowFruit tournament opened with every record right');
+
+  // Saved as a YellowFruit file again, every game says what the first file said.
+  await button('Export').click();
+  const row = dialog().getByRole('listitem').filter({ hasText: 'YellowFruit file' });
+  await shot(director, 'games-export');
+  const [saved] = await Promise.all([
+    director.waitForEvent('download'),
+    row.getByRole('button', { name: 'Save' }).click(),
+  ]);
+  assert.match(saved.suggestedFilename(), /\.yft$/);
+  assert.deepEqual(plain(readFileSync(await saved.path(), 'utf8')), plain(contents));
+  await director.keyboard.press('Escape');
+  say('it was saved as a YellowFruit file with the same games and box scores');
 
   // Two teams trade places, with the reason in the report.
   const before = await director.locator('.stats > .report table').first().locator('tbody th').allInnerTexts();

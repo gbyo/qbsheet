@@ -116,7 +116,13 @@ function Export({ view, onClose }: { view: ReportView; onClose: () => void }) {
     {
       title: 'QBJ file',
       about: 'The open quiz bowl format. It has the most detail, including every buzz the rooms recorded.',
-      make: async () => download(`${name}.qbj`, JSON.stringify(await hub.qbj(), null, 1), 'application/json'),
+      make: async () => download(`${name}.qbj`, JSON.stringify(await hub.file('qbj')), 'application/json'),
+    },
+    {
+      title: 'YellowFruit file',
+      about:
+        'To carry on in YellowFruit. It holds finished games only, because YellowFruit keeps no schedule.',
+      make: async () => download(`${name}.yft`, JSON.stringify(await hub.file('yft')), 'application/json'),
     },
   ];
   return (

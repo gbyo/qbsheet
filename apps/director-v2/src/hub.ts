@@ -69,7 +69,8 @@ export const hub = {
   openCopy: (file: File) => request(`/copy?name=${encodeURIComponent(file.name)}`, file),
   undo: () => request('/undo', {}),
   /** The whole tournament as a QBJ document. */
-  qbj: () => request('/qbj'),
+  /** The whole tournament, for another program. */
+  file: (kind: 'qbj' | 'yft') => request(`/export/${kind}`),
   /** One game's scoresheet, to type into. */
   sheet: (game: number) => request(`/sheet/${game}`) as Promise<SheetView>,
   /** What a format would be like here. Refused, with the reason, if it cannot work. */

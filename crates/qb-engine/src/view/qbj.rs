@@ -89,7 +89,11 @@ pub fn qbj(t: &Tournament) -> Value {
                 }
                 Value::Object(round)
             });
-            json!({ "name": s.name, "rounds": rounds.collect::<Vec<_>>() })
+            let pools = s.groups.iter().filter_map(|g| {
+                let teams = g.teams.as_ref()?.iter().map(|id| json!({ "team": point(&team_id(*id)) }));
+                Some(json!({ "name": g.name, "position": g.tier + 1, "pool_teams": teams.collect::<Vec<_>>() }))
+            });
+            json!({ "name": s.name, "rounds": rounds.collect::<Vec<_>>(), "pools": pools.collect::<Vec<_>>() })
         })
         .collect();
 

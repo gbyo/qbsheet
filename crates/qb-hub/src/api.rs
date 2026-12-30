@@ -82,7 +82,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/close", post(close))
         .route("/commands", post(command))
         .route("/undo", post(undo))
-        .route("/qbj", get(qbj))
+        .route("/export/{kind}", get(export))
         .route("/sheet/{game}", get(sheet))
         .route("/format", post(try_format))
         .route("/devices", post(device))
@@ -272,11 +272,11 @@ async fn undo(State(hub): State<Arc<Hub>>) -> Response {
     answer(hub.ask(|reply| Msg::Undo { reply }).await)
 }
 
-async fn qbj(State(hub): State<Arc<Hub>>) -> Response {
+async fn export(State(hub): State<Arc<Hub>>, extract::Path(kind): extract::Path<crate::core::Export>) -> Response {
     let (reply, file) = oneshot::channel();
     match hub.session.lock().await.as_ref() {
         Some(s) => {
-            let _ = s.core.send(Msg::Qbj { reply });
+            let _ = s.core.send(Msg::Export { kind, reply });
         }
         None => return answer(Err(Refusal::new("No tournament is open."))),
     }

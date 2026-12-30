@@ -1153,3 +1153,28 @@ fn every_offer_can_be_taken_apart_and_put_back_together() {
         }
     }
 }
+
+#[test]
+fn a_yellowfruit_file_has_what_that_program_needs() {
+    let mut day = Day::new(6, 3, 12);
+    day.go(Command::ChoosePlan { shape: formats::read("3+3 > 4c / 2 > F").unwrap(), force: false });
+    day.play(&mut Dice(5));
+    let t = day.t();
+    let file = view::yft(t);
+    let all = &file["objects"][0];
+    let kinds: Vec<&str> = all["phases"].as_array().unwrap().iter().map(|p| p["YfData"]["phaseType"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["Prelim", "Playoff", "Finals"]);
+    // It finds seeds by the team's name, and will not open a team without players.
+    assert_eq!(all["YfData"]["seeds"][0]["$ref"], format!("Team_{}", t.teams[0].name));
+    let teams: Vec<&serde_json::Value> = all["registrations"].as_array().unwrap().iter().flat_map(|r| r["teams"].as_array().unwrap()).collect();
+    assert!(teams.iter().all(|x| x["players"].as_array().unwrap().len() == 1 && x["ranks"][0]["position"].is_u64()));
+    let prelims = &all["phases"][0];
+    assert_eq!(prelims["pools"][0]["YfData"]["autoAdvanceRules"][0]["ranksThatAdvance"], serde_json::json!([1, 2]));
+    // A game that counts again says where.
+    let again = |p: &serde_json::Value| {
+        let games = p["rounds"].as_array().unwrap().iter().flat_map(|r| r["matches"].as_array().unwrap());
+        games.filter(|m| !m["carryover_phases"].as_array().unwrap().is_empty()).count()
+    };
+    assert_eq!((again(prelims), again(&all["phases"][1])), (2, 0));
+    assert_eq!(all["phases"][1]["pools"][0]["YfData"]["hasCarryover"], true);
+}

@@ -50,12 +50,20 @@ pub struct Watch {
 
 pub type Answer = Result<(), Refusal>;
 
+/// Files that hold the whole tournament for another program.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Export {
+    Qbj,
+    Yft,
+}
+
 pub enum Msg {
     Link(Incoming),
     Do { id: String, command: Command, reply: oneshot::Sender<Answer> },
     Undo { reply: oneshot::Sender<Answer> },
-    /// The whole tournament as a QBJ file.
-    Qbj { reply: oneshot::Sender<serde_json::Value> },
+    /// The whole tournament as a file for other programs.
+    Export { kind: Export, reply: oneshot::Sender<serde_json::Value> },
     /// Let a waiting device in, or send any device away.
     Device { id: String, allow: bool, reply: oneshot::Sender<Answer> },
     Watch { watcher: u64, watch: Watch, out: UnboundedSender<String> },
@@ -332,8 +340,12 @@ impl Core {
                 let done = self.history.prepare_undo(now()).and_then(|r| self.save(r, None));
                 let _ = reply.send(done);
             }
-            Msg::Qbj { reply } => {
-                let _ = reply.send(view::qbj(self.history.state()));
+            Msg::Export { kind, reply } => {
+                let t = self.history.state();
+                let _ = reply.send(match kind {
+                    Export::Qbj => view::qbj(t),
+                    Export::Yft => view::yft(t),
+                });
             }
             Msg::Sheet { game, reply } => {
                 let _ = reply.send(qb_engine::sheet::sheet(self.history.state(), game));

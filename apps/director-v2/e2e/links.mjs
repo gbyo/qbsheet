@@ -148,7 +148,7 @@ try {
     visit(file);
     return all;
   };
-  const [[sent], [counted]] = [find(saved), find(await api('/qbj'))];
+  const [[sent], [counted]] = [find(saved), find(await api('/export/qbj'))];
   assert.deepEqual(facts(counted), facts(sent));
   assert(facts(sent).questions?.length >= 9, 'the history came too');
   say('the score, the player statistics and the history are the same on both sides');

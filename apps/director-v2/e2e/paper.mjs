@@ -101,7 +101,7 @@ try {
   await sheet.getByRole('button', { name: 'Close' }).click();
 
   const report = await (
-    await fetch(`http://127.0.0.1:${PORT}/api/qbj`, { headers: { authorization: 'Bearer test' } })
+    await fetch(`http://127.0.0.1:${PORT}/api/export/qbj`, { headers: { authorization: 'Bearer test' } })
   ).json();
   const match = report.objects.filter((o) => o.type === 'Match').find((m) => m.moderator === 'Mrs. Bell');
   assert.equal(match?.notes, 'Read by candlelight');
