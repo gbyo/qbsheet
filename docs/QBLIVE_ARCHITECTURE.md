@@ -56,15 +56,13 @@ where the tournament's backend is before getting out of the way. `push.qbsheet.c
 dynamic APNs Worker and exists only because an APNs provider key cannot be distributed.
 
 QBLive is a protocol between Director's sanitized public projection and a
-compatible publication backend. Cloudflare Durable Objects, QBServer, and
-local-only Director are implementations with different deployment/capability
-profiles — not separate Live products. The diagram above shows the Cloudflare
-deployment profile; a self-hosted QBServer behind a reverse proxy, or
-Director's local-only LAN server with no internet, serves the same protocol
-from the same projection. The normative server contract is
-[`QBLIVE_SERVER_CONTRACT.md`](QBLIVE_SERVER_CONTRACT.md), implemented in
-`crates/qblive-server` and checked by `packages/qblive-conformance` against
-every host.
+compatible publication backend. Cloudflare Durable Objects and local-only
+Director are implementations with different deployment/capability profiles —
+not separate Live products. The diagram above shows the Cloudflare deployment
+profile; Director's local-only LAN server with no internet serves the same
+protocol from the same projection. The normative server contract is
+[`QBLIVE_SERVER_CONTRACT.md`](QBLIVE_SERVER_CONTRACT.md), checked by
+`packages/qblive-conformance` against every host.
 
 ---
 
@@ -209,7 +207,7 @@ local write succeeds throughout.
 | Public projection           | `packages/qblive-projection`                            | The privacy boundary, plus section diffing                                                         |
 | Activity shard state        | `packages/qblive-activity`                              | The compact broadcast encoding and its size measurements                                           |
 | Conformance suite           | `packages/qblive-conformance`                           | Hosting-neutral contract; setup/claim hook; full/local/basic profiles; load harness                |
-| Hosting-neutral server core | `crates/qblive-server`                                  | Protocol bounds, storage trait, public/management routes, stream logic for QBServer and local mode |
+| Shared server rules         | `crates/qblive-server`                                  | Validation, bounds and replay calculations for Director's local mode                               |
 | Cloudflare backend          | `apps/qblive-backend-cloudflare`                        | One implementation: Worker + SQLite Durable Object, "Deploy to Cloudflare" ready                   |
 | Push gateway                | `apps/qblive-push`                                      | The APNs boundary and nothing else                                                                 |
 | APNs prototype              | `apps/qblive-push-prototype`                            | The transport probe; results in `QBLIVE_PUSH_PROTOTYPE.md`                                         |
@@ -240,7 +238,7 @@ local write succeeds throughout.
 |                                                                                              |                                                                                                                           |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | [`QBLIVE.md`](QBLIVE.md)                                                                     | The normative QBLive v1 specification                                                                                     |
-| [`QBLIVE_SERVER_CONTRACT.md`](QBLIVE_SERVER_CONTRACT.md)                                     | The hosting-neutral server contract: Cloudflare, QBServer, and local-only mode are implementations, not separate products |
+| [`QBLIVE_SERVER_CONTRACT.md`](QBLIVE_SERVER_CONTRACT.md)                                     | The hosting-neutral server contract: Cloudflare and local-only mode are implementations, not separate products            |
 | [`QBLIVE_IOS.md`](QBLIVE_IOS.md)                                                             | iOS targets, AASA, App Store Connect checklist                                                                            |
 | [`QBLIVE_ACTIVITY.md`](QBLIVE_ACTIVITY.md)                                                   | Sharding, measured payload sizes, cadence                                                                                 |
 | [`QBLIVE_PUSH_PROTOTYPE.md`](QBLIVE_PUSH_PROTOTYPE.md)                                       | The APNs transport measurement and its verdict                                                                            |

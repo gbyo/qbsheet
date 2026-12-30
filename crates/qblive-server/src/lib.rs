@@ -1,21 +1,10 @@
-//! Hosting-neutral QBLive v1 server core.
+//! Hosting-neutral QBLive v1 rules: validation, bounds and replay.
 //!
-//! A standalone native QBServer, Director local mode where behavior overlaps,
-//! and tests/conformance fixtures all build on this crate. The protocol —
-//! not Cloudflare and not Director process memory — is the source of truth
-//! for server behavior. See `docs/QBLIVE_SERVER_CONTRACT.md`.
-//!
-//! # Route composition
-//!
-//! [`routes::public_router`] serves the unauthenticated public surface only.
-//! [`routes::full_router`] adds the authenticated management API. Shared code
-//! never forces Director local-only mode to expose management authority: that
-//! host simply does not mount the management router.
+//! Director's local mode builds on these so that it answers the way every other
+//! QBLive backend does. See `docs/QBLIVE_SERVER_CONTRACT.md`.
 
 pub mod protocol;
 pub mod replay;
-pub mod routes;
-pub mod storage;
 
 pub use protocol::{
     is_publication_id, is_valid_timestamp, sections_of, validate_section, validate_snapshot,
@@ -26,8 +15,3 @@ pub use protocol::{
     REPLAY_WINDOW_LOCAL, SECTION_NAMES,
 };
 pub use replay::{clamp_limit, parse_after, resync_required};
-pub use routes::{full_router, public_router, router_for_profile, AppState};
-pub use storage::{
-    generate_token, hash_token, timing_safe_equal, Lifecycle, MemoryStorage, PublicationStorage,
-    StorageError,
-};
