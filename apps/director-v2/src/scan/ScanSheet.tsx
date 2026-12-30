@@ -88,17 +88,31 @@ function Code({ layout, text }: { layout: Layout; text: string }) {
 
 /** Thin lines to follow from a player to the points, and a thicker one after every fifth tossup. */
 function Lines({ layout }: { layout: Layout }) {
-  const { rows, rowHeight, sides } = layout;
+  const { rows, rowHeight, sides, subs } = layout;
   const from = sides[0].x;
   const to = sides[1].x + sides[1].width;
   const first = rows.findIndex((r) => r.overtime);
   return (
     <>
       <path
-        d={`M${from} ${rows[0].y - rowHeight / 2}H${to}M${from} ${rows[first].y - rowHeight / 2}H${to}`}
+        d={`M${from} ${rows[0].y - rowHeight / 2}H${to}M${from} ${rows[first].y - 1.5 * rowHeight}H${to}`}
         stroke={INK}
         strokeWidth={0.5}
       />
+      {subs
+        .filter((s) => s.label)
+        .map((s) => (
+          <g key={s.label}>
+            <path
+              d={`M${from} ${s.y - rowHeight / 2}H${to}M${from} ${s.y + rowHeight / 2}H${to}`}
+              stroke={INK}
+              strokeWidth={0.25}
+            />
+            <text x={PAGE.width / 2} y={s.y + 1} className="label" textAnchor="middle">
+              {s.label}
+            </text>
+          </g>
+        ))}
       {rows.map((r, i) => {
         const last = i === rows.length - 1 || i === first - 1;
         const fifth = !r.overtime && (i + 1) % 5 === 0;
@@ -125,7 +139,7 @@ function Lines({ layout }: { layout: Layout }) {
 }
 
 function Team({ layout, side, name }: { layout: Layout; side: Side; name: string }) {
-  const { names, headings, lineups, rowHeight, rows, radius } = layout;
+  const { names, headings, starters, subs, rowHeight, rows, radius } = layout;
   const seat = side.seats[1].x - side.seats[0].x;
   const heading = (at: [number, number] | number, text: string) => (
     <text x={typeof at === 'number' ? at : at[1]} y={headings} className="label" textAnchor="middle">
@@ -163,12 +177,28 @@ function Team({ layout, side, name }: { layout: Layout; side: Side; name: string
           )}
         </g>
       ))}
-      {lineups.map((y, i) => (
-        <text key={i} x={side.help.x} y={y + 0.95} className="help">
-          {LINEUP_NAMES[i]}
-        </text>
+      <text x={side.help.x} y={starters + 0.95} className="help">
+        Starters
+      </text>
+      {subs.map((line, i) => (
+        <g key={i}>
+          <text x={side.help.x} y={line.y + 0.95} className="help">
+            {line.says}
+          </text>
+          {line.before === null && (
+            <rect
+              x={side.help.x + 2 + line.says.length * 1.2}
+              y={line.y - 2.2}
+              width={9}
+              height={4.7}
+              rx={0.6}
+              fill="none"
+              stroke={INK}
+              strokeWidth={0.25}
+            />
+          )}
+        </g>
       ))}
-      {heading(side.sub, 'Sub')}
       {heading(side.players, 'Who answered')}
       {heading(side.points, 'Points')}
       {side.bonus && heading(side.bonus, 'Bonus')}
@@ -207,7 +237,6 @@ function Team({ layout, side, name }: { layout: Layout; side: Side; name: string
     </>
   );
 }
-const LINEUP_NAMES = ['Starters', 'After the 1st change', 'After the 2nd change', 'After the 3rd change'];
 
 /** How to fill it in, in the space beside the names. */
 function Help({ layout, rules }: { layout: Layout; rules: RoomRules }) {
@@ -225,10 +254,12 @@ function Help({ layout, rules }: { layout: Layout; rules: RoomRules }) {
     {
       title: 'Players',
       lines: [
-        'Fill in who starts.',
-        'When players change, fill in everyone',
-        'now playing on the next row. Then fill in',
-        'Sub beside the first tossup they hear.',
+        `Fill in who starts, if there are more than ${rules.players}.`,
+        'For a sub, fill in who goes out and who',
+        'comes in. Leave everyone else empty.',
+        ...(rules.timed
+          ? []
+          : ['At halftime, use the line after tossup ' + Math.floor(rules.tossups / 2) + '.']),
       ],
     },
   ];

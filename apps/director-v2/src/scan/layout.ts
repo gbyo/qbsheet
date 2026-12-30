@@ -8,8 +8,6 @@ import { points } from '../ui/words';
 
 /** Fits inside the margins of both Letter and A4. */
 export const PAGE = { width: 194, height: 256 };
-/** How many times a team can change its players. */
-export const LINEUPS = 4;
 /** The most players with a column of their own. */
 export const MOST_SEATS = 8;
 
@@ -22,13 +20,13 @@ const SCORE = 11.5;
 const SMALLEST = 4.1;
 const SHORTEST_ROW = 5;
 
-export type Mark = 'lineup' | 'sub' | 'player' | 'points' | 'bonus' | 'protest';
+export type Mark = 'starter' | 'swap' | 'player' | 'points' | 'bonus' | 'protest';
 
 export interface Bubble {
   id: string;
   kind: Mark;
   side: 0 | 1;
-  /** Which tossup, or which lineup. */
+  /** Which tossup, or which of `Layout.subs`. */
   row: number;
   /** Which player, value or bonus, counted from the left. */
   at: number;
@@ -48,7 +46,6 @@ export interface Side {
   width: number;
   seats: { x: number; name: string }[];
   /** The left edge and the middle of each group of columns. */
-  sub: number;
   players: [number, number];
   points: [number, number];
   bonus: [number, number] | null;
@@ -63,12 +60,23 @@ export interface Row {
   label: string;
   overtime: boolean;
 }
+/** A line where a team fills in only who goes out and who comes in. */
+export interface Subs {
+  y: number;
+  /** The first tossup the new players hear, counted from 0, or `null` if it is written in. */
+  before: number | null;
+  /** Between the teams, for a line that is among the tossups. */
+  label: string;
+  /** Beside the circles. */
+  says: string;
+}
 export interface Layout {
   radius: number;
   rowHeight: number;
   bubbles: Bubble[];
   sides: [Side, Side];
-  lineups: number[];
+  starters: number;
+  subs: Subs[];
   rows: Row[];
   names: { top: number; bottom: number };
   headings: number;
@@ -97,34 +105,57 @@ export function layOut({ rules, teams }: Printed): Layout | null {
   const overtime = Math.max(4, rules.overtime + 1);
 
   const width = (PAGE.width - 2 * EDGE - MIDDLE) / 2;
-  const gaps = bonuses.length ? 4 : 3;
-  const others = 1 + values.length + bonuses.length;
+  const gaps = bonuses.length ? 3 : 2;
+  const others = values.length + bonuses.length;
   const fits = Math.floor((width - SCORE - gaps * GAP) / SMALLEST) - others;
   // One spare, for somebody who was not on the list.
   const wanted = Math.max(FEWEST_SEATS, ...teams.map((t) => t.length + 1));
   const seats = Math.min(MOST_SEATS, fits, wanted);
   if (seats < FEWEST_SEATS) return null;
   const columns = others + seats;
-  const pitch = Math.min(5.2, (width - SCORE - gaps * GAP) / columns);
+  const pitch = Math.min(5.4, (width - SCORE - gaps * GAP) / columns);
 
   const names = { top: 33.5, bottom: 57.5 };
-  const lineups = Array.from({ length: LINEUPS }, (_, i) => 61.5 + i * 5.6);
-  const headings = 87;
+  const starters = 61.5;
+  const headings = 83.5;
   const top = headings + 1.5;
   const foot = PAGE.height - 18;
-  const rowHeight = Math.min(8, (foot - top - 3) / (rules.tossups + overtime));
+  // With a clock, nobody knows beforehand which tossup starts the second half.
+  const half = rules.timed || rules.tossups < 4 ? null : Math.floor(rules.tossups / 2);
+  const among = half === null ? 1 : 2;
+  const rowHeight = Math.min(8, (foot - top - 3) / (rules.tossups + overtime + among));
   if (rowHeight < SHORTEST_ROW) return null;
-  const radius = Math.min(2.1, pitch / 2 - 0.35, rowHeight / 2 - 0.45);
+  const radius = Math.min(2.2, pitch / 2 - 0.35, rowHeight / 2 - 0.45);
 
   const rows: Row[] = Array.from({ length: rules.tossups + overtime }, (_, i) => {
     const extra = i >= rules.tossups;
+    const above = i + (half !== null && i >= half ? 1 : 0) + (extra ? 1 : 0);
     return {
-      y: top + (i + 0.5) * rowHeight + (extra ? 3 : 0),
+      y: top + (above + 0.5) * rowHeight + (extra ? 3 : 0),
       label: extra ? `OT ${i - rules.tossups + 1}` : String(i + 1),
       overtime: extra,
     };
   });
   const bottom = rows[rows.length - 1].y + rowHeight / 2;
+  const written = (n: number, says: string): Subs => ({
+    y: starters + n * 5.8,
+    before: null,
+    label: '',
+    says,
+  });
+  const subs: Subs[] = [
+    written(1, half === null ? 'Subs at halftime, before tossup' : 'Subs, before tossup'),
+    written(2, 'Subs, before tossup'),
+    ...(half === null
+      ? []
+      : [{ y: rows[half].y - rowHeight, before: half, label: 'Half', says: 'Subs at halftime' }]),
+    {
+      y: rows[rules.tossups].y - rowHeight,
+      before: rules.tossups,
+      label: 'OT',
+      says: 'Subs before overtime',
+    },
+  ];
 
   const bubbles: Bubble[] = [];
   const side = (n: 0 | 1): Side => {
@@ -132,8 +163,7 @@ export function layOut({ rules, teams }: Printed): Layout | null {
     // What the circles do not need goes between the groups.
     const gap = (width - SCORE - columns * pitch) / gaps;
     const group = (from: number, count: number): [number, number] => [from, from + (count * pitch) / 2];
-    const sub = x + pitch / 2;
-    const players = group(x + pitch + gap, seats);
+    const players = group(x, seats);
     const worth = group(players[0] + seats * pitch + gap, values.length);
     const after = worth[0] + values.length * pitch + gap;
     const bonus = bonuses.length ? group(after, bonuses.length) : null;
@@ -144,11 +174,11 @@ export function layOut({ rules, teams }: Printed): Layout | null {
 
     for (let i = 0; i < seats; i++) {
       const label = initials(list[i]) || String(i + 1);
-      lineups.forEach((y, row) => put('lineup', row, i, across(players[0], i), y, label));
+      put('starter', 0, i, across(players[0], i), starters, label);
+      subs.forEach((s, row) => put('swap', row, i, across(players[0], i), s.y, label));
       rows.forEach((r, row) => put('player', row, i, across(players[0], i), r.y, label));
     }
     rows.forEach((r, row) => {
-      put('sub', row, 0, sub, r.y, 'S');
       values.forEach((v, i) => put('points', row, i, across(worth[0], i), r.y, points(v)));
       if (bonus && (!r.overtime || rules.overtime_bonuses))
         bonuses.forEach((v, i) => put('bonus', row, i, across(bonus[0], i), r.y, String(v)));
@@ -160,7 +190,6 @@ export function layOut({ rules, teams }: Printed): Layout | null {
       x,
       width,
       seats: Array.from({ length: seats }, (_, i) => ({ x: across(players[0], i), name: list[i] ?? '' })),
-      sub,
       players,
       points: worth,
       bonus,
@@ -191,7 +220,8 @@ export function layOut({ rules, teams }: Printed): Layout | null {
     rowHeight,
     bubbles,
     sides: [side(0), side(1)],
-    lineups,
+    starters,
+    subs,
     rows,
     names,
     headings,
