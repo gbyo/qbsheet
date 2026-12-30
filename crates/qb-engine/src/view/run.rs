@@ -405,7 +405,7 @@ fn one_ask(held: &Held, current: Option<&GameResult>, names: &[String; 2], no: C
     };
     let log = match &held.result.source {
         Source::Room { log } => Some(log.clone()),
-        Source::Director => None,
+        Source::Director | Source::File => None,
     };
     let yes = Choice { label: accept, command: Command::SettleHeld { game: held.game, take: log } };
     Ask { question, choices: vec![yes, Choice { label: keep, command: no }] }
@@ -431,7 +431,7 @@ fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask
     let take = |h: &Held, label: String| {
         let log = match &h.result.source {
             Source::Room { log } => Some(log.clone()),
-            Source::Director => None,
+            Source::Director | Source::File => None,
         };
         Choice { label, command: Command::SettleHeld { game, take: log } }
     };

@@ -5,7 +5,8 @@ import { useGo } from '../Answers';
 import { Icon } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
 import { count, longDate } from '../ui/words';
-import { readFile, type Found } from './readFile';
+import type { Found } from './readFile';
+import { readAny } from './readOld';
 import { summary } from './Scoring';
 
 /** Choose a file from another program, look at what is in it, then bring it in. */
@@ -13,8 +14,7 @@ export function ImportTeams({ view }: { view: SetupView }) {
   const { run } = useGo();
   const input = useRef<HTMLInputElement>(null);
   const [found, setFound] = useState<(Found & { file: string }) | null>(null);
-  const read = (file: File) =>
-    run(async () => setFound({ ...readFile(file.name, await file.text()), file: file.name }));
+  const read = (file: File) => run(async () => setFound({ ...(await readAny(file)), file: file.name }));
   return (
     <>
       <input
@@ -22,7 +22,7 @@ export function ImportTeams({ view }: { view: SetupView }) {
         type="file"
         hidden
         aria-label="File with teams"
-        accept=".yft,.qbj,.sqbs,.json,.txt"
+        accept=".yft,.qbj,.sqbs,.json,.txt,.qbst"
         onChange={(e) => {
           const file = e.target.files?.[0];
           // Choosing the same file twice should work twice.

@@ -236,8 +236,24 @@ try {
   await dialog().getByRole('button', { name: 'Add game' }).click();
   await director.locator('.games', { hasText: 'Tiebreaker' }).waitFor();
   await shot(director, 'games-tiebreaker-run');
-  assert.deepEqual(problems, [], 'no page had an error');
   say('a tie was sent to a tiebreaker game');
+
+  // A tournament from the first Director, with a round to go and a team that left.
+  await api('close');
+  await director.reload();
+  await director
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles('packages/tournament-formats/tests/fixtures/director-v1.qbst');
+  await button('Run').click();
+  await button('Start round 8').first().waitFor();
+  await shot(director, 'games-old');
+  await button('Stats').click();
+  const wells = director.locator('.stats > .report tbody tr', { hasText: 'Wells' }).first();
+  assert.match(await wells.innerText(), /dropped|left/i);
+  await shot(director, 'games-old-stats');
+  assert.deepEqual(problems, [], 'no page had an error');
+  say('a tournament from the first Director opened, ready for its last round');
 } catch (e) {
   failed = true;
   console.error(e);

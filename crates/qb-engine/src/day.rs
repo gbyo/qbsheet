@@ -22,6 +22,9 @@ pub struct NewDay {
     pub packets: Vec<String>,
     /// Final places, best first, if the file has them.
     pub order: Vec<usize>,
+    /// Teams that left during the day.
+    #[serde(default)]
+    pub left: Vec<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -153,7 +156,7 @@ pub fn build(day: &NewDay, teams: &[TeamId], next: &mut impl FnMut() -> u32) -> 
             }
             if let Some(points) = g.points {
                 let result =
-                    GameResult { points, outcome: g.outcome, source: Source::Director, tossups: None, qbj: g.qbj.clone() };
+                    GameResult { points, outcome: g.outcome, source: Source::File, tossups: None, qbj: g.qbj.clone() };
                 results.push((game.id, result));
             }
             games.push(game);

@@ -22,20 +22,22 @@ export interface Found {
 
 export function readFile(name: string, contents: string): Found {
   const source = contents.replace(/^\uFEFF/, '');
-  if (/^\s*[{[]/.test(source)) return readTree(source);
+  if (/^\s*[{[]/.test(source)) return readTree(parse(source));
   if (/^\s*\d+\s*\r?\n/.test(source)) return readSqbs(source);
   throw new Error(
     `${name} is not a YellowFruit, SQBS or QBJ file. If it is a list, open it and paste the teams instead.`,
   );
 }
 
-function readTree(source: string): Found {
-  let root: unknown;
+function parse(source: string): unknown {
   try {
-    root = JSON.parse(source);
+    return JSON.parse(source);
   } catch {
     throw new Error('This file is damaged or incomplete, so it could not be read.');
   }
+}
+
+export function readTree(root: unknown): Found {
   const objects = (Array.isArray(root) ? root : many(node(root).objects)).map(node);
   const byId = new Map<string, Node>();
   // YellowFruit points at records inside other records, so every one with an id can be found.

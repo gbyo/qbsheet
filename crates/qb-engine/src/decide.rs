@@ -368,6 +368,7 @@ fn open_day(t: &Tournament, new: &[NewTeam], rules: Option<&Rules>, details: Opt
     }
     more.extend(started.into_iter().map(|round| Event::RoundStarted { round }));
     more.extend(built.results.into_iter().map(|(game, result)| Event::ResultSet { game, result }));
+    more.extend(day.left.iter().filter_map(|i| ids.get(*i)).map(|team| Event::TeamDropped { team: *team }));
     more.iter().for_each(|e| apply(&mut after, e));
     // Where the file's own final places differ from ours, its director had a reason.
     if day.order.len() == ids.len() && day.order.iter().collect::<HashSet<_>>().len() == ids.len() && day.order.iter().all(|i| *i < ids.len()) {

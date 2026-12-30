@@ -236,6 +236,8 @@ pub enum Outcome {
 #[serde(tag = "by", rename_all = "kebab-case")]
 pub enum Source {
     Director,
+    /// It was in the file the tournament was opened from.
+    File,
     Room { log: String },
 }
 

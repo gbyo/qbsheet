@@ -100,6 +100,7 @@ export function readDay(
   return {
     stages,
     games,
+    left: [],
     packets: packets.some(Boolean) ? Array.from({ length: packets.length }, (_, i) => packets[i] ?? '') : [],
     order: order(
       tournament,

@@ -3,7 +3,7 @@ import type { Home as HomeView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
-import { readFile } from '../setup/readFile';
+import { isOld, readAny } from '../setup/readOld';
 import { Icon } from '../ui/Icon';
 import { useFocus } from '../ui/useFocus';
 
@@ -11,8 +11,9 @@ const day = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', 
 
 /** A copy of a tournament is opened as it is. Any other file starts a new one with everything it has. */
 async function openFile(file: File) {
-  if (/\.qbst$/i.test(file.name)) return hub.openCopy(file);
-  const found = readFile(file.name, await file.text());
+  const old = isOld(new Uint8Array(await file.slice(0, 2).arrayBuffer()));
+  if (/\.qbst$/i.test(file.name) && !old) return hub.openCopy(file);
+  const found = await readAny(file);
   await hub.create(found.name || file.name.replace(/\.[^.]*$/, ''));
   const { teams, rules, details, day } = found;
   try {

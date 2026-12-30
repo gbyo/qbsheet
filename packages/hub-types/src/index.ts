@@ -8,7 +8,11 @@ packets: Array<string>,
 /**
  * Final places, best first, if the file has them.
  */
-order: Array<number>, };
+order: Array<number>, 
+/**
+ * Teams that left during the day.
+ */
+left: Array<number>, };
 export type NewStage = { name: string, rounds: [number, number], groups: Array<NewGroup>, 
 /**
  * How many wild cards go to each tier of the next stage.

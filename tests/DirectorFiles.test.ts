@@ -5,6 +5,7 @@ import type { ReportView, SideReport, TeamLine } from '@qbsheet/hub-types';
 import { parseSqbsTournamentFile } from '@qbsheet/tournament-formats';
 import { sqbs, webPages } from '../apps/director-v2/src/reports/files';
 import { readFile } from '../apps/director-v2/src/setup/readFile';
+import { isOld, readOld } from '../apps/director-v2/src/setup/readOld';
 
 const fixture = (name: string) => readFileSync(`packages/tournament-formats/tests/fixtures/${name}`, 'utf8');
 
@@ -94,6 +95,61 @@ describe('teams from another program', () => {
     ]);
     expect(day?.games.filter((g) => g.tiebreaker)).toMatchObject([{ stage: 0, round: 5 }]);
     expect(day?.stages[2].groups).toMatchObject([{ name: 'Everyone', carry: false, legs: 0 }]);
+  });
+
+  it('opens a tournament from the first Director as the same teams, games and box scores', async () => {
+    const bytes = new Uint8Array(readFileSync('packages/tournament-formats/tests/fixtures/director-v1.qbst'));
+    expect(isOld(bytes)).toBe(true);
+    const old = await readOld(bytes);
+    // It was made from this file, and then the last round was taken back and one team left.
+    const from = readFile('sample.yft', fixture('yft-sample.yft.json'));
+    const plain = (x: string[]) => [...x].sort();
+    expect(old.name).toBe(from.name);
+    expect(plain(old.teams.map((t) => t.name))).toEqual(plain(from.teams.map((t) => t.name)));
+    expect(old.teams[0].players.map((p) => p.name)).toEqual(from.teams[0].players.map((p) => p.name));
+    expect(old.rules).toEqual(from.rules);
+    expect(old.details).toEqual(from.details);
+    expect(old.games).toBe(42);
+    expect(old.day?.left.map((i) => old.teams[i].name)).toEqual(['Wells']);
+    expect(old.day?.stages.map((s) => [s.name, s.rounds, s.groups.map((g) => [g.name, g.carry])])).toEqual(
+      from.day?.stages.map((s) => [s.name, s.rounds, s.groups.map((g) => [g.name, g.carry])]),
+    );
+    const games = ({ day, teams }: typeof old) =>
+      (day?.games ?? [])
+        .filter((g) => g.points && g.round < 8)
+        .map((g) => {
+          const box = g.qbj as {
+            tossups_read: number;
+            match_teams: {
+              bonuses_heard: number;
+              bonus_points: number;
+              match_players: {
+                player: { name: string };
+                tossups_heard?: number;
+                answer_counts: { number: number; answer: { value: number } }[];
+              }[];
+            }[];
+          };
+          return JSON.stringify([
+            g.round,
+            g.teams.map((i) => teams[i].name),
+            g.points,
+            box.tossups_read,
+            box.match_teams.map((side) => [
+              // The first Director did not keep which answers came in overtime.
+              box.tossups_read === 20 && side.bonuses_heard,
+              side.bonus_points,
+              side.match_players
+                .filter((p) => p.tossups_heard)
+                .map((p) => [
+                  p.player.name,
+                  p.tossups_heard,
+                  p.answer_counts.filter((c) => c.number).map((c) => [c.answer.value, c.number]),
+                ]),
+            ]),
+          ]);
+        });
+    expect(plain(games(old))).toEqual(plain(games(from)));
   });
 
   it('reads a QBJ file, following its references', () => {
