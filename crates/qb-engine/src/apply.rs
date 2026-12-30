@@ -16,6 +16,7 @@ pub fn next_id_after(event: &Event) -> u32 {
         Event::GameBegun { game, begun } => begun.teams.into_iter().chain([*game]).max(),
         Event::ResultStray { stray } => stray.teams.and_then(|t| t.into_iter().max()),
         Event::NumbersSkipped { to } => return *to,
+        Event::DeskSet { part } => part.highest_id(),
         _ => None,
     };
     highest.map_or(0, |id| id.saturating_add(1))
@@ -27,11 +28,18 @@ pub fn apply(t: &mut Tournament, event: &Event) {
         Event::Renamed { name } => t.name = name,
         Event::TeamsAdded { teams } => t.teams.extend(teams),
         Event::TeamChanged { team, name, school, players, tags } => {
+            let old = t.team(team).map(|x| crate::desk::school_of(x).to_string());
             if let Some(x) = t.teams.iter_mut().find(|x| x.id == team) {
                 (x.name, x.school, x.players, x.tags) = (name, school, players, tags);
                 // Somebody really has that name after all.
                 let has = |n: &str| x.players.iter().any(|p| p.name.eq_ignore_ascii_case(n));
                 t.fixes.retain(|f| f.team != team || f.from.eq_ignore_ascii_case(&f.to) || !has(&f.from));
+            }
+            let new = t.team(team).map(|x| crate::desk::school_of(x).to_string());
+            if let (Some(old), Some(new)) = (old, new) {
+                if old != new && !t.teams.iter().any(|x| crate::desk::school_of(x) == old) {
+                    crate::desk::rename_school(&mut t.desk, &old, &new);
+                }
             }
         }
         Event::DetailsSet { details } => t.details = details,
@@ -73,7 +81,10 @@ pub fn apply(t: &mut Tournament, event: &Event) {
         Event::TeamsOrdered { order } => {
             t.teams.sort_by_key(|x| order.iter().position(|id| *id == x.id).unwrap_or(usize::MAX));
         }
-        Event::TeamRemoved { team } => t.teams.retain(|x| x.id != team),
+        Event::TeamRemoved { team } => {
+            t.teams.retain(|x| x.id != team);
+            t.desk.arrived.remove(&team);
+        }
         Event::TeamDropped { team } => {
             if let Some(x) = t.teams.iter_mut().find(|x| x.id == team) {
                 x.dropped = true;
@@ -231,6 +242,7 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             }
         }
         Event::SwapsSet { swaps } => t.swaps = swaps,
+        Event::DeskSet { part } => crate::desk::apply(&mut t.desk, part),
     }
     t.deal_cards();
 }

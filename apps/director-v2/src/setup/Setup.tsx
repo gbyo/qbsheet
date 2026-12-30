@@ -4,12 +4,17 @@ import { useView } from '../hub';
 import { Icon } from '../ui/Icon';
 import { useInSight } from '../ui/useInSight';
 import { count } from '../ui/words';
+import { Checklist } from '../desk/Checklist';
+import { CheckIn } from '../desk/CheckIn';
+import { Equipment } from '../desk/Equipment';
+import { Staff } from '../desk/Staff';
+import { deskPages, type DeskPage } from '../desk/pages';
 import { Format } from './Format';
 import { Rooms } from './Rooms';
 import { Schedule } from './Schedule';
 import { Teams } from './Teams';
 
-export type Step = 'teams' | 'format' | 'schedule' | 'rooms';
+export type Step = 'teams' | 'format' | 'schedule' | 'rooms' | DeskPage;
 
 export interface SetupProps {
   /** Where to begin, when another screen sent the director here for something in particular. */
@@ -17,7 +22,10 @@ export interface SetupProps {
   onRun: () => void;
 }
 
-/** Four small questions, in the order they need answering. Every one can be changed later. */
+/**
+ * Four small questions, in the order they need answering. Every one can be changed later. Under them is
+ * what else a director keeps track of, which can be left alone.
+ */
 export function Setup(props: SetupProps) {
   const { view } = useView('setup');
   return view && <Steps view={view} {...props} />;
@@ -32,6 +40,7 @@ function Steps({ view, at, onRun }: SetupProps & { view: SetupView }) {
   const [step, setStep] = useState<Step>(() => at?.step ?? firstUnanswered(view));
   const strip = useInSight<HTMLElement>(step);
   const { view: rooms } = useView('rooms');
+  const { view: desk } = useView('desk');
   const playing = view.teams.filter((t) => !t.dropped).length;
   const enough = playing >= 2;
   const planned = view.schedule.length > 0;
@@ -95,6 +104,28 @@ function Steps({ view, at, onRun }: SetupProps & { view: SetupView }) {
             </li>
           ))}
         </ol>
+        {desk && (
+          <>
+            <h2 className="steps-more">For the day</h2>
+            <ul>
+              {deskPages(desk).map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    aria-current={p.id === step ? 'step' : undefined}
+                    onClick={() => setStep(p.id)}
+                  >
+                    <Icon name={p.icon} />
+                    <span>
+                      {p.label}
+                      <small>{p.answer}</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </nav>
       <main className="step">
         {step === 'teams' && <Teams view={view} onNext={() => setStep('format')} />}
@@ -103,6 +134,10 @@ function Steps({ view, at, onRun }: SetupProps & { view: SetupView }) {
         {step === 'rooms' && rooms && (
           <Rooms view={rooms} setup={view} first={at?.room ?? null} onNext={onRun} />
         )}
+        {desk && step === 'staff' && <Staff view={desk} />}
+        {desk && step === 'equipment' && <Equipment view={desk} />}
+        {desk && step === 'check-in' && <CheckIn view={desk} />}
+        {desk && step === 'checklist' && <Checklist view={desk} />}
       </main>
     </div>
   );

@@ -39,6 +39,8 @@ pub fn for_link(mut room: RoomState) -> RoomState {
             g.state = RoomGameState::Ready;
         }
         g.begun = false;
+        // Staff change rooms during the day, and that must not make every link out of date.
+        (g.moderator, g.scorekeeper) = (None, None);
     }
     // Nobody can answer a call from a device that only has a link.
     (room.calls, room.call) = (false, None);
@@ -140,6 +142,8 @@ mod tests {
                     points: None,
                     begun: false,
                     planned: None,
+                    moderator: None,
+                    scorekeeper: None,
                     rules: None,
                 })
                 .collect(),

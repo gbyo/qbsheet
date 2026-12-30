@@ -333,6 +333,13 @@ pub struct RoomGame {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "types", ts(optional))]
     pub planned: Option<u32>,
+    /// Who the director put in the room for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub moderator: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub scorekeeper: Option<String>,
     /// The rules it began with, when the tournament's have changed since.
     pub rules: Option<RoomRules>,
 }

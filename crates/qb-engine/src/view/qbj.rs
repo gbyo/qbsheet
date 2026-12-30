@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
 
+use crate::desk::Job;
 use crate::model::*;
 
 fn point(id: &str) -> Value {
@@ -66,6 +67,11 @@ pub fn qbj(t: &Tournament) -> Value {
         m.insert("match_teams".into(), Value::Array(teams));
         if let Some(room) = g.room.and_then(|r| t.room(r)) {
             m.insert("location".into(), json!(room.name));
+        }
+        for (key, job) in [("moderator", Job::Moderator), ("scorekeeper", Job::Scorekeeper)] {
+            if let Some(name) = super::official(t, g, result, job) {
+                m.insert(key.into(), json!(name));
+            }
         }
         if let Some(packet) = t.packet(g.round).filter(|_| !g.tiebreaker) {
             m.insert("packets".into(), json!(packet));

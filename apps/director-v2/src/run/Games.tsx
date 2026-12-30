@@ -46,6 +46,7 @@ export function Games({
             <span className="game-room">
               {g.room_name}
               {mixed && <small>{g.group}</small>}
+              {g.moderator && <small>{g.moderator}</small>}
             </span>
             <span className="game-teams">
               {g.names.map((n, i) => (

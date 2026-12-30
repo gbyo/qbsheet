@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+use super::desk::{call_help, missing, Missing};
 use super::{ordinal, setup::byes, side_names, team_name, Live, LiveDevice};
 use crate::command::Command;
+use crate::desk::Job;
 use crate::model::*;
 use crate::packets::Clash;
 use crate::standings::{staying, table, wild_cards, wild_group, Row};
@@ -30,7 +32,16 @@ pub struct RunView {
     /// Rooms that asked for the director, oldest first.
     pub calls: Vec<RoomCall>,
     pub notices: Vec<String>,
+    /// What the round on screen still lacks, or the next one once that is over.
+    pub before: Option<BeforeRound>,
     pub finished: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct BeforeRound {
+    pub round: u32,
+    pub missing: Vec<Missing>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +128,8 @@ pub struct RunGame {
     pub last_heard: Option<i64>,
     /// A device has joined this room and is connected now.
     pub device: bool,
+    /// Who the director put in this room.
+    pub moderator: Option<String>,
     /// Typed by the director rather than sent by the room.
     pub typed: bool,
     pub ask: Option<Ask>,
@@ -217,6 +230,10 @@ pub struct RoomCall {
     pub packet: Option<GameId>,
     pub at: i64,
     pub coming: bool,
+    /// Who to phone about it.
+    pub phone: Vec<String>,
+    /// What the director can send, with the command that says it was sent.
+    pub send: Vec<Choice>,
 }
 
 fn round_state(t: &Tournament, live: &Live, round: u32) -> DayState {
@@ -283,7 +300,11 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
     let next = next_step(t, live);
     let all_in = last > 0 && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty() && t.strays.is_empty();
     let finished = all_in && next.is_none();
+    let after = if let Some(NextStep::StartRound { round, .. }) = &next { Some(*round) } else { None };
+    let before = shown.filter(|r| !t.round_done(*r)).into_iter().chain(after).map(|round| BeforeRound { round, missing: missing(t, live, round) });
+    let before = before.into_iter().find(|b| !b.missing.is_empty());
     RunView {
+        before,
         name: t.name.clone(),
         day,
         each: t.times.each,
@@ -307,7 +328,10 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
         calls: live
             .calls
             .iter()
-            .map(|c| RoomCall {
+            .map(|c| (c, call_help(t, c.room, c.game, &c.reason)))
+            .map(|(c, (phone, send))| RoomCall {
+                phone,
+                send,
                 room: c.room,
                 room_name: t.room(c.room).map_or(String::new(), |r| r.name.clone()),
                 reason: c.reason.clone(),
@@ -417,6 +441,7 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
         packet: t.packet_for(g).filter(|p| t.packet(g.round) != Some(*p)).map(str::to_string),
         last_heard: device.filter(|d| !d.connected).and_then(|d| d.last_heard),
         device: connected,
+        moderator: t.official(g, Job::Moderator).map(|p| p.name.clone()),
         typed: result.is_some_and(|r| r.source == Source::Director),
         ask: (!held.is_empty()).then(|| ask(&held, result, &names)),
         names,

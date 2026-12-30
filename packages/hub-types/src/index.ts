@@ -111,7 +111,15 @@ export type RoomCall = { room: number, room_name: string, reason: string,
 /**
  * The game to change the packet of, when that is what it is about.
  */
-packet: number | null, at: number, coming: boolean, };
+packet: number | null, at: number, coming: boolean, 
+/**
+ * Who to phone about it.
+ */
+phone: Array<string>, 
+/**
+ * What the director can send, with the command that says it was sent.
+ */
+send: Array<Choice>, };
 export type ReportSection = { 
 /**
  * "Prelims"
@@ -135,6 +143,92 @@ export type Template = { name: string, rules: Rules,
  * How ties are settled, if the director saved that too.
  */
 ties: Array<TieStep> | null, };
+export type Person = { id: number, name: string, phone: string, 
+/**
+ * They should not read for its teams, and it may pay less for bringing them.
+ */
+school: string, can: Can, 
+/**
+ * What they do, when that is not in a game room.
+ */
+job: string, state: Presence, };
+export type Can = "moderate" | "score" | "both" | "other";
+export type Presence = "coming" | "here" | "gone";
+export type Thing = { id: number, kind: Kind, 
+/**
+ * Different for each, so that it can go on a label.
+ */
+name: string, 
+/**
+ * The school or person it goes back to. Empty for the host's own.
+ */
+from: string, room: number | null, state: Condition, };
+export type Kind = "buzzers" | "device" | "timer" | "other";
+export type Condition = "coming" | "works" | "broken" | "returned";
+export type School = { contact: string, phone: string, 
+/**
+ * In cents.
+ */
+paid: number, 
+/**
+ * Added to what it owes, or taken off if it is below zero. In cents.
+ */
+change: number, why: string, };
+export type Fees = { team: number, 
+/**
+ * For a school's second team and any after it, if that differs.
+ */
+more: number | null, 
+/**
+ * Off for each buzzer set that works.
+ */
+buzzers: number, 
+/**
+ * Off for each person on the staff.
+ */
+staff: number, };
+export type Task = { when: When, text: string, done: boolean, };
+export type When = "before" | "morning" | "lunch" | "end";
+export type DeskChange = { "set": "add-staff", text: string, } | { "set": "person", person: number, name: string, phone: string, school: string, can: Can, job: string, } | { "set": "presence", person: number, state: Presence, } | { "set": "remove-person", person: number, } | { "set": "post", person: number | null, room: number, job: Job, round: number, only: boolean, } | { "set": "trade-posts", rooms: [number, number], job: Job, round: number, only: boolean, } | { "set": "keep-apart" } | { "set": "fill-posts", round: number, } | { "set": "add-things", kind: Kind, count: number, name: string, from: string, } | { "set": "thing", thing: number, name: string, from: string, } | { "set": "condition", things: Array<number>, state: Condition, } | { "set": "place", thing: number, room: number | null, } | { "set": "replace", thing: number | null, room: number, with: number, } | { "set": "place-buzzers" } | { "set": "remove-thing", thing: number, } | { "set": "arrived", teams: Array<number>, here: boolean, } | { "set": "school", school: string, about: School, } | { "set": "fees", fees: Fees, } | { "set": "add-task", when: When, text: string, } | { "set": "tick-task", text: string, done: boolean, } | { "set": "remove-task", text: string, };
+export type Job = "moderator" | "scorekeeper";
+export type DeskView = { name: string, details: Details, 
+/**
+ * The first round that is not over, which changes to rooms start from.
+ */
+open: number, in_play: boolean, rooms: Array<Room>, staff: Array<Person>, 
+/**
+ * Who works where, for each round of the schedule.
+ */
+rounds: Array<DutyRound>, 
+/**
+ * Moderators who would read for their own school.
+ */
+clashes: Array<Clash>, things: Array<Thing>, 
+/**
+ * Rooms with games to come and no buzzer set. Empty when no buzzers are listed.
+ */
+no_buzzers: Array<number>, schools: Array<SchoolLine>, fees: Fees, tasks: Array<Task>, };
+export type DutyRound = { round: number, stage: string, done: boolean, rooms: Array<DutyRoom>, };
+export type DutyRoom = { room: number, names: [string, string], moderator: number | null, scorekeeper: number | null, };
+export type Clash = { round: number, room: number, room_name: string, text: string, 
+/**
+ * Trade rooms with somebody for that round.
+ */
+fix: Choice | null, };
+export type SchoolLine = { name: string, about: School, teams: Array<ArrivalTeam>, 
+/**
+ * Each line of what it owes, in cents. Empty when there are no fees.
+ */
+bill: Array<BillLine>, total: number, };
+export type BillLine = { what: string, cents: number, };
+export type ArrivalTeam = { team: number, name: string, here: boolean, left: boolean, };
+export type Missing = { what: MissingKind, 
+/**
+ * Where or who, each with what helps, such as "Dixie (Pat Lee, 555-0101)".
+ */
+who: Array<string>, };
+export type MissingKind = "teams" | "moderators" | "staff" | "clashes" | "buzzers";
+export type BeforeRound = { round: number, missing: Array<Missing>, };
 export type NewDay = { stages: Array<NewStage>, games: Array<NewGame>, 
 /**
  * One for each round, or empty.
@@ -333,7 +427,7 @@ day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details,
 /**
  * The players and bonuses too, if the director typed them.
  */
-sheet: Scoresheet | null, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, } | { "do": "add-game", round: number, teams: [number, number], room: number | null, tiebreaker: boolean, force: boolean, } | { "do": "remove-game", game: number, force: boolean, } | { "do": "move-round", game: number, round: number, force: boolean, } | { "do": "trade-teams", round: number, teams: [number, number], force: boolean, } | { "do": "change-game", game: number, teams: [number, number] | null, round: number, room: number | null, force: boolean, } | { "do": "set-swaps", swaps: Array<PlaceSwap>, };
+sheet: Scoresheet | null, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, } | { "do": "add-game", round: number, teams: [number, number], room: number | null, tiebreaker: boolean, force: boolean, } | { "do": "remove-game", game: number, force: boolean, } | { "do": "move-round", game: number, round: number, force: boolean, } | { "do": "trade-teams", round: number, teams: [number, number], force: boolean, } | { "do": "change-game", game: number, teams: [number, number] | null, round: number, room: number | null, force: boolean, } | { "do": "set-swaps", swaps: Array<PlaceSwap>, } | { "do": "desk", change: DeskChange, };
 export type Refusal = { message: string, 
 /**
  * Sending the same command with `force` would work.
@@ -454,7 +548,11 @@ packets: Array<PacketAsk>,
 /**
  * Rooms that asked for the director, oldest first.
  */
-calls: Array<RoomCall>, notices: Array<string>, finished: boolean, };
+calls: Array<RoomCall>, notices: Array<string>, 
+/**
+ * What the round on screen still lacks, or the next one once that is over.
+ */
+before: BeforeRound | null, finished: boolean, };
 export type DayState = "done" | "playing" | "next" | "later";
 export type DayItem = { "kind": "round", round: number, state: DayState, finals: number, games: number, needs_you: number, 
 /**
@@ -496,6 +594,10 @@ last_heard: number | null,
  * A device has joined this room and is connected now.
  */
 device: boolean, 
+/**
+ * Who the director put in this room.
+ */
+moderator: string | null, 
 /**
  * Typed by the director rather than sent by the room.
  */
@@ -591,7 +693,7 @@ version: number,
  * When it last changed, as for [`crate::proto::Left`].
  */
 at: number, room: RoomState, };
-export type Screen = "setup" | "run" | "reports" | "rooms";
+export type Screen = "setup" | "run" | "reports" | "rooms" | "desk";
 export type Watch = { screen: Screen, 
 /**
  * For Run: look at this round instead of the current one.
@@ -652,6 +754,10 @@ begun: boolean,
  * When its round is planned to start, in minutes after midnight.
  */
 planned?: number, 
+/**
+ * Who the director put in the room for it.
+ */
+moderator?: string, scorekeeper?: string, 
 /**
  * The rules it began with, when the tournament's have changed since.
  */

@@ -16,6 +16,7 @@ type Decision = Result<Vec<Event>, Refusal>;
 
 pub fn decide(t: &Tournament, command: &Command) -> Decision {
     match command {
+        Command::Desk { change } => crate::desk::decide(t, change),
         Command::Rename { name } => {
             let name = name.trim();
             if name.is_empty() {

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   Command,
+  DeskView,
   Home,
   Imported,
   ImportFile,
@@ -23,6 +24,7 @@ interface Views {
   run: RunView;
   reports: ReportView;
   rooms: RoomsView;
+  desk: DeskView;
 }
 
 /** The hub opens this page with its token after the `#`. Keep it for reloads and take it out of sight. */
@@ -69,7 +71,6 @@ export const hub = {
   copy: async () => (await ask('/copy')).blob(),
   openCopy: (file: File) => request(`/copy?name=${encodeURIComponent(file.name)}`, file),
   undo: () => request('/undo', {}),
-  /** The whole tournament as a QBJ document. */
   /** The whole tournament, for another program. */
   file: (kind: 'qbj' | 'yft') => request(`/export/${kind}`),
   /** One game's scoresheet, to type into. */

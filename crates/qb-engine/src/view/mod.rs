@@ -1,11 +1,13 @@
 //! What each screen shows. The app draws these and decides nothing.
 
+mod desk;
 mod qbj;
 mod reports;
 mod run;
 mod setup;
 mod yft;
 
+pub use desk::*;
 pub use qbj::qbj;
 pub use reports::*;
 pub use run::*;
@@ -16,6 +18,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::desk::Job;
 use crate::model::*;
 use crate::swaps::Style;
 
@@ -73,6 +76,14 @@ pub struct Live {
     /// When each round was started, in milliseconds since 1970.
     #[serde(default)]
     pub began: BTreeMap<u32, i64>,
+}
+
+/// The name a scoresheet gives for this job, or the one the director gave it to. A forfeit had nobody.
+fn official(t: &Tournament, game: &Game, result: &GameResult, job: Job) -> Option<String> {
+    let key = if job == Job::Moderator { "moderator" } else { "scorekeeper" };
+    let said = result.qbj.as_ref().and_then(|q| q.get(key)).and_then(serde_json::Value::as_str).map(str::trim).filter(|x| !x.is_empty());
+    let given = || t.official(game, job).filter(|_| result.outcome == Outcome::Played).map(|p| p.name.clone());
+    said.map(str::to_string).or_else(given)
 }
 
 fn team_name(t: &Tournament, id: TeamId) -> String {

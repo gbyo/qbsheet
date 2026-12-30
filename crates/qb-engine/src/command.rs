@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::day::NewDay;
+use crate::desk::{DeskChange, DeskPart};
 use crate::late::LatePlace;
 use crate::model::*;
 use crate::plan::Shape;
@@ -142,6 +143,8 @@ pub enum Command {
     },
     /// Every pair that trades final places. The whole list each time.
     SetSwaps { swaps: Vec<PlaceSwap> },
+    /// Staff, equipment, arrivals, fees and jobs.
+    Desk { change: DeskChange },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,6 +202,7 @@ pub enum Event {
     RoundChanged { game: GameId, round: u32, room: RoomId },
     TeamsTraded { games: Vec<(GameId, [TeamId; 2])> },
     SwapsSet { swaps: Vec<PlaceSwap> },
+    DeskSet { part: DeskPart },
 }
 
 /// A "no" the director can act on.

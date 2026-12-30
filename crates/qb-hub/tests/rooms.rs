@@ -1327,3 +1327,33 @@ fn a_room_can_get_the_director_and_hears_that_they_are_coming() {
     assert_eq!(hub.view("run")["calls"].as_array().unwrap().len(), 0);
     hub.close();
 }
+
+#[test]
+fn a_room_hears_who_reads_there_and_never_a_phone_number() {
+    use qb_engine::desk::{DeskChange, Kind};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("day.qbst");
+    let hub = day(&path);
+    let desk = |hub: &Hub, change| hub.go(Command::Desk { change });
+    let (mut phone, _) = enter(&hub, 1, 0);
+    desk(&hub, DeskChange::AddStaff { text: "Ana Ruiz, 555-0101, moderator\nBo Chen, 555-0102, moderator".into() });
+    desk(&hub, DeskChange::FillPosts { round: 1 });
+    let heard = phone.hear_until(|m| matches!(m, FromDirector::Room { room, .. } if room.games[0].moderator.is_some()));
+    let text = serde_json::to_string(&heard).unwrap();
+    assert!(text.contains("Ana Ruiz") && !text.contains("555"), "{text}");
+
+    desk(&hub, DeskChange::AddThings { kind: Kind::Buzzers, count: 3, name: String::new(), from: String::new() });
+    desk(&hub, DeskChange::PlaceBuzzers);
+    phone.say(&FromScorer::Call { reason: "Buzzers or device not working".into(), packet: false, game: None, at: 5 });
+    phone.hear_until(|m| matches!(m, FromDirector::Room { room, .. } if room.call.is_some()));
+    let send = hub.view("run")["calls"][0]["send"][0].clone();
+    assert!(send["label"].as_str().unwrap().starts_with("Send Buzzers"), "{send}");
+    hub.go(serde_json::from_value(send["command"].clone()).unwrap());
+    let things = hub.view("desk")["things"].clone();
+    // The set that went there, and the broken one, are still so after a restart.
+    hub.close();
+    let hub = Hub::open(&path);
+    assert_eq!(hub.view("desk")["things"], things);
+    assert_eq!(things.as_array().unwrap().iter().filter(|x| x["state"] == "broken").count(), 1);
+    hub.close();
+}

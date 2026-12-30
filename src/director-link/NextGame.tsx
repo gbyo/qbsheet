@@ -42,12 +42,20 @@ export default function NextGame(props: NextGameProps) {
       .finally(() => setBusy(false));
   };
 
+  const officials = [
+    game.moderator && `Moderator: ${game.moderator}`,
+    game.scorekeeper && `Scorekeeper: ${game.scorekeeper}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   // A device ran out of battery or was swapped in the middle of this game.
   if (!record && game.begun && !fresh) {
     return (
       <section className="room-card director-room-next" aria-labelledby="next-title">
         <h2 id="next-title">{roundName(game)}</h2>
         <p>{matchup(game)}</p>
+        {officials && <p>{officials}</p>}
         <p>Another device was scoring this game. You can carry on from what it sent.</p>
         {failed && (
           <p className="room-problem" role="alert">
@@ -92,6 +100,7 @@ export default function NextGame(props: NextGameProps) {
             .join(' · ')}
         </p>
       )}
+      {officials && <p>{officials}</p>}
       <div className="director-room-teams">
         {game.teams.map((team, i) => (
           <Side

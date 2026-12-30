@@ -689,6 +689,10 @@ export default function ScoringScreen(props: {
         qbjMeta={{
           round: record.package.round.number,
           location: record.package.room?.name,
+          moderator: (record.package as IGameDefinition).officials?.moderator,
+          scorekeeper: operatorName?.trim()
+            ? undefined
+            : (record.package as IGameDefinition).officials?.scorekeeper,
           ...((record.package as IGameDefinition).procedureOverride
             ? {
                 notes: procedureOverrideMessage(

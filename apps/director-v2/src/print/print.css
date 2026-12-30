@@ -335,4 +335,54 @@
   .score-sheet tfoot tr:first-child > * {
     border-top: 3px solid #000;
   }
+
+  /* The director's own lists. */
+  .paper-labels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4mm;
+  }
+  .paper-labels article {
+    padding: 6mm;
+    border: 1pt dashed #999;
+    break-inside: avoid;
+  }
+  .paper-labels h2 {
+    font: 600 22pt / 1.1 var(--qbs-font-sans);
+  }
+  .paper-bill + .paper-bill {
+    break-before: page;
+  }
+  .paper-bill > p {
+    margin-bottom: 5mm;
+    font-size: 13pt;
+  }
+  .paper-bill > p span {
+    display: block;
+  }
+  .paper-bill td:last-child {
+    width: 40mm;
+    text-align: right;
+  }
+  .paper-tasks {
+    margin-bottom: 6mm;
+    break-inside: avoid;
+  }
+  .paper-tasks h2 {
+    margin-bottom: 1mm;
+    font: 600 13pt / 1.2 var(--qbs-font-sans);
+  }
+  .paper-tasks li {
+    display: flex;
+    gap: 3mm;
+    padding: 1.2mm 0;
+  }
+  .paper-tasks i {
+    flex: none;
+    width: 4mm;
+    height: 4mm;
+    border: 0.8pt solid #000;
+    font: 9pt / 4mm var(--qbs-font-sans);
+    text-align: center;
+  }
 }

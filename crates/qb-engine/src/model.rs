@@ -704,6 +704,8 @@ pub struct Tournament {
     pub tie_order: Vec<TieStep>,
     #[serde(default)]
     pub details: Details,
+    #[serde(default)]
+    pub desk: crate::desk::Desk,
     pub next_id: u32,
 }
 
@@ -738,6 +740,7 @@ impl Default for Tournament {
             fixes: vec![],
             times: Times::default(),
             details: Details::default(),
+            desk: crate::desk::Desk::default(),
             next_id: 0,
         }
     }
