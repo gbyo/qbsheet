@@ -172,7 +172,7 @@ pub fn build(day: &NewDay, teams: &[TeamId], next: &mut impl FnMut() -> u32) -> 
 }
 
 /// Seats in a stage nobody has reached. The file says which places go where. If it does not say enough, better
-/// places go to better brackets. `None` when the two stages do not have the same number of teams.
+/// places go to better brackets, and teams left over are finished. `None` when there are not enough teams.
 fn slots(from: &Stage, before: &NewStage, s: &NewStage) -> Option<Vec<Vec<Slot>>> {
     let size = |g: &NewGroup| if g.teams.is_empty() { g.size as usize } else { g.teams.len() };
     let mut tiers: Vec<u32> = s.groups.iter().map(|g| g.tier).collect();
@@ -185,7 +185,7 @@ fn slots(from: &Stage, before: &NewStage, s: &NewStage) -> Option<Vec<Vec<Slot>>
         all.sort_unstable();
         let mut all = all.into_iter().map(|(place, group)| Slot::Place { stage: from.id, group, place });
         let seats: Vec<Vec<Slot>> = tiers.iter().map(|t| all.by_ref().take(needs(*t)).collect()).collect();
-        (all.next().is_none() && tiers.iter().zip(&seats).all(|(t, x)| x.len() == needs(*t))).then_some(seats)
+        tiers.iter().zip(&seats).all(|(t, x)| x.len() == needs(*t)).then_some(seats)
     })?;
     let mut out: Vec<Vec<Slot>> = vec![vec![]; s.groups.len()];
     for (tier, seats) in tiers.iter().zip(seats) {

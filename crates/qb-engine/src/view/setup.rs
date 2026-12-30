@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::side_names;
 use crate::model::*;
 use crate::plan::{offers, title, Offer, Shape};
+use crate::swaps::Style;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -171,7 +172,7 @@ pub fn byes(t: &Tournament, round: u32) -> Vec<String> {
                     let later = |x: &&Game| x.stage == s.id && x.group == n && x.round > round && !x.if_needed;
                     seat.is_some_and(|seat| t.games.iter().filter(later).any(|x| x.seats.contains(&seat)))
                 };
-                g.teams.as_ref().is_some_and(|m| m.contains(id)) && (!g.style.is_bracket() || plays_on())
+                g.teams.as_ref().is_some_and(|m| m.contains(id)) && (matches!(g.style, Style::RoundRobin | Style::Swiss) || plays_on())
             })
         })
     };

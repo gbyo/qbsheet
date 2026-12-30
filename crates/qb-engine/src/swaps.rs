@@ -28,12 +28,14 @@ pub enum Style {
     Swiss,
     /// A final where the first team may need only one win and the second two.
     AdvantageFinal,
+    /// These teams have played their last game. They are ranked by everything they played.
+    Done,
 }
 
 impl Style {
     /// Results decide who plays whom within the group.
     pub fn decides(self) -> bool {
-        self != Style::RoundRobin
+        !matches!(self, Style::RoundRobin | Style::Done)
     }
     /// Places come from the bracket and not from records.
     pub fn is_bracket(self) -> bool {

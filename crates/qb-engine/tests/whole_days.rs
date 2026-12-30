@@ -1132,6 +1132,58 @@ fn swiss_rounds_pair_equal_records_and_never_repeat_a_game() {
 }
 
 #[test]
+fn teams_that_do_not_play_on_are_ranked_by_all_their_games() {
+    let mut day = Day::new(12, 6, 9);
+    let shape = formats::read("6+6 > 4e / 8o").unwrap();
+    let offer = plan::check(&shape, 12, 6, 9).unwrap();
+    assert_eq!((offer.title.as_str(), offer.rounds, offer.games), ("2 pools of 6, top 4 play on, single elimination", 7, (5, 7)));
+    day.go(Command::ChoosePlan { shape, force: false });
+    day.play(&mut Dice(3));
+    let t = day.t();
+    let round = view::run(t, &Live::default(), Some(6)).round.unwrap();
+    assert_eq!((round.games.len(), round.byes.len()), (2, 0), "a finished team has no bye");
+    let v = view::reports(t);
+    assert!(v.finished);
+    let last = &v.stages[0].groups[1];
+    assert_eq!((last.name.as_str(), last.rows.len()), ("Places 5–12", 8));
+    assert!(last.rows.iter().all(|r| r.line.wins + r.line.losses + r.line.ties == 5), "all five pool games");
+    let rates: Vec<f64> = last.rows.iter().map(|r| r.line.win_rate.unwrap()).collect();
+    assert!(rates.windows(2).all(|w| w[0] >= w[1]), "{rates:?}");
+    assert!(v.teams[4..].iter().all(|x| last.rows.iter().any(|r| r.line.team == x.line.team)));
+
+    // Thirteen teams: the odd one out is finished as well.
+    let mut day = Day::new(13, 6, 9);
+    day.go(Command::ChoosePlan { shape: formats::read("6+7 > 6c / 6c / 1o").unwrap(), force: false });
+    day.play(&mut Dice(4));
+    assert_eq!(view::reports(day.t()).teams.len(), 13);
+}
+
+/// The shapes of tournaments that are too big for the ready-made list.
+#[test]
+fn the_largest_national_tournaments_can_be_played_to_the_end() {
+    for (teams, text) in [
+        // Pools, two regroupings and an advantaged final, as PACE has used for 72 teams.
+        (72, "6+6+6+6+6+6+6+6+6+6+6+6 > 6+6+6+6 / 6+6+6+6 / 6+6+6+6 > 6+6 / 6+6 / 6+6 / 6+6 / 6+6 / 6+6 > F2"),
+        // Cards for the first rounds, then the best records play double elimination and the rest are finished.
+        (128, "128k7 > 48d / 80o"),
+        (64, "64s8 > 16d / 48o"),
+        (16, "16d"),
+        (21, "7+7+7 > 6c+6c+6c / 3"),
+    ] {
+        let mut day = Day::new(teams, teams as u32 / 2, 40);
+        let shape = formats::read(text).unwrap_or_else(|| panic!("{text}"));
+        if let Err(why) = plan::check(&shape, teams, teams as u32 / 2, 40) {
+            panic!("{text}: {why}");
+        }
+        day.go(Command::ChoosePlan { shape, force: false });
+        day.play(&mut Dice(teams as u64));
+        day.check(text);
+        let v = view::reports(day.t());
+        assert!(v.finished && v.teams.len() == teams, "{text}");
+    }
+}
+
+#[test]
 fn a_format_that_cannot_work_says_why() {
     let why = |text: &str, teams: usize| plan::check(&formats::read(text).unwrap(), teams, 20, 20).unwrap_err();
     assert_eq!(why("6+6 > 6 / 6", 13), "The pools hold 12 teams, and you have 13.");

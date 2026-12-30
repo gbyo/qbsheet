@@ -139,7 +139,7 @@ export type Refusal = { message: string,
  * Sending the same command with `force` would work.
  */
 can_force: boolean, };
-export type Style = "round-robin" | "elimination" | "double-elimination" | "swiss" | "advantage-final";
+export type Style = "round-robin" | "elimination" | "double-elimination" | "swiss" | "advantage-final" | "done";
 export type Shape = { "kind": "round-robin", legs: number, last_game: boolean, } | { "kind": "some-rounds", rounds: number, } | { "kind": "pools", pools: number, per_tier: number, } | { "kind": "stages", first: Tier, cards: number, then: Array<Array<Tier>>, last_game: boolean, advantage: boolean, } | { "kind": "file" };
 export type Offer = { shape: Shape, 
 /**

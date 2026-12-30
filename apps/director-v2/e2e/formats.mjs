@@ -70,6 +70,10 @@ try {
     .waitFor();
   await shot(director, 'formats-phone');
   await director.setViewportSize({ width: 1366, height: 900 });
+  // The lower four can also be finished after their pools.
+  await sheet().getByLabel('Games for Places 9–12', { exact: true }).selectOption({ label: 'No more games' });
+  await sheet().getByText('2 pools of 6, top 8 play on, single elimination').waitFor();
+  await shot(director, 'formats-done');
   await sheet().getByRole('button', { name: 'Remove', exact: true }).click();
   await sheet().getByRole('textbox', { name: 'Pools' }).fill('1');
   await sheet().getByRole('textbox', { name: 'Pools' }).press('Enter');

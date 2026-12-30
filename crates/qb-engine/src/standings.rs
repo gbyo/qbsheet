@@ -5,6 +5,7 @@ use std::cmp::Ordering;
 use serde::{Deserialize, Serialize};
 
 use crate::model::*;
+use crate::swaps::Style;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Row {
@@ -54,6 +55,9 @@ fn ledger(t: &Tournament, stage: &Stage, members: &[TeamId], group: usize) -> Ve
 pub fn counts_in(stage: &Stage, group: usize, game: &Game, sides: &[TeamId; 2], members: &[TeamId]) -> bool {
     if game.tiebreaker {
         return false;
+    }
+    if stage.groups[group].style == Style::Done {
+        return game.round < stage.rounds.0 && sides.iter().any(|s| members.contains(s));
     }
     // A game between two groups counts for the team that is in this one.
     let here = game.stage == stage.id

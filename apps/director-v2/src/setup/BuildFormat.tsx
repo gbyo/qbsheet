@@ -17,6 +17,9 @@ const even = (teams: number, groups: number) =>
   Array.from({ length: groups }, (_, i) => Math.floor((teams + i) / groups));
 const tier = (teams: number): Tier => ({ groups: [teams], legs: 1, carry: false, style: 'round-robin' });
 
+/** One team left over has nobody to play. */
+const rest = (left: number): Tier => (left === 1 ? { ...tier(1), style: 'done' } : tier(Math.max(2, left)));
+
 /** Every way a group can play, as one list to choose from. */
 const WAYS: { id: string; name: string; style: Style; legs: number }[] = [
   { id: 'once', name: 'Everyone plays once', style: 'round-robin', legs: 1 },
@@ -25,6 +28,7 @@ const WAYS: { id: string; name: string; style: Style; legs: number }[] = [
   { id: 'elimination', name: 'Single elimination', style: 'elimination', legs: 1 },
   { id: 'double-elimination', name: 'Double elimination', style: 'double-elimination', legs: 1 },
   { id: 'swiss', name: 'Swiss pairing', style: 'swiss', legs: 5 },
+  { id: 'done', name: 'No more games', style: 'done', legs: 1 },
 ];
 
 const wayOf = (t: Tier) =>
@@ -173,6 +177,7 @@ function Way({
   tier: t,
   cards = 0,
   offerCards = false,
+  offerDone = false,
   id,
   label,
   onChange,
@@ -181,6 +186,8 @@ function Way({
   cards?: number;
   /** A card system needs the whole field in one group. */
   offerCards?: boolean;
+  /** Teams that are not playing for first can be finished for the day. */
+  offerDone?: boolean;
   id?: string;
   /** What it is called, if there is no label beside it. */
   label?: string;
@@ -193,11 +200,12 @@ function Way({
     if (!way) return;
     const carry = way.style === 'round-robin' && t.carry;
     const legs = way.style === 'swiss' ? Math.max(1, Math.min(5, Math.min(...t.groups) - 1)) : way.legs;
-    onChange({ ...t, style: way.style, legs, carry }, 0);
+    const groups = way.style === 'done' ? [size(t)] : t.groups;
+    onChange({ groups, style: way.style, legs, carry }, 0);
   };
   return (
     <select id={id} className="input" aria-label={label} value={now} onChange={(e) => choose(e.target.value)}>
-      {WAYS.map((w) => (
+      {WAYS.filter((w) => offerDone || w.style !== 'done').map((w) => (
         <option key={w.id} value={w.id}>
           {w.name}
         </option>
@@ -316,7 +324,8 @@ function Brackets({
           <tbody>
             {tiers.map((t, n) => {
               const top = tiers.slice(0, n).reduce((k, x) => k + size(x), 0) + 1;
-              const name = n === 0 ? '1st place' : `Places ${top}–${top + size(t) - 1}`;
+              const last = top + size(t) - 1;
+              const name = n === 0 ? '1st place' : last > top ? `Places ${top}–${last}` : `Place ${top}`;
               return (
                 <tr key={n}>
                   <th scope="row">{name}</th>
@@ -324,7 +333,7 @@ function Brackets({
                     <input
                       className="input"
                       type="number"
-                      min={2}
+                      min={t.style === 'done' ? 1 : 2}
                       max={teams}
                       aria-label={`Teams playing for ${name}`}
                       value={size(t) || ''}
@@ -337,6 +346,7 @@ function Brackets({
                     <select
                       className="input"
                       aria-label={`Brackets for ${name}`}
+                      disabled={t.style === 'done'}
                       value={t.groups.length}
                       onChange={(e) => set(n, { ...t, groups: even(size(t), Number(e.target.value)) })}
                     >
@@ -348,7 +358,7 @@ function Brackets({
                     </select>
                   </td>
                   <td>
-                    <Way tier={t} label={`Games for ${name}`} onChange={(x) => set(n, x)} />
+                    <Way tier={t} label={`Games for ${name}`} offerDone={n > 0} onChange={(x) => set(n, x)} />
                     {t.style === 'swiss' && (
                       <input
                         className="input"
@@ -396,7 +406,7 @@ function Brackets({
       <button
         type="button"
         className="link add-part"
-        onClick={() => onChange([...tiers, tier(Math.max(2, teams - used))])}
+        onClick={() => onChange([...tiers, rest(teams - used)])}
       >
         <Icon name="add" /> Add a bracket
         {used < teams && ` for the other ${count(teams - used, 'team')}`}

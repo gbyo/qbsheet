@@ -4,7 +4,7 @@
 //! brackets of four that start again. `+` puts groups side by side, `/` starts the next set of places, `>`
 //! starts the next stage, `x2` plays a round robin twice, `c` carries results over, `F` is a final, and
 //! `32k5` is 32 teams playing five rounds of a card system. `8e` is an elimination bracket, `8d` double
-//! elimination, and `8s5` five rounds of Swiss pairing. `F2` is a final where first place has an advantage.
+//! elimination, `8s5` five rounds of Swiss pairing, and `4o` four teams with no more games. `F2` is a final where first place has an advantage.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -39,6 +39,7 @@ impl Tier {
             Style::Elimination => swaps::elimination(teams),
             Style::DoubleElimination => swaps::double_elimination(teams),
             Style::Swiss => swaps::swiss(teams, self.legs),
+            Style::Done => vec![],
             _ => repeated(teams, self.legs),
         }
     }
@@ -199,13 +200,15 @@ pub fn brackets(teams: usize, rounds: u32) -> Vec<Shape> {
         let groups: Vec<u32> = (0..pools).map(|i| ((teams + pools - 1 - i) / pools) as u32).rev().collect();
         let mut tiers = vec![Tier { style: Style::Elimination, ..Tier::new(vec![on as u32]) }];
         let rest = teams - on;
-        if rest == 1 {
-            continue;
-        }
+        let mut offer = |tiers| out.push(Shape::Stages { first: Tier::new(groups.clone()), cards: 0, then: vec![tiers], last_game: false, advantage: false });
         if rest > 0 {
+            let done = Tier { style: Style::Done, ..Tier::new(vec![rest as u32]) };
+            offer(vec![tiers[0].clone(), done]);
             tiers.extend(even(rest, 6).into_iter().map(|n| Tier::new(vec![n])));
         }
-        out.push(Shape::Stages { first: Tier::new(groups), cards: 0, then: vec![tiers], last_game: false, advantage: false });
+        if rest != 1 {
+            offer(tiers);
+        }
     }
     out
 }
@@ -230,7 +233,7 @@ pub fn read(text: &str) -> Option<Shape> {
             return Some((teams.parse().ok()?, rounds.parse().ok()?, 's'));
         }
         let kind = word.chars().last().filter(char::is_ascii_alphabetic).unwrap_or(' ');
-        Some((word.trim_end_matches(['c', 'e', 'd']).parse().ok()?, legs, kind))
+        Some((word.trim_end_matches(['c', 'e', 'd', 'o']).parse().ok()?, legs, kind))
     };
     let tier = |text: &str| -> Option<Tier> {
         let groups: Vec<_> = text.split('+').map(|w| group(w.trim())).collect::<Option<_>>()?;
@@ -238,6 +241,7 @@ pub fn read(text: &str) -> Option<Shape> {
             'e' => Style::Elimination,
             'd' => Style::DoubleElimination,
             's' => Style::Swiss,
+            'o' => Style::Done,
             _ => Style::RoundRobin,
         };
         Some(Tier { legs: groups[0].1, carry: groups[0].2 == 'c', style, groups: groups.iter().map(|g| g.0).collect() })
@@ -415,9 +419,14 @@ fn check(first: &Tier, cards: u32, then: &[Vec<Tier>], teams: usize) -> Result<(
         _ => Err(format!("{what} {} {n} teams, and you have {teams}.", if what.ends_with('s') { "hold" } else { "holds" })),
     };
     let sound = |what: &str, t: &Tier| {
-        let least = if t.style == Style::DoubleElimination { 3 } else { 2 };
+        let least = match t.style {
+            Style::DoubleElimination => 3,
+            Style::Done => 1,
+            _ => 2,
+        };
         if t.groups.is_empty() || t.groups.iter().any(|n| *n < least) {
-            return Err(format!("{what} needs at least {least} teams."));
+            let teams = if least == 1 { "team" } else { "teams" };
+            return Err(format!("{what} needs at least {least} {teams}."));
         }
         if t.style == Style::Swiss && t.groups.iter().any(|n| t.legs >= *n) {
             return Err(format!("{what} has too many Swiss rounds for its size, so teams would have to meet twice."));
@@ -434,6 +443,9 @@ fn check(first: &Tier, cards: u32, then: &[Vec<Tier>], teams: usize) -> Result<(
     sound("Every pool", first)?;
     many(first.groups.len())?;
     holds("The pools", first.size())?;
+    if first.style == Style::Done || then.iter().any(|s| s.first().is_some_and(|t| t.style == Style::Done)) {
+        return Err("The teams playing for 1st place need games.".into());
+    }
     if first.carry {
         return Err("The first stage has no earlier results to keep.".into());
     }
@@ -648,9 +660,19 @@ pub fn describe(first: &Tier, cards: u32, then: &[Vec<Tier>], (last_game, advant
     };
     for (i, tiers) in then.iter().enumerate() {
         let stage = if i == 0 { "playoffs" } else if i + 1 == then.len() { "superplayoffs" } else { "second playoffs" };
-        title += &if groups_in(tiers) <= 6 { format!(", {} {stage}", split(tiers)) } else { format!(", {stage} in {} brackets", groups_in(tiers)) };
+        let done: usize = tiers.iter().filter(|t| t.style == Style::Done).map(Tier::size).sum();
+        let tiers: Vec<Tier> = tiers.iter().filter(|t| t.style != Style::Done).cloned().collect();
+        let on: usize = tiers.iter().map(Tier::size).sum();
+        title += &match (groups_in(&tiers), done) {
+            (1, 1..) => format!(", top {on} play on"),
+            (n, _) if n <= 6 => format!(", {} {stage}", split(&tiers)),
+            (n, _) => format!(", {stage} in {n} brackets"),
+        };
         detail += if i == 0 { " Then teams are regrouped by how they finished." } else { " Then they are regrouped again." };
         detail += &playing_for(&tiers.iter().map(|t| (t.groups.iter().sum(), t.groups.len())).collect::<Vec<_>>());
+        if done > 0 {
+            detail += &format!(" The top {on} play on, and the rest are finished.");
+        }
         let styles: HashSet<Style> = tiers.iter().map(|t| t.style).collect();
         for (name, how) in [Style::Elimination, Style::DoubleElimination, Style::Swiss]
             .into_iter()
@@ -665,7 +687,7 @@ pub fn describe(first: &Tier, cards: u32, then: &[Vec<Tier>], (last_game, advant
             detail += if tiers.iter().all(|t| t.legs == 2) { " Everyone in a bracket plays twice." } else { " In some brackets everyone plays twice." };
         }
     }
-    let later: Vec<&Tier> = then.iter().flatten().collect();
+    let later: Vec<&Tier> = then.iter().flatten().filter(|t| t.style != Style::Done).collect();
     if last_game {
         title += if advantage { ", advantaged final" } else { ", final" };
         detail += if advantage && then.last().unwrap_or(&vec![first.clone()])[0].groups.len() == 1 {

@@ -212,7 +212,7 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32, asked: bool) -> Op
         most += counts.iter().max()?;
     }
     let spread = if matches!(shape, Shape::Stages { .. }) { 5 } else { 2 };
-    let uneven = built.stages.iter().flat_map(|s| &s.groups).any(|g| g.style.decides());
+    let uneven = built.stages.iter().flat_map(|s| &s.groups).any(|g| g.style != Style::RoundRobin);
     if least == 0 || most > least + spread && !asked && !uneven {
         return None;
     }
@@ -261,7 +261,7 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32, asked: bool) -> Op
                 .iter()
                 .map(|s| OfferStage {
                     rounds: s.rounds.1 + 1 - s.rounds.0,
-                    groups: s.groups.iter().map(|g| g.slots.len() as u32).collect(),
+                    groups: s.groups.iter().filter(|g| g.style != Style::Done).map(|g| g.slots.len() as u32).collect(),
                 })
                 .collect(),
             games: (least, most),
