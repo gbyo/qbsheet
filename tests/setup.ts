@@ -31,7 +31,7 @@ afterEach(() => {
   globalThis.indexedDB = new IDBFactory();
 });
 
-// React 18 only suppresses its act() advice when a test environment says so explicitly. Without
+// React only suppresses its act() advice when a test environment says so explicitly. Without
 // this the scorer's asynchronous effects — the wake lock, the clock — fill the output with
 // warnings about updates the tests deliberately drive.
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

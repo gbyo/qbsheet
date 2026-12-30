@@ -280,7 +280,8 @@ describe('Game details', () => {
 
       settle();
       await waitFor(() => expect(screen.queryByLabelText('Team name')).toBeNull());
-      expect(screen.getByRole('dialog', { name: 'Game details' })).toBeTruthy();
+      // The summary is a new dialog that opens in an effect, a tick after the editor has gone.
+      expect(await screen.findByRole('dialog', { name: 'Game details' })).toBeTruthy();
     });
 
     /**

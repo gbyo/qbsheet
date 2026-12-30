@@ -52,13 +52,6 @@ const directorUrl = pageUrl(slug, 'director');
 const qbliveUrl = pageUrl(slug, 'qblive');
 
 /**
- * React 18 does not recognise `fetchPriority` and drops it with a warning, so it is spread in as the
- * lower-case HTML attribute. It matters more now than it did: the image is in the served HTML, where
- * the preload scanner finds it before any script runs, and it is this page's largest paint.
- */
-const highFetchPriority = { fetchpriority: 'high' };
-
-/**
  * The three stages of a game, in the order the scorekeeper meets them.
  *
  * `detail` is deliberately conditional where the implementation is. A game may come from a QBJ
@@ -257,7 +250,8 @@ export default function About() {
             width="2200"
             height="1430"
             alt="QBSheet scoring a tied practice game between Ninety Six and Greenwood"
-            {...highFetchPriority}
+            /* This page's largest paint, and in the served HTML before any script runs. */
+            fetchPriority="high"
           />
           <figcaption>The real QBSheet scoring interface, shown during a guided practice game.</figcaption>
         </figure>

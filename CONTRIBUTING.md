@@ -240,7 +240,7 @@ implement.
 
 ## Code style
 
-* TypeScript throughout, `.tsx` for a component, React 18 with hooks. No class components.
+* TypeScript throughout, `.tsx` for a component, React 19 with hooks. No class components.
 * Prettier formats the code — 110 columns, single quotes, trailing commas — and CI checks it. Run
   `npm run format` before opening a pull request. Nothing in review is about where a line break went.
 * ESLint flat config in `eslint.config.js`, which includes `react-hooks` and `jsx-a11y`. `npm run lint`
