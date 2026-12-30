@@ -8,7 +8,7 @@
  *   node apps/director-v2/e2e/internet.mjs [folder for screenshots]
  */
 import assert from 'node:assert/strict';
-import { begin, end, finish, firstTossup, killHub, open, PORT, problems, wait } from './support.mjs';
+import { begin, end, finish, firstTossup, killHub, moveOn, open, PORT, problems, wait } from './support.mjs';
 import { roomBrowser, roomLinks, say, shot, startHub } from './support.mjs';
 import { cutOff, serveScorer, startWorker, stopWorker } from './workers.mjs';
 
@@ -95,6 +95,7 @@ try {
   await connected(one);
 
   await button(director, 'Start round 3').click();
+  await moveOn(one);
   await button(one, 'Start round 3').waitFor();
   await button(director, 'Setup')
     .or(director.getByRole('link', { name: 'Setup' }))

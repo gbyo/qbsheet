@@ -9,6 +9,7 @@ const ICONS: Record<RunGame['state'], IconName> = {
   playing: 'playing',
   'no-contact': 'quiet',
   'needs-you': 'alert',
+  again: 'waiting',
   final: 'check',
   off: 'off',
 };
@@ -20,14 +21,12 @@ export type ByHand = ReadonlyMap<number, Way>;
 export function Games({
   games,
   byHand,
-  tossups,
   byes,
   started,
   onOpen,
 }: {
   games: RunGame[];
   byHand: ByHand;
-  tossups: number | null;
   byes: string[];
   started: boolean;
   onOpen: (id: number) => void;
@@ -59,7 +58,7 @@ export function Games({
             <span className="game-state">
               <Icon name={ICONS[g.state]} />
               <span>
-                {status(g, tossups, byHand)}
+                {status(g, byHand)}
                 <small>{detail(g, now, started)}</small>
               </span>
             </span>
@@ -83,7 +82,7 @@ export function Games({
   );
 }
 
-function status(g: RunGame, tossups: number | null, byHand: ByHand) {
+function status(g: RunGame, byHand: ByHand) {
   switch (g.state) {
     case 'undecided':
       return 'Teams not decided';
@@ -94,12 +93,14 @@ function status(g: RunGame, tossups: number | null, byHand: ByHand) {
       ];
     case 'playing':
       if (!g.question) return 'Playing';
-      if (tossups === null) return `${count(g.question, 'tossup')} played`;
-      return g.question > tossups ? 'Overtime' : `${g.question} of ${tossups} tossups`;
+      if (g.tossups === null) return `${count(g.question, 'tossup')} played`;
+      return g.question > g.tossups ? 'Overtime' : `${g.question} of ${g.tossups} tossups`;
     case 'no-contact':
       return 'Lost connection';
     case 'needs-you':
       return 'Needs you';
+    case 'again':
+      return 'Needs a new score';
     case 'final':
       return g.forfeit ? 'Forfeit' : 'Final';
     case 'off':

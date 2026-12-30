@@ -171,7 +171,7 @@ test.describe('a server that speaks only QBTCP', () => {
     const details = page.getByRole('dialog', { name: 'Game details' });
     await expect(details.getByRole('button', { name: 'Download a backup' })).toBeVisible();
     await expect(details.getByRole('button', { name: 'Download Excel scoresheet' })).toBeVisible();
-    await expect(details.getByRole('button', { name: 'Correct result' })).toBeVisible();
+    await expect(details.getByRole('button', { name: 'Fix a mistake' })).toBeVisible();
     await details.getByRole('button', { name: 'Close dialog' }).click();
     await expect(details).toBeHidden();
 

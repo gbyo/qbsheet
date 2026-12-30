@@ -4,6 +4,7 @@
 //! and moves on; it never waits, and whatever was in the slot is simply replaced. Everything slow or
 //! breakable happens on a thread of its own, which the rooms' connections do not share either.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -28,6 +29,9 @@ pub struct Saved {
     pub publication: String,
     pub credential: String,
     pub on: bool,
+    /// Pages set up before this one. They are taken down, so that no old link stays public.
+    #[serde(default)]
+    pub replaced: Vec<Saved>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,11 +58,31 @@ pub struct LiveView {
     pub link: Option<String>,
 }
 
+/// How many replaced pages are remembered.
+const MAX_REPLACED: usize = 8;
+
+impl Saved {
+    /// Remember the page this one takes over from.
+    pub fn after(mut self, old: Saved) -> Saved {
+        if old.publication == self.publication {
+            self.replaced = old.replaced;
+            return self;
+        }
+        self.replaced = old.replaced.clone();
+        self.replaced.push(Saved { replaced: vec![], on: false, ..old });
+        let extra = self.replaced.len().saturating_sub(MAX_REPLACED);
+        self.replaced.drain(..extra);
+        self
+    }
+}
+
 /// The newest facts, and where they go. `to` is `None` while Live is off.
 #[derive(Debug, Clone, Default)]
 pub struct Feed {
     pub to: Option<Saved>,
     pub public: Arc<Tournament>,
+    /// Pages to take down, whether Live is on or off.
+    pub replaced: Vec<Saved>,
 }
 
 /// A copy with only what a public page may use. It is built from named parts, so something added to a
@@ -101,8 +125,15 @@ async fn serve(mut feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus)) {
     let mut shown: Option<Saved> = None;
     let mut revision = 0;
     let mut failures = 0;
+    let mut taking_down = HashSet::new();
     loop {
         let now = feed.borrow_and_update().clone();
+        for old in &now.replaced {
+            if taking_down.insert(old.publication.clone()) {
+                // On its own, so that a copy that is gone cannot hold up the page that is wanted now.
+                tokio::spawn(take_down(old.clone()));
+            }
+        }
         let Some(to) = now.to.clone() else {
             status(LiveStatus::Off);
             failures = 0;
@@ -163,6 +194,17 @@ async fn serve(mut feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus)) {
     }
 }
 
+/// Unpublish a page that has been replaced, however long it takes to reach.
+async fn take_down(old: Saved) {
+    for wait in WAITS.iter().chain(std::iter::repeat(&OVER_LIMIT_WAIT)) {
+        // Refused or not found means there is nothing of ours left there to hide.
+        if let Some((200 | 401 | 403 | 404, _)) = manage(&old, "POST", "/unpublish", "{}".into()).await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_secs(*wait)).await;
+    }
+}
+
 /// Until Live has somewhere else to go than `to`, or the tournament closes.
 async fn changed(mut feed: watch::Receiver<Feed>, to: Option<&Saved>) {
     let _ = feed.wait_for(|f| f.to.as_ref() != to).await;
@@ -209,7 +251,7 @@ pub async fn claim(origin: &str, token: &str) -> Result<Saved, String> {
     };
     let said: Value = serde_json::from_str(&text).unwrap_or_default();
     match (code, said["managementToken"].as_str()) {
-        (200, Some(credential)) => Ok(Saved { origin: origin.into(), publication, credential: credential.into(), on: true }),
+        (200, Some(credential)) => Ok(Saved { origin: origin.into(), publication, credential: credential.into(), on: true, replaced: vec![] }),
         (401, _) => Err("That is not the setup token you gave Cloudflare.".into()),
         (403, _) if said["error"] == "forbidden" => Err("That copy has no setup token. In Cloudflare, give it a secret named QBLIVE_SETUP_TOKEN.".into()),
         (429, _) => Err("That Cloudflare account has used up its allowance for today.".into()),
@@ -252,7 +294,13 @@ fn snapshot(t: &Tournament, publication: &str, revision: u64) -> Value {
         .iter()
         .filter_map(|(g, sides)| {
             let r = t.results.get(&g.id)?;
-            let scores: Vec<Value> = ids(sides).iter().zip(r.points).map(|(team, score)| json!({ "teamId": team, "score": score })).collect();
+            // Live's pages tell who won from the scores, so a forfeit is one to nothing.
+            let points = match r.outcome {
+                Outcome::Played => r.points,
+                Outcome::FirstForfeits => [0, 1],
+                Outcome::SecondForfeits => [1, 0],
+            };
+            let scores: Vec<Value> = ids(sides).iter().zip(points).map(|(team, score)| json!({ "teamId": team, "score": score })).collect();
             let outcome = if r.outcome == Outcome::Played { "played" } else { "forfeit" };
             Some(json!({ "gameId": format!("game-{}", g.id), "roundId": format!("round-{}", g.round), "scores": scores, "outcome": outcome, "acceptedAt": null }))
         })
@@ -318,6 +366,25 @@ fn timestamp(ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use qb_engine::history::{Actor, History};
+
+    #[test]
+    fn a_forfeit_is_won_by_the_team_that_turned_up() {
+        let mut h = History::default();
+        let mut go = |command: Command| {
+            let record = h.prepare(&command, Actor::Director, 0).unwrap().unwrap();
+            h.commit(record);
+            h.state().clone()
+        };
+        go(Command::AddTeams { text: "East\nWest".into(), force: false });
+        go(Command::SetRoomCount { count: 1 });
+        go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+        let t = go(Command::StartRound { round: 1 });
+        let game = t.games[0].id;
+        let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, force: false });
+        let scores = snapshot(&t, "p", 1)["results"][0]["scores"].clone();
+        assert_eq!((&scores[0]["score"], &scores[1]["score"]), (&json!(0), &json!(1)));
+    }
 
     #[test]
     fn writes_the_time() {

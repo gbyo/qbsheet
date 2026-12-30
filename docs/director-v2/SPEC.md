@@ -103,7 +103,8 @@ A tournament is one SQLite file, `Name.qbst`.
 - `link_entries(log_id, seq, hash, body)`, unique on `(log_id, seq)`, holds what rooms sent.
 - `snapshots` only make opening faster. They can be deleted at any time and rebuilt.
 - `synchronous=FULL`. Nothing is acknowledged to a room before it is on disk.
-- A backup copy is written after every round, and to a USB stick or synced folder if one was chosen.
+- A backup copy is written as each round finishes, and `Latest.qbst` at most a minute after any change. Both
+  are on the same computer, so Run also offers **Save a copy** for a USB stick, and the first screen opens one.
 
 V1 rewrites the whole tournament twice on every save. V2 appends one row.
 
@@ -119,7 +120,12 @@ These three functions are the whole public surface. The same events always produ
 which is what makes every bug report replayable.
 
 **Undo** adds a compensating event. It never removes one. Undoing something later work depends on is
-refused with the name of what depends on it.
+refused with the name of what depends on it. Numbers of teams, rooms and games are never used again, even
+after an undo, because a room may still be scoring a game that was undone. A saved copy can be older than
+what rooms are scoring, so opening one skips ahead, and any number a room mentions is taken.
+
+**Once a game has started**, a change that would make a new schedule asks first. A new room or more time does
+not touch the schedule. Each game keeps the rules it began with. After the first score, the format is fixed.
 
 **Overrides** (a moved team, a hand-set placement, a corrected score) are events with a reason and an
 author. The calculated value stays visible beside them.
@@ -281,16 +287,24 @@ Director has told it about. As a last resort, scan the code again: the game in p
 
 ```
 entry  = { logId, seq, prev, at, op }          hash = SHA-256(prev + entry)
-op     = add(event, after) | replace(event) | remove(eventId) | roster(team, players) | summary | final(qbj)
+op     = begin(teams, rules, at) | add(event, after) | replace(event) | remove(eventId) | roster(team, players) | summary | final(qbj)
 ```
 
 - One log per game per device. `seq` starts at 1 and has no gaps.
 - `remove` and `replace` exist because Scorer's undo and corrections change its event list. The log
   records the change; it never rewrites an earlier entry.
+- `begin` is first in every log. It says who is playing and by which rules, so a result can never be
+  counted for other teams. `at` is when that attempt at the game began. Of several logs for a game, the
+  latest to begin is the one on screen and the one carried on, whatever order they arrive in. A device
+  carrying on puts its `at` after the one it follows.
 - `summary` carries the current score and question for the Run screen.
-- A corrected final is another `final`. V1 has no way to send one.
+- A corrected final is another `final`. V1 has no way to send one. It replaces that log's earlier score if
+  one is still waiting for the director, and it stays with the game that score went to, also after the
+  director edits it.
 - **A device dies in the middle of a game.** The room's state says which games have `begun`. A second
-  device that is let in offers to carry on with everything the first one sent, or to start again.
+  device that is let in offers to carry on with everything in the latest log, or to start again.
+- `hello` lists every log the device holds, not only unsent ones. If Director has less than it once
+  confirmed, because it opened an older copy, the rest is sent again.
 
 | Message                                               | From     | Meaning                                                                        |
 | ----------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
@@ -349,10 +363,11 @@ Google Form, an email address and a shared folder. Each is for after every game,
 arrived. They can also write a message to scorekeepers, up to 300 characters. Connected rooms keep all of this,
 so it works with the connection down. Room links will carry it too (6.9). It shows in two places:
 
-- **After a game**, Scorer has a screen of its own: the score, whether Director has the result, one row for
-  each thing the director asked for after every game, and a button to the next round. "Only if a result hasn't
-  arrived" shows when Director does not have the result and is out of reach. If the director added nothing,
-  there is no such screen. Anything skipped is listed beside the game as "Still to do".
+- **After a game**, Scorer always shows one screen: the score with where the result is, then one block for each
+  thing the director asked for after every game, one at a time, then the director's message and a button to the
+  next round. "Only if a result hasn't arrived" shows as a link under the score when Director does not have the
+  result and is out of reach. Anything skipped is listed beside the game as "Still to do". A game the director
+  needs scored again is listed first on every screen.
 - **On the printed desk card**, under "After each game" and "If QBSheet can't reach the director".
 
 **The form.** Director gives short instructions for making it: Room, Round, a paragraph question for pasting, and
@@ -396,7 +411,7 @@ it. If the rest of a file was edited, the director is offered the score Scorer r
 anywhere on Director's window. "Use all" covers only results that replace nothing and were not edited.
 
 Director cannot tell an offline device that its result arrived. Scorer says "Copied" or "Shared", never
-"Director has it", until it reconnects and Director confirms. The game stays on the device either way.
+"The director has this result", until it reconnects and Director confirms. The game stays on the device either way.
 
 **The test that decides it.** Director makes a room link. A device that has never paired opens it and scores
 a whole game with Director and the mailbox unreachable, then copies the result into a real Google Form. The
@@ -406,12 +421,17 @@ long names and unfinished games, and long links in real browsers and messaging a
 
 ### 6.8 What the scorekeeper sees
 
-| Status                      | Means                                          |
-| --------------------------- | ---------------------------------------------- |
-| **Saved here**              | On this device. Director does not have it yet. |
-| **Director has it**         | On Director's disk. Safe to close the tab.     |
-| **Accepted**                | Counted in the standings.                      |
-| **Director needs to check** | Received, and a person is looking at it.       |
+Rules for every Scorer screen between games: one column, one left and one right edge, one block for each kind of
+thing, one blue button, and three sizes of text with the score biggest. An icon goes before a heading, a button or
+a status. Scorekeepers may not know what Director is, so Scorer says "the director" for the person and "the
+director's computer" for the program.
+
+| Status                                   | Means                                          |
+| ---------------------------------------- | ---------------------------------------------- |
+| **Saved on this device**                 | On this device. Director does not have it yet. |
+| **The director has this result**         | On Director's disk. Safe to close the tab.     |
+| **Accepted**                             | Counted in the standings.                      |
+| **The director is checking this result** | Received, and a person is looking at it.       |
 
 Scorer never says "sent" or "still trying". Those are what let V1 mislead people.
 
@@ -425,9 +445,11 @@ Scorer never says "sent" or "still trying". Those are what let V1 mislead people
 | iPad dies for good                         | Director has everything up to the last `ack`. Another device takes over from there.                                                  |
 | Browser data cleared before sending        | Unsent entries are lost. This is why Scorer sends after every action and not only at the end.                                        |
 | Director crashes or loses power            | Rooms keep scoring. On restart it reads the file and rooms resume where it left off.                                                 |
-| Director laptop is destroyed               | Open the last backup elsewhere. Rooms are re-paired with new cards, then resend the logs they still hold.                            |
-| Two devices score the same game            | Two logs. Director asks which one counts.                                                                                            |
-| Result arrives for a game that was moved   | Kept, and shown as "Needs you".                                                                                                      |
+| Director laptop is destroyed               | Open the last saved copy elsewhere. Rooms scan their code again, then resend the logs they still hold.                               |
+| Two devices score the same game            | Two logs. Director shows every different score and asks which one counts.                                                            |
+| Result arrives for a game that was moved   | Counted. It is the same game in another room.                                                                                        |
+| Result arrives for a replaced schedule     | Kept, and shown as "Needs you": use it for the same matchup, or leave it out.                                                        |
+| Director turns a score down                | The room is told the director needs a new score.                                                                                     |
 | Whole network fails                        | Section 6.7. The game stays on the device either way.                                                                                |
 
 ### 6.10 Security
@@ -646,7 +668,7 @@ managed Chromebook.
   `trouble.mjs` breaks a room mid-game: a dead device, two tabs, a removed device, a moved game.
   `internet.mjs` plays with local connections blocked, `services.mjs` breaks the services around it, and
   `rooms.mjs` changes how rooms keep score. `files.mjs` finishes a round with no connection and imports a form's
-  responses, a pasted email, and files that are good, repeated, edited, cut short, unfinished or from another app.
+  responses, a pasted email, and files that are good, repeated, edited, cut short, unfinished or from another app. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
 - **Real browsers:** Chrome, WebKit and Firefox on every pull request; real devices before each release.
 - **Load:** 60 rooms for eight hours with the window minimised.
 - **Installed app:** tests run against the packaged program, not only a dev server. V1's allow list is

@@ -33,6 +33,16 @@ pub enum Op {
     Add { event: serde_json::Value, after: Option<String> },
     Replace { event: serde_json::Value },
     Remove { id: String },
+    /// The scoresheet was opened: who is playing, by which rules. First in every log.
+    /// `at` is when this attempt at the game began, on the device's clock and in milliseconds since 1970.
+    /// A device carrying on from another puts it later than the one it follows. Of several logs for a
+    /// game, the latest to begin is the one being scored, whatever order they arrive in.
+    Begin {
+        teams: [u32; 2],
+        rules: RoomRules,
+        #[serde(default)]
+        at: u64,
+    },
     /// Players typed in the room for one team.
     Roster { team: u32, players: Vec<String> },
     /// Where the game stands, for Director's Run screen.
@@ -106,7 +116,7 @@ pub enum FromDirector {
         #[cfg_attr(feature = "types", ts(optional))]
         host: Option<String>,
     },
-    /// The bodies of the fullest log Director has for a game, in order. Empty if there is none.
+    /// The bodies of the log Director last heard from for a game, in order. Empty if there is none.
     Copy { game: u32, entries: Vec<String> },
     Pong,
 }
@@ -197,6 +207,8 @@ pub enum RoomGameState {
     Accepted,
     /// The director is looking at the result.
     Checking,
+    /// The director turned down or erased the score, and needs another.
+    Again,
     /// Nobody plays this one.
     Off,
 }
@@ -215,6 +227,8 @@ pub struct RoomGame {
     pub points: Option<[i32; 2]>,
     /// Some device has scored at least one tossup of it.
     pub begun: bool,
+    /// The rules it began with, when the tournament's have changed since.
+    pub rules: Option<RoomRules>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

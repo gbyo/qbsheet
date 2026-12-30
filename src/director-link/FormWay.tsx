@@ -37,6 +37,25 @@ export default function FormWay(props: {
     else setProblem('This browser would not save the file.');
   };
   const pasting = form.paste && file?.copy !== null;
+  // The result cannot be pasted, and this form takes nothing else.
+  if (!pasting && !form.upload) {
+    return (
+      <Task
+        icon="form"
+        title="This result does not fit in the form"
+        about="It is too long to paste. Download the file and give it to the director."
+        action="Download file"
+        actionIcon="download"
+        primary={primary}
+        disabled={!file}
+        problem={problem}
+        onPress={() => {
+          if (file && downloadFile(file.text, file.name)) setProblem('');
+          else setProblem('This browser would not save the file.');
+        }}
+      />
+    );
+  }
   const how = did ?? done;
   if (how) {
     const copied = how === 'copied';

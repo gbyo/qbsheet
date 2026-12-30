@@ -3,15 +3,17 @@ import type { RoomGame } from '@qbsheet/hub-types';
 import type { IStoredGameRecord } from '../game/GameStore';
 import type { IScorerAlert } from '../scorer/ConnectionStatus';
 import { isActive } from '../game/GameStore';
-import { directorGameOf } from './directorGame';
+import { directorGameOf, isSheetFor } from './directorGame';
 
 export interface RoomGames {
   /** The one to score now. */
   now: RoomGame | undefined;
   later: RoomGame[];
+  /** Finished here, but the director needs another score. */
+  again: RoomGame[];
   /** Newest first. */
   done: RoomGame[];
-  /** Scored on this device, then given to another room. Newest first. */
+  /** Scored on this device, then moved to another room or taken off the schedule. Newest first. */
   moved: IStoredGameRecord[];
   /** This device's own scoresheet for each game. */
   mine: Map<number, IStoredGameRecord>;
@@ -30,9 +32,12 @@ export function roomGames(
   picked: number | null,
 ): RoomGames {
   const mine = new Map<number, IStoredGameRecord>();
+  const moved = new Map<string, IStoredGameRecord>();
   for (const r of [...records].sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))) {
     const g = directorGameOf(r.package);
-    if (g && g.tournament === tournament) mine.set(g.game, r);
+    if (!g || g.tournament !== tournament) continue;
+    if (games.some((x) => isSheetFor(r.package, x))) mine.set(g.game, r);
+    else moved.set(r.package.scheduledMatchId ?? '', r);
   }
   // Director's word is final: a game it called off or already has a score for is over, even when this
   // device is in the middle of it. The scoresheet stays, and can still be opened and submitted.
@@ -41,17 +46,18 @@ export function roomGames(
     const record = mine.get(g.id);
     return record !== undefined && !isActive(record);
   };
+  const isAgain = (g: RoomGame) => {
+    const record = mine.get(g.id);
+    return g.state === 'again' && record !== undefined && !isActive(record);
+  };
   const open = games.filter((g) => !isDone(g));
   const now = open.find((g) => g.id === picked) ?? open.find((g) => mine.has(g.id)) ?? open[0];
-  const here = new Set(games.map((g) => g.id));
   return {
     now,
     later: open.filter((g) => g !== now),
-    done: games.filter(isDone).reverse(),
-    moved: [...mine]
-      .filter(([id]) => !here.has(id))
-      .map(([, record]) => record)
-      .reverse(),
+    again: games.filter(isAgain),
+    done: games.filter((g) => isDone(g) && !isAgain(g)).reverse(),
+    moved: [...moved.values()].reverse(),
     mine,
   };
 }
@@ -61,10 +67,9 @@ export function roomGames(
  * people in the room know better than this device whether they are still playing.
  */
 export function newsAbout(games: RoomGame[] | undefined, record: IStoredGameRecord): IScorerAlert | null {
-  const id = directorGameOf(record.package)?.game;
   // A finished game that was opened again to fix it is meant to have a score already.
-  if (!games || id === undefined || record.finalQbj) return null;
-  const game = games.find((g) => g.id === id);
+  if (!games || !directorGameOf(record.package) || record.finalQbj) return null;
+  const game = games.find((g) => isSheetFor(record.package, g));
   const say = (title: string, body: string): IScorerAlert => ({
     id: 'director-news',
     tone: 'warning',
@@ -72,7 +77,10 @@ export function newsAbout(games: RoomGame[] | undefined, record: IStoredGameReco
     body,
   });
   if (!game)
-    return say('The director moved this game to another room.', 'If you are still playing, finish it here.');
+    return say(
+      'This game is no longer in this room.',
+      'The director moved it or changed the schedule. If you are still playing, finish it here.',
+    );
   if (game.state === 'off')
     return say('The director called this game off.', 'What you scored is saved. Ask the director if unsure.');
   if (game.state === 'accepted' || game.state === 'checking')

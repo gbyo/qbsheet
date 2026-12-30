@@ -287,6 +287,9 @@
 .director-room .director-room-end {
   margin-top: 24px;
 }
+.director-room-head ~ .room-list {
+  margin-top: 16px;
+}
 .after-game > .after-next {
   margin-top: 24px;
 }

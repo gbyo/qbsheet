@@ -213,7 +213,7 @@ test('a real scorer session survives fast input, reload, correction, completion,
   // This is a full document reload, not a React remount: IndexedDB and the recovery journal must win.
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Unfinished game' })).toBeVisible();
-  await expect(page.getByText('Q3', { exact: true })).toBeVisible();
+  await expect(page.getByText('After tossup 3', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.getByText('Tossup 4 of 20', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Ninety Six A score')).toHaveText('35');

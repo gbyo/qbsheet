@@ -86,7 +86,7 @@ import JoinRoom from '../director-link/JoinRoom';
 import SendFileDialog from '../director-link/SendFileDialog';
 import { nowSent, type WayBack } from '../director-link/ways';
 import { downloadStoredGameQbj } from './FinishedGameDownload';
-import { directorDefinition, directorGameOf } from '../director-link/directorGame';
+import { directorDefinition, directorGameOf, rulesOf } from '../director-link/directorGame';
 import type { ScoreEvent } from '../scoring/ScoreEvents';
 import { carriedGame } from '../director-link/carryOn';
 import { changes } from '../director-link/eventLog';
@@ -1254,20 +1254,26 @@ export default function App() {
   );
 
   /** The game whose file is being sent to the director. */
-  const [sending, setSending] = useState<{ id: string; way?: WayBack } | null>(null);
-  const sendingRecord = records.find((r) => r.id === sending?.id);
-  const markSent = (record: IStoredGameRecord, how: IFileSent['how'], way?: WayBack) =>
+  const [sending, setSending] = useState<{ record: IStoredGameRecord; way?: WayBack } | null>(null);
+  /** Read afresh: while a game is being scored, the list in memory is behind what has been saved. */
+  const openSendFile = (id: string, way?: WayBack) =>
     void store
-      ?.update(record.id, { fileSent: nowSent(record, how, way) })
+      ?.get(id)
+      .then((record) => record && setSending({ record, way }))
+      .catch(() => setNotice('This game could not be read. Try Send file again.'));
+  const markSent = (id: string, how: IFileSent['how'], way?: WayBack) =>
+    void store
+      ?.get(id)
+      .then((record) => record && store.update(id, { fileSent: nowSent(record, how, way) }))
       .then(() => refresh(store))
       .catch(() => undefined);
   const sendFile =
-    sendingRecord && directorRoom.link ? (
+    sending && directorRoom.link ? (
       <SendFileDialog
         link={directorRoom.link}
-        record={sendingRecord}
-        way={sending?.way}
-        onSent={(how, way) => markSent(sendingRecord, how, way)}
+        record={sending.record}
+        way={sending.way}
+        onSent={(how, way) => markSent(sending.record.id, how, way)}
         onClose={() => setSending(null)}
       />
     ) : null;
@@ -1275,7 +1281,7 @@ export default function App() {
   /** The game just taken over from another device, until it is put down. */
   const [carriedOver, setCarriedOver] = useState('');
   const startDirectorGame = useCallback(
-    async (game: RoomGame, players: [string[], string[]], events: ScoreEvent[] = []) => {
+    async (game: RoomGame, players: [string[], string[]], events: ScoreEvent[] = [], after = 0) => {
       const { link, state } = directorRoom;
       if (!link?.tournamentId || !state.room) return;
       const definition = directorDefinition(link.tournamentId, state.room, game, players);
@@ -1293,13 +1299,20 @@ export default function App() {
       if (!created) return;
       setNotice('');
       link.begin(game.id);
+      const begin = {
+        op: 'begin' as const,
+        teams: [game.teams[0].id, game.teams[1].id] as [number, number],
+        rules: rulesOf(state.room, game),
+        // Later than the attempt this one carries on, even if that device's clock ran ahead.
+        at: Math.max(Date.now(), after + 1),
+      };
       const rosters = game.teams.map((team, i) => ({
         op: 'roster' as const,
         team: team.id,
         players: players[i],
       }));
       // The finished result carries the names too, so the game does not have to wait for this.
-      await link.record(game.id, [...rosters, ...changes([], events)]).catch(() => undefined);
+      await link.record(game.id, [begin, ...rosters, ...changes([], events)]).catch(() => undefined);
       setCarriedOver(events.length > 0 ? created.id : '');
       if (events.length > 0) {
         await store?.update(created.id, { events });
@@ -1316,8 +1329,8 @@ export default function App() {
     async (game: RoomGame) => {
       const ops = await directorRoom.link?.copy(game.id);
       if (!ops) return false;
-      const { players, events } = carriedGame(game, ops);
-      await startDirectorGame(game, players, events);
+      const { players, events, began } = carriedGame(game, ops);
+      await startDirectorGame(game, players, events, began);
       return true;
     },
     [directorRoom, startDirectorGame],
@@ -1513,8 +1526,8 @@ export default function App() {
             await openRecord(record);
           }}
           onFix={(record) => backToScorekeeper(record.id)}
-          onSend={(record, way) => setSending({ id: record.id, way })}
-          onSent={markSent}
+          onSend={(record, way) => openSendFile(record.id, way)}
+          onSent={(record, how, way) => markSent(record.id, how, way)}
           onOther={() => setScreen({ kind: 'home' })}
           onTypeCode={() => setScreen({ kind: 'join-room' })}
           onLeave={() => void directorRoom.leave().then(() => setScreen({ kind: 'home' }))}
@@ -1617,11 +1630,7 @@ export default function App() {
               writer: director,
               status: directorRoom.state.status === 'connected' ? 'Connected' : 'Saving on this device',
               news: directorNews,
-              // The list of games is only read again when something asks. This needs the score as it is now.
-              onSendFile: () =>
-                void refreshCurrentStore()
-                  .catch(() => undefined)
-                  .then(() => setSending({ id: current.id })),
+              onSendFile: () => openSendFile(current.id),
             }
           }
           onConnectionLost={() => {
@@ -1708,7 +1717,7 @@ export default function App() {
         onDownload={(record) => {
           const from = directorGameOf(record.package)?.tournament;
           if (!from || from !== directorRoom.link?.tournamentId) return downloadStoredGameQbj(record);
-          setSending({ id: record.id });
+          openSendFile(record.id);
           return true;
         }}
         onDeleteGame={deleteGame}

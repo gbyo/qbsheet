@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@qbsheet/ui';
 import { useView } from '../hub';
 import { PageHead } from '../ui/PageHead';
+import { Backup } from './Backup';
 import { DayStrip } from './DayStrip';
 import { GameSheet } from './GameSheet';
 import { Games } from './Games';
@@ -18,7 +19,7 @@ interface RunProps {
 export function Run({ onSetup, onRoom, onStandings }: RunProps) {
   const [round, setRound] = useState<number | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  const { view } = useView('run', round);
+  const { view, copied } = useView('run', round);
   const { view: rooms } = useView('rooms');
   if (!view) return null;
   if (view.day.length === 0) {
@@ -34,6 +35,8 @@ export function Run({ onSetup, onRoom, onStandings }: RunProps) {
         >
           Add your teams and choose a format, then run the day from here.
         </PageHead>
+        {/* A schedule can be cleared while rooms are still finishing games from it. */}
+        <NeedsYou view={view} />
       </main>
     );
   }
@@ -58,12 +61,12 @@ export function Run({ onSetup, onRoom, onStandings }: RunProps) {
         <Games
           games={now.games}
           byHand={byHand}
-          tossups={now.tossups}
           byes={now.byes}
           started={now.state === 'playing' || now.state === 'done'}
           onOpen={setOpen}
         />
       )}
+      <Backup name={view.name} at={copied} />
       {game && now && (
         <GameSheet key={game.id} game={game} round={now} onRoom={onRoom} onClose={() => setOpen(null)} />
       )}

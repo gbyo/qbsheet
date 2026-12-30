@@ -65,24 +65,27 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   const [leaving, setLeaving] = useState(false);
   /** The finished game the scorekeeper has moved on from. */
   const [passed, setPassed] = useState(remembered);
-  const { now, later, done, moved, mine } = roomGames(
+  const { now, later, again, done, moved, mine } = roomGames(
     state.room?.games ?? [],
     records,
     link?.tournamentId ?? null,
     picked,
   );
   const unfinished = [...mine.values()].filter(isActive).length;
-  const none = !now && !later.length && !done.length;
+  const none = !now && !later.length && !again.length && !done.length;
 
   const send = state.room?.send;
+
   const has = (record: IStoredGameRecord) =>
     link?.delivered(directorGameOf(record.package)?.game ?? 0) ?? false;
   const missing = (record: IStoredGameRecord) => !has(record) && state.status !== 'connected';
-  const last = [...mine.values()]
+  const last = [...mine.values(), ...moved]
     .filter((r) => !isActive(r) && !r.unsubmittedChange)
     .sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''))
     .at(-1);
-  const after = last && passed !== seenKey(last) && !(now && mine.has(now.id)) ? last : null;
+  // The director turned this one down, so its row above says what to do instead.
+  const refused = last && has(last) && again.some((g) => mine.get(g.id)?.id === last.id);
+  const after = last && !refused && passed !== seenKey(last) && !(now && mine.has(now.id)) ? last : null;
 
   /** What went into the form after every game is said beside the form, not as news about Director. */
   const sentByHand = (record: IStoredGameRecord) =>
@@ -109,7 +112,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
       teams: [left.name, right.name],
       points: score && [score.left, score.right],
       note: isActive(record)
-        ? 'The director moved this game. What you scored is still saved here.'
+        ? 'The director moved this game or changed the schedule. What you scored is still saved here.'
         : has(record)
           ? HAS
           : unsentWords(state.status, record),
@@ -134,7 +137,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
       },
     ],
   }));
-  const doneRows = done.map((g): GameRow => {
+  const finishedRow = (g: RoomGame): GameRow => {
     const record = mine.get(g.id);
     const score = record?.finalScore;
     const words = delivery(g, record, link?.delivered(g.id) ?? false, state.status);
@@ -150,6 +153,13 @@ export default function DirectorRoom(props: DirectorRoomProps) {
       settled: words === HAS && !todo.length,
       actions: record ? actions(record) : [],
     };
+  };
+  const doneRows = done.map(finishedRow);
+  const againRows = again.map((g): GameRow => {
+    const record = mine.get(g.id);
+    const fix = record && !record.unsubmittedChange && has(record);
+    const row = finishedRow(g);
+    return fix ? { ...row, actions: row.actions.map((a, i) => ({ ...a, primary: i === 0 })) } : row;
   });
 
   return (
@@ -168,6 +178,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
         </p>
       )}
 
+      <RoomGameList title="Needs a new score" icon="issue" rows={againRows} />
       {after && link ? (
         <AfterGame
           key={after.id}
@@ -323,6 +334,7 @@ function delivery(
     return 'You changed this game but did not submit it. Press Finish fixing it, then submit it.';
   }
   if (record && !delivered) return unsentWords(status, record);
+  if (g.state === 'again') return 'The director needs a new score. Fix this game, then submit it again.';
   if (g.state === 'checking') return 'The director is checking this result';
   return HAS;
 }

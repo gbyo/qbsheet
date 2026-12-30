@@ -62,6 +62,8 @@ pub struct Slots {
     pub place: Place,
     /// Goes up when the director turns the mailbox on or off, chooses another copy, or asks for it back from another computer.
     pub turn: u32,
+    /// Goes up when the director lets a device in or removes one, so what could not be saved is tried again.
+    pub decided: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,8 +198,10 @@ impl Mailbox {
         let mut open: HashMap<String, (u64, Option<Seal>)> = HashMap::new();
         let mut names: HashMap<u64, String> = HashMap::new();
         let (orders_in, mut orders) = unbounded_channel::<(u64, Option<String>)>();
-        // Parcels whose every entry Director has dealt with.
-        let (done, mut finished) = unbounded_channel::<u64>();
+        // What became of each parcel, and the ones Director has not been able to save yet.
+        let (done, mut finished) = unbounded_channel::<(Parcel, bool)>();
+        let mut unsaved: HashMap<(String, String), Parcel> = HashMap::new();
+        let mut decided = self.slots.borrow().decided;
 
         let mut left = self.slots.borrow_and_update().rooms.clone().unwrap_or_default();
         let mut codes = self.slots.borrow().codes.clone();
@@ -267,7 +271,7 @@ impl Mailbox {
                         Hear::Kept { id, slot, d } => {
                             let seal = left.iter().find(|s| s.seal.slot == slot).map(|s| &s.seal);
                             let texts = seal.and_then(|s| s.open(Purpose::Parcel, &d)).and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok());
-                            self.unpack(id, texts.unwrap_or_default(), done.clone());
+                            self.unpack(Parcel { id, slot, texts: texts.unwrap_or_default() }, done.clone());
                         }
                         Hear::Forgotten | Hear::Unknown => {}
                     }
@@ -282,14 +286,23 @@ impl Mailbox {
                         }
                     }
                 }
-                Some(id) = finished.recv() => waiting.push(json(&Say::Took { id })),
+                Some((parcel, saved)) = finished.recv() => {
+                    // A device's later parcel holds everything its earlier one did.
+                    let from = (parcel.slot.clone(), parcel.device());
+                    if saved {
+                        unsaved.remove(&from);
+                        waiting.push(json(&Say::Took { id: parcel.id }));
+                    } else {
+                        unsaved.insert(from, parcel);
+                    }
+                }
                 changed = self.slots.changed() => {
                     if changed.is_err() {
                         break End::Over;
                     }
-                    let (now, now_codes) = {
+                    let (now, now_codes, now_decided) = {
                         let s = self.slots.borrow_and_update();
-                        (s.rooms.clone().filter(|_| s.place == *place), s.codes.clone())
+                        (s.rooms.clone().filter(|_| s.place == *place), s.codes.clone(), s.decided)
                     };
                     let Some(now) = now else {
                         // Devices are first told where to look from now on.
@@ -302,6 +315,12 @@ impl Mailbox {
                     };
                     waiting.push(rooms(&now, Some(&left)));
                     left = now;
+                    if decided != now_decided {
+                        decided = now_decided;
+                        for parcel in unsaved.drain().map(|(_, p)| p) {
+                            self.unpack(parcel, done.clone());
+                        }
+                    }
                     if codes != now_codes {
                         codes = now_codes;
                         waiting.push(json(&Say::Codes { codes: &codes }));
@@ -322,21 +341,43 @@ impl Mailbox {
     }
 
     /// Replay what a device left, as if it had connected, said it all and gone.
-    fn unpack(&self, parcel: u64, texts: Vec<String>, done: UnboundedSender<u64>) {
+    fn unpack(&self, parcel: Parcel, done: UnboundedSender<(Parcel, bool)>) {
         let id = self.ids.fetch_add(1, Ordering::Relaxed);
         let (out, mut answers) = unbounded_channel();
         let _ = self.events.send(Incoming::Open(Conn { id, quiet: DEVICE_QUIET, out }));
-        for text in texts {
-            let _ = self.events.send(Incoming::Text(id, text));
+        for text in &parcel.texts {
+            let _ = self.events.send(Incoming::Text(id, text.clone()));
         }
         let _ = self.events.send(Incoming::Closed(id));
-        // Director lets go of the connection once it has worked through all of it. If it could not save
-        // something, the device still has it and sends it again.
+        // Director lets go of the connection once it has worked through all of it. It may not have saved it:
+        // the device may not have been let in yet. The mailbox keeps it until every push is acknowledged.
+        let pushes = parcel.texts.iter().filter(|t| kind(t).as_deref() == Some("push")).count();
         tokio::spawn(async move {
-            while answers.recv().await.is_some() {}
-            let _ = done.send(parcel);
+            let mut saved = 0;
+            while let Some((_, answer)) = answers.recv().await {
+                saved += usize::from(answer.is_some_and(|a| kind(&a).as_deref() == Some("ack")));
+            }
+            let _ = done.send((parcel, saved >= pushes));
         });
     }
+}
+
+/// What one device left in the mailbox.
+struct Parcel {
+    id: u64,
+    slot: String,
+    texts: Vec<String>,
+}
+impl Parcel {
+    fn device(&self) -> String {
+        let hello = self.texts.first().and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok());
+        hello.and_then(|h| h.get("device")?.as_str().map(String::from)).unwrap_or_default()
+    }
+}
+
+/// The kind of a message between a device and Director.
+fn kind(text: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(text).ok()?.get("t")?.as_str().map(String::from)
 }
 
 /// What Director says to one device, or that it hangs up.
@@ -421,4 +462,32 @@ pub fn tls() -> Option<Arc<rustls::ClientConfig>> {
         .with_root_certificates(roots)
         .with_no_client_auth();
     Some(Arc::new(config))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether the mailbox would be told to delete a parcel holding one push, after Director answers with `answers`.
+    async fn deleted(answers: &[&str]) -> bool {
+        let (events, mut heard) = unbounded_channel();
+        let (_keep, slots) = watch::channel(Slots::default());
+        let mailbox = Mailbox { token: "t".into(), ids: Arc::new(AtomicU64::new(1)), events, slots };
+        let (done, mut finished) = unbounded_channel();
+        let texts = vec![r#"{"t":"hello","device":"d"}"#.into(), r#"{"t":"push"}"#.into()];
+        mailbox.unpack(Parcel { id: 1, slot: "s".into(), texts }, done);
+        let Some(Incoming::Open(conn)) = heard.recv().await else { panic!("no connection") };
+        for answer in answers {
+            conn.send(answer.to_string());
+        }
+        drop(conn);
+        finished.recv().await.unwrap().1
+    }
+
+    #[tokio::test]
+    async fn a_parcel_stays_until_what_is_in_it_is_saved() {
+        assert!(!deleted(&[r#"{"t":"wait"}"#]).await, "the device has not been let in");
+        assert!(!deleted(&[r#"{"t":"welcome"}"#]).await, "nothing was saved");
+        assert!(deleted(&[r#"{"t":"welcome"}"#, r#"{"t":"ack"}"#]).await);
+    }
 }

@@ -4,7 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Ask, ImportChoice, Imported, ImportedAs } from '@qbsheet/hub-types';
+import type { Command, ImportChoice, Imported, ImportedAs } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
@@ -118,6 +118,16 @@ export function Importing({ children }: { children: ReactNode }) {
           over={over}
           onFiles={(files) => void add(files)}
           onLine={(line) => setLines((all) => all.map((l) => (l.key === line.key ? line : l)))}
+          // Taking one score answers the whole game, so its other questions go too.
+          onTaken={(game, key) =>
+            setLines((all) =>
+              all.map((l) =>
+                l.key !== key && l.ask && l.game === game
+                  ? { ...l, ask: null, as: 'had', text: 'Not used.' }
+                  : l,
+              ),
+            )
+          }
           onClose={() => {
             setOpen(false);
             setLines([]);
@@ -156,7 +166,7 @@ async function read(dropped: File | Text): Promise<Line[]> {
   }
   return lines;
 }
-const NOTHING = { score: null, game: null, ask: null, choices: [] };
+const NOTHING = { score: null, game: null, ask: null, easy: false, choices: [] };
 
 function ImportSheet({
   lines,
@@ -164,6 +174,7 @@ function ImportSheet({
   over,
   onFiles,
   onLine,
+  onTaken,
   onClose,
 }: {
   lines: Line[];
@@ -171,14 +182,16 @@ function ImportSheet({
   over: boolean;
   onFiles: (files: File[]) => void;
   onLine: (line: Line) => void;
+  onTaken: (game: number, key: number) => void;
   onClose: () => void;
 }) {
   const { go, run } = useGo();
   const picker = useRef<HTMLInputElement>(null);
-  const answer = async (line: Line, ask: Ask, accept: boolean) => {
-    if (line.game === null) return;
-    if (await go({ do: 'settle-held', game: line.game, accept, points: ask.points }))
-      onLine({ ...line, ask: null, as: accept ? 'counted' : 'had', text: accept ? 'Counted.' : 'Not used.' });
+  const answer = async (line: Line, command: Command) => {
+    if (!(await go(command))) return;
+    const used = uses(command);
+    onLine({ ...line, ask: null, as: used ? 'counted' : 'had', text: used ? 'Counted.' : 'Not used.' });
+    if (used && line.game !== null) onTaken(line.game, line.key);
   };
   const choose = (line: Line, pick: ImportChoice) =>
     run(async () => {
@@ -186,7 +199,9 @@ function ImportSheet({
       onLine({ ...line, ...found });
     });
   // Only those with nothing to lose. A file somebody edited, or one that replaces a score, needs its own look.
-  const easy = lines.filter((l) => l.ask && !l.ask.replaces && l.ask.reason !== 'altered');
+  // Nor does one of two files about the same game.
+  const asked = lines.filter((l) => l.ask);
+  const easy = asked.filter((l) => l.easy && asked.filter((x) => x.game === l.game).length === 1);
   return (
     <Sheet title="Import results" wide onClose={onClose}>
       <div className={`import${lines.length ? ' has-lines' : ''}`}>
@@ -227,7 +242,7 @@ function ImportSheet({
             {easy.length > 1 && !reading && (
               <Button
                 onPress={async () => {
-                  for (const l of easy) if (l.ask) await answer(l, l.ask, true);
+                  for (const l of easy) if (l.ask) await answer(l, l.ask.choices[0].command);
                 }}
               >
                 Use all {easy.length}
@@ -248,10 +263,15 @@ function ImportSheet({
                 </div>
                 {l.ask && (
                   <div className="actions">
-                    <Button onPress={() => void answer(l, l.ask as Ask, true)}>{l.ask.accept}</Button>
-                    <Button variant="quiet" onPress={() => void answer(l, l.ask as Ask, false)}>
-                      {l.ask.keep}
-                    </Button>
+                    {l.ask.choices.map((c) => (
+                      <Button
+                        key={c.label}
+                        variant={uses(c.command) ? 'secondary' : 'quiet'}
+                        onPress={() => void answer(l, c.command)}
+                      >
+                        {c.label}
+                      </Button>
+                    ))}
                   </div>
                 )}
               </li>
@@ -261,6 +281,12 @@ function ImportSheet({
       </div>
     </Sheet>
   );
+}
+
+/** Whether an answer counts the file’s score, rather than turning it down. */
+function uses(command: Command): boolean {
+  if (command.do === 'settle-held') return command.take !== null;
+  return command.do === 'place-stray' && command.game !== null;
 }
 
 function Which({ line, onPick }: { line: Line; onPick: (pick: ImportChoice) => void }) {

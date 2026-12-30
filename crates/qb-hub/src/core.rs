@@ -1,14 +1,14 @@
 //! The one thread that owns a tournament.
 
-use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use qb_engine::history::{Actor, Recorded};
 use qb_engine::view::{self, Live, LiveDevice, LiveGame};
-use qb_engine::{Command, History, Refusal, RoomId};
+use qb_engine::{Command, History, Refusal, RoomId, Rules};
 use qb_link::join::Card;
-use qb_link::proto::{FromDirector, FromScorer, Head, Left, Op, Refused, RoomState, SendTo, WireEntry, VERSION};
+use qb_link::proto::{FromDirector, FromScorer, Head, Left, Op, Refused, RoomRules, RoomState, SendTo, WireEntry, VERSION};
 use qb_link::routes::mailbox::{MailboxStatus, Place, Slot, Slots};
 use qb_link::routes::{Conn, Incoming};
 use qb_link::seal::Seal;
@@ -24,6 +24,9 @@ use crate::live::{self, Feed, LiveStatus, LiveView};
 use crate::rooms::{self, OwnMailbox, RoomCard, RoomDevice, RoomsView, Way, Ways};
 use crate::web::host;
 use crate::{now, random};
+
+/// While anything is changing, the latest copy is never older than this.
+const BACK_UP_MS: i64 = 60_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -72,6 +75,10 @@ pub enum Msg {
     Import { file: ImportFile, reply: oneshot::Sender<Vec<Imported>> },
     /// Where rooms should send files when they cannot connect.
     SendTo { to: SendTo, reply: oneshot::Sender<Answer> },
+    /// The whole tournament as one file, to keep somewhere else.
+    Copy { reply: oneshot::Sender<Result<Vec<u8>, String>> },
+    /// This tournament was just opened from such a file.
+    Restored { reply: oneshot::Sender<Answer> },
     Tick,
     Stop,
 }
@@ -125,6 +132,8 @@ struct Post {
     own: Option<Own>,
     on: bool,
     turn: u32,
+    /// See [`Slots::decided`].
+    decided: u32,
     status: [MailboxStatus; 2],
     /// What was last left for each room.
     left: BTreeMap<RoomId, (RoomState, [Slot; 2])>,
@@ -139,8 +148,8 @@ struct Page {
 
 /// What became of entries a device offered.
 pub(crate) enum Taken {
-    /// Everything up to here is on the disk. `refused` is why a final had no effect, if one did not.
-    Upto { seq: u64, hash: String, refused: Option<String> },
+    /// Everything up to here is on the disk.
+    Upto { seq: u64, hash: String },
     Fork(u64),
     Broken,
     NotSaved(String),
@@ -152,13 +161,21 @@ pub struct Core {
     pub(crate) devices: Vec<Device>,
     heard: HashMap<String, i64>,
     games: BTreeMap<u32, LiveGame>,
+    /// For each game, when its latest attempt began and that attempt's log. Its score is on screen, and
+    /// a spare device carries it on.
+    scoring: HashMap<u32, (u64, String)>,
     notices: Vec<String>,
     talking: HashMap<u64, Talking>,
     watching: HashMap<u64, Watching>,
     pub(crate) reach: Reach,
     secret: Vec<u8>,
     backups: Option<PathBuf>,
-    backed_up: u32,
+    /// Rounds that have a copy of their own.
+    backed_up: BTreeSet<u32>,
+    pub(crate) changed: bool,
+    tried_at: i64,
+    /// When the latest copy was made, as the Run screen shows it.
+    copied_at: i64,
     ticks: u64,
     post: Option<Post>,
     page: Option<Page>,
@@ -166,6 +183,8 @@ pub struct Core {
     send: SendTo,
     codes: Codes,
     asks: Asks,
+    /// Devices waiting to be let in that left scores in the mailbox. They may be switched off.
+    left_behind: HashSet<String>,
 }
 
 impl Core {
@@ -180,10 +199,18 @@ impl Core {
         };
         let history = History::load(store.history()?);
         let mut games = BTreeMap::new();
+        let mut scoring = HashMap::new();
+        // Logs come in the order they first arrived, which settles attempts that began at the same time.
         for log in store.logs()?.into_iter().filter(|l| !l.device.is_empty()) {
-            for op in store.entries(&log.id)?.iter().rev().flat_map(|e| ops(&e.body)) {
+            let began = store.entries(&log.id)?.iter().flat_map(|e| ops(&e.body)).find_map(begin).map_or(0, |b| b.2);
+            if scoring.get(&log.game).is_none_or(|(at, _)| began >= *at) {
+                scoring.insert(log.game, (began, log.id));
+            }
+        }
+        for (game, (_, log)) in &scoring {
+            for op in store.entries(log)?.iter().rev().flat_map(|e| ops(&e.body)) {
                 if let Op::Summary { points, question } = op {
-                    games.insert(log.game, LiveGame { points, question });
+                    games.insert(*game, LiveGame { points, question });
                     break;
                 }
             }
@@ -199,6 +226,7 @@ impl Core {
             devices,
             heard: HashMap::new(),
             games,
+            scoring,
             notices: vec![],
             talking: HashMap::new(),
             watching: HashMap::new(),
@@ -206,6 +234,9 @@ impl Core {
             secret,
             backups,
             backed_up,
+            changed: false,
+            tried_at: 0,
+            copied_at: 0,
             ticks: 0,
             post: None,
             page: None,
@@ -213,6 +244,7 @@ impl Core {
             send,
             codes,
             asks: Asks::default(),
+            left_behind: HashSet::new(),
         })
     }
 
@@ -221,7 +253,7 @@ impl Core {
     pub fn with_mailbox(mut self, slots: [watch::Sender<Slots>; 2]) -> Result<Core, StoreError> {
         let on = self.store.fact("mailbox")?.as_deref() != Some(b"off");
         let own = self.store.fact("mailbox-own")?.and_then(|b| serde_json::from_slice(&b).ok());
-        self.post = Some(Post { slots, own, on, turn: 0, status: [MailboxStatus::Off; 2], left: BTreeMap::new() });
+        self.post = Some(Post { slots, own, on, turn: 0, decided: 0, status: [MailboxStatus::Off; 2], left: BTreeMap::new() });
         self.leave_state();
         Ok(self)
     }
@@ -241,7 +273,8 @@ impl Core {
             let mut handled = 0;
             while let Some(msg) = next {
                 if matches!(msg, Msg::Stop) {
-                    return;
+                    self.tried_at = 0;
+                    return self.back_up();
                 }
                 self.handle(msg);
                 handled += 1;
@@ -329,6 +362,7 @@ impl Core {
                 let saved = self.store.set_fact("ways", &serde_json::to_vec(&ways).unwrap_or_default());
                 if saved.is_ok() {
                     self.ways = ways;
+                    self.changed = true;
                 }
                 let _ = reply.send(saved.map_err(broken));
             }
@@ -339,6 +373,7 @@ impl Core {
                 let saved = self.store.set_fact("send-to", &serde_json::to_vec(&to).unwrap_or_default());
                 if saved.is_ok() {
                     self.send = to;
+                    self.changed = true;
                 }
                 let _ = reply.send(saved.map_err(broken));
             }
@@ -346,6 +381,17 @@ impl Core {
                 if let Some(p) = &mut self.page {
                     p.status = status;
                 }
+            }
+            Msg::Copy { reply } => {
+                let _ = reply.send(self.copy());
+            }
+            Msg::Restored { reply } => {
+                // Filed as a room's doing, so that undo passes over it.
+                let done = match self.history.prepare(&Command::SkipNumbers, Actor::Room, now()) {
+                    Ok(Some(record)) => self.save(record, None),
+                    other => other.map(|_| ()),
+                };
+                let _ = reply.send(done);
             }
             Msg::Tick => {
                 let late: Vec<u64> =
@@ -380,6 +426,7 @@ impl Core {
     fn save(&mut self, record: Recorded, command: Option<&str>) -> Answer {
         self.store.add_event(&record, command).map_err(broken)?;
         self.history.commit(record);
+        self.changed = true;
         Ok(())
     }
 
@@ -399,6 +446,11 @@ impl Core {
         } else {
             self.store.forget_device(id).map_err(broken)?;
             self.devices.remove(at);
+        }
+        self.changed = true;
+        self.left_behind.remove(id);
+        if let Some(post) = &mut self.post {
+            post.decided += 1;
         }
         let conns: Vec<u64> = self.talking.iter().filter(|(_, t)| t.device.as_deref() == Some(id)).map(|(c, _)| *c).collect();
         for c in conns {
@@ -424,6 +476,7 @@ impl Core {
             None => Device { id: clip(&me.device, 64), name, room, key: qb_link::join::hex(&random::<16>()), allowed: true },
         };
         self.store.save_device(&device).map_err(broken)?;
+        self.changed = true;
         self.devices.retain(|d| d.id != device.id);
         self.devices.push(device);
         Ok(())
@@ -447,6 +500,7 @@ impl Core {
         self.store.set_fact("mailbox", if on { b"on" } else { b"off" }).map_err(broken)?;
         post.on = on;
         post.turn += 1;
+        self.changed = true;
         if !on {
             self.asks.end_all();
         }
@@ -463,10 +517,14 @@ impl Core {
         self.use_mailbox(true)
     }
 
-    fn save_live(&mut self, saved: live::Saved) -> Answer {
+    fn save_live(&mut self, mut saved: live::Saved) -> Answer {
         let Some(page) = &mut self.page else { return Err(Refusal::new("QBSheet Live is not available here.")) };
+        if let Some(old) = page.saved.clone() {
+            saved = saved.after(old);
+        }
         self.store.set_fact("live", &serde_json::to_vec(&saved).unwrap_or_default()).map_err(broken)?;
         page.saved = Some(saved);
+        self.changed = true;
         Ok(())
     }
 
@@ -487,7 +545,11 @@ impl Core {
                 self.hello(id, device, name, room, secret, key, logs);
             }
             Ok(FromScorer::Push { log, game, entries }) => {
-                let Some(device) = t.device.clone().filter(|_| t.allowed) else { return };
+                let Some(device) = t.device.clone().filter(|_| t.allowed) else {
+                    // Only a parcel from the mailbox sends scores without being let in. Show the director who.
+                    self.left_behind.extend(t.device.clone());
+                    return;
+                };
                 let conn = t.conn.clone();
                 if let Some(answer) = self.push(&device, log, game, entries) {
                     say(&conn, &answer);
@@ -496,25 +558,17 @@ impl Core {
             Ok(FromScorer::Copy { game }) => {
                 if t.allowed {
                     let conn = t.conn.clone();
-                    say(&conn, &FromDirector::Copy { game, entries: self.fullest_log(game) });
+                    say(&conn, &FromDirector::Copy { game, entries: self.last_heard(game) });
                 }
             }
             Err(_) => t.conn.close(),
         }
     }
 
-    /// What was recorded for a game, from the device that got furthest.
-    fn fullest_log(&self, game: u32) -> Vec<String> {
-        let reached = |entries: &[Entry]| {
-            entries.iter().rev().flat_map(|e| ops(&e.body)).find_map(|op| match op {
-                Op::Summary { question, .. } => Some(question),
-                _ => None,
-            })
-        };
-        let logs = self.store.logs().unwrap_or_default().into_iter().filter(|l| l.game == game && !l.device.is_empty());
-        let entries = logs.filter_map(|l| self.store.entries(&l.id).ok());
-        let best = entries.max_by_key(|e| (reached(e), e.len())).unwrap_or_default();
-        best.into_iter().map(|e| e.body).collect()
+    /// What was recorded for a game, from the device last heard from. Its score is the one on screen.
+    fn last_heard(&self, game: u32) -> Vec<String> {
+        let entries = self.scoring.get(&game).and_then(|(_, log)| self.store.entries(log).ok());
+        entries.unwrap_or_default().into_iter().map(|e| e.body).collect()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -551,6 +605,8 @@ impl Core {
         if self.store.save_device(&entry).is_err() {
             return t.conn.close();
         }
+        // A device coming back unchanged is nothing new to copy.
+        self.changed |= !self.devices.contains(&entry);
         (t.device, t.allowed) = (Some(entry.id.clone()), entry.allowed);
         self.heard.insert(entry.id.clone(), now());
         // One device has one connection. A reload leaves the old one behind.
@@ -611,13 +667,7 @@ impl Core {
             return Some(FromDirector::Fork { log: id, seq: 1 });
         }
         match self.take(&log, &offered) {
-            Taken::Upto { seq, hash, refused } => {
-                if let Some(why) = refused {
-                    let name = self.devices.iter().find(|d| d.id == device).map_or("A device".into(), |d| d.name.clone());
-                    self.note(format!("{name} sent a result that has no place on the schedule. {why} It is saved in the tournament file."));
-                }
-                Some(FromDirector::Ack { log: id, seq, hash })
-            }
+            Taken::Upto { seq, hash } => Some(FromDirector::Ack { log: id, seq, hash }),
             Taken::Fork(seq) => Some(FromDirector::Fork { log: id, seq }),
             Taken::Broken => None,
             // Not saved, so not acknowledged. The room keeps it and tries again.
@@ -639,32 +689,45 @@ impl Core {
             Verdict::Fork(seq) => return Taken::Fork(seq),
             Verdict::Broken => return Taken::Broken,
         };
-        let mut refused = None;
         let entries: Vec<Entry> = new.into_iter().map(|e| Entry { seq: e.seq, hash: e.hash, body: e.body }).collect();
         if !entries.is_empty() {
             // Work on a copy, so that nothing is counted unless it is also saved.
             let mut after: Option<History> = None;
             let mut changes: Vec<Recorded> = vec![];
+            let played = match self.store.entries(&log.id) {
+                Ok(played) => played,
+                Err(e) => return Taken::NotSaved(e.to_string()),
+            };
+            let began = played.iter().chain(&entries).flat_map(|e| ops(&e.body)).find_map(begin);
+            let teams = began.as_ref().map(|b| b.0);
+            let at = began.map_or(0, |b| b.2);
+            // Resending an abandoned attempt must not make it the game again.
+            let chosen = match self.scoring.get(&log.game) {
+                Some((best, current)) => *current == log.id || at > *best || (head.is_none() && at == *best),
+                None => true,
+            };
             for op in entries.iter().flat_map(|e| ops(&e.body)) {
                 let command = match op {
+                    Op::Begin { teams, rules, .. } if chosen => {
+                        Command::RecordBegun { game: log.game, teams, rules: engine_rules(rules) }
+                    }
                     Op::Summary { points, question } => {
-                        self.games.insert(log.game, LiveGame { points, question });
+                        if chosen {
+                            self.games.insert(log.game, LiveGame { points, question });
+                        }
                         continue;
                     }
                     Op::Roster { team, players } => Command::RecordPlayers { team, players },
                     Op::Final { points, tossups, protest, qbj } => {
-                        Command::RecordFinal { game: log.game, log: log.id.clone(), points, tossups, protest, qbj: Some(qbj) }
+                        Command::RecordFinal { game: log.game, log: log.id.clone(), teams, points, tossups, protest, qbj: Some(qbj) }
                     }
                     _ => continue,
                 };
                 let after = after.get_or_insert_with(|| self.history.clone());
-                match after.prepare(&command, Actor::Room, now()) {
-                    Ok(Some(record)) => {
-                        after.commit(record.clone());
-                        changes.push(record);
-                    }
-                    Ok(None) => {}
-                    Err(no) => refused = Some(no.message),
+                // The only refusal is players for a team that was deleted, and nobody needs those.
+                if let Ok(Some(record)) = after.prepare(&command, Actor::Room, now()) {
+                    after.commit(record.clone());
+                    changes.push(record);
                 }
             }
             if let Err(e) = self.store.add_entries(log, &entries, &changes) {
@@ -673,9 +736,13 @@ impl Core {
             if let Some(after) = after {
                 self.history = after;
             }
+            if chosen {
+                self.scoring.insert(log.game, (at, log.id.clone()));
+            }
+            self.changed = true;
         }
         let (seq, hash) = entries.last().map(|e| (e.seq, e.hash.clone())).or(head).unwrap_or_default();
-        Taken::Upto { seq, hash, refused }
+        Taken::Upto { seq, hash }
     }
 
     fn note(&mut self, text: String) {
@@ -693,7 +760,7 @@ impl Core {
             devices: self
                 .devices
                 .iter()
-                .filter(|d| d.allowed || online(&d.id))
+                .filter(|d| d.allowed || online(&d.id) || self.left_behind.contains(&d.id))
                 .map(|d| LiveDevice {
                     id: d.id.clone(),
                     name: d.name.clone(),
@@ -761,10 +828,10 @@ impl Core {
                     (None, None) => true,
                     _ => false,
                 };
-                if unchanged && was.codes == codes && was.turn == post.turn {
+                if unchanged && was.codes == codes && was.turn == post.turn && was.decided == post.decided {
                     return false;
                 }
-                *was = Slots { rooms, codes, place: place.unwrap_or_else(|| was.place.clone()), turn: post.turn };
+                *was = Slots { rooms, codes, place: place.unwrap_or_else(|| was.place.clone()), turn: post.turn, decided: post.decided };
                 true
             });
         }
@@ -775,14 +842,15 @@ impl Core {
     fn feed_live(&mut self) {
         let Some(page) = &self.page else { return };
         let to = page.saved.clone().filter(|s| s.on);
-        if to.is_none() && page.feed.borrow().to.is_none() {
+        let replaced = page.saved.as_ref().map(|s| s.replaced.clone()).unwrap_or_default();
+        if to.is_none() && page.feed.borrow().to.is_none() && page.feed.borrow().replaced == replaced {
             return;
         }
         let public = live::public(self.history.state());
         page.feed.send_if_modified(|was| {
-            let changed = was.to != to || *was.public != public;
+            let changed = was.to != to || was.replaced != replaced || *was.public != public;
             if changed {
-                *was = Feed { to, public: Arc::new(public) };
+                *was = Feed { to, public: Arc::new(public), replaced };
             }
             changed
         });
@@ -806,6 +874,7 @@ impl Core {
     fn tell_watchers(&mut self) {
         let live = self.live();
         let undo = self.history.undoable().map(|r| r.label.clone());
+        let copied = (self.copied_at > 0).then_some(self.copied_at);
         let t = self.history.state();
         let mut made: Vec<(Watch, String)> = vec![];
         for w in self.watching.values() {
@@ -818,7 +887,7 @@ impl Core {
                 Screen::Reports => serde_json::to_value(view::reports(t)),
                 Screen::Rooms => serde_json::to_value(self.rooms_view(&live)),
             };
-            let frame = serde_json::json!({ "screen": w.watch.screen, "undo": undo, "view": view.unwrap_or_default() });
+            let frame = serde_json::json!({ "screen": w.watch.screen, "undo": undo, "copied": copied, "view": view.unwrap_or_default() });
             made.push((w.watch.clone(), frame.to_string()));
         }
         for w in self.watching.values_mut() {
@@ -888,25 +957,71 @@ impl Core {
         Card { room, host, secret: self.room_secret(room, kind), ..self.reach.card.clone() }
     }
 
-    /// Copy the file each time a round finishes.
+    /// Keep one copy as each round finishes, and one that is never far behind.
     fn back_up(&mut self) {
-        let done = finished_rounds(&self.history);
-        if done <= self.backed_up {
-            return;
+        let Some(dir) = self.backups.clone() else { return };
+        let done: Vec<u32> = finished_rounds(&self.history).difference(&self.backed_up).copied().collect();
+        for round in done {
+            self.backed_up.insert(round);
+            self.keep(&dir, &format!("After round {round}.qbst"));
         }
-        self.backed_up = done;
-        let Some(dir) = &self.backups else { return };
+        if self.changed && now() - self.tried_at >= BACK_UP_MS {
+            self.tried_at = now();
+            if self.keep(&dir, "Latest.qbst") {
+                (self.changed, self.copied_at) = (false, self.tried_at);
+            }
+        }
+    }
+
+    fn keep(&mut self, dir: &Path, name: &str) -> bool {
         let made = std::fs::create_dir_all(dir).map_err(|e| StoreError::Damaged(e.to_string()));
-        let result = made.and_then(|()| self.store.back_up(&dir.join(format!("After round {done}.qbst"))));
-        if let Err(e) = result {
-            self.note(format!("The backup after round {done} did not work. {e}"));
+        match made.and_then(|()| self.store.back_up(&dir.join(name))) {
+            Ok(()) => true,
+            Err(e) => {
+                self.note(format!("Director could not back up this tournament. {e}"));
+                false
+            }
         }
+    }
+
+    fn copy(&self) -> Result<Vec<u8>, String> {
+        let file = std::env::temp_dir().join(format!("{}.qbst", qb_link::join::hex(&random::<8>())));
+        let bytes = self.store.back_up(&file).map_err(|e| e.to_string()).and_then(|()| std::fs::read(&file).map_err(|e| e.to_string()));
+        let _ = std::fs::remove_file(&file);
+        bytes
     }
 }
 
-fn finished_rounds(h: &History) -> u32 {
+fn finished_rounds(h: &History) -> BTreeSet<u32> {
     let t = h.state();
-    (1..=t.last_round()).take_while(|r| t.round_done(*r)).count() as u32
+    (1..=t.last_round()).filter(|r| t.round_done(*r)).collect()
+}
+
+fn engine_rules(r: RoomRules) -> Rules {
+    Rules {
+        tossups: r.tossups,
+        tossup: r.tossup,
+        power: r.power,
+        super_power: r.super_power,
+        neg: r.neg,
+        bonuses: r.bonuses,
+        bouncebacks: r.bouncebacks,
+        bonus_parts: r.bonus_parts,
+        bonus_part: r.bonus_part,
+        overtime: r.overtime,
+        overtime_bonuses: r.overtime_bonuses,
+        lightning: r.lightning,
+        players: r.players,
+        timed: r.timed,
+    }
+}
+
+/// Who is playing, by which rules, and when the attempt began.
+fn begin(op: Op) -> Option<([u32; 2], RoomRules, u64)> {
+    match op {
+        Op::Begin { teams, rules, at } => Some((teams, rules, at)),
+        _ => None,
+    }
 }
 
 /// Text from a device, fit to store and show.

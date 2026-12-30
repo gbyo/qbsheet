@@ -1,6 +1,6 @@
 //! Devices talking to the tournament thread, without a network.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use qb_engine::Command;
 use qb_hub::core::{Core, Msg, Own, Reach};
@@ -26,6 +26,12 @@ impl Hub {
         Hub::open_with(path, |c| c)
     }
     fn open_with(path: &Path, with: impl FnOnce(Core) -> Core) -> Hub {
+        Hub::start(path, None, with)
+    }
+    fn with_backups(path: &Path, backups: Option<PathBuf>) -> Hub {
+        Hub::start(path, backups, |c| c)
+    }
+    fn start(path: &Path, backups: Option<PathBuf>, with: impl FnOnce(Core) -> Core) -> Hub {
         let card = Card {
             identity: [1; 32],
             certificate: [2; 32],
@@ -40,7 +46,7 @@ impl Hub {
         };
         let reach = Reach { card, lan_port: 0, scorer_url: "http://x/".into() };
         let (core, inbox) = unbounded_channel();
-        let owner = with(Core::new(Store::open(path).unwrap(), reach, None).unwrap());
+        let owner = with(Core::new(Store::open(path).unwrap(), reach, backups).unwrap());
         Hub { core, thread: Some(std::thread::spawn(move || owner.run(inbox))) }
     }
     fn go(&self, command: Command) {
@@ -48,6 +54,14 @@ impl Hub {
         let id = qb_link::join::hex(&qb_hub::random::<8>());
         self.core.send(Msg::Do { id, command, reply }).ok().unwrap();
         answer.blocking_recv().unwrap().unwrap();
+    }
+    /// Press one of the buttons under a game's question on the Run screen.
+    fn answer(&self, game: u32, label: &str) {
+        let games = self.view("run")["round"]["games"].clone();
+        let ask = &games.as_array().unwrap().iter().find(|g| g["id"] == game).unwrap()["ask"];
+        let choice = ask["choices"].as_array().unwrap().iter().find(|c| c["label"] == label);
+        let command = choice.unwrap_or_else(|| panic!("no {label:?} in {ask}"))["command"].clone();
+        self.go(serde_json::from_value(command).unwrap());
     }
     fn let_in(&self, device: &str) {
         self.device(device, true);
@@ -126,12 +140,19 @@ fn finished(points: [i32; 2]) -> Vec<String> {
     ]
 }
 fn day(path: &Path) -> Hub {
-    let hub = Hub::open(path);
-    hub.go(Command::AddTeams { text: "Greenwood\nRiverton\nEast\nWest".into() });
+    set_up(Hub::open(path))
+}
+fn set_up(hub: Hub) -> Hub {
+    hub.go(Command::AddTeams { text: "Greenwood\nRiverton\nEast\nWest".into(), force: false });
     hub.go(Command::SetRoomCount { count: 2 });
-    hub.go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false } });
+    hub.go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
     hub.go(Command::StartRound { round: 1 });
     hub
+}
+fn push(phone: &mut Phone, id: &str, game: u32, bodies: &[String]) {
+    phone.say(&FromScorer::Push { log: id.into(), game, entries: log(id, bodies) });
+    let all = bodies.len() as u64;
+    phone.hear_until(|m| matches!(m, FromDirector::Ack { log, seq, .. } if log == id && *seq == all));
 }
 fn first_game(welcome: &FromDirector) -> u32 {
     let FromDirector::Welcome { room, .. } = welcome else { panic!("{welcome:?}") };
@@ -239,7 +260,7 @@ fn players_typed_in_one_room_reach_the_next() {
 }
 
 #[test]
-fn a_second_device_carries_on_from_what_the_first_recorded() {
+fn a_second_device_carries_on_from_what_was_scored_last() {
     let dir = tempfile::tempdir().unwrap();
     let hub = day(&dir.path().join("Day.qbst"));
     let secret = hub.secret(0);
@@ -250,10 +271,9 @@ fn a_second_device_carries_on_from_what_the_first_recorded() {
     let summary = |question| body(Op::Summary { points: [10, 0], question });
     let short = [add("a"), summary(1)];
     let long = [add("a"), summary(1), add("b"), summary(7)];
-    first.say(&FromScorer::Push { log: "log-long".into(), game, entries: log("log-long", &long) });
-    first.hear_until(|m| matches!(m, FromDirector::Ack { .. }));
-    first.say(&FromScorer::Push { log: "log-short".into(), game, entries: log("log-short", &short) });
-    first.hear_until(|m| matches!(m, FromDirector::Ack { log, .. } if log == "log-short"));
+    // The first attempt went further, but the room began again and that one is the game.
+    push(&mut first, "log-long", game, &long);
+    push(&mut first, "log-short", game, &short);
 
     let mut second = Phone::new(&hub, 2);
     second.hello(secret, None, vec![]);
@@ -267,7 +287,7 @@ fn a_second_device_carries_on_from_what_the_first_recorded() {
     assert!(room.games[0].begun);
     second.say(&FromScorer::Copy { game });
     let copy = second.hear_until(|m| matches!(m, FromDirector::Copy { .. }));
-    assert_eq!(copy, FromDirector::Copy { game, entries: long.to_vec() });
+    assert_eq!(copy, FromDirector::Copy { game, entries: short.to_vec() });
     hub.close();
 }
 
@@ -477,7 +497,8 @@ fn a_file_and_the_network_are_two_ways_to_hear_the_same_thing() {
 
     // A second history under the same name, and a second device's score, are both questions.
     let other = hub.import_one("d.qbj", &file("log-one-1", &finished([90, 100])));
-    assert_eq!((other.became, other.ask.unwrap().reason), (ImportedAs::Review, qb_engine::HoldReason::Conflict));
+    assert_eq!(other.became, ImportedAs::Review);
+    assert!(other.ask.unwrap().question.starts_with("Two different scores arrived"));
     assert_eq!(hub.first_points(), serde_json::json!([220, 100]));
     hub.close();
 }
@@ -498,7 +519,8 @@ fn a_file_nobody_vouches_for_waits_and_stays_decided() {
     let wrong_key = game_file("device-1", Some("guess"), "log-two-2", game, &bodies);
     for file in [&stranger, &wrong_key] {
         let got = hub.import_one("x.qbj", file);
-        assert_eq!((got.became, got.ask.unwrap().reason), (ImportedAs::Review, qb_engine::HoldReason::Unknown));
+        assert_eq!(got.became, ImportedAs::Review);
+        assert!(got.ask.unwrap().question.contains("cannot tell which device"));
     }
     assert!(hub.first_points().is_null() || hub.view("run")["day"][0]["finals"] == 0, "nothing is counted yet");
     assert_eq!(hub.import_one("half.qbj", &game_file("somebody", None, "log-3-33", game, &bodies[..1])).became, ImportedAs::Unread);
@@ -506,15 +528,16 @@ fn a_file_nobody_vouches_for_waits_and_stays_decided() {
     let copied = phone.hear_until(|m| matches!(m, FromDirector::Copy { .. }));
     assert_eq!(copied, FromDirector::Copy { game: game.id, entries: vec![] }, "nobody carries on from a stranger's file");
 
-    hub.go(Command::SettleHeld { game: game.id, accept: false, points: [210, 100] });
+    hub.answer(game.id, "Don’t use it");
     let again = hub.import_one("x.qbj", &stranger);
     assert_eq!((again.became, again.text.as_str()), (ImportedAs::Had, "You already decided on this result."));
 
     let mut edited = game_file("device-1", Some(&key), "log-four", game, &finished([300, 100]));
     edited["objects"] = serde_json::json!([{ "type": "Match" }]);
     let got = hub.import_one("edited.qbj", &edited);
-    assert_eq!((got.became, got.ask.unwrap().reason), (ImportedAs::Review, qb_engine::HoldReason::Altered));
-    hub.go(Command::SettleHeld { game: game.id, accept: true, points: [300, 100] });
+    assert_eq!(got.became, ImportedAs::Review);
+    assert!(got.ask.unwrap().question.contains("edited after Scorer saved it"));
+    hub.answer(game.id, "Use 300–100");
     assert_eq!(hub.first_points(), serde_json::json!([300, 100]));
     hub.close();
     let hub = Hub::open(&path);
@@ -578,7 +601,7 @@ fn another_apps_file_finds_its_game_by_teams_and_round() {
     let got = hub.import_one("Round_1_x.qbj", &bare(&b.to_uppercase(), &format!(" {a}")));
     assert_eq!((got.became, got.title.as_str()), (ImportedAs::Review, "Round 1, Room 1"), "{}", got.text);
     assert_eq!(got.score, Some(format!("{a} 105, {b} 205")));
-    hub.go(Command::SettleHeld { game: game.id, accept: true, points: [105, 205] });
+    hub.answer(game.id, "Use 105–205");
     let players = hub.view("reports")["players"].clone();
     let of = |team: &str| players.as_array().unwrap().iter().find(|p| p["team_name"] == team).unwrap()["points"].clone();
     assert_eq!((of(a), of(b)), (45.into(), 75.into()), "statistics follow the teams");
@@ -846,5 +869,156 @@ fn a_room_keeps_its_code_unless_another_tournament_has_it() {
     hub.core.send(Msg::Link(Incoming::Codes { codes: vec![new.clone()], taken: vec![] })).ok().unwrap();
     assert_eq!(shown(&hub), Some(new));
     assert!(hub.view("run")["notices"][0].as_str().unwrap().contains("Print its desk card again"));
+    hub.close();
+}
+
+
+fn enter(hub: &Hub, id: u64, room: usize) -> (Phone, RoomState) {
+    let mut phone = Phone::new(hub, id);
+    phone.hello(hub.secret(room), None, vec![]);
+    let Some(FromDirector::Welcome { room, .. }) = phone.hear() else { panic!() };
+    (phone, room)
+}
+fn begin(room: &RoomState) -> String {
+    let teams = [0, 1].map(|i| room.games[0].teams[i].id);
+    body(Op::Begin { teams, rules: room.rules.clone(), at: 1 })
+}
+
+#[test]
+fn a_result_for_a_replaced_schedule_is_kept_until_the_director_decides() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let hub = day(&path);
+    let (mut phone, room) = enter(&hub, 1, 0);
+    let game = room.games[0].id;
+    let mut played = vec![begin(&room)];
+    push(&mut phone, "log-one-1", game, &played);
+    hub.go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 2, last_game: false }, force: true });
+    played.extend(finished([310, 100]));
+    push(&mut phone, "log-one-1", game, &played);
+    let strays = hub.view("run")["strays"].clone();
+    assert!(strays[0]["question"].as_str().unwrap().contains("310"), "{strays}");
+    hub.close();
+
+    let hub = Hub::open(&path);
+    assert_eq!(hub.view("run")["strays"], strays, "it is still there after Director restarts");
+    hub.go(serde_json::from_value(strays[0]["choices"][0]["command"].clone()).unwrap());
+    let finals: u64 = hub.view("run")["day"].as_array().unwrap().iter().map(|d| d["finals"].as_u64().unwrap()).sum();
+    assert_eq!(finals, 1);
+    hub.close();
+}
+
+#[test]
+fn a_game_keeps_the_rules_it_began_with() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (mut phone, room) = enter(&hub, 1, 0);
+    push(&mut phone, "log-one-1", room.games[0].id, &[begin(&room)]);
+    hub.go(Command::SetRules { rules: qb_engine::Rules { tossups: 24, ..Default::default() }, force: true });
+    let changed = phone.hear_until(|m| matches!(m, FromDirector::Room { room, .. } if room.rules.tossups == 24));
+    let FromDirector::Room { room: now, .. } = changed else { unreachable!() };
+    assert_eq!(now.games[0].rules, Some(room.rules));
+    assert_eq!(now.games[1].rules, None);
+    hub.close();
+}
+
+#[test]
+fn copies_do_not_wait_for_one_open_game_and_include_corrections() {
+    let dir = tempfile::tempdir().unwrap();
+    let copies = dir.path().join("Copies");
+    let hub = set_up(Hub::with_backups(&dir.path().join("Day.qbst"), Some(copies.clone())));
+    let (mut one, first) = enter(&hub, 1, 0);
+    let (mut two, second) = enter(&hub, 2, 1);
+    for g in &first.games {
+        push(&mut one, &format!("log-one-{}", g.id), g.id, &finished([200, 100]));
+    }
+    // Round 1 stays open in the second room.
+    for g in second.games.iter().skip(1) {
+        push(&mut two, &format!("log-two-{}", g.id), g.id, &finished([200, 100]));
+    }
+    let mut corrected = finished([200, 100]);
+    corrected.push(finished([90, 100]).remove(1));
+    push(&mut one, &format!("log-one-{}", first.games[0].id), first.games[0].id, &corrected);
+    hub.close();
+    let have = |name: &str| copies.join(name).exists();
+    assert_eq!([1, 2, 3].map(|r| have(&format!("After round {r}.qbst"))), [false, true, true]);
+    let copy = Hub::open(&copies.join("Latest.qbst"));
+    let run = copy.view("run");
+    assert_eq!(run["round"]["games"][0]["points"], serde_json::json!([90, 100]));
+    copy.close();
+}
+
+#[test]
+fn an_abandoned_attempt_resent_late_does_not_come_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let hub = day(&path);
+    let secret = hub.secret(0);
+    let (mut phone, room) = enter(&hub, 1, 0);
+    let game = room.games[0].id;
+    let attempt = |at: u64, points: [i32; 2]| {
+        let teams = [0, 1].map(|i| room.games[0].teams[i].id);
+        vec![
+            body(Op::Begin { teams, rules: room.rules.clone(), at }),
+            body(Op::Summary { points, question: 3 }),
+            body(Op::Summary { points, question: 4 }),
+        ]
+    };
+    let (old, new) = (attempt(10, [30, 0]), attempt(20, [0, 45]));
+    // The newer attempt arrives first, then the older one in two pieces.
+    push(&mut phone, "log-newer", game, &new);
+    push(&mut phone, "log-older", game, &old[..1]);
+    push(&mut phone, "log-older", game, &old);
+    let shown = |hub: &Hub| hub.view("run")["round"]["games"][0]["points"].clone();
+    assert_eq!(shown(&hub), serde_json::json!([0, 45]));
+    hub.close();
+
+    let hub = Hub::open(&path);
+    assert_eq!(shown(&hub), serde_json::json!([0, 45]), "and the same after a restart");
+    let mut second = Phone::new(&hub, 2);
+    second.hello(secret, None, vec![]);
+    assert_eq!(second.hear().unwrap(), FromDirector::Wait);
+    hub.let_in("device-2");
+    second.hear_until(|m| matches!(m, FromDirector::Welcome { .. }));
+    second.say(&FromScorer::Copy { game });
+    let copy = second.hear_until(|m| matches!(m, FromDirector::Copy { .. }));
+    assert_eq!(copy, FromDirector::Copy { game, entries: new.clone() });
+    hub.close();
+}
+
+#[test]
+fn a_device_that_joins_reaches_the_latest_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let copies = dir.path().join("Copies");
+    set_up(Hub::with_backups(&path, Some(copies.clone()))).close();
+    // Nothing has changed since this one opened.
+    let hub = Hub::with_backups(&path, Some(copies.clone()));
+    let (_phone, _) = enter(&hub, 1, 0);
+    hub.close();
+    let copy = Hub::open(&copies.join("Latest.qbst"));
+    assert_eq!(copy.view("rooms")["rooms"][0]["devices"][0]["id"], "device-1");
+    copy.close();
+}
+
+#[test]
+fn a_score_left_by_a_device_waiting_to_be_let_in_still_asks_the_director() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (mut first, room) = enter(&hub, 1, 0);
+    assert!(!room.games.is_empty());
+    // The mailbox replays what a second device left: hello, its scores, and gone.
+    let mut spare = Phone::new(&hub, 2);
+    spare.hello(hub.secret(0), None, vec![]);
+    assert_eq!(spare.hear(), Some(FromDirector::Wait));
+    let entries = log("log-spare-1", &finished([150, 90]));
+    spare.say(&FromScorer::Push { log: "log-spare-1".into(), game: room.games[0].id, entries });
+    hub.core.send(Msg::Link(Incoming::Closed(2))).ok().unwrap();
+    while first.got.try_recv().is_ok() {}
+
+    let joining = hub.view("run")["joining"].clone();
+    assert_eq!(joining[0]["device"], "device-2", "it is switched off, and can still be let in: {joining}");
+    hub.let_in("device-2");
+    assert_eq!(hub.view("run")["joining"], serde_json::json!([]));
     hub.close();
 }
