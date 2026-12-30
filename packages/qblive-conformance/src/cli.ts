@@ -78,7 +78,7 @@ if (!args.origin || !args.publication) {
       '',
       'With --setup-token the CLI claims the publication first via the standard',
       'setup/claim hook, so the same command tests a fresh Cloudflare backend,',
-      'a standalone QBServer, or any third-party host. --initial-snapshot',
+      'or any third-party host. --initial-snapshot',
       'publishes a JSON snapshot after claiming. --profile local tests',
       'Director local-only mode without pretending it is a full backend.',
     ].join('\n'),

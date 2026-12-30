@@ -67,7 +67,7 @@ pub const SECTION_NAMES: &[&str] = &[
 pub const LOCAL_CAPABILITIES_JSON: &str =
     r#"{"snapshot":true,"events":true,"stream":false,"applePush":false}"#;
 
-/// Full remote-backend capabilities (Cloudflare reference, future QBServer).
+/// Full remote-backend capabilities (such as the Cloudflare reference).
 pub const FULL_CAPABILITIES_JSON: &str =
     r#"{"snapshot":true,"events":true,"stream":true,"applePush":false}"#;
 

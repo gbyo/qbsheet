@@ -234,7 +234,7 @@ impl LiveServerRuntime {
 /// The publishable sections of a snapshot.
 ///
 /// Delegates to the hosting-neutral [`qblive_server::sections_of`] so local
-/// mode and QBServer extract exactly the same section set.
+/// mode and the other backends extract exactly the same section set.
 fn sections_of(snapshot: &Value) -> Value {
     qblive_server::sections_of(snapshot)
 }
@@ -442,7 +442,7 @@ async fn events(
     if let Err(response) = require(&published, &id) {
         return *response;
     }
-    // Shared cursor/limit semantics with QBServer and the Cloudflare backend.
+    // Shared cursor/limit semantics with the Cloudflare backend.
     // A malformed cursor answers 400 JSON (not Axum's 422) so every host
     // reports the same observable contract.
     let after = match qblive_server::parse_after(query.after.as_deref()) {
@@ -463,7 +463,7 @@ async fn events(
         .events
         .front()
         .and_then(|event| event.get("revision").and_then(Value::as_i64));
-    // Shared resync rule with QBServer and the Cloudflare backend: a client
+    // Shared resync rule with the Cloudflare backend: a client
     // asking from before the window cannot be caught up by any page, and a
     // short page would look like being caught up. Say so instead.
     let resync_required = qblive_server::resync_required(after, guard.revision, oldest);

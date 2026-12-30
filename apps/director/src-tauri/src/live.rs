@@ -45,7 +45,7 @@ pub enum LiveError {
 /// between a value that arrived over the Tauri bridge and a keychain entry named after it.
 ///
 /// Delegates to the hosting-neutral [`qblive_server::is_publication_id`] so
-/// Director, QBServer, and the conformance fixtures cannot drift apart. See
+/// Director and the conformance fixtures cannot drift apart. See
 /// `docs/QBLIVE_SERVER_CONTRACT.md`.
 pub fn is_publication_id(value: &str) -> bool {
     qblive_server::is_publication_id(value)
