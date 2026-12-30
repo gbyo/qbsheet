@@ -189,6 +189,12 @@ pub struct Game {
     pub room: Option<RoomId>,
     /// Two seats of the group.
     pub seats: [usize; 2],
+    /// These two play it, whoever is in the seats. The director arranged it, or it is between two groups.
+    #[serde(default)]
+    pub teams: Option<[TeamId; 2]>,
+    /// Played to separate two teams that are level. It counts for that and nothing else in the standings.
+    #[serde(default)]
+    pub tiebreaker: bool,
 }
 
 /// Lunch, or anything else between rounds.
@@ -333,6 +339,15 @@ pub struct TieDecision {
     pub order: Vec<TeamId>,
 }
 
+/// Two teams that trade final places, whatever the games say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct PlaceSwap {
+    pub teams: [TeamId; 2],
+    /// Printed in the reports.
+    pub reason: String,
+}
+
 /// What questions are worth, sent to every room so nobody has to set it up twice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -420,6 +435,12 @@ pub struct Tournament {
     pub results: BTreeMap<GameId, GameResult>,
     pub held: Vec<Held>,
     pub ties: Vec<TieDecision>,
+    /// In the order they were made.
+    #[serde(default)]
+    pub swaps: Vec<PlaceSwap>,
+    /// The director changed who plays whom or when, so the schedule must not be made again unasked.
+    #[serde(default)]
+    pub arranged: bool,
     /// Games whose scoresheet some room has opened.
     pub begun: BTreeMap<GameId, Begun>,
     pub strays: Vec<Stray>,
@@ -459,6 +480,9 @@ impl Tournament {
 
     /// Who plays a game, or `None` while its bracket is not settled.
     pub fn sides(&self, game: &Game) -> Option<[TeamId; 2]> {
+        if game.teams.is_some() {
+            return game.teams;
+        }
         let stage = self.stage(game.stage)?;
         let group = stage.groups.get(game.group)?;
         if stage.cards {
@@ -499,6 +523,11 @@ impl Tournament {
             && self
                 .sides(game)
                 .is_some_and(|s| s.iter().any(|id| self.team(*id).is_none_or(|t| t.dropped)))
+    }
+
+    /// Whether nobody is using, or about to use, this room in this round.
+    pub fn is_free(&self, room: RoomId, round: u32) -> bool {
+        !self.games.iter().any(|g| g.round == round && g.room == Some(room) && !self.is_settled(g))
     }
 
     /// Nothing more is expected from this game.

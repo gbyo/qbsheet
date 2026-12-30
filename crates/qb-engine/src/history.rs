@@ -143,6 +143,7 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::Rename { .. } => "Rename tournament".into(),
         Command::AddTeams { .. } => "Add teams".into(),
         Command::SetTeam { team: id, .. } => format!("Edit {}", team(id)),
+        Command::ImportTeams { day: Some(_), .. } => "Open a file".into(),
         Command::ImportTeams { .. } => "Import teams".into(),
         Command::SetDetails { .. } => "Change tournament details".into(),
         Command::SetPackets { .. } => "Change packets".into(),
@@ -168,6 +169,11 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::SkipNumbers => "Open a saved copy".into(),
         Command::ConfirmBrackets { .. } => "Confirm brackets".into(),
         Command::BreakTie { .. } => "Break tie".into(),
-        Command::MoveGame { game: id, .. } => format!("Move {}", game(id)),
+        Command::MoveGame { game: id, .. } | Command::MoveRound { game: id, .. } => format!("Move {}", game(id)),
+        Command::AddGame { tiebreaker: true, .. } => "Add tiebreaker".into(),
+        Command::AddGame { .. } => "Add game".into(),
+        Command::RemoveGame { game: id, .. } => format!("Remove {}", game(id)),
+        Command::TradeTeams { teams: [a, b], .. } => format!("Trade {} and {}", team(a), team(b)),
+        Command::SetSwaps { .. } => "Change final places".into(),
     }
 }

@@ -24,6 +24,8 @@ pub struct ReportView {
     pub stages: Vec<ReportStage>,
     /// In finishing order.
     pub teams: Vec<TeamReport>,
+    /// Teams the director traded in that order, and why.
+    pub swaps: Vec<PlaceSwap>,
     /// Best scoring rate first.
     pub players: Vec<PlayerReport>,
     pub games: Vec<GameReport>,
@@ -132,6 +134,7 @@ pub struct PlayerReport {
 pub struct GameReport {
     pub id: GameId,
     pub round: u32,
+    pub tiebreaker: bool,
     pub stage: String,
     pub group: String,
     pub room: String,
@@ -283,7 +286,7 @@ pub fn reports(t: &Tournament) -> ReportView {
     let teams = teams(t, &done, &values);
     let rounds: Vec<RoundReport> = (1..=t.last_round())
         .filter_map(|r| {
-            let games: Vec<&Done> = done.iter().filter(|d| d.game.round == r).collect();
+            let games: Vec<&Done> = done.iter().filter(|d| d.game.round == r && !d.game.tiebreaker).collect();
             let stage = t.stage(games.first()?.game.stage).map_or(String::new(), |s| s.name.clone());
             Some(round(t, &games, r, stage))
         })
@@ -302,6 +305,7 @@ pub fn reports(t: &Tournament) -> ReportView {
         typed: done.iter().filter(|d| d.result.outcome == Outcome::Played && d.sheet.is_none()).count() as u32,
         finished: !t.games.is_empty() && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty(),
         teams,
+        swaps: t.swaps.clone(),
         rounds,
         values,
     }
@@ -398,7 +402,7 @@ fn stages(t: &Tournament, done: &[Done], values: &[i32]) -> Vec<ReportStage> {
 }
 
 /// Every team's finishing place: the final, then the last stage tier by tier, place by place.
-fn finishing_order(t: &Tournament) -> Vec<(usize, TeamId)> {
+pub(crate) fn finishing_order(t: &Tournament) -> Vec<(usize, TeamId)> {
     let mut placed: Vec<(usize, TeamId)> = vec![];
     for s in t.stages.iter().rev() {
         let tables: Vec<_> = (0..s.groups.len()).filter_map(|g| Some((s.groups[g].tier, table(t, s.id, g)?))).collect();
@@ -420,6 +424,12 @@ fn finishing_order(t: &Tournament) -> Vec<(usize, TeamId)> {
     let rest: Vec<TeamId> = t.teams.iter().map(|x| x.id).filter(|id| !placed.iter().any(|(_, p)| p == id)).collect();
     let place = placed.len() + 1;
     placed.extend(rest.into_iter().map(|id| (place, id)));
+    for swap in &t.swaps {
+        let at = |id: TeamId| placed.iter().position(|(_, p)| *p == id);
+        if let (Some(a), Some(b)) = (at(swap.teams[0]), at(swap.teams[1])) {
+            (placed[a].1, placed[b].1) = (placed[b].1, placed[a].1);
+        }
+    }
     placed
 }
 
@@ -554,10 +564,11 @@ fn game(t: &Tournament, d: &Done, values: &[i32]) -> GameReport {
     GameReport {
         id: d.game.id,
         round: d.game.round,
+        tiebreaker: d.game.tiebreaker,
         stage: stage.map_or(String::new(), |s| s.name.clone()),
         group: stage.filter(|s| s.groups.len() > 1).map_or(String::new(), |s| s.groups[d.game.group].name.clone()),
         room: d.game.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),
-        packet: t.packet(d.game.round).unwrap_or_default().into(),
+        packet: t.packet(d.game.round).filter(|_| !d.game.tiebreaker).unwrap_or_default().into(),
         sides: [side(0), side(1)],
         winner: d.result.winner(),
         forfeit: d.result.outcome != Outcome::Played,
@@ -616,7 +627,7 @@ fn round(t: &Tournament, games: &[&Done], round: u32, stage: String) -> RoundRep
 /// How each question played in every room that sent a question-by-question record.
 fn packets(t: &Tournament, done: &[Done], values: &[i32]) -> Vec<PacketReport> {
     let mut rounds: BTreeMap<u32, BTreeMap<u32, (QuestionReport, i32)>> = BTreeMap::new();
-    for d in done {
+    for d in done.iter().filter(|d| !d.game.tiebreaker) {
         for q in d.sheet.iter().flat_map(|s| &s.questions).filter(|q| q.number > 0) {
             let (row, bonus) = rounds.entry(d.game.round).or_default().entry(q.number).or_insert_with(|| {
                 let counts = vec![0; values.len()];

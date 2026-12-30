@@ -22,6 +22,8 @@ pub enum Shape {
     Pools { pools: u32, per_tier: u32 },
     /// Anything else: a first stage, then any number of regroupings.
     Stages { first: Tier, cards: u32, then: Vec<Vec<Tier>>, last_game: bool },
+    /// Came with its schedule already made, so it cannot be laid out again.
+    File,
 }
 
 impl Shape {
@@ -185,6 +187,7 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
             -(if thin_pools { 25 } else { 0 }) - if thin_top { 15 } else { 0 }
         }
         // Worth suggesting when it makes better use of the day than a simpler format does.
+        Shape::File => 0,
         Shape::Stages { cards, then, .. } => -(9 * then.len() as i64) - if *cards > 0 { 20 } else { 0 },
     };
     Some((
@@ -228,6 +231,7 @@ fn describe(shape: &Shape, stages: &[Stage], (least, most): (u32, u32)) -> (Stri
         _ => format!("{least} to {most} games"),
     };
     match shape {
+        Shape::File => ("The schedule from your file".into(), String::new()),
         Shape::RoundRobin { legs: 1, last_game: false } => {
             ("Single round robin".into(), format!("Everyone plays everyone once, {games} each. The best record wins."))
         }
@@ -282,6 +286,7 @@ pub fn lay_out(shape: &Shape, teams: &[TeamId], schools: &[String], first_id: u3
     };
     let everyone = || Group::known("Everyone", teams.to_vec());
     match shape {
+        Shape::File => None,
         Shape::RoundRobin { legs, last_game } => {
             let stage = next();
             let rounds = repeated(teams.len(), *legs);
@@ -334,7 +339,7 @@ pub(crate) fn place(rounds: &[Vec<Pair>], stage: StageId, group: usize, first: u
         .iter()
         .enumerate()
         .flat_map(|(r, pairs)| pairs.iter().map(move |&(a, b)| (first + r as u32, [a, b])))
-        .map(|(round, seats)| Game { id: next(), stage, group, round, room: None, seats })
+        .map(|(round, seats)| Game { id: next(), stage, group, round, room: None, seats, teams: None, tiebreaker: false })
         .collect()
 }
 

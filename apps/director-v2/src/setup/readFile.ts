@@ -2,23 +2,23 @@
  * Teams, players and rules from another program's file. YellowFruit files and QBJ files are the same
  * tree: one keeps everything nested, the other points at records by id. SQBS files start with the teams.
  */
-import type { Details, NewTeam, Player, Rules, Tag } from '@qbsheet/hub-types';
+import type { Details, NewDay, NewTeam, Player, Rules, Tag } from '@qbsheet/hub-types';
+import { many, node, text, type Node } from './nodes';
+import { readDay } from './readDay';
 
 export interface Found {
   /** "YellowFruit file", for telling the director what this was. */
   kind: string;
+  /** What the file calls the tournament. */
+  name: string;
   teams: NewTeam[];
   rules: Rules | null;
   details: Details | null;
-  /** Finished games in the file. Only their teams come across. */
+  /** Finished games in the file. */
   games: number;
+  /** The schedule and results, if they can be used. */
+  day: NewDay | null;
 }
-
-type Node = Record<string, unknown>;
-const node = (x: unknown): Node =>
-  typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Node) : {};
-const many = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
-const text = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
 
 export function readFile(name: string, contents: string): Found {
   const source = contents.replace(/^\uFEFF/, '');
@@ -57,26 +57,23 @@ function readTree(source: string): Found {
     : of('Team').map((team) => ({ team, id: text(team.id), school: {} as Node }));
   const seeds = many(extra.seeds).map((s) => text(node(s).$ref));
   const place = (id: string) => (seeds.includes(id) ? seeds.indexOf(id) : seeds.length);
-  const teams = [...all]
-    .sort((a, b) => place(a.id) - place(b.id))
-    .map(({ team, school }): NewTeam => ({
-      name: text(team.name),
-      school: text(school.name),
-      tags: tags(node(school.YfData), node(team.YfData)),
-      players: many(team.players)
-        .map(at)
-        .map((p): Player => ({
-          name: text(p.name),
-          grade: text(node(p.YfData).yearString) || (p.year == null ? text(p.grade) : year(Number(p.year))),
-          tags: tags(node(p.YfData)),
-        }))
-        .filter((p) => p.name),
-    }))
-    .filter((t) => t.name);
+  const named = [...all].sort((a, b) => place(a.id) - place(b.id)).filter((x) => text(x.team.name));
+  const teams = named.map(({ team, school }): NewTeam => ({
+    name: text(team.name),
+    school: text(school.name),
+    tags: tags(node(school.YfData), node(team.YfData)),
+    players: many(team.players)
+      .map(at)
+      .map((p): Player => ({
+        name: text(p.name),
+        grade: text(node(p.YfData).yearString) || (p.year == null ? text(p.grade) : year(Number(p.year))),
+        tags: tags(node(p.YfData)),
+      }))
+      .filter((p) => p.name),
+  }));
   if (!teams.length) throw new Error('There are no teams in this file.');
 
-  const rounds = many(tournament.phases).flatMap((p) => many(at(p).rounds).map(at));
-  const played = rounds.flatMap((r) => many(r.matches).map(at)).filter((m) => m.tossups_read != null);
+  const day = readDay(tournament, named, at);
   const details = {
     date: text(tournament.start_date).slice(0, 10),
     place: text(node(tournament.tournament_site).name),
@@ -84,10 +81,12 @@ function readTree(source: string): Found {
   };
   return {
     kind: tournament.YfData ? 'YellowFruit file' : 'QBJ file',
+    name: text(tournament.name),
     teams,
     rules: rules(at(tournament.scoring_rules), at),
     details: Object.values(details).some(Boolean) ? details : null,
-    games: played.length,
+    games: day?.games.filter((g) => g.points).length ?? 0,
+    day,
   };
 }
 
@@ -161,7 +160,15 @@ function readSqbs(source: string): Found {
     teams.push({ name, school: '', tags: [], players: players.filter(Boolean).map(player) });
   }
   if (!teams.length) throw new Error('There are no teams in this file.');
-  return { kind: 'SQBS file', teams, rules: null, details: null, games: Number(lines[at]) || 0 };
+  return {
+    kind: 'SQBS file',
+    name: '',
+    teams,
+    rules: null,
+    details: null,
+    games: Number(lines[at]) || 0,
+    day: null,
+  };
 }
 
 /** "Ana Ruiz (11)" is Ana Ruiz in grade 11. */

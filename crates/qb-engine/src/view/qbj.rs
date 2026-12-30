@@ -60,11 +60,14 @@ pub fn qbj(t: &Tournament) -> Value {
         }
         m.insert("type".into(), json!("Match"));
         m.insert("id".into(), json!(format!("Match_{}", g.id)));
+        if g.tiebreaker {
+            m.insert("tiebreaker".into(), json!(true));
+        }
         m.insert("match_teams".into(), Value::Array(teams));
         if let Some(room) = g.room.and_then(|r| t.room(r)) {
             m.insert("location".into(), json!(room.name));
         }
-        if let Some(packet) = t.packet(g.round) {
+        if let Some(packet) = t.packet(g.round).filter(|_| !g.tiebreaker) {
             m.insert("packets".into(), json!(packet));
         }
         matches.push((g, Value::Object(m)));

@@ -1,5 +1,46 @@
 // Generated from the Rust types. See crates/qb-hub/tests/types.rs.
 type JsonValue = unknown;
+export type NewDay = { stages: Array<NewStage>, games: Array<NewGame>, 
+/**
+ * One for each round, or empty.
+ */
+packets: Array<string>, 
+/**
+ * Final places, best first, if the file has them.
+ */
+order: Array<number>, };
+export type NewStage = { name: string, rounds: [number, number], groups: Array<NewGroup>, 
+/**
+ * How many wild cards go to each tier of the next stage.
+ */
+wild: Array<[number, number]>, };
+export type NewGroup = { name: string, tier: number, 
+/**
+ * Empty when nobody has got there yet.
+ */
+teams: Array<number>, size: number, 
+/**
+ * How many times everyone plays everyone. 0 when the file does not say.
+ */
+legs: number, carry: boolean, 
+/**
+ * Which places go on to each tier of the next stage.
+ */
+advance: Array<[number, Array<number>]>, };
+export type NewGame = { stage: number, round: number, teams: [number, number], tiebreaker: boolean, 
+/**
+ * Empty when the file does not say.
+ */
+room: string, 
+/**
+ * `None` before it is played.
+ */
+points: [number, number] | null, outcome: Outcome, qbj: JsonValue | null, };
+export type PlaceSwap = { teams: [number, number], 
+/**
+ * Printed in the reports.
+ */
+reason: string, };
 export type Scoresheet = { 
 /**
  * Tossups read, with overtime.
@@ -80,17 +121,21 @@ dropped: boolean, tags: Array<Tag>, };
 export type Room = { id: number, name: string, };
 export type Outcome = "played" | "first-forfeits" | "second-forfeits";
 export type HoldReason = "conflict" | "tied" | "late-change" | "protest" | "unknown" | "altered" | "other-app";
-export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, } | { "do": "import-teams", teams: Array<NewTeam>, rules: Rules | null, details: Details | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", names: Array<string>, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, 
+export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, } | { "do": "import-teams", teams: Array<NewTeam>, rules: Rules | null, details: Details | null, 
+/**
+ * The file's schedule and results too. Only a tournament with nothing in it can take them.
+ */
+day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", names: Array<string>, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, 
 /**
  * The players and bonuses too, if the director typed them.
  */
-sheet: Scoresheet | null, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, };
+sheet: Scoresheet | null, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, } | { "do": "add-game", round: number, teams: [number, number], room: number | null, tiebreaker: boolean, force: boolean, } | { "do": "remove-game", game: number, force: boolean, } | { "do": "move-round", game: number, round: number, force: boolean, } | { "do": "trade-teams", round: number, teams: [number, number], force: boolean, } | { "do": "set-swaps", swaps: Array<PlaceSwap>, };
 export type Refusal = { message: string, 
 /**
  * Sending the same command with `force` would work.
  */
 can_force: boolean, };
-export type Shape = { "kind": "round-robin", legs: number, last_game: boolean, } | { "kind": "some-rounds", rounds: number, } | { "kind": "pools", pools: number, per_tier: number, } | { "kind": "stages", first: Tier, cards: number, then: Array<Array<Tier>>, last_game: boolean, };
+export type Shape = { "kind": "round-robin", legs: number, last_game: boolean, } | { "kind": "some-rounds", rounds: number, } | { "kind": "pools", pools: number, per_tier: number, } | { "kind": "stages", first: Tier, cards: number, then: Array<Array<Tier>>, last_game: boolean, } | { "kind": "file" };
 export type Offer = { shape: Shape, title: string, detail: string, rounds: number, rooms: number, stages: Array<OfferStage>, 
 /**
  * Fewest and most games any team is sure to play.
@@ -413,6 +458,10 @@ stages: Array<ReportStage>,
  */
 teams: Array<TeamReport>, 
 /**
+ * Teams the director traded in that order, and why.
+ */
+swaps: Array<PlaceSwap>, 
+/**
  * Best scoring rate first.
  */
 players: Array<PlayerReport>, games: Array<GameReport>, rounds: Array<RoundReport>, 
@@ -466,7 +515,7 @@ games: number, heard: number, counts: Array<number>, points: number, points_per_
  * This player's share of the team's tossup points, between 0 and 1.
  */
 share: number | null, };
-export type GameReport = { id: number, round: number, stage: string, group: string, room: string, packet: string, sides: [SideReport, SideReport], 
+export type GameReport = { id: number, round: number, tiebreaker: boolean, stage: string, group: string, room: string, packet: string, sides: [SideReport, SideReport], 
 /**
  * 0 or 1, or `None` for a tie.
  */

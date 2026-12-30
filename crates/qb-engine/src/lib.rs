@@ -8,6 +8,7 @@
 mod apply;
 mod command;
 pub mod boxes;
+pub mod day;
 mod decide;
 pub mod formats;
 pub mod history;

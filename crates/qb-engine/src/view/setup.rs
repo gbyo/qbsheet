@@ -135,9 +135,14 @@ pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
 /// Teams with nothing to play this round, while their stage is under way and its teams are known.
 pub fn byes(t: &Tournament, round: u32) -> Vec<String> {
     let games: Vec<&Game> = t.games.iter().filter(|g| g.round == round).collect();
-    if games.iter().any(|g| t.sides(g).is_none()) || t.plan.as_ref().is_some_and(Shape::has_final) && round == t.last_round() {
+    if games.iter().any(|g| t.sides(g).is_none()) {
         return vec![];
     }
+    // Most teams are not in the final, and that is not a bye.
+    let here = |id: &TeamId| {
+        let mut groups = t.stages.iter().filter(|s| games.iter().any(|g| g.stage == s.id)).flat_map(|s| &s.groups);
+        groups.any(|g| g.teams.as_ref().is_some_and(|m| m.contains(id)))
+    };
     let busy: Vec<TeamId> = games.iter().filter_map(|g| t.sides(g)).flatten().collect();
-    t.teams.iter().filter(|x| !x.dropped && !busy.contains(&x.id)).map(|x| x.name.clone()).collect()
+    t.teams.iter().filter(|x| !x.dropped && !busy.contains(&x.id) && here(&x.id)).map(|x| x.name.clone()).collect()
 }
