@@ -138,7 +138,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   });
   const laterRows = later.map((g): GameRow => ({
     key: String(g.id),
-    round: `Round ${g.round}`,
+    round: g.tiebreaker ? 'Tiebreaker' : `Round ${g.round}`,
     teams: [g.teams[0].name, g.teams[1].name],
     note: mine.has(g.id) ? 'Started on this device' : undefined,
     actions: [
@@ -160,7 +160,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
     const todo = record && !isActive(record) ? stillToDo(send, record, alone) : [];
     return {
       key: String(g.id),
-      round: `Round ${g.round}`,
+      round: g.tiebreaker ? 'Tiebreaker' : `Round ${g.round}`,
       teams: [g.teams[0].name, g.teams[1].name],
       points: score ? [score.left, score.right] : (g.points ?? undefined),
       note: todo.length

@@ -6,6 +6,7 @@ import { useGo } from '../Answers';
 import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import type { ByHand } from './Games';
+import { AddGame } from '../setup/ChangeGames';
 import { count, list } from '../ui/words';
 
 type StartRound = Extract<NextStep, { kind: 'start-round' }>;
@@ -103,6 +104,7 @@ export function Decision({ step }: { step: NextStep }) {
 
 function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
   const { go } = useGo();
+  const [adding, setAdding] = useState(false);
   const [teams, setTeams] = useState(step.teams);
   const move = (at: number, by: number) => {
     const order = [...teams];
@@ -114,7 +116,7 @@ function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
       <header>
         <div>
           <h2 id="tie-title">Break a tie in {step.group_name}</h2>
-          <p>{step.why} Play a tiebreaker or use your own rule, then put the winner first.</p>
+          <p>{step.why} Have them play a tiebreaker, or put them in order yourself.</p>
         </div>
         <Button
           variant="primary"
@@ -155,6 +157,17 @@ function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
           </li>
         ))}
       </ol>
+      <Button onPress={() => setAdding(true)}>
+        <Icon name="add" /> Add a tiebreaker game
+      </Button>
+      {adding && (
+        <AddGame
+          tiebreaker
+          round={step.last_round}
+          teams={[teams[0].team, teams[1].team]}
+          onClose={() => setAdding(false)}
+        />
+      )}
     </section>
   );
 }

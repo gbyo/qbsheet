@@ -37,7 +37,16 @@ function readTree(source: string): Found {
     throw new Error('This file is damaged or incomplete, so it could not be read.');
   }
   const objects = (Array.isArray(root) ? root : many(node(root).objects)).map(node);
-  const byId = new Map(objects.map((o) => [text(o.id), o]));
+  const byId = new Map<string, Node>();
+  // YellowFruit points at records inside other records, so every one with an id can be found.
+  const index = (x: unknown) => {
+    if (Array.isArray(x)) return x.forEach(index);
+    if (typeof x !== 'object' || x === null) return;
+    const id = text(node(x).id);
+    if (id && !byId.has(id)) byId.set(id, node(x));
+    Object.values(x).forEach(index);
+  };
+  index(objects);
   /** The record itself, whether it is here or somewhere else in the file. */
   const at = (x: unknown): Node => {
     const ref = text(node(x).$ref);

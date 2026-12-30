@@ -51,6 +51,8 @@ pub fn apply(t: &mut Tournament, event: &Event) {
         Event::RoundsSet { count } => t.rounds_wanted = Some(count),
         Event::PlanSet { shape, stages, games } => {
             forget_play(t);
+            // A file's schedule cannot be made again, so losing it is asked about too.
+            t.arranged = shape == crate::plan::Shape::File;
             (t.plan, t.stages, t.games) = (Some(shape), stages, games);
             let last = t.last_round();
             t.breaks.retain(|b| b.after_round < last);

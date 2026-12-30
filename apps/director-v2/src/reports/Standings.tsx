@@ -5,6 +5,7 @@ import { Figures, Heads, Key, Missing, Tags, teamColumns, teamId, To, Wide, type
 const REASONS: Record<string, string> = {
   'Head to head': 'who beat whom',
   'Points per game': 'points per game',
+  Tiebreaker: 'a tiebreaker game',
   "Director's decision": 'the tournament director’s decision',
 };
 
@@ -13,7 +14,7 @@ export function Standings({ view }: { view: ReportView }) {
   const columns = teamColumns(view, ties);
   return (
     <>
-      {view.finished && view.stages.length > 1 && (
+      {view.finished && (view.stages.length > 1 || view.swaps.length > 0) && (
         <section>
           <h2>
             Final places <small>Records count every game</small>
@@ -32,6 +33,7 @@ export function Standings({ view }: { view: ReportView }) {
               </tbody>
             </table>
           </Wide>
+          <Swaps view={view} />
         </section>
       )}
       {view.stages.map((s) => (
@@ -51,6 +53,16 @@ export function Standings({ view }: { view: ReportView }) {
       <Key columns={columns} />
     </>
   );
+}
+
+/** Teams that do not finish where the games put them, and why. */
+function Swaps({ view }: { view: ReportView }) {
+  const name = (id: number) => view.teams.find((t) => t.line.team === id)?.line.name;
+  return view.swaps.map((s, i) => (
+    <p key={i} className="note">
+      The director traded the places of {name(s.teams[0])} and {name(s.teams[1])}. {s.reason}
+    </p>
+  ));
 }
 
 function Head({ columns }: { columns: Column<TeamLine>[] }) {

@@ -65,6 +65,7 @@ function Game({
   view: ReportView;
 }) {
   const line = [
+    g.tiebreaker && 'tiebreaker',
     g.room,
     g.overtime && 'overtime',
     g.forfeit && 'forfeit',

@@ -153,7 +153,11 @@ export type SetupView = { name: string, teams: Array<SetupTeam>, schools: number
 /**
  * "2 pools of 5, rebracketed playoffs"
  */
-chosen_title: string | null, schedule: Array<ScheduleRound>, details: Details, 
+chosen_title: string | null, schedule: Array<ScheduleRound>, 
+/**
+ * The director changed the schedule by hand, or it came from a file.
+ */
+arranged: boolean, details: Details, 
 /**
  * Games exist, so the plan can no longer change.
  */
@@ -170,9 +174,17 @@ packet: string, games: Array<ScheduleGame>, byes: Array<string>,
 then: string | null, };
 export type ScheduleGame = { id: number, room: number | null, room_name: string, names: [string, string], 
 /**
+ * `None` until earlier results decide them.
+ */
+teams: [number, number] | null, 
+/**
  * "Pool A", when more than one group plays at once.
  */
-group: string, };
+group: string, tiebreaker: boolean, 
+/**
+ * It has a score, or results decide who plays it, so it stays as it is.
+ */
+fixed: boolean, };
 export type RunView = { name: string, day: Array<DayItem>, 
 /**
  * The round the day has reached, whichever one is on screen.
@@ -233,7 +245,7 @@ device: boolean,
 typed: boolean, ask: Ask | null, };
 export type Ask = { question: string, choices: Array<Choice>, };
 export type Choice = { label: string, command: Command, };
-export type NextStep = { "kind": "start-round", round: number, after: string | null, open: Array<string>, } | { "kind": "settle-tie", stage: number, group: number, group_name: string, teams: Array<TiedTeam>, why: string, } | { "kind": "confirm-brackets", stage: number, name: string, first_round: number, groups: Array<BracketGroup>, };
+export type NextStep = { "kind": "start-round", round: number, after: string | null, open: Array<string>, } | { "kind": "settle-tie", stage: number, group: number, group_name: string, teams: Array<TiedTeam>, why: string, last_round: number, } | { "kind": "confirm-brackets", stage: number, name: string, first_round: number, groups: Array<BracketGroup>, };
 export type TiedTeam = { team: number, name: string, };
 export type BracketGroup = { name: string, seats: Array<BracketSeat>, };
 export type BracketSeat = { team: number, name: string, 
@@ -350,7 +362,11 @@ export type RoomGame = { id: number, round: number,
 /**
  * Which questions to read, if the director has said.
  */
-packet: string | null, teams: [RoomTeam, RoomTeam], state: RoomGameState, 
+packet: string | null, 
+/**
+ * Played only to separate two teams that are level, so it has no packet of its own.
+ */
+tiebreaker?: boolean, teams: [RoomTeam, RoomTeam], state: RoomGameState, 
 /**
  * The score Director counted.
  */

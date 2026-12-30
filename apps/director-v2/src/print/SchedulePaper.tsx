@@ -80,8 +80,9 @@ export function SchedulePaper({ view }: { view: SetupView }) {
                 {used.map((r) => (
                   <td key={r.id}>
                     {s.games
-                      .find((g) => g.room === r.id)
-                      ?.names.map((n, k) => (
+                      .filter((g) => g.room === r.id)
+                      .flatMap((g) => (g.tiebreaker ? ['Tiebreaker:', ...g.names] : g.names))
+                      .map((n, k) => (
                         <span key={k}>{n}</span>
                       ))}
                   </td>

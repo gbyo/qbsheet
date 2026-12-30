@@ -427,7 +427,39 @@
 .schedule.many td {
   min-width: 176px;
 }
-.schedule td span {
+.schedule td span,
+.schedule td small {
+  display: block;
+}
+.schedule td button {
+  display: block;
+  width: calc(100% + 16px);
+  margin: -5px -8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--qbs-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.schedule td button:hover {
+  background: var(--qbs-surface-soft);
+}
+.schedule td > :is(button, div) + * {
+  margin-top: 6px;
+}
+.swaps {
+  display: grid;
+  gap: 10px;
+}
+.swaps li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.swaps small {
   display: block;
 }
 .schedule .stage-row th {
@@ -1125,6 +1157,10 @@ textarea.import-paste {
 .box-team {
   display: grid;
   gap: 14px;
+  /* On a phone the counts scroll sideways. The space is for the ring around a field. */
+  margin: 0 -4px;
+  padding: 0 4px 4px;
+  overflow-x: auto;
 }
 .box-team table {
   width: 100%;
@@ -1150,7 +1186,11 @@ textarea.import-paste {
   width: 52px;
   font-variant-numeric: tabular-nums;
 }
+.box-team td:first-child .input {
+  min-width: 112px;
+}
 .box-team td:not(:first-child) .input {
+  min-width: 40px;
   padding-inline: 4px;
   text-align: center;
 }

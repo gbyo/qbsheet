@@ -18,6 +18,8 @@ pub struct SetupView {
     /// "2 pools of 5, rebracketed playoffs"
     pub chosen_title: Option<String>,
     pub schedule: Vec<ScheduleRound>,
+    /// The director changed the schedule by hand, or it came from a file.
+    pub arranged: bool,
     pub details: Details,
     /// Games exist, so the plan can no longer change.
     pub locked: bool,
@@ -54,8 +56,13 @@ pub struct ScheduleGame {
     pub room: Option<RoomId>,
     pub room_name: String,
     pub names: [String; 2],
+    /// `None` until earlier results decide them.
+    pub teams: Option<[TeamId; 2]>,
     /// "Pool A", when more than one group plays at once.
     pub group: String,
+    pub tiebreaker: bool,
+    /// It has a score, or results decide who plays it, so it stays as it is.
+    pub fixed: bool,
 }
 
 /// A first guess that suits a one-day event: enough rounds for a full round robin, up to ten.
@@ -99,6 +106,7 @@ pub fn setup(t: &Tournament) -> SetupView {
         chosen: t.plan.clone(),
         chosen_title,
         schedule: schedule(t),
+        arranged: t.arranged,
         details: t.details.clone(),
         locked: t.has_scores(),
     }
@@ -121,6 +129,11 @@ pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
                         room: g.room,
                         room_name: g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),
                         names: side_names(t, g),
+                        teams: t.sides(g),
+                        tiebreaker: g.tiebreaker,
+                        fixed: t.stage(g.stage).is_some_and(|s| s.cards) && !g.tiebreaker
+                            || t.results.contains_key(&g.id)
+                            || t.held.iter().any(|h| h.game == g.id),
                         group: t
                             .stage(g.stage)
                             .filter(|s| s.groups.len() > 1)

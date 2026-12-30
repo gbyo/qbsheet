@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { RoomGame, RoomTeam } from '@qbsheet/hub-types';
 import type { IStoredGameRecord } from '../game/GameStore';
 import ControlIcon from '../scorer/ControlIcon';
+import { roundName } from './directorGame';
 import { matchup } from './roomGames';
 
 interface NextGameProps {
@@ -45,7 +46,7 @@ export default function NextGame(props: NextGameProps) {
   if (!record && game.begun && !fresh) {
     return (
       <section className="room-card director-room-next" aria-labelledby="next-title">
-        <h2 id="next-title">Round {game.round}</h2>
+        <h2 id="next-title">{roundName(game)}</h2>
         <p>{matchup(game)}</p>
         <p>Another device was scoring this game. You can carry on from what it sent.</p>
         {failed && (
@@ -80,7 +81,7 @@ export default function NextGame(props: NextGameProps) {
   const later = !record && game.state === 'later';
   return (
     <section className="room-card director-room-next" aria-labelledby="next-title">
-      <h2 id="next-title">Round {game.round}</h2>
+      <h2 id="next-title">{roundName(game)}</h2>
       {game.packet && <p>Packet: {game.packet}</p>}
       <div className="director-room-teams">
         {game.teams.map((team, i) => (
@@ -146,7 +147,7 @@ export default function NextGame(props: NextGameProps) {
           onClick={() => go(() => onStart(game, players))}
         >
           <ControlIcon name="play" />
-          {later ? 'Start anyway' : `Start round ${game.round}`}
+          {later ? 'Start anyway' : game.tiebreaker ? 'Start tiebreaker' : `Start round ${game.round}`}
         </button>
       )}
     </section>

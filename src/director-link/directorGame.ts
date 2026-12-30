@@ -90,7 +90,7 @@ export function directorDefinition(
     producer: gamePackageProducer,
     tournament: { name: room.tournament, key: tournament },
     scheduledMatchId: matchId(tournament, game),
-    round: { number: game.round, name: `Round ${game.round}`, revision: 1 },
+    round: { number: game.round, name: roundName(game), revision: 1 },
     room: { name: room.room },
     left: side(0),
     right: side(1),
@@ -98,3 +98,7 @@ export function directorDefinition(
     origin: 'director',
   };
 }
+
+/** What people call this game's round. */
+export const roundName = (game: RoomGame) =>
+  game.tiebreaker ? `Tiebreaker after round ${game.round}` : `Round ${game.round}`;

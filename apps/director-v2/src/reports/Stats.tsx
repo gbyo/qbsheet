@@ -10,6 +10,7 @@ import { Sheet } from '../ui/Sheet';
 import { list, longDate } from '../ui/words';
 import { download, sqbs, webPages } from './files';
 import { PAGES } from './pages';
+import { Places } from './Places';
 import { Going, type PageId } from './parts';
 import './report.css';
 
@@ -18,6 +19,7 @@ export function Stats({ day }: { day: RunView }) {
   const { view } = useView('reports');
   const [at, setAt] = useState<{ page: PageId; id?: string }>({ page: 'standings' });
   const [saving, setSaving] = useState(false);
+  const [places, setPlaces] = useState(false);
   useEffect(() => {
     if (at.id) document.getElementById(at.id)?.scrollIntoView();
     else window.scrollTo(0, 0);
@@ -40,6 +42,11 @@ export function Stats({ day }: { day: RunView }) {
         title={shown.title}
         actions={
           <>
+            {day.finished && shown.id === 'standings' && (
+              <Button onPress={() => setPlaces(true)}>
+                <Icon name="edit" /> Change places
+              </Button>
+            )}
             <Button onPress={() => window.print()}>
               <Icon name="print" /> Print
             </Button>
@@ -76,6 +83,7 @@ export function Stats({ day }: { day: RunView }) {
           <shown.Page view={view} />
         </div>
       </Paper>
+      {places && <Places view={view} onClose={() => setPlaces(false)} />}
       {saving && <Export view={view} onClose={() => setSaving(false)} />}
     </main>
   );

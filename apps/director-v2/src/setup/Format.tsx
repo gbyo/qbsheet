@@ -71,6 +71,9 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
         />
         <Scoring rules={view.rules} />
       </div>
+      {view.chosen?.kind === 'file' && (
+        <p>You are using the schedule from your file. Choosing a format below replaces it.</p>
+      )}
       <RadioGroup
         className="plans"
         aria-label="Format"

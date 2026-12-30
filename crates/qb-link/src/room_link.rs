@@ -123,6 +123,7 @@ mod tests {
                     id: r * 12,
                     round: r,
                     packet: Some(format!("Packet {r}")),
+                    tiebreaker: false,
                     teams: [team(r * 2), team(r * 2 + 1)],
                     state: RoomGameState::Later,
                     points: None,

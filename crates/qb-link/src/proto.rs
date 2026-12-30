@@ -234,6 +234,10 @@ pub struct RoomGame {
     /// Which questions to read, if the director has said.
     #[serde(default)]
     pub packet: Option<String>,
+    /// Played only to separate two teams that are level, so it has no packet of its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "types", ts(optional, as = "Option<bool>"))]
+    pub tiebreaker: bool,
     pub teams: [RoomTeam; 2],
     pub state: RoomGameState,
     /// The score Director counted.

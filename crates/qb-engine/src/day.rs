@@ -72,7 +72,7 @@ pub struct Day {
     pub rooms: Vec<Room>,
 }
 
-const MOST_ROUNDS: u32 = 60;
+const MOST_ROUNDS: u32 = 40;
 
 /// `None` when the file contradicts itself.
 pub fn build(day: &NewDay, teams: &[TeamId], next: &mut impl FnMut() -> u32) -> Option<Day> {

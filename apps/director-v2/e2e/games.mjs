@@ -1,0 +1,193 @@
+/**
+ * Games Director did not make: a finished tournament opened from a YellowFruit file, and a schedule the
+ * director changes by hand, with a tiebreaker and two final places traded.
+ *
+ * Build and run as for day.mjs.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { end, open, PORT, problems, say, shot, startHub } from './support.mjs';
+
+const pages = {};
+let director;
+const button = (name) => director.getByRole('button', { name });
+const dialog = () => director.getByRole('dialog').last();
+const field = (label) => dialog().getByLabel(new RegExp(`^${label}`));
+const choose = (label, name) => field(label).selectOption({ label: name });
+
+const headers = { authorization: 'Bearer test', 'content-type': 'application/json' };
+const api = async (path, body) => {
+  const init = body === null ? { headers } : { method: 'POST', headers, body: JSON.stringify(body ?? {}) };
+  const answer = await fetch(`http://127.0.0.1:${PORT}/api/${path}`, init);
+  assert.ok(answer.ok, `${path}: ${answer.status}`);
+  return answer;
+};
+const command = (c) => api('commands', { id: crypto.randomUUID(), command: c });
+/** The numbers of a round's games, from the same place the page gets them. */
+const openGames = (round) =>
+  new Promise((ok, no) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/api/watch?token=test`);
+    ws.onopen = () => ws.send(JSON.stringify({ screen: 'run', round }));
+    ws.onerror = no;
+    ws.onmessage = (m) => {
+      const { view } = JSON.parse(m.data);
+      if (view?.round?.round !== round) return;
+      ws.close();
+      ok(view.round.games.map((g) => g.id));
+    };
+  });
+
+const SAMPLE = 'packages/tournament-formats/tests/fixtures/yft-sample.yft.json';
+
+let failed = false;
+try {
+  await startHub();
+  director = pages.director = await open('Director', { width: 1366, height: 900 });
+  await director.goto(`http://127.0.0.1:${PORT}/#token=test`);
+  await shot(director, 'games-home');
+  const contents = readFileSync(SAMPLE);
+  await director
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'opener.yft', mimeType: 'application/json', buffer: contents });
+  await button('Stats')
+    .or(director.getByRole('link', { name: 'Stats' }))
+    .first()
+    .click();
+  await director.getByText('Final places').first().waitFor();
+  await shot(director, 'games-file-standings');
+
+  // The records are the ones the file's own games give.
+  const records = new Map();
+  for (const m of JSON.parse(contents)
+    .objects[0].phases.flatMap((p) => p.rounds)
+    .flatMap((r) => r.matches)) {
+    const [a, b] = m.match_teams;
+    for (const [me, you] of [
+      [a, b],
+      [b, a],
+    ]) {
+      const name = me.team.$ref.replace('Team_', '');
+      const [w, l] = records.get(name) ?? [0, 0];
+      const won = !me.forfeit_loss && (you.forfeit_loss || me.points > you.points);
+      records.set(name, won ? [w + 1, l] : [w, l + 1]);
+    }
+  }
+  const rows = await director.locator('.stats > .report table').first().locator('tbody tr').all();
+  assert.equal(rows.length, records.size);
+  for (const row of rows) {
+    const name = (await row.locator('th').innerText()).trim();
+    const cells = await row.locator('td').allInnerTexts();
+    assert.deepEqual(cells.slice(1, 3).map(Number), records.get(name), name);
+  }
+  say('a finished YellowFruit tournament opened with every record right');
+
+  // Two teams trade places, with the reason in the report.
+  const before = await director.locator('.stats > .report table').first().locator('tbody th').allInnerTexts();
+  await button('Change places').click();
+  await dialog()
+    .getByLabel('First team')
+    .selectOption({ label: `1. ${before[0].trim()}` });
+  await dialog()
+    .getByLabel('Second team')
+    .selectOption({ label: `2. ${before[1].trim()}` });
+  await dialog()
+    .getByLabel(/^Reason/)
+    .fill('Riverton used a player who was not eligible.');
+  await shot(director, 'games-places');
+  await button('Trade places').click();
+  await director.locator('.stats > .report').getByText('not eligible').waitFor();
+  const after = await director.locator('.stats > .report table').first().locator('tbody th').allInnerTexts();
+  assert.deepEqual(after.slice(0, 2), before.slice(0, 2).reverse());
+  say('two final places were traded');
+
+  // The schedule from the file.
+  await button('Setup')
+    .or(director.getByRole('link', { name: 'Setup' }))
+    .first()
+    .click();
+  await shot(director, 'games-file-setup');
+
+  await api('close');
+  await director.reload();
+  await director.getByPlaceholder('Greenwood Winter Classic').fill('By Hand');
+  await button('Create').click();
+  await director.getByLabel('Teams, one per line').fill('Greenwood A\nRiverton\nLakeside B\nDixie');
+  await button('Add 4 teams').click();
+  await button('Next: Format').click();
+  await button('Use the suggested format').click();
+  await director.locator('.schedule').waitFor();
+  const cells = () => director.locator('.schedule tbody td button').allInnerTexts();
+  const first = await cells();
+
+  // A team trades with another in the same round.
+  await director.locator('.schedule tbody td button').first().click();
+  const others = await field('Second team').locator('option').allInnerTexts();
+  await shot(director, 'games-change');
+  const now = first[0].split('\n').filter(Boolean)[1];
+  await choose(
+    'Second team',
+    others.find((o) => o && o !== now),
+  );
+  await dialog().getByText('trade games in round 1').waitFor();
+  await button('Save').click();
+  await director.getByText('also play each other').waitFor();
+  await button('Change it').click();
+  await dialog().waitFor({ state: 'hidden' });
+  assert.notDeepEqual((await cells()).slice(0, 2), first.slice(0, 2));
+  say('two teams traded games');
+
+  // A new round with one more game.
+  await button('Add a game').click();
+  await choose('First team', 'Greenwood A');
+  await choose('Second team', 'Dixie');
+  const more = await field('Round').locator('option').allInnerTexts();
+  await choose('Round', more.at(-1));
+  await shot(director, 'games-add');
+  await dialog().getByRole('button', { name: 'Add game' }).click();
+  await dialog().waitFor({ state: 'hidden' });
+  await director
+    .locator('.schedule tbody th', { hasText: String(more.length - 1) })
+    .last()
+    .waitFor();
+  await shot(director, 'games-schedule');
+  say('a game was added in a new round');
+
+  // Two pools where every game was a tie, so the director has to decide who goes on.
+  await api('close');
+  await director.reload();
+  await director.getByLabel(/New tournament|Tournament name/).fill('Level Day');
+  await button('Create').click();
+  await director.getByLabel('Teams, one per line').fill('A\nB\nC\nD\nE\nF\nG\nH');
+  await button('Add 8 teams').click();
+  await button('Next: Format').click();
+  const shape = { kind: 'pools', pools: 2, per_tier: 2 };
+  await command({ do: 'choose-plan', shape, force: true });
+  await button('Run').click();
+  for (let round = 1; round <= 3; round++) {
+    await button(`Start round ${round}`).first().click();
+    const ids = await openGames(round);
+    for (const game of ids)
+      await command({
+        do: 'enter-result',
+        game,
+        points: [100, 100],
+        outcome: 'played',
+        sheet: null,
+        force: true,
+      });
+  }
+  await director.getByText(/Break a tie in/).waitFor();
+  await shot(director, 'games-tie');
+  await button('Add a tiebreaker game').click();
+  await shot(director, 'games-tiebreaker');
+  await dialog().getByRole('button', { name: 'Add game' }).click();
+  await director.locator('.games', { hasText: 'Tiebreaker' }).waitFor();
+  await shot(director, 'games-tiebreaker-run');
+  assert.deepEqual(problems, [], 'no page had an error');
+  say('a tie was sent to a tiebreaker game');
+} catch (e) {
+  failed = true;
+  console.error(e);
+  for (const [name, page] of Object.entries(pages)) await shot(page, `FAILED-${name}`).catch(() => {});
+}
+await end(failed);

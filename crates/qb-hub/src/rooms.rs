@@ -45,7 +45,7 @@ impl Ways {
 /// The room's whole day as far as it is known, so it can keep going if it loses contact.
 pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomState {
     let mut games: Vec<&Game> = t.games.iter().filter(|g| g.room == Some(room)).collect();
-    games.sort_by_key(|g| g.round);
+    games.sort_by_key(|g| (g.round, g.tiebreaker));
     let rules = |r: &Rules| RoomRules {
         tossups: r.tossups,
         tossup: r.tossup,
@@ -97,7 +97,8 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
                 Some(RoomGame {
                     id: g.id,
                     round: g.round,
-                    packet: t.packet(g.round).map(str::to_string),
+                    packet: t.packet(g.round).filter(|_| !g.tiebreaker).map(str::to_string),
+                    tiebreaker: g.tiebreaker,
                     teams: [team(0)?, team(1)?],
                     state,
                     points: result.map(|r| r.points),

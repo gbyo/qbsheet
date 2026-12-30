@@ -50,6 +50,10 @@ function Preview({
   const { go } = useGo();
   const [rules, setRules] = useState(found.rules !== null);
   const [details, setDetails] = useState(found.details !== null);
+  // Two schedules cannot be put together, so this one needs an empty tournament.
+  const empty = view.teams.length === 0;
+  const day = empty ? found.day : null;
+  const [games, setGames] = useState(day !== null);
   const already = new Set(view.teams.map((t) => t.name.toLowerCase()));
   const known = found.teams.filter((t) => already.has(t.name.toLowerCase())).length;
   const players = found.teams.reduce((n, t) => n + t.players.length, 0);
@@ -59,6 +63,7 @@ function Preview({
       teams: found.teams,
       rules: rules ? found.rules : null,
       details: details ? found.details : null,
+      day: games ? day : null,
       force: false,
     });
     if (done) onClose();
@@ -96,9 +101,17 @@ function Preview({
             Use its details: {[longDate(date), place, question_set].filter(Boolean).join(', ')}
           </label>
         )}
-        {found.games > 0 && (
+        {day && (
+          <label className="check">
+            <input type="checkbox" checked={games} onChange={(e) => setGames(e.target.checked)} />
+            Use its schedule{found.games > 0 && ` and the scores of ${count(found.games, 'game')}`}
+          </label>
+        )}
+        {found.games > 0 && !day && (
           <p className="muted">
-            The {count(found.games, 'game')} in this file will not be brought in, only the teams.
+            {found.day
+              ? `This tournament already has teams, so the ${count(found.games, 'game')} in this file will not be brought in. To open them, go back to your tournaments and choose Open a file.`
+              : `The ${count(found.games, 'game')} in this file will not be brought in, only the teams.`}
           </p>
         )}
         <footer>

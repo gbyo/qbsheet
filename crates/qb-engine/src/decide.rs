@@ -253,7 +253,11 @@ fn new_schedule(t: &Tournament, force: bool) -> Result<(), Refusal> {
         ));
     }
     if t.arranged && !t.has_scores() && !force {
-        return Err(Refusal::ask_first("You changed the schedule by hand. This makes it again without those changes."));
+        return Err(Refusal::ask_first(if t.plan == Some(Shape::File) {
+            "This schedule came from a file. This makes a new one in its place."
+        } else {
+            "You changed the schedule by hand. This makes it again without those changes."
+        }));
     }
     Ok(())
 }

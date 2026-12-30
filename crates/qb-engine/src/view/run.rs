@@ -124,7 +124,7 @@ pub struct Choice {
 pub enum NextStep {
     /// `open` lists rooms still playing an earlier round, which is fine but worth knowing.
     StartRound { round: u32, after: Option<String>, open: Vec<String> },
-    SettleTie { stage: StageId, group: usize, group_name: String, teams: Vec<TiedTeam>, why: String },
+    SettleTie { stage: StageId, group: usize, group_name: String, teams: Vec<TiedTeam>, why: String, last_round: u32 },
     ConfirmBrackets { stage: StageId, name: String, first_round: u32, groups: Vec<BracketGroup> },
 }
 
@@ -326,6 +326,7 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
         room: g.room,
         room_name: g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),
         group: match stage {
+            _ if g.tiebreaker => "Tiebreaker".into(),
             Some(s) if s.groups.len() > 1 => s.groups[g.group].name.clone(),
             _ => String::new(),
         },
@@ -543,6 +544,7 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
                         ordinal(i + 1)
                     ),
                     group_name: name,
+                    last_round: t.stage(s)?.rounds.1,
                     teams: level.iter().map(|r| TiedTeam { team: r.team, name: team_name(t, r.team) }).collect(),
                 });
             }
@@ -566,6 +568,7 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
                     group: wild_group(t.stage(*s)?, *place),
                     group_name: format!("{}-place teams", ordinal(*place)),
                     teams: level.iter().map(|k| TiedTeam { team: rows[*k].team, name: team_name(t, rows[*k].team) }).collect(),
+                    last_round: t.stage(*s)?.rounds.1,
                     why: "These teams are competing for a wild card, and their numbers are exactly the same.".into(),
                 });
             }

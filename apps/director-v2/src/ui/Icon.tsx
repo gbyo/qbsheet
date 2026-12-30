@@ -3,6 +3,7 @@ const PATHS = {
   check: 'M3 8.5 6.5 12 13 4.5',
   close: 'M4 4l8 8M12 4l-8 8',
   alert: 'M8 2 14.5 13.5H1.5ZM8 6.5v3.2M8 11.6v.1',
+  add: 'M8 3v10M3 8h10',
   up: 'M8 13V3M4 7l4-4 4 4',
   down: 'M8 3v10M4 9l4 4 4-4',
   undo: 'M6 3 3 6l3 3M3 6h6a4 4 0 0 1 0 8H6',
