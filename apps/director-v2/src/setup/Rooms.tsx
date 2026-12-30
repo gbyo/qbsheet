@@ -26,7 +26,12 @@ const WAYS: { way: Way; name: string; icon: IconName; about: string }[] = [
     icon: 'device',
     about: 'Score on an iPad, phone or laptop. Results are sent here.',
   },
-  { way: 'paper', name: 'Paper', icon: 'paper', about: 'Print scoresheets, then type in each final score.' },
+  {
+    way: 'paper',
+    name: 'Paper',
+    icon: 'paper',
+    about: 'Print scoresheets, then type in scores and player stats.',
+  },
   { way: 'app', name: 'Another app', icon: 'app', about: 'Any app that exports QBJ.' },
 ];
 
@@ -224,11 +229,12 @@ function OnPaper({ room }: { room: RoomCard }) {
   return (
     <ol className="how">
       <li>
-        Press <b>Print scoresheets</b> above. {room.name} gets {count(games, 'game')} and one blank sheet.
+        Press <b>Scoresheets</b> above. {room.name} gets {count(games, 'game')} and one blank sheet.
       </li>
       <li>The scorekeeper writes down each tossup and bonus, then brings you the sheet.</li>
       <li>
-        On the <b>Run</b> screen, choose {room.name}’s game and type in the final score.
+        On the <b>Run</b> screen, choose {room.name}’s game and type in the final score. For player stats,
+        press <b>Add players and bonuses</b>.
       </li>
     </ol>
   );

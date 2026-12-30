@@ -4,7 +4,7 @@
 //! director lets them in.
 
 use axum::extract::State;
-use axum::response::Html;
+use axum::response::{Html, Redirect};
 use axum::routing::get;
 use axum::Router;
 use tokio::sync::mpsc::UnboundedSender;
@@ -26,6 +26,8 @@ pub async fn serve(options: &Options, core: UnboundedSender<Msg>) -> std::io::Re
     let state = Lan { core, scorer_url: options.scorer_url.clone(), has_copy: options.scorer_dir.is_some() };
     let mut app = Router::new().route("/", get(page)).with_state(state);
     if let Some(dir) = &options.scorer_dir {
+        // The address a room types has no slash at the end. `ServeDir` would add one but lose `/scorer`.
+        app = app.route("/scorer/join", get(|| async { Redirect::temporary("/scorer/join/") }));
         app = app.nest_service("/scorer", tower_http::services::ServeDir::new(dir));
     }
     Ok(tokio::spawn(async move {

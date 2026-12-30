@@ -1236,6 +1236,32 @@ async fn a_start_that_fails_lets_go_of_its_ports() {
     session.close().await;
 }
 
+#[tokio::test]
+async fn the_address_a_room_types_opens_the_join_page() {
+    use qb_hub::session::{Options, Ports, Session};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let dir = tempfile::tempdir().unwrap();
+    let scorer = dir.path().join("scorer");
+    std::fs::create_dir_all(scorer.join("join")).unwrap();
+    std::fs::write(scorer.join("join/index.html"), "join here").unwrap();
+    let free = std::net::TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
+    let ports = Ports::from(free);
+    let lan = ports.lan;
+    let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: Some(scorer), mailbox_url: None };
+    let session = Session::open(&dir.path().join("Day.qbst"), &options).await.map_err(|e| e.to_string()).unwrap();
+    let ask = async |path: &str| {
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", lan)).await.unwrap();
+        stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        answer
+    };
+    let moved = ask("/scorer/join").await;
+    assert!(moved.to_lowercase().contains("location: /scorer/join/\r\n"), "{moved}");
+    assert!(ask("/scorer/join/").await.ends_with("join here"));
+    session.close().await;
+}
+
 #[test]
 fn handing_over_does_not_let_a_device_score_another_rooms_game() {
     let dir = tempfile::tempdir().unwrap();
