@@ -14,7 +14,7 @@ interface Props {
 export function DeskCards({ view, rooms, setup }: { view: RoomsView; rooms: RoomCard[]; setup: SetupView }) {
   const asked = Object.values(view.send).some(Boolean);
   return (
-    <Paper>
+    <Paper title={`${view.name} - Desk cards`}>
       {rooms.map((r) => (
         <article key={r.id} className="desk-card">
           <header>
@@ -50,7 +50,7 @@ export function DeskCards({ view, rooms, setup }: { view: RoomsView; rooms: Room
 export function DoorSigns({ rooms, setup }: Props) {
   const line = [rooms.name, longDate(setup.details.date)].filter(Boolean).join(' · ');
   return (
-    <Paper>
+    <Paper title={`${rooms.name} - Door signs`}>
       {rooms.rooms.map((r) => (
         <article key={r.id} className="door-sign">
           <h1>{r.name}</h1>

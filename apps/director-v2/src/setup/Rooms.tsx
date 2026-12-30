@@ -163,7 +163,7 @@ export function Rooms({
       {printing === 'desk' && <DeskCards view={view} rooms={using('qbsheet')} setup={setup} />}
       {printing === 'door' && <DoorSigns rooms={view} setup={setup} />}
       {printing === 'sheets' && (
-        <Paper>
+        <Paper title={`${view.name} - Scoresheets`}>
           <ScoreSheets rooms={using('paper')} />
         </Paper>
       )}

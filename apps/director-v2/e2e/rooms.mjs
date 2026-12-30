@@ -53,6 +53,8 @@ try {
   await shot(director, 'rooms-cannot-connect');
   const cards = await printed('desk-cards');
   assert.equal(cards, 4);
+  // A saved PDF takes the page's name.
+  assert.equal(await director.title(), 'Four Rooms - Desk cards');
   say('QBSheet is already chosen, and each room prints one desk card');
 
   await director.getByLabel('Keeps score with').selectOption('paper');
@@ -63,6 +65,7 @@ try {
   await button('Desk cards').click();
   assert.equal(await printed('desk-cards-three'), 3, 'a room on paper has no desk card');
   await button('Scoresheets').click();
+  assert.equal(await director.title(), 'Four Rooms - Scoresheets');
   assert.equal(await printed('scoresheets'), 8, 'seven rounds and a blank one');
   say('one room is on paper: it prints a sheet for every game, each on one page');
 

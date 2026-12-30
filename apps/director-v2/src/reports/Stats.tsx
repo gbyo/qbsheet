@@ -75,7 +75,7 @@ export function Stats({ day }: { day: RunView }) {
           <shown.Page view={view} />
         </Going.Provider>
       </div>
-      <Paper wide={!shown.upright}>
+      <Paper title={`${view.name} - ${shown.title}`} wide={!shown.upright}>
         <Letterhead name={view.name} details={[longDate(date), place, question_set, asOf(day)]}>
           {shown.title}
         </Letterhead>

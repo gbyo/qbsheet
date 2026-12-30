@@ -11,6 +11,7 @@ export function SchedulePaper({ view }: { view: SetupView }) {
   const packets = schedule.some((s) => s.packet);
   const stages = new Set(schedule.map((s) => s.stage)).size > 1;
   const across = 1 + used.length + Number(byes);
+  const title = `${view.name} - Schedule`;
   const head = (
     <Letterhead name={view.name} details={[longDate(details.date), details.place]}>
       Schedule
@@ -20,7 +21,7 @@ export function SchedulePaper({ view }: { view: SetupView }) {
 
   if (used.length > 7) {
     return (
-      <Paper>
+      <Paper title={title}>
         {head}
         {schedule.map((s, i) => (
           <Fragment key={s.round}>
@@ -48,7 +49,7 @@ export function SchedulePaper({ view }: { view: SetupView }) {
     );
   }
   return (
-    <Paper wide>
+    <Paper title={title} wide>
       {head}
       <table className="paper-table schedule-paper">
         <thead>
