@@ -30,3 +30,13 @@ export function joinPage(link: string): string {
   const { host, pathname } = new URL(link);
   return `${host}${pathname.replace(/[^/]*$/, '')}join`;
 }
+
+/** "10:30 AM", or however this computer writes a time, from minutes after midnight. */
+export const clock = (minutes: number) =>
+  new Date(2000, 0, 1, 0, minutes).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+/** "45 minutes", "1 hour", "2 hours 10 minutes" */
+export const lasting = (minutes: number) => {
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  return [h && count(h, 'hour'), (m || !h) && count(m, 'minute')].filter(Boolean).join(' ');
+};

@@ -8,7 +8,7 @@ export {
   type LinkState,
   type LinkStatus,
 } from './link';
-export { Outbox } from './outbox';
+export { Outbox, type Call } from './outbox';
 export { openAny, type Pipe, type RouteName } from './routes';
 export { type WhileAway } from './mailbox';
 export { askToJoin, JoinError, readCode, type NotJoined } from './join';

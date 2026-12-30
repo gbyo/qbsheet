@@ -3,6 +3,7 @@ import { Against } from './Individuals';
 import {
   answers,
   column,
+  extras,
   Figures,
   half,
   Heads,
@@ -40,7 +41,12 @@ export function TeamDetail({ view }: { view: ReportView }) {
     ...(rules.bouncebacks
       ? [column<Line>('BBPts', 'Bounceback points', (l) => whole(l.side.bounceback_points))]
       : []),
-    ...(rules.lightning ? [column<Line>('Ltg', 'Lightning points', (l) => whole(l.side.lightning))] : []),
+    ...extras<Line>(
+      view,
+      'points',
+      (l) => whole(l.side.lightning),
+      (l, i) => whole(l.side.parts[i] ?? 0),
+    ),
   ];
   const n = rules.tossups;
   const people = [

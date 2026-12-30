@@ -14,11 +14,14 @@ export function GameSheet({
   game,
   round,
   onRoom,
+  onPacket,
   onClose,
 }: {
   game: RunGame;
   round: RoundView;
   onRoom: (room: number) => void;
+  /** Change what this game reads. */
+  onPacket: () => void;
   onClose: () => void;
 }) {
   const { go } = useGo();
@@ -147,6 +150,12 @@ export function GameSheet({
             </select>
           </label>
         )}
+        <p className="muted">
+          {(game.packet ?? round.packet) ? `Packet: ${game.packet ?? round.packet}.` : 'No packet named.'}{' '}
+          <button type="button" className="link" onClick={onPacket}>
+            {settled ? 'It read a different packet' : 'Change the packet'}
+          </button>
+        </p>
         {moved && (game.state === 'playing' || game.state === 'no-contact') && (
           <p className="muted">
             This game has started. The device in {game.room_name} keeps its score until the game ends.

@@ -43,6 +43,22 @@ pub struct LiveDevice {
     pub number: Option<String>,
 }
 
+/// A room that asked for the director.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct LiveCall {
+    pub room: RoomId,
+    /// What the scorekeeper chose, such as "A player is missing".
+    pub reason: String,
+    /// It is about the packet, so Director can offer to change it.
+    pub packet: bool,
+    pub game: Option<GameId>,
+    /// Milliseconds since 1970.
+    pub at: i64,
+    /// Somebody told the room that they are on the way.
+    pub coming: bool,
+}
+
 /// What the hub knows about rooms right now. None of it is saved in the tournament.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -51,6 +67,12 @@ pub struct Live {
     pub devices: Vec<LiveDevice>,
     /// Things a room sent that could not be placed, in plain words.
     pub notices: Vec<String>,
+    /// Oldest first.
+    #[serde(default)]
+    pub calls: Vec<LiveCall>,
+    /// When each round was started, in milliseconds since 1970.
+    #[serde(default)]
+    pub began: BTreeMap<u32, i64>,
 }
 
 fn team_name(t: &Tournament, id: TeamId) -> String {

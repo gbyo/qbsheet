@@ -73,6 +73,10 @@ pub enum FromScorer {
     Copy { game: u32 },
     /// Another device's result, read from the codes on its screen. The text is as that device would copy it.
     Hand { text: String },
+    /// Ask the director to come. `at` is when the scorekeeper pressed it, and names the call.
+    Call { reason: String, #[serde(default)] packet: bool, game: Option<u32>, at: i64 },
+    /// The room does not need the director any more.
+    CallOff,
     Ping,
 }
 
@@ -146,6 +150,23 @@ pub struct RoomState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "types", ts(optional))]
     pub send: Option<SendTo>,
+    /// This Director shows calls from rooms, so the button can be offered.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "types", ts(optional, as = "Option<bool>"))]
+    pub calls: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub call: Option<RoomCalling>,
+}
+
+/// A call for the director that has reached Director.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoomCalling {
+    pub reason: String,
+    pub at: i64,
+    /// Somebody is on the way.
+    pub coming: bool,
 }
 
 /// What the director asks scorekeepers to do with a result, besides leaving QBSheet to send it.
@@ -207,6 +228,70 @@ pub struct RoomRules {
     pub lightning: bool,
     pub players: u32,
     pub timed: bool,
+    /// Stop for halftime halfway through the tossups.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "types", ts(optional, as = "Option<bool>"))]
+    pub halves: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub half_minutes: Option<u32>,
+    /// How many each team may call in a game.
+    #[serde(default, skip_serializing_if = "none")]
+    #[cfg_attr(feature = "types", ts(optional, as = "Option<u32>"))]
+    pub timeouts: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub timeout_seconds: Option<u32>,
+    /// Players may only change at a break, in a timeout or before overtime.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "types", ts(optional, as = "Option<bool>"))]
+    pub subs_at_breaks: bool,
+    /// The parts of a game, in order. Empty for an ordinary game of tossups.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "types", ts(optional, as = "Option<Vec<RoomPart>>"))]
+    pub parts: Vec<RoomPart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub overtime_first_to: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub ends_above: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub bonus_limit: Option<u32>,
+}
+
+fn none(n: &u32) -> bool {
+    *n == 0
+}
+
+/// The same fields as the engine's `Part`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum RoomPart {
+    Tossups {
+        count: u32,
+        bonuses: bool,
+        /// The break after it. Empty to go straight on.
+        then: String,
+    },
+    /// Questions for one team at a time.
+    Turns {
+        name: String,
+        /// Turns for each team.
+        each: u32,
+        /// Answers in one turn.
+        answers: u32,
+        /// Points for each answer.
+        points: i32,
+        /// The other team may answer what the first one missed.
+        rebound: bool,
+        /// Extra points for a whole turn right.
+        sweep: i32,
+        seconds: Option<u32>,
+        then: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -244,6 +329,10 @@ pub struct RoomGame {
     pub points: Option<[i32; 2]>,
     /// Some device has scored at least one tossup of it.
     pub begun: bool,
+    /// When its round is planned to start, in minutes after midnight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub planned: Option<u32>,
     /// The rules it began with, when the tournament's have changed since.
     pub rules: Option<RoomRules>,
 }

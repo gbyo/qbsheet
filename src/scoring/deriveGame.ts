@@ -34,6 +34,14 @@ import {
   ScoreEvent,
   usesTossupOpportunity,
 } from './ScoreEvents';
+import {
+  planPosition,
+  tossupHasBonus,
+  turnPartsDone,
+  turnPoints,
+  turnProblem,
+  type ITurnsPart,
+} from './GamePlan';
 import { extraOvertimeTossups, extraRegulationTossups } from './ProcedureExceptions';
 
 /** One team as the game began. */
@@ -62,6 +70,16 @@ export type ScoringPhase =
   | { kind: 'lineup'; teams: LeftOrRight[] }
   | { kind: 'tossup'; questionNumber: number; period: GamePeriod; eligibleTeams: LeftOrRight[] }
   | { kind: 'bonus'; questionNumber: number; period: GamePeriod; team: LeftOrRight }
+  | {
+      kind: 'turn';
+      /** Position in the plan's parts. */
+      part: number;
+      turn: number;
+      /** Whose turn it is. Nobody knows before the first turn of a part. */
+      team?: LeftOrRight;
+      /** The tossup that comes next. */
+      questionNumber: number;
+    }
   | { kind: 'score-check'; afterQuestion: number }
   | { kind: 'checkpoint'; checkpoint: 'overtime' | 'sudden-death'; afterQuestion: number }
   | { kind: 'timeout'; questionNumber: number; team: LeftOrRight }
@@ -139,6 +157,8 @@ export interface IDerivedTeam {
   bonusPoints: number;
   bonusBouncebackPoints: number;
   lightningPoints: number;
+  /** The same points for each part that is not tossups. Parts with the same name are together. */
+  parts: { name: string; points: number }[];
   adjustmentPoints: number;
   /** Tossups this team converted and therefore heard a bonus on, per `MatchTeam.getBonusesHeard`. */
   bonusesHeard: number;
@@ -147,6 +167,21 @@ export interface IDerivedTeam {
   forfeited: boolean;
   /** Overtime buzz counts by answer-type index, which is all the Match model keeps. */
   overtimeBuzzes: Map<number, number>;
+}
+
+/** One team's turn in a part that is not tossups. */
+export interface IDerivedTurn {
+  eventId: string;
+  /** Position in the plan's parts. */
+  part: number;
+  turn: number;
+  name: string;
+  team: LeftOrRight;
+  right: number;
+  rebound: number;
+  points: Record<LeftOrRight, number>;
+  /** The tossup that comes after it. */
+  questionNumber: number;
 }
 
 /** A protest as the room and tournament control both need to see it. */
@@ -185,6 +220,10 @@ export interface IDerivedGame {
   left: IDerivedTeam;
   right: IDerivedTeam;
   questions: IDerivedQuestion[];
+  /** In the order they were played. */
+  turns: IDerivedTurn[];
+  /** Parts of questions for one team that have finished since the last tossup. */
+  turnPartsDone: number;
   phase: ScoringPhase;
   /** Cycles that were actually read, including overtime. Becomes `Match.tossupsRead`. */
   tossupsRead: number;
@@ -304,11 +343,13 @@ export function bonusFollows(
   format: IScorekeeperFormat,
   answerType: IScorekeeperAnswerType,
   period: GamePeriod,
+  questionNumber: number,
 ): boolean {
   if (!format.bonus.enabled) return false;
   if (!answerType.awardsBonus) return false;
-  if (period === 'overtime' && !format.overtime.includesBonuses) return false;
-  return true;
+  return period === 'overtime'
+    ? format.overtime.includesBonuses
+    : tossupHasBonus(format.plan, questionNumber);
 }
 
 /** Whether the effective replacement history has started this tossup. Legacy markers still count. */
@@ -400,6 +441,7 @@ export default function deriveGame(
       bonusPoints: 0,
       bonusBouncebackPoints: 0,
       lightningPoints: 0,
+      parts: [],
       adjustmentPoints: 0,
       bonusesHeard: 0,
       players: setup.left.players.map(emptyPlayer),
@@ -414,6 +456,7 @@ export default function deriveGame(
       bonusPoints: 0,
       bonusBouncebackPoints: 0,
       lightningPoints: 0,
+      parts: [],
       adjustmentPoints: 0,
       bonusesHeard: 0,
       players: setup.right.players.map(emptyPlayer),
@@ -451,6 +494,8 @@ export default function deriveGame(
   /** Lightning and adjustments by the cycle they were recorded at, for the running score. */
   const lightningAt: { questionNumber: number; team: LeftOrRight; points: number }[] = [];
   const adjustmentAt: { questionNumber: number; team: LeftOrRight; points: number }[] = [];
+  const turns: IDerivedTurn[] = [];
+  const turnsScored = new Set<string>();
   const replacedCycles = new Set<number>();
   let awaitingScoreCheck = false;
   let endedEarly: IDerivedGame['endedEarly'];
@@ -485,6 +530,37 @@ export default function deriveGame(
       // correction of the first rather than something to add to it.
       lightningByTeam.set(event.team, event.points);
       lightningAt.push({ questionNumber: event.questionNumber, team: event.team, points: event.points });
+      continue;
+    }
+    if (event.type === 'part-turn') {
+      const part = format.plan?.parts[event.part];
+      const scored = `${event.part}:${event.turn}`;
+      if (
+        part?.kind !== 'turns' ||
+        event.turn >= part.each * 2 ||
+        turnsScored.has(scored) ||
+        turnProblem(part, event.right, event.rebound)
+      ) {
+        integrityProblems.push({
+          eventId: event.id,
+          questionNumber: event.questionNumber,
+          message: `A turn before Tossup ${event.questionNumber} cannot be counted. Remove it, then score it again.`,
+        });
+        continue;
+      }
+      turnsScored.add(scored);
+      const [own, other] = turnPoints(part, event.right, event.rebound);
+      turns.push({
+        eventId: event.id,
+        part: event.part,
+        turn: event.turn,
+        name: part.name,
+        team: event.team,
+        right: event.right,
+        rebound: event.rebound ?? 0,
+        points: { left: event.team === 'left' ? own : other, right: event.team === 'left' ? other : own },
+        questionNumber: event.questionNumber,
+      });
       continue;
     }
     if (event.type === 'forfeit') {
@@ -580,12 +656,14 @@ export default function deriveGame(
     eventsByCycle.set(event.questionNumber, list);
   }
 
-  const boundary = periodBoundary(format, events);
+  let boundary = periodBoundary(format, events);
   const orderedCycles = Array.from(cycleNumbers).sort((a, b) => a - b);
-  // Old recovery payloads have no explicit checkpoint events. Once they contain an OT question,
-  // infer that the first checkpoint was already crossed so loading them does not strand the game.
-  const overtimeStarted =
-    overtimeStartedByEvent || orderedCycles.some((questionNumber) => questionNumber > boundary);
+  turns.sort((a, b) => a.part - b.part || a.turn - b.turn);
+  /** The game ended before its last tossup, by points or by bonuses. */
+  let cut = false;
+  let bonusesRead = 0;
+  const passed = (score: Record<LeftOrRight, number>) =>
+    format.plan?.endsAbove !== undefined && Math.max(score.left, score.right) > format.plan.endsAbove;
 
   const questions: IDerivedQuestion[] = [];
   let overtimeCyclesPlayed = 0;
@@ -692,7 +770,7 @@ export default function deriveGame(
     const resolved = dead || !!converted || spent.size === 2;
 
     const bonusEvent = cycleEvents.find((event): event is IBonusEvent => event.type === 'bonus');
-    const bonusExpected = !!converted && bonusFollows(format, converted.answerType, period);
+    const bonusExpected = !!converted && bonusFollows(format, converted.answerType, period, questionNumber);
     const awaitingBonus = bonusExpected && !bonusEvent;
 
     // Tossups heard. Every active player on both teams heard a tossup that was read, whoever got it.
@@ -755,6 +833,19 @@ export default function deriveGame(
         (entry) => entry.team === side && entry.questionNumber <= questionNumber,
       );
       if (applicable.length > 0) scoreAfter[side] += applicable[applicable.length - 1].points;
+      for (const turn of turns)
+        if (turn.questionNumber <= questionNumber) scoreAfter[side] += turn.points[side];
+    }
+
+    if (period === 'regulation' && resolved && !awaitingBonus) {
+      if (bonusExpected) bonusesRead += 1;
+      if (
+        passed(scoreAfter) ||
+        (format.plan?.bonusLimit !== undefined && bonusesRead >= format.plan.bonusLimit)
+      ) {
+        boundary = questionNumber;
+        cut = true;
+      }
     }
 
     questions.push({
@@ -777,7 +868,24 @@ export default function deriveGame(
     });
   }
 
+  // Old recovery payloads have no explicit checkpoint events. Once they contain an OT question,
+  // infer that the first checkpoint was already crossed so loading them does not strand the game.
+  const overtimeStarted =
+    overtimeStartedByEvent || questions.some((question) => question.period === 'overtime');
+
   for (const [side, points] of lightningByTeam) teams[side].lightningPoints = points;
+  for (const side of ['left', 'right'] as LeftOrRight[]) {
+    const { parts } = teams[side];
+    for (const part of format.plan?.parts ?? []) {
+      if (part.kind === 'turns' && !parts.some((entry) => entry.name === part.name))
+        parts.push({ name: part.name, points: 0 });
+    }
+    for (const turn of turns) {
+      const entry = parts.find((candidate) => candidate.name === turn.name);
+      if (entry) entry.points += turn.points[side];
+      teams[side].lightningPoints += turn.points[side];
+    }
+  }
 
   for (const side of ['left', 'right'] as LeftOrRight[]) {
     const team = teams[side];
@@ -806,10 +914,23 @@ export default function deriveGame(
    * histories recorded before that field existed and their fallback can name a tossup nobody played.
    */
   const extraRegulation = extraRegulationTossups(events);
+  const missingTurn = (part: number): number | undefined => {
+    const count = (format.plan!.parts[part] as ITurnsPart).each * 2;
+    for (let turn = 0; turn < count; turn += 1) if (!turnsScored.has(`${part}:${turn}`)) return turn;
+    return undefined;
+  };
+  if (!cut && !overtimeStarted && passed({ left: teams.left.points, right: teams.right.points })) {
+    boundary = regulationCyclesPlayed;
+    cut = true;
+  }
+  const position = cut
+    ? { kind: 'done' as const }
+    : planPosition(format.plan, regulationCyclesPlayed, missingTurn);
   const regulationComplete = format.regulation.timed
-    ? events.some((event) => event.type === 'end-regulation') &&
-      (extraRegulation === 0 || (questions.at(-1)?.questionNumber ?? 0) >= boundary)
-    : regulationCyclesPlayed >= boundary;
+    ? cut ||
+      (events.some((event) => event.type === 'end-regulation') &&
+        (extraRegulation === 0 || (questions.at(-1)?.questionNumber ?? 0) >= boundary))
+    : regulationCyclesPlayed >= boundary && position.kind === 'done';
 
   const needsStartingLineup = teamsNeedingStartingLineup(format, setup, events);
 
@@ -817,10 +938,39 @@ export default function deriveGame(
   const overtimeMinimumQuestionCount =
     Math.max(1, format.overtime.minimumQuestionCount) + extraOvertimeTossups(events);
 
+  const firstTo = format.plan?.overtimeFirstTo;
   const suddenDeathStarted =
-    suddenDeathStartedByEvent || (overtimeStarted && overtimeCyclesPlayed > overtimeMinimumQuestionCount);
+    firstTo === undefined &&
+    (suddenDeathStartedByEvent || (overtimeStarted && overtimeCyclesPlayed > overtimeMinimumQuestionCount));
+
+  let turnNext: Extract<ScoringPhase, { kind: 'turn' }> | undefined;
+  if (position.kind === 'turns') {
+    // The teams take turns, so any turn of the part says whose this one is.
+    const known = turns.find((turn) => turn.part === position.part);
+    const same = known && known.turn % 2 === position.turn % 2;
+    const team = known && (same ? known.team : otherTeam(known.team));
+    turnNext = {
+      kind: 'turn',
+      part: position.part,
+      turn: position.turn,
+      ...(team ? { team } : {}),
+      questionNumber: (questions.at(-1)?.questionNumber ?? 0) + 1,
+    };
+  }
 
   const phase = derivePhase({
+    turnNext,
+    overtimeWon:
+      firstTo === undefined
+        ? undefined
+        : (['left', 'right'] as LeftOrRight[]).some(
+            (side) =>
+              questions.filter(
+                (question) =>
+                  question.period === 'overtime' &&
+                  question.buzzes.some((buzz) => buzz.team === side && buzz.answerType.value > 0),
+              ).length >= firstTo,
+          ),
     questions,
     teams,
     boundary,
@@ -844,10 +994,15 @@ export default function deriveGame(
    * question already, so it is not asked again.
    */
   const lastRegulationQuestion = questions.filter((question) => question.period === 'regulation').at(-1);
+  const lead = (side: LeftOrRight) =>
+    (lastRegulationQuestion?.scoreAfter[side] ?? 0) +
+    turns
+      .filter((turn) => turn.questionNumber > (lastRegulationQuestion?.questionNumber ?? 0))
+      .reduce((sum, turn) => sum + turn.points[side], 0);
   const overtimeUnnecessary =
     overtimeTossupsRead > 0 &&
     lastRegulationQuestion !== undefined &&
-    lastRegulationQuestion.scoreAfter.left !== lastRegulationQuestion.scoreAfter.right &&
+    lead('left') !== lead('right') &&
     extraOvertimeTossups(events) === 0;
 
   // A lineup selected for the upcoming tossup should be visible immediately without inventing that
@@ -864,6 +1019,8 @@ export default function deriveGame(
     left: teams.left,
     right: teams.right,
     questions,
+    turns,
+    turnPartsDone: format.plan ? turnPartsDone(format.plan, regulationCyclesPlayed, missingTurn) : 0,
     phase,
     tossupsRead,
     overtimeTossupsRead,
@@ -946,6 +1103,10 @@ export function playingNow(game: IDerivedGame, team: LeftOrRight): readonly stri
  * a reason to keep playing once regulation is actually over.
  */
 function derivePhase(input: {
+  /** The game is at a part that is not tossups. */
+  turnNext?: Extract<ScoringPhase, { kind: 'turn' }>;
+  /** With overtime to a number of correct tossups, whether a team has them. */
+  overtimeWon?: boolean;
   questions: IDerivedQuestion[];
   teams: Record<LeftOrRight, IDerivedTeam>;
   boundary: number;
@@ -1030,6 +1191,7 @@ function derivePhase(input: {
   const tied = teams.left.points === teams.right.points;
 
   if (!regulationComplete) {
+    if (input.turnNext) return input.turnNext;
     return {
       kind: 'tossup',
       questionNumber: nextQuestion,
@@ -1044,6 +1206,16 @@ function derivePhase(input: {
       kind: 'checkpoint',
       checkpoint: 'overtime',
       afterQuestion: questions.at(-1)?.questionNumber ?? 0,
+    };
+  }
+
+  if (input.overtimeWon !== undefined) {
+    if (input.overtimeWon && !tied) return { kind: 'complete', reason: 'overtime' };
+    return {
+      kind: 'tossup',
+      questionNumber: nextQuestion,
+      period: 'overtime',
+      eligibleTeams: ['left', 'right'],
     };
   }
 

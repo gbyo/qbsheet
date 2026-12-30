@@ -15,9 +15,10 @@ import QrScannerDialog from '../app/QrScannerDialog';
 import { parseScannedQbsheetCode, readScannedQbsheetCode } from '../app/ScannedQbsheetCode';
 import ControlIcon from '../scorer/ControlIcon';
 import AfterGame from './AfterGame';
+import GetDirectorDialog, { callWords, canCall } from './GetDirectorDialog';
 import LeaveRoomDialog from './LeaveRoomDialog';
 import NextGame from './NextGame';
-import { directorGameOf } from './directorGame';
+import { clockTime, directorGameOf } from './directorGame';
 import LinkNotice from './LinkNotice';
 import RoomGameList, { type GameRow } from './RoomGameList';
 import RoomStatus from './RoomStatus';
@@ -67,6 +68,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   const [leaving, setLeaving] = useState(false);
   /** Reading another room's result from its screen, for a room that has no connection. */
   const [helping, setHelping] = useState(false);
+  const [asking, setAsking] = useState(false);
   /** The finished game the scorekeeper has moved on from. */
   const [passed, setPassed] = useState(remembered);
   const { now, later, again, done, moved, mine } = roomGames(
@@ -140,7 +142,11 @@ export default function DirectorRoom(props: DirectorRoomProps) {
     key: String(g.id),
     round: g.tiebreaker ? 'Tiebreaker' : `Round ${g.round}`,
     teams: [g.teams[0].name, g.teams[1].name],
-    note: mine.has(g.id) ? 'Started on this device' : undefined,
+    note: mine.has(g.id)
+      ? 'Started on this device'
+      : g.planned !== undefined
+        ? `Starts at ${clockTime(g.planned)}`
+        : undefined,
     actions: [
       {
         label: 'Score this round now',
@@ -194,6 +200,19 @@ export default function DirectorRoom(props: DirectorRoomProps) {
         <p className="room-notice" role="status">
           {notice}
         </p>
+      )}
+
+      {state.call && (
+        <div className="room-card room-call">
+          <ControlIcon name="message" />
+          <p role="status">
+            <strong>{callWords(state.call, state.room, state.status === 'connected')}</strong>
+            {state.call.reason}
+          </p>
+          <button type="button" className="shell-button" onClick={() => setAsking(true)}>
+            Change
+          </button>
+        </div>
       )}
 
       {room.news && <LinkNotice news={room.news} state={state} onSettle={room.settle} />}
@@ -255,6 +274,12 @@ export default function DirectorRoom(props: DirectorRoomProps) {
       {/* Right after a game there is one way on. These come back on the next screen. */}
       {!after && (
         <footer>
+          {canCall(state) && !state.call && (
+            <button type="button" className="shell-button shell-button-quiet" onClick={() => setAsking(true)}>
+              <ControlIcon name="message" />
+              Get the director
+            </button>
+          )}
           <button type="button" className="shell-button shell-button-quiet" onClick={onOther}>
             <ControlIcon name="play" />
             Score a different game
@@ -294,6 +319,14 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           }}
           onLeave={onLeave}
           onClose={() => setLeaving(false)}
+        />
+      )}
+      {asking && link && (
+        <GetDirectorDialog
+          state={state}
+          onCall={(reason, packet) => void link.call(reason, { packet, game: now?.id ?? null })}
+          onCallOff={() => void link.callOff()}
+          onClose={() => setAsking(false)}
         />
       )}
       {helping && link && <ScanResultDialog link={link} onClose={() => setHelping(false)} />}

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use qb_engine::view::Live;
 use qb_engine::{Game, HoldReason, RoomId, Rules, Tournament};
 use qb_link::routes::mailbox::MailboxStatus;
-use qb_link::proto::{RoomGame, RoomGameState, RoomRules, RoomState, RoomTeam, SendTo};
+use qb_link::proto::{RoomCalling, RoomGame, RoomGameState, RoomRules, RoomState, RoomTeam, SendTo};
 use serde::{Deserialize, Serialize};
 
 use crate::live::LiveView;
@@ -42,32 +42,22 @@ impl Ways {
     }
 }
 
+/// The two are the same fields, so a rule added to both needs nothing here.
+pub fn wire_rules(r: &Rules) -> RoomRules {
+    serde_json::to_value(r).and_then(serde_json::from_value).expect("the engine's rules are a room's rules")
+}
+pub fn engine_rules(r: &RoomRules) -> Rules {
+    serde_json::to_value(r).and_then(serde_json::from_value).expect("a room's rules are the engine's rules")
+}
+
 /// The room's whole day as far as it is known, so it can keep going if it loses contact.
 pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomState {
     let mut games: Vec<&Game> = t.games.iter().filter(|g| g.room == Some(room)).collect();
     games.sort_by_key(|g| (g.round, g.tiebreaker));
-    let rules = |r: &Rules| RoomRules {
-        tossups: r.tossups,
-        tossup: r.tossup,
-        power: r.power,
-        super_power: r.super_power,
-        more: r.more.clone(),
-        neg: r.neg,
-        bonuses: r.bonuses,
-        bouncebacks: r.bouncebacks,
-        bonus_parts: r.bonus_parts,
-        bonus_part: r.bonus_part,
-        bonus_total: r.bonus_total,
-        overtime: r.overtime,
-        overtime_bonuses: r.overtime_bonuses,
-        lightning: r.lightning,
-        players: r.players,
-        timed: r.timed,
-    };
     RoomState {
         tournament: t.name.clone(),
         room: t.room(room).map_or(String::new(), |r| r.name.clone()),
-        rules: rules(&t.rules),
+        rules: wire_rules(&t.rules),
         games: games
             .into_iter()
             .filter_map(|g| {
@@ -98,16 +88,22 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
                 Some(RoomGame {
                     id: g.id,
                     round: g.round,
-                    packet: t.packet(g.round).filter(|_| !g.tiebreaker).map(str::to_string),
+                    packet: t
+                        .packet_for(g)
+                        .filter(|_| !g.tiebreaker || t.read.get(&g.id).is_some_and(|r| r.packet.is_some()))
+                        .map(str::to_string),
                     tiebreaker: g.tiebreaker,
                     teams: [team(0)?, team(1)?],
                     state,
                     points: result.map(|r| r.points),
                     begun: live.games.get(&g.id).is_some_and(|l| l.question > 0),
-                    rules: t.begun.get(&g.id).filter(|b| b.rules != t.rules).map(|b| rules(&b.rules)),
+                    planned: t.planned(g.round).filter(|_| !g.tiebreaker),
+                    rules: t.begun.get(&g.id).filter(|b| b.rules != t.rules).map(|b| wire_rules(&b.rules)),
                 })
             })
             .collect(),
+        calls: true,
+        call: live.calls.iter().find(|c| c.room == room).map(|c| RoomCalling { reason: c.reason.clone(), at: c.at, coming: c.coming }),
         send: (*send != SendTo::default()).then(|| send.clone()),
     }
 }
@@ -175,4 +171,41 @@ pub struct RoomDevice {
     pub waiting: bool,
     /// See [`qb_engine::view::LiveDevice::number`].
     pub number: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use qb_engine::Part;
+
+    #[test]
+    fn every_rule_reaches_a_room_and_comes_back() {
+        let turns = Part::Turns {
+            name: "Directed".into(),
+            each: 10,
+            answers: 1,
+            points: 10,
+            rebound: true,
+            sweep: 20,
+            seconds: Some(5),
+            then: "Halftime".into(),
+        };
+        let rules = Rules {
+            super_power: Some(20),
+            more: vec![2],
+            bonus_total: Some(40),
+            halves: true,
+            half_minutes: Some(9),
+            timeouts: 1,
+            timeout_seconds: Some(30),
+            subs_at_breaks: true,
+            parts: vec![Part::Tossups { count: 15, bonuses: false, then: String::new() }, turns],
+            overtime_first_to: Some(2),
+            ends_above: Some(500),
+            bonus_limit: Some(20),
+            ..Rules::default()
+        };
+        assert_eq!(engine_rules(&wire_rules(&rules)), rules);
+        assert_eq!(engine_rules(&wire_rules(&Rules::default())), Rules::default());
+    }
 }

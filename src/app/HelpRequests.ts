@@ -67,6 +67,8 @@ export type HelpClearResult =
 /** Facts the live room can show about its one active summons. */
 export type ControlRequestState =
   | { kind: 'unavailable'; error?: string }
+  /** The room asks for the director in another way, so nothing is offered here. */
+  | { kind: 'elsewhere' }
   | { kind: 'idle' }
   | { kind: 'sending'; category: HelpRequestCategory; message: string }
   | {

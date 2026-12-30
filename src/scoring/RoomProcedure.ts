@@ -64,6 +64,8 @@ export type SubstitutionPolicy = 'any-boundary' | 'breaks-timeouts-overtime';
 export interface IRoomBreak {
   /** The break falls after this tossup has been played. Whole, at least 1. */
   afterTossup: number;
+  /** It falls after this many of the parts that follow that tossup. See `GamePlan`. */
+  afterTurns?: number;
   /**
    * What the room calls this break — "Halftime", "End of set 1".
    *
@@ -157,6 +159,10 @@ export function roomBreaks(procedure: IRoomProcedure | undefined): IRoomBreak[] 
  * The distinction the rest of the room turns on: a scheduled room stops where the director said and
  * nowhere else, an unscheduled `halves` room stops once wherever the moderator says.
  */
+/** A place in a game as one number, so that places after the same tossup are in order. */
+export const breakPosition = (afterTossup: number, turnPartsDone = 0) => afterTossup + turnPartsDone / 100;
+export const breakAt = (roomBreak: IRoomBreak) => breakPosition(roomBreak.afterTossup, roomBreak.afterTurns);
+
 export function roomBreaksAreScheduled(procedure: IRoomProcedure | undefined): boolean {
   return roomBreaks(procedure).length > 0;
 }
@@ -210,11 +216,12 @@ export function roomBreakUpcoming(
 export function roomBreakDue(
   procedure: IRoomProcedure | undefined,
   breaksTaken: readonly number[],
-  lastPlayedQuestion: number,
+  /** From {@link breakPosition}. */
+  position: number,
   breaksSkipped = 0,
 ): IRoomBreak | undefined {
   const next = roomBreakUpcoming(procedure, breaksTaken, breaksSkipped);
-  return next !== undefined && next.afterTossup <= lastPlayedQuestion ? next : undefined;
+  return next !== undefined && breakAt(next) <= position ? next : undefined;
 }
 
 /**
@@ -226,11 +233,11 @@ export function roomBreakDue(
 export function roomMayBreakNow(
   procedure: IRoomProcedure | undefined,
   breaksTaken: readonly number[],
-  lastPlayedQuestion: number,
+  position: number,
   breaksSkipped = 0,
 ): boolean {
   if (roomBreaksAreScheduled(procedure)) {
-    return roomBreakDue(procedure, breaksTaken, lastPlayedQuestion, breaksSkipped) !== undefined;
+    return roomBreakDue(procedure, breaksTaken, position, breaksSkipped) !== undefined;
   }
   return procedure?.halves === true;
 }
@@ -248,7 +255,7 @@ export function roomBreakLabel(
   if (roomBreak === undefined) return 'Break';
   if (roomBreak.label !== undefined && roomBreak.label !== '') return roomBreak.label;
   const breaks = roomBreaks(procedure);
-  const position = breaks.findIndex((candidate) => candidate.afterTossup === roomBreak.afterTossup);
+  const position = breaks.findIndex((candidate) => breakAt(candidate) === breakAt(roomBreak));
   if (position < 0) return 'Break';
   return breaks.length === 1 ? 'Break' : `Break ${position + 1}`;
 }
@@ -274,7 +281,7 @@ export function roomBreakTaken(
 
 /** `"5, 10 or 15"` — the breaks as a phrase, for a sentence about when the room stops. */
 function breakTossupPhrase(breaks: readonly IRoomBreak[]): string {
-  const numbers = breaks.map((roomBreak) => String(roomBreak.afterTossup));
+  const numbers = [...new Set(breaks.map((roomBreak) => String(roomBreak.afterTossup)))];
   if (numbers.length === 1) return numbers[0];
   return `${numbers.slice(0, -1).join(', ')} or ${numbers[numbers.length - 1]}`;
 }
@@ -322,7 +329,7 @@ export function protestBlocksSuddenDeathTossup(
  */
 export function lineupChangeAllowedAtPhase(
   policy: SubstitutionPolicy,
-  phase: 'lineup' | 'tossup' | 'bonus' | 'score-check' | 'checkpoint' | 'timeout' | 'complete',
+  phase: 'lineup' | 'tossup' | 'bonus' | 'turn' | 'score-check' | 'checkpoint' | 'timeout' | 'complete',
 ): boolean {
   return (
     phase !== 'complete' &&
@@ -371,22 +378,27 @@ function readRoomBreaks(value: unknown): IRoomBreak[] | undefined {
     if (
       typeof afterTossup !== 'number' ||
       !Number.isInteger(afterTossup) ||
-      afterTossup < 1 ||
-      afterTossup > maximumRoomBreakTossup ||
-      byTossup.has(afterTossup)
+      afterTossup > maximumRoomBreakTossup
     ) {
       continue;
     }
+    const turns = raw.afterTurns;
+    const afterTurns =
+      typeof turns === 'number' && Number.isInteger(turns) && turns > 0 && turns < 100 ? turns : 0;
+    // A game can begin with something other than a tossup.
+    if (afterTossup < (afterTurns ? 0 : 1) || byTossup.has(breakPosition(afterTossup, afterTurns))) continue;
     const label =
       typeof raw.label === 'string' && raw.label.trim() !== ''
         ? raw.label.trim().slice(0, maximumRoomBreakLabelLength)
         : undefined;
-    byTossup.set(afterTossup, { afterTossup, ...(label !== undefined ? { label } : {}) });
+    byTossup.set(breakPosition(afterTossup, afterTurns), {
+      afterTossup,
+      ...(afterTurns ? { afterTurns } : {}),
+      ...(label !== undefined ? { label } : {}),
+    });
   }
 
-  const breaks = [...byTossup.values()]
-    .sort((a, b) => a.afterTossup - b.afterTossup)
-    .slice(0, maximumRoomBreaks);
+  const breaks = [...byTossup.values()].sort((a, b) => breakAt(a) - breakAt(b)).slice(0, maximumRoomBreaks);
   return breaks.length > 0 ? breaks : undefined;
 }
 

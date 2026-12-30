@@ -3,13 +3,16 @@ use serde::{Deserialize, Serialize};
 use super::{ordinal, setup::byes, side_names, team_name, Live, LiveDevice};
 use crate::command::Command;
 use crate::model::*;
-use crate::standings::{table, wild_cards, wild_group};
+use crate::packets::Clash;
+use crate::standings::{staying, table, wild_cards, wild_group, Row};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct RunView {
     pub name: String,
     pub day: Vec<DayItem>,
+    /// How long a round is planned to take, in minutes, from one start to the next.
+    pub each: u32,
     /// The round the day has reached, whichever one is on screen.
     pub current: Option<u32>,
     /// The round on screen.
@@ -22,6 +25,10 @@ pub struct RunView {
     pub joining: Vec<Joining>,
     /// Finished games that are not on the schedule.
     pub strays: Vec<Ask>,
+    /// Games whose packet a team has already heard.
+    pub packets: Vec<PacketAsk>,
+    /// Rooms that asked for the director, oldest first.
+    pub calls: Vec<RoomCall>,
     pub notices: Vec<String>,
     pub finished: bool,
 }
@@ -41,8 +48,18 @@ pub enum DayState {
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum DayItem {
-    Round { round: u32, state: DayState, finals: u32, games: u32, needs_you: u32 },
-    Break { name: String, after_round: u32, done: bool },
+    Round {
+        round: u32,
+        state: DayState,
+        finals: u32,
+        games: u32,
+        needs_you: u32,
+        /// Minutes after midnight.
+        planned: Option<u32>,
+        /// When it was started, in milliseconds since 1970.
+        began: Option<i64>,
+    },
+    Break { name: String, after_round: u32, done: bool, minutes: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -92,8 +109,10 @@ pub struct RunGame {
     pub question: Option<u32>,
     /// How many tossups this game has, or `None` when the clock decides.
     pub tossups: Option<u32>,
-    /// Well behind the other rooms, so the next round may have to wait for this one.
-    pub behind: bool,
+    /// Tossups behind the other rooms, when that is enough for the next round to have to wait for this one.
+    pub behind: Option<u32>,
+    /// What it reads, when that is not its round's packet.
+    pub packet: Option<String>,
     /// Only when the device has gone quiet. Milliseconds since 1970.
     pub last_heard: Option<i64>,
     /// A device has joined this room and is connected now.
@@ -124,7 +143,17 @@ pub struct Choice {
 pub enum NextStep {
     /// `open` lists rooms still playing an earlier round, which is fine but worth knowing.
     StartRound { round: u32, after: Option<String>, open: Vec<String> },
-    SettleTie { stage: StageId, group: usize, group_name: String, teams: Vec<TiedTeam>, why: String, last_round: u32 },
+    SettleTie {
+        stage: StageId,
+        group: usize,
+        group_name: String,
+        /// In the order the numbers put them.
+        teams: Vec<TiedTeam>,
+        why: String,
+        last_round: u32,
+        /// The director's order says to play this one off.
+        play: bool,
+    },
     ConfirmBrackets { stage: StageId, name: String, first_round: u32, groups: Vec<BracketGroup> },
 }
 
@@ -166,6 +195,28 @@ pub struct Joining {
     pub room_name: String,
     /// See [`super::LiveDevice::number`].
     pub number: Option<String>,
+}
+
+/// A question about one game's packet, with every answer ready to send.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct PacketAsk {
+    pub game: GameId,
+    pub round: u32,
+    pub room_name: String,
+    pub ask: Ask,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoomCall {
+    pub room: RoomId,
+    pub room_name: String,
+    pub reason: String,
+    /// The game to change the packet of, when that is what it is about.
+    pub packet: Option<GameId>,
+    pub at: i64,
+    pub coming: bool,
 }
 
 fn round_state(t: &Tournament, live: &Live, round: u32) -> DayState {
@@ -217,6 +268,8 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
             finals: games.iter().filter(|g| t.is_settled(g)).count() as u32,
             games: games.len() as u32,
             needs_you,
+            planned: t.planned(round),
+            began: live.began.get(&round).copied().filter(|_| t.started.contains(&round)),
         });
         if needs_you > 0 && Some(round) != shown {
             let what = if needs_you == 1 { "a result".into() } else { format!("{needs_you} results") };
@@ -224,16 +277,19 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
         }
         if let Some(b) = t.breaks.iter().find(|b| b.after_round == round) {
             let done = t.round_done(round) && t.started.iter().any(|r| *r > round);
-            day.push(DayItem::Break { name: b.name.clone(), after_round: round, done });
+            day.push(DayItem::Break { name: b.name.clone(), after_round: round, done, minutes: b.minutes });
         }
     }
-    let finished = last > 0 && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty() && t.strays.is_empty();
+    let next = next_step(t, live);
+    let all_in = last > 0 && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty() && t.strays.is_empty();
+    let finished = all_in && next.is_none();
     RunView {
         name: t.name.clone(),
         day,
+        each: t.times.each,
         current,
         round: shown.map(|r| round_view(t, live, r)),
-        next: next_step(t, live),
+        next,
         elsewhere,
         joining: live
             .devices
@@ -247,6 +303,19 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
             })
             .collect(),
         strays: t.strays.iter().map(|s| ask_stray(t, s)).collect(),
+        packets: t.clashes().iter().filter_map(|c| ask_packet(t, c)).collect(),
+        calls: live
+            .calls
+            .iter()
+            .map(|c| RoomCall {
+                room: c.room,
+                room_name: t.room(c.room).map_or(String::new(), |r| r.name.clone()),
+                reason: c.reason.clone(),
+                packet: c.game.filter(|g| c.packet && t.game(*g).is_some()),
+                at: c.at,
+                coming: c.coming,
+            })
+            .collect(),
         notices: live.notices.clone(),
         finished,
     }
@@ -289,7 +358,7 @@ fn mark_behind(games: &mut [RunGame], tossups: u32) {
     all.sort_unstable();
     let middle = all[all.len() / 2];
     for g in games.iter_mut().filter(|g| matches!(g.state, GameState::Playing | GameState::Waiting)) {
-        g.behind = g.question.unwrap_or(0) + BEHIND <= middle;
+        g.behind = Some(middle.saturating_sub(g.question.unwrap_or(0))).filter(|n| *n >= BEHIND);
     }
 }
 
@@ -344,7 +413,8 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
         forfeit: result.is_some_and(|r| r.outcome != Outcome::Played),
         question: playing.map(|l| l.question).filter(|_| result.is_none()),
         tossups: (!rules.timed).then_some(rules.tossups),
-        behind: false,
+        behind: None,
+        packet: t.packet_for(g).filter(|p| t.packet(g.round) != Some(*p)).map(str::to_string),
         last_heard: device.filter(|d| !d.connected).and_then(|d| d.last_heard),
         device: connected,
         typed: result.is_some_and(|r| r.source == Source::Director),
@@ -475,8 +545,63 @@ pub fn ask_stray(t: &Tournament, s: &Stray) -> Ask {
     }
 }
 
+/// What to do about a game whose packet one of its teams has heard.
+fn ask_packet(t: &Tournament, c: &Clash) -> Option<PacketAsk> {
+    let g = t.game(c.game)?;
+    let old = t.read.get(&g.id).cloned().unwrap_or_default();
+    let set = |reading: Reading| Command::SetReading { game: g.id, reading: Some(reading), force: true };
+    let who = match &c.heard[..] {
+        [(a, x), (b, y)] if x == y => format!("{} and {} both heard {} in round {x}.", team_name(t, *a), team_name(t, *b), c.packet),
+        many => many.iter().map(|(id, r)| format!("{} heard {} in round {r}.", team_name(t, *id), c.packet)).collect::<Vec<_>>().join(" "),
+    };
+    let spares = t.spares_for(g);
+    let mut choices: Vec<Choice> = spares
+        .into_iter()
+        .take(4)
+        .map(|p| Choice { label: format!("Use {p}"), command: set(Reading { packet: Some(p), ..old.clone() }) })
+        .collect();
+    choices.push(Choice { label: format!("Read {} anyway", c.packet), command: set(Reading { agreed: true, ..old }) });
+    let names = side_names(t, g);
+    let what = if g.tiebreaker { "tiebreaker".to_string() } else { format!("round {} game", g.round) };
+    let question = format!("{who} The {what} between {} and {} needs another packet.", names[0], names[1]);
+    let room_name = g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone());
+    Some(PacketAsk { game: g.id, round: g.round, room_name, ask: Ask { question, choices } })
+}
+
+/// Teams still tied for first at the end, when the director wants that played off.
+fn title(t: &Tournament) -> Option<NextStep> {
+    let stage = t.stages.last().filter(|s| t.stage_done(s.id))?;
+    let mut tops = (0..stage.groups.len()).filter(|g| stage.groups[*g].tier == 0);
+    let (Some(g), None) = (tops.next(), tops.next()) else { return None };
+    let rows = table(t, stage.id, g)?;
+    let tied = tied_from(&rows, 0)?;
+    rows[0].play?;
+    Some(settle(t, stage, g, &rows[tied], "They finished with the same record, so nobody has won yet.".into(), true))
+}
+
+/// The rows a person has to order, starting with this one: level by every number, or meant to be played off.
+fn tied_from(rows: &[Row], i: usize) -> Option<std::ops::Range<usize>> {
+    let play = rows[i].play.map(|p| rows[i..].iter().take_while(|r| r.play == Some(p)).count());
+    let level = rows[i].level.then(|| rows[i..].iter().take_while(|r| r.rank == rows[i].rank).count());
+    play.max(level).filter(|n| *n > 1).map(|n| i..i + n)
+}
+
+fn settle(t: &Tournament, stage: &Stage, group: usize, rows: &[Row], why: String, play: bool) -> NextStep {
+    NextStep::SettleTie {
+        stage: stage.id,
+        group,
+        group_name: stage.groups[group].name.clone(),
+        teams: rows.iter().map(|r| TiedTeam { team: r.team, name: team_name(t, r.team) }).collect(),
+        why,
+        last_round: stage.rounds.1,
+        play,
+    }
+}
+
 fn next_step(t: &Tournament, live: &Live) -> Option<NextStep> {
-    let round = (1..=t.last_round()).find(|r| !t.started.contains(r) && !t.round_done(*r))?;
+    let Some(round) = (1..=t.last_round()).find(|r| !t.started.contains(r) && !t.round_done(*r)) else {
+        return title(t);
+    };
     let undecided = t.stages.iter().find(|s| round >= s.rounds.0 && s.groups.iter().any(|g| g.teams.is_none()));
     if let Some(stage) = undecided {
         return brackets(t, stage);
@@ -530,27 +655,16 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
     groups.sort_unstable();
     groups.dedup();
     for (s, g) in groups {
-        let rows = table(t, s, g)?;
-        let mut i = 0;
-        while i < rows.len() {
-            let same = rows[i..].iter().take_while(|r| r.rank == rows[i].rank).count();
-            let level = &rows[i..i + same];
-            let homes: Vec<_> = (0..same).map(|k| home(s, g, i + k + 1)).collect();
-            if same > 1 && level.iter().all(|r| r.level) && homes.iter().any(|h| *h != homes[0]) {
-                let name = t.stage(s)?.groups[g].name.clone();
-                return Some(NextStep::SettleTie {
-                    stage: s,
-                    group: g,
-                    why: format!(
-                        "These teams have the same record and the same points per game, and {} decides who goes where.",
-                        ordinal(i + 1)
-                    ),
-                    group_name: name,
-                    last_round: t.stage(s)?.rounds.1,
-                    teams: level.iter().map(|r| TiedTeam { team: r.team, name: team_name(t, r.team) }).collect(),
-                });
+        let rows = staying(t, s, g)?;
+        for i in 0..rows.len() {
+            let Some(tied) = tied_from(&rows, i) else { continue };
+            let homes: Vec<_> = tied.clone().map(|k| home(s, g, k + 1)).collect();
+            if homes.iter().all(|h| *h == homes[0]) {
+                continue;
             }
-            i += same;
+            let play = rows[i].play.is_some();
+            let same = if play { "These teams have the same record" } else { "Everything you compare is the same for these teams" };
+            return Some(settle(t, t.stage(s)?, g, &rows[tied], format!("{same}, and {} decides who goes where.", ordinal(i + 1)), play));
         }
     }
 
@@ -563,17 +677,21 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
             stage.groups.iter().position(|b| b.slots.contains(&seat))
         };
         for i in 0..rows.len() {
-            let level: Vec<usize> = (0..rows.len()).filter(|k| rows[*k].level && rows[*k].rank == rows[i].rank).collect();
-            if level.len() > 1 && level[0] == i && level.iter().any(|k| to(k + 1) != to(i + 1)) {
-                return Some(NextStep::SettleTie {
-                    stage: *s,
-                    group: wild_group(t.stage(*s)?, *place),
-                    group_name: format!("{}-place teams", ordinal(*place)),
-                    teams: level.iter().map(|k| TiedTeam { team: rows[*k].team, name: team_name(t, rows[*k].team) }).collect(),
-                    last_round: t.stage(*s)?.rounds.1,
-                    why: "These teams are competing for a wild card, and their numbers are exactly the same.".into(),
-                });
+            let Some(tied) = tied_from(&rows, i) else { continue };
+            if tied.clone().all(|k| to(k + 1) == to(i + 1)) {
+                continue;
             }
+            let play = rows[i].play.is_some();
+            let same = if play { "have the same record" } else { "are level on everything you compare" };
+            return Some(NextStep::SettleTie {
+                stage: *s,
+                group: wild_group(t.stage(*s)?, *place),
+                group_name: format!("{}-place teams", ordinal(*place)),
+                teams: rows[tied].iter().map(|r| TiedTeam { team: r.team, name: team_name(t, r.team) }).collect(),
+                last_round: t.stage(*s)?.rounds.1,
+                why: format!("These teams {same}, and are competing for a wild card."),
+                play,
+            });
         }
     }
 
@@ -584,7 +702,7 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
             let seats = b.slots.iter().map(|slot| match slot {
                 Slot::Team { team } => Some(BracketSeat { team: *team, name: team_name(t, *team), from: String::new() }),
                 Slot::Place { stage: s, group: g, place } => {
-                    let rows = table(t, *s, *g)?;
+                    let rows = staying(t, *s, *g)?;
                     let row = rows.get(place - 1)?;
                     Some(BracketSeat {
                         team: row.team,

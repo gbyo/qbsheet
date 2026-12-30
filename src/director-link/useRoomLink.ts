@@ -4,7 +4,7 @@ import type { RoomCopy } from '@qbsheet/hub-types';
 import type { LinkState, NotJoined, RoomLink } from '@qbsheet/link-client';
 
 const FLAG = 'qbsheet-director-room';
-const NONE: LinkState = { status: 'none', room: null, unsent: 0, version: null, durable: true };
+const NONE: LinkState = { status: 'none', room: null, unsent: 0, call: null, version: null, durable: true };
 
 let card: string | null = null;
 /** What came after `#r=` in a room link. */

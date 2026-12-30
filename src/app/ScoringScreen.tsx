@@ -131,6 +131,9 @@ export default function ScoringScreen(props: {
     status: string;
     news: IScorerAlert | null;
     onSendFile: () => void;
+    /** Missing when this room cannot call the director. */
+    onGetDirector?: () => void;
+    call: IScorerAlert | null;
   } | null;
 }) {
   const {
@@ -605,13 +608,15 @@ export default function ScoringScreen(props: {
    * something it can act on when the round is over.
    */
   const news = director?.news;
+  const call = director?.call;
   const alerts = useMemo(
     () => [
       ...(live ? runtime.alerts : []),
       ...(news ? [news] : []),
+      ...(call ? [call] : []),
       ...(update.available ? [updateDeferredAlert()] : []),
     ],
-    [live, runtime.alerts, news, update.available],
+    [live, runtime.alerts, news, call, update.available],
   );
 
   return (
@@ -673,6 +678,7 @@ export default function ScoringScreen(props: {
         onLeave={() => void onLeave()}
         onDownload={write}
         onSendFile={director?.onSendFile}
+        onGetDirector={director?.onGetDirector}
         onDownloadQbsheetBackup={writeQbsheetBackup}
         onDownloadForm={(game, form) => downloadForm(game, form)}
         onProgress={

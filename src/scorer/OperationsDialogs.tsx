@@ -1,3 +1,4 @@
+import { turnPoints, turnProblem } from '../scoring/GamePlan';
 import { showPoints, signedPoints } from '../scoring/signedPoints';
 import { useMemo, useState } from 'react';
 import {
@@ -9,7 +10,7 @@ import {
 } from '../app/HelpRequests';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IDerivedGame, IDerivedTeam } from '../scoring/deriveGame';
-import { ScoreEvent } from '../scoring/ScoreEvents';
+import { otherTeam, ScoreEvent } from '../scoring/ScoreEvents';
 import { editableQuestionFromEvents, IEditableQuestion } from '../scoring/questionCorrection';
 import { exceptionFacts, procedureExceptionLine } from '../scoring/ProcedureExceptions';
 import { overtimeQuestionNumbers } from '../scoring/overtimeCorrection';
@@ -77,6 +78,7 @@ export function ControlRequestControl(props: {
     onRetryControl,
     onCancelControl,
   } = props;
+  if (controlRequest.kind === 'elsewhere') return null;
 
   return (
     <div className="scorer-checkbox">
@@ -283,17 +285,24 @@ export function IssueDialog(props: {
 
 /** One compact entry point for the things a scorekeeper may need to flag during live play. */
 export function FlagDialog(props: {
+  onGetDirector?: () => void;
   onProtest: () => void;
   onIssue: (category: HelpRequestCategory) => void;
   onClose: () => void;
 }) {
-  const { onProtest, onIssue, onClose } = props;
+  const { onGetDirector, onProtest, onIssue, onClose } = props;
   return (
     <ScorerDialog title="Flag" onClose={onClose}>
       <p className="scorer-dialog-note">
         Choose what needs attention. The game can keep going while the director looks at it.
       </p>
       <div className="scorer-flag-options">
+        {onGetDirector && (
+          <button type="button" className="scorer-choice" onClick={onGetDirector}>
+            <ControlIcon name="message" />
+            Get the director
+          </button>
+        )}
         <button type="button" className="scorer-choice" onClick={onProtest}>
           <ControlIcon name="flag" />
           Protest a ruling
@@ -404,6 +413,14 @@ export function eventDescription(
       : `${game[event.team].name} lineup from Tossup ${event.questionNumber}: ${event.activePlayers.join(', ')}`;
   if (event.type === 'roster-add') return `Added player: ${event.playerName}`;
   if (event.type === 'lightning') return `Lightning ${signed(event.points)}`;
+  if (event.type === 'part-turn') {
+    const part = format.plan?.parts[event.part];
+    if (part?.kind !== 'turns') return `${game[event.team].name}: ${event.right} right`;
+    const [own, other] = turnPoints(part, event.right, event.rebound);
+    const bounced = other > 0 ? ` · ${game[otherTeam(event.team)].name} ${signed(other)}` : '';
+    const count = part.each > 1 ? ` ${event.turn + 1}` : '';
+    return `${part.name}${count}: ${game[event.team].name} ${signed(own)}${bounced}`;
+  }
   if (event.type === 'adjustment')
     return `Adjustment ${signed(event.points)}${event.reason ? ` — ${event.reason}` : ''}`;
   if (event.type === 'forfeit') {
@@ -518,6 +535,7 @@ const editWords: Partial<Record<ScoreEvent['type'], string>> = {
   substitution: 'Edit lineup',
   adjustment: 'Edit adjustment',
   lightning: 'Edit lightning',
+  'part-turn': 'Edit answers',
   note: 'Edit note',
 };
 
@@ -601,6 +619,7 @@ function EditableEvent(props: {
   const initialPoints = () => {
     if (event.type === 'bonus') return String(event.controlledPoints ?? 0);
     if (event.type === 'adjustment' || event.type === 'lightning') return String(event.points);
+    if (event.type === 'part-turn') return String(event.right);
     return '';
   };
   const initialText = () => {
@@ -610,7 +629,11 @@ function EditableEvent(props: {
   };
   const [points, setPoints] = useState(initialPoints);
   const [bounceback, setBounceback] = useState(
-    event.type === 'bonus' ? String(event.bouncebackPoints ?? 0) : '0',
+    event.type === 'bonus'
+      ? String(event.bouncebackPoints ?? 0)
+      : event.type === 'part-turn'
+        ? String(event.rebound ?? 0)
+        : '0',
   );
   const [text, setText] = useState(initialText);
   const [flagged, setFlagged] = useState(event.type === 'note' && event.flagged === true);
@@ -627,6 +650,8 @@ function EditableEvent(props: {
     () => new Set(event.type === 'substitution' ? event.activePlayers : []),
   );
 
+  const editedPart = event.type === 'part-turn' ? format.plan?.parts[event.part] : undefined;
+  const turnsPart = editedPart?.kind === 'turns' ? editedPart : undefined;
   const eventTeam =
     event.type === 'tossup-buzz' || event.type === 'substitution' ? game[event.team] : undefined;
   const parsedBoundary = Number(effectiveQuestion);
@@ -732,6 +757,17 @@ function EditableEvent(props: {
       onSave({ ...event, points: Number(points) });
       return;
     }
+    if (event.type === 'part-turn' && turnsPart) {
+      const [right, rebound] = [Number(points), Number(bounceback)];
+      const wrong =
+        points.trim() === '' ? 'Enter how many answers were right.' : turnProblem(turnsPart, right, rebound);
+      if (wrong) {
+        setProblem(wrong);
+        return;
+      }
+      onSave({ ...event, right, ...(rebound > 0 ? { rebound } : { rebound: undefined }) });
+      return;
+    }
     if (event.type === 'note' && text.trim()) {
       onSave({ ...event, text: text.trim(), flagged });
       return;
@@ -821,6 +857,24 @@ function EditableEvent(props: {
           />
         </label>
       )}
+      {event.type === 'part-turn' &&
+        turnsPart &&
+        [
+          { side: event.team, value: points, set: setPoints, words: `right out of ${turnsPart.answers}` },
+          {
+            side: otherTeam(event.team),
+            value: bounceback,
+            set: setBounceback,
+            words: 'missed answers they got',
+          },
+        ]
+          .slice(0, turnsPart.rebound ? 2 : 1)
+          .map(({ side, value, set, words }) => (
+            <label key={side}>
+              {game[side].name}: {words}
+              <input type="number" min={0} value={value} onChange={(e) => set(e.target.value)} />
+            </label>
+          ))}
       {(event.type === 'note' || event.type === 'adjustment') && (
         <label htmlFor={`event-text-${event.id}`}>
           {event.type === 'note' ? 'Note' : 'Reason'}
@@ -849,6 +903,20 @@ function EditableEvent(props: {
       </div>
     </div>
   );
+}
+
+/** Each question's entries, with a part that is not tossups on its own before the question it came before. */
+function reviewGroups(events: readonly ScoreEvent[], questionNumbers: readonly number[]) {
+  return questionNumbers.flatMap((questionNumber) => {
+    const here = events.filter((event) => event.questionNumber === questionNumber);
+    return [true, false]
+      .map((turns) => ({
+        questionNumber,
+        turns,
+        shown: here.filter((event) => (event.type === 'part-turn') === turns),
+      }))
+      .filter((group) => group.shown.length > 0);
+  });
 }
 
 export function ScoresheetReviewDialog(props: {
@@ -979,12 +1047,12 @@ export function ScoresheetReviewDialog(props: {
             <p className="scorer-rail-empty">Nothing has been recorded yet.</p>
           ) : (
             <ol className="scorer-review-list">
-              {questionNumbers.map((questionNumber) => (
+              {reviewGroups(events, questionNumbers).map(({ questionNumber, turns, shown }) => (
                 <li
-                  key={questionNumber}
-                  className={questionNumber === focusQuestion ? 'is-focused' : undefined}
+                  key={`${questionNumber}${turns ? ' turns' : ''}`}
+                  className={!turns && questionNumber === focusQuestion ? 'is-focused' : undefined}
                   ref={
-                    questionNumber === focusQuestion
+                    !turns && questionNumber === focusQuestion
                       ? (element) => {
                           // Guarded because scrolling is a nicety and not every environment has it;
                           // the outline is what actually finds the question.
@@ -995,71 +1063,69 @@ export function ScoresheetReviewDialog(props: {
                   }
                 >
                   <ul>
-                    {events
-                      .filter((event) => event.questionNumber === questionNumber)
-                      .map((event, eventIndex) => {
-                        const cycleEvent = cycleEventTypes.has(event.type);
-                        return (
-                          <li key={event.id} className="scorer-review-event">
-                            {eventIndex === 0 ? (
-                              <strong className="scorer-review-question-number">Q{questionNumber}</strong>
-                            ) : (
-                              <span className="scorer-review-question-gutter" aria-hidden="true" />
-                            )}
-                            <span className="scorer-review-event-description">
-                              {eventDescription(event, format, game, displaySides)}
-                            </span>
-                            <span className="scorer-review-actions">
-                              {eventIndex === 0 && (
-                                <button
-                                  type="button"
-                                  className="scorer-text-action scorer-review-question-action"
-                                  onClick={() => {
-                                    setCameFromList(true);
-                                    setEditingQuestion(questionNumber);
-                                  }}
-                                >
-                                  Edit question
-                                </button>
-                              )}
-                              {event.type in editWords && (
-                                <button
-                                  type="button"
-                                  className="scorer-text-action"
-                                  onClick={() => setEditing(event.id)}
-                                >
-                                  {editWords[event.type]}
-                                </button>
-                              )}
-                              {!cycleEvent && (
-                                <button
-                                  type="button"
-                                  className="scorer-text-action is-destructive"
-                                  onClick={() => {
-                                    if (window.confirm('Remove this event from the scoresheet?'))
-                                      onRemove(event.id);
-                                  }}
-                                >
-                                  Remove
-                                </button>
-                              )}
-                            </span>
-                            {editing === event.id && (
-                              <EditableEvent
-                                event={event}
-                                format={format}
-                                game={game}
-                                events={events}
-                                onSave={(next) => {
-                                  onReplace(event.id, next);
-                                  setEditing(null);
+                    {shown.map((event, eventIndex) => {
+                      const cycleEvent = cycleEventTypes.has(event.type);
+                      return (
+                        <li key={event.id} className="scorer-review-event">
+                          {eventIndex === 0 && !turns ? (
+                            <strong className="scorer-review-question-number">Q{questionNumber}</strong>
+                          ) : (
+                            <span className="scorer-review-question-gutter" aria-hidden="true" />
+                          )}
+                          <span className="scorer-review-event-description">
+                            {eventDescription(event, format, game, displaySides)}
+                          </span>
+                          <span className="scorer-review-actions">
+                            {eventIndex === 0 && !turns && (
+                              <button
+                                type="button"
+                                className="scorer-text-action scorer-review-question-action"
+                                onClick={() => {
+                                  setCameFromList(true);
+                                  setEditingQuestion(questionNumber);
                                 }}
-                                onCancel={() => setEditing(null)}
-                              />
+                              >
+                                Edit question
+                              </button>
                             )}
-                          </li>
-                        );
-                      })}
+                            {event.type in editWords && (
+                              <button
+                                type="button"
+                                className="scorer-text-action"
+                                onClick={() => setEditing(event.id)}
+                              >
+                                {editWords[event.type]}
+                              </button>
+                            )}
+                            {!cycleEvent && (
+                              <button
+                                type="button"
+                                className="scorer-text-action is-destructive"
+                                onClick={() => {
+                                  if (window.confirm('Remove this event from the scoresheet?'))
+                                    onRemove(event.id);
+                                }}
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </span>
+                          {editing === event.id && (
+                            <EditableEvent
+                              event={event}
+                              format={format}
+                              game={game}
+                              events={events}
+                              onSave={(next) => {
+                                onReplace(event.id, next);
+                                setEditing(null);
+                              }}
+                              onCancel={() => setEditing(null)}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </li>
               ))}

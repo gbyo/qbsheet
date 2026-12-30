@@ -20,7 +20,7 @@
  * older activity remains behind scoresheet review instead of moving below the scoring controls.
  */
 import { scorePair, signedPoints } from '../scoring/signedPoints';
-import { IDerivedGame, IDerivedQuestion } from '../scoring/deriveGame';
+import { IDerivedGame, IDerivedQuestion, IDerivedTurn } from '../scoring/deriveGame';
 import { DisplaySideMapping, identityDisplaySideMapping, mapSides } from './DisplaySideMapping';
 
 export interface IRecentRailProps {
@@ -29,6 +29,8 @@ export interface IRecentRailProps {
   limit?: number;
   /** Open the full scoresheet review at this question. */
   onInspect?: (questionNumber: number) => void;
+  /** Open the whole review, for a part of the game that is not tossups. */
+  onInspectTurns?: () => void;
   /**
    * Briefly wash one row, because something just changed it.
    *
@@ -148,21 +150,59 @@ function QuestionBody(props: {
   );
 }
 
+/** Questions and turns in the order they were played, newest first. */
+function played(
+  game: IDerivedGame,
+): (
+  | { question: IDerivedQuestion; turn?: undefined }
+  | { question?: undefined; turn: IDerivedTurn; scoreAfter: { left: number; right: number } }
+)[] {
+  const turnsAt = (questionNumber: number) => {
+    const before = game.questions.find((q) => q.questionNumber === questionNumber - 1)?.scoreAfter;
+    let [left, right] = [before?.left ?? 0, before?.right ?? 0];
+    return game.turns
+      .filter((turn) => turn.questionNumber === questionNumber)
+      .map((turn) => {
+        left += turn.points.left;
+        right += turn.points.right;
+        return { turn, scoreAfter: { left, right } };
+      });
+  };
+  const next = (game.questions.at(-1)?.questionNumber ?? 0) + 1;
+  return [
+    ...game.questions.flatMap((question) => [...turnsAt(question.questionNumber), { question }]),
+    ...turnsAt(next),
+  ].reverse();
+}
+
+function turnLines(turn: IDerivedTurn, teamNames: { left: string; right: string }): IRailLine[] {
+  const other = turn.team === 'left' ? 'right' : 'left';
+  return [
+    { what: `${turn.name}: ${teamNames[turn.team]}`, points: signed(turn.points[turn.team]) },
+    ...(turn.points[other] > 0
+      ? [{ what: `${teamNames[other]} bounceback`, points: signed(turn.points[other]) }]
+      : []),
+  ];
+}
+
 export default function RecentRail(props: IRecentRailProps) {
   const {
     game,
     limit = 8,
     onInspect,
+    onInspectTurns,
     emphasizeQuestion,
     motion,
     displaySides = identityDisplaySideMapping,
   } = props;
   const teamNames = { left: game.left.name, right: game.right.name };
-  const recent = game.questions.slice(-limit).reverse();
+  const all = played(game);
+  const recent = all.slice(0, limit);
   const flaggedQuestions = new Set(
     game.notes.filter((note) => note.flagged).map((note) => note.questionNumber),
   );
-  const latest = recent[0] ?? (motion?.kind === 'undo' ? motion.snapshot : undefined);
+  const newest = recent[0];
+  const latest = game.questions.at(-1) ?? (motion?.kind === 'undo' ? motion.snapshot : undefined);
   const latestLines = latest ? questionLines(latest, teamNames) : [];
   const latestSummary = latest
     ? latestLines.map((line) => `${line.what}${line.points ? ` ${line.points}` : ''}`).join(' · ')
@@ -181,7 +221,7 @@ export default function RecentRail(props: IRecentRailProps) {
           <ol className="scorer-rail-list">
             {motion?.kind === 'undo' &&
               motion.snapshot &&
-              !recent.some((question) => question.questionNumber === motion.questionNumber) && (
+              !recent.some(({ question }) => question?.questionNumber === motion.questionNumber) && (
                 <li
                   key={`undo-${motion.token}`}
                   className="scorer-rail-item is-motion-ghost is-undoing"
@@ -195,7 +235,39 @@ export default function RecentRail(props: IRecentRailProps) {
                   />
                 </li>
               )}
-            {recent.map((question) => {
+            {recent.map(({ question, turn, ...entry }) => {
+              if (turn) {
+                const score = 'scoreAfter' in entry && mapSides(entry.scoreAfter, displaySides);
+                const body = (
+                  <>
+                    <span className="scorer-rail-q" />
+                    <span className="scorer-rail-lines">
+                      {turnLines(turn, teamNames).map((line) => (
+                        <span key={line.what} className="scorer-rail-line">
+                          <span className="scorer-rail-what">{line.what}</span>
+                          <span className="scorer-rail-points">{line.points}</span>
+                        </span>
+                      ))}
+                    </span>
+                    {score && (
+                      <span className="scorer-rail-running" aria-label="Score after this">
+                        {score.left}&ndash;{score.right}
+                      </span>
+                    )}
+                  </>
+                );
+                return (
+                  <li key={turn.eventId} className="scorer-rail-item">
+                    {onInspectTurns ? (
+                      <button type="button" className="scorer-rail-open" onClick={onInspectTurns}>
+                        {body}
+                      </button>
+                    ) : (
+                      body
+                    )}
+                  </li>
+                );
+              }
               const marked = question.openProtests > 0 || flaggedQuestions.has(question.questionNumber);
               const status = [
                 question.replaced ? 'replaced question' : '',
@@ -252,7 +324,19 @@ export default function RecentRail(props: IRecentRailProps) {
         )}
       </div>
       <div className="scorer-rail-compact">
-        {latest && onInspect ? (
+        {newest?.turn && onInspectTurns ? (
+          <button type="button" className="scorer-rail-compact-open" onClick={onInspectTurns}>
+            <span className="scorer-rail-compact-label">Recent</span>
+            <span className="scorer-rail-compact-summary">
+              {turnLines(newest.turn, teamNames)
+                .map((line) => `${line.what} ${line.points}`)
+                .join(' · ')}
+            </span>
+            <span className="scorer-rail-compact-score">
+              {scorePair(game[displaySides.left].points, game[displaySides.right].points)}
+            </span>
+          </button>
+        ) : latest && onInspect ? (
           <button
             type="button"
             className={[

@@ -214,6 +214,30 @@ try {
   await director.getByRole('button', { name: 'See final standings' }).click();
   await director.getByRole('heading', { name: 'Playoffs' }).waitFor();
   await shot(director, 'standings');
+  // The prelims have a report of their own, with only their games.
+  const played = () =>
+    director
+      .locator('main .report .stat')
+      .evaluateAll((all) =>
+        all.flatMap((t) => [...t.querySelectorAll('tbody tr')].map((r) => Number(r.children[2].textContent))),
+      );
+  await director.getByRole('group', { name: 'Which games' }).getByRole('button', { name: 'Prelims' }).click();
+  await director.getByRole('heading', { name: 'Playoffs' }).waitFor({ state: 'detached' });
+  assert.equal(
+    (await played()).reduce((a, b) => a + b, 0),
+    20,
+    'one win for each of the 20 prelim games',
+  );
+  await shot(director, 'standings-prelims');
+  await director.getByRole('button', { name: 'Export' }).click();
+  assert.equal(await director.getByRole('combobox', { name: /^Games/ }).inputValue(), 'Prelims');
+  await shot(director, 'export-prelims');
+  await director.keyboard.press('Escape');
+  await director
+    .getByRole('group', { name: 'Which games' })
+    .getByRole('button', { name: 'All games' })
+    .click();
+  await director.getByRole('heading', { name: 'Playoffs' }).waitFor();
   const table = await director
     .locator('main .report .stat')
     .first()

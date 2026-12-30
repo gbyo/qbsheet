@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import type { RoomCard, RoomsView, ScheduleRound, SetupView } from '@qbsheet/hub-types';
 import { AfterEachGame } from '../setup/ResultsIn';
 import { Code } from '../ui/Code';
-import { joinPage, longDate } from '../ui/words';
+import { clock, joinPage, longDate } from '../ui/words';
 import { Paper } from './Paper';
 
 interface Props {
@@ -72,6 +72,7 @@ function RoomTable({
   schedule: ScheduleRound[];
   packets?: boolean;
 }) {
+  const timed = schedule.some((s) => s.planned !== null);
   const named = packets && schedule.some((s) => s.packet);
   return (
     <table className="paper-table room-paper">
@@ -80,6 +81,11 @@ function RoomTable({
           <th scope="col" className="round">
             Round
           </th>
+          {timed && (
+            <th scope="col" className="time">
+              Starts
+            </th>
+          )}
           <th scope="col">Teams</th>
           {named && (
             <th scope="col" className="packet">
@@ -95,6 +101,7 @@ function RoomTable({
             <Fragment key={s.round}>
               <tr className={game ? undefined : 'empty'}>
                 <th scope="row">{s.round}</th>
+                {timed && <td>{s.planned !== null && clock(s.planned)}</td>}
                 <td>
                   {game ? (
                     <>
@@ -104,11 +111,11 @@ function RoomTable({
                     'No game'
                   )}
                 </td>
-                {named && <td>{game && s.packet}</td>}
+                {named && <td>{game && (game.reading?.packet ?? s.packet)}</td>}
               </tr>
               {s.then && (
                 <tr className="paper-break">
-                  <th colSpan={named ? 3 : 2}>{s.then}</th>
+                  <th colSpan={2 + Number(named) + Number(timed)}>{s.then}</th>
                 </tr>
               )}
             </Fragment>

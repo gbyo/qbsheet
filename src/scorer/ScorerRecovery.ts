@@ -74,6 +74,7 @@ const eventTypes = new Set([
   'tossup-dead',
   'bonus',
   'lightning',
+  'part-turn',
   'roster-add',
   'substitution',
   'end-regulation',
@@ -189,6 +190,13 @@ export function validEvent(value: unknown): value is ScoreEvent {
   if (event.type === 'note') return typeof event.text === 'string';
   if (event.type === 'lightning' || event.type === 'adjustment')
     return validTeam(event.team) && typeof event.points === 'number' && Number.isFinite(event.points);
+  if (event.type === 'part-turn')
+    return (
+      validTeam(event.team) &&
+      [event.part, event.turn, event.right, event.rebound ?? 0].every(
+        (n) => Number.isInteger(n) && Number(n) >= 0,
+      )
+    );
   // The player is optional: the event is about the team's opportunity, not about a buzz.
   if (event.type === 'tossup-no-penalty')
     return (

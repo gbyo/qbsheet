@@ -11,7 +11,7 @@ import { list, longDate } from '../ui/words';
 import { download, sqbs, webPages } from './files';
 import { PAGES } from './pages';
 import { Places } from './Places';
-import { Going, type PageId } from './parts';
+import { Going, within, type PageId } from './parts';
 import './report.css';
 
 /** Every report, always up to date. Names lead from one to another. */
@@ -20,13 +20,17 @@ export function Stats({ day }: { day: RunView }) {
   const [at, setAt] = useState<{ page: PageId; id?: string }>({ page: 'standings' });
   const [saving, setSaving] = useState(false);
   const [places, setPlaces] = useState(false);
+  /** One part of the day, such as the prelims, or all of it. */
+  const [part, setPart] = useState<string | null>(null);
   useEffect(() => {
     if (at.id) document.getElementById(at.id)?.scrollIntoView();
     else window.scrollTo(0, 0);
   }, [at]);
   const going = useMemo(() => (page: PageId, id: string) => () => setAt({ page, id }), []);
   if (!view) return null;
-  const pages = PAGES.filter((p) => p.has(view));
+  const only = view.sections.some((s) => s.name === part) ? part : null;
+  const seen = within(view, only);
+  const pages = PAGES.filter((p) => p.has(seen));
   const shown = pages.find((p) => p.id === at.page) ?? pages[0];
   if (!shown) {
     return (
@@ -42,7 +46,7 @@ export function Stats({ day }: { day: RunView }) {
         title={shown.title}
         actions={
           <>
-            {day.finished && shown.id === 'standings' && (
+            {day.finished && !only && shown.id === 'standings' && (
               <Button onPress={() => setPlaces(true)}>
                 <Icon name="edit" /> Change places
               </Button>
@@ -58,6 +62,15 @@ export function Stats({ day }: { day: RunView }) {
       >
         {asOf(day)}
       </PageHead>
+      {view.sections.length > 1 && (
+        <div className="report-scope" role="group" aria-label="Which games">
+          {[null, ...view.sections.map((s) => s.name)].map((name) => (
+            <button key={name ?? ''} type="button" aria-pressed={name === only} onClick={() => setPart(name)}>
+              {name ?? 'All games'}
+            </button>
+          ))}
+        </div>
+      )}
       <nav className="report-tabs" aria-label="Reports">
         {pages.map((p) => (
           <button
@@ -72,19 +85,19 @@ export function Stats({ day }: { day: RunView }) {
       </nav>
       <div className="report">
         <Going.Provider value={going}>
-          <shown.Page view={view} />
+          <shown.Page view={seen} />
         </Going.Provider>
       </div>
       <Paper title={`${view.name} - ${shown.title}`} wide={!shown.upright}>
         <Letterhead name={view.name} details={[longDate(date), place, question_set, asOf(day)]}>
-          {shown.title}
+          {only ? `${shown.title}, ${only}` : shown.title}
         </Letterhead>
         <div className="report">
-          <shown.Page view={view} />
+          <shown.Page view={seen} />
         </div>
       </Paper>
       {places && <Places view={view} onClose={() => setPlaces(false)} />}
-      {saving && <Export view={view} onClose={() => setSaving(false)} />}
+      {saving && <Export view={view} first={only} onClose={() => setSaving(false)} />}
     </main>
   );
 }
@@ -98,15 +111,27 @@ function asOf(day: RunView) {
   return done ? `After round ${done.round}.` : 'No games have finished yet.';
 }
 
-function Export({ view, onClose }: { view: ReportView; onClose: () => void }) {
+function Export({
+  view: all,
+  first,
+  onClose,
+}: {
+  view: ReportView;
+  /** What the screen is showing, which is most likely what they want. */
+  first: string | null;
+  onClose: () => void;
+}) {
   const { run } = useGo();
-  const name = view.name.replace(/[/\\:*?"<>|]/g, ' ').trim();
-  const kinds: { title: string; about: string; make: () => Promise<void> }[] = [
+  const [part, setPart] = useState(first);
+  const view = within(all, part);
+  const whole = all.name.replace(/[/\\:*?"<>|]/g, ' ').trim();
+  const name = (part ? `${all.name} ${part}` : all.name).replace(/[/\\:*?"<>|]/g, ' ').trim();
+  const kinds: { title: string; about: string; whole?: boolean; make: () => Promise<void> }[] = [
     {
       title: 'Web pages',
       about: 'Every report as a linked page, in one zip. Post them on a website, or open them in a browser.',
       make: async () =>
-        download(`${name} reports.zip`, (await webPages(view)) as BlobPart, 'application/zip'),
+        download(`${name} reports.zip`, (await webPages(view, part)) as BlobPart, 'application/zip'),
     },
     {
       title: 'SQBS file',
@@ -115,24 +140,42 @@ function Export({ view, onClose }: { view: ReportView; onClose: () => void }) {
     },
     {
       title: 'QBJ file',
+      whole: true,
       about: 'The open quiz bowl format. It has the most detail, including every buzz the rooms recorded.',
-      make: async () => download(`${name}.qbj`, JSON.stringify(await hub.file('qbj')), 'application/json'),
+      make: async () => download(`${whole}.qbj`, JSON.stringify(await hub.file('qbj')), 'application/json'),
     },
     {
       title: 'YellowFruit file',
+      whole: true,
       about:
         'To carry on in YellowFruit. It holds finished games only, because YellowFruit keeps no schedule.',
-      make: async () => download(`${name}.yft`, JSON.stringify(await hub.file('yft')), 'application/json'),
+      make: async () => download(`${whole}.yft`, JSON.stringify(await hub.file('yft')), 'application/json'),
     },
   ];
   return (
     <Sheet title="Export" onClose={onClose}>
+      {all.sections.length > 1 && (
+        <label className="setting export-scope">
+          <span>Games</span>
+          <select className="input" value={part ?? ''} onChange={(e) => setPart(e.target.value || null)}>
+            <option value="">All games</option>
+            {all.sections.map((s) => (
+              <option key={s.name} value={s.name}>
+                {s.name} only
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <ul className="exports">
         {kinds.map((k) => (
           <li key={k.title}>
             <div>
               <h3>{k.title}</h3>
-              <p>{k.about}</p>
+              <p>
+                {k.about}
+                {part && k.whole && ' Always has every game.'}
+              </p>
             </div>
             <Button onPress={() => void run(k.make)}>Save</Button>
           </li>

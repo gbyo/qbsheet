@@ -6,6 +6,7 @@
  * `IScorekeeperFormat` and calculates nothing: the columns are the format's answer types, in the
  * format's order, so a game with no neg has no neg column and a 20/15/10/-5 game has four.
  */
+import { Fragment } from 'react';
 import { showPoints, signedPoints } from '../scoring/signedPoints';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IDerivedTeam } from '../scoring/deriveGame';
@@ -59,7 +60,13 @@ export default function TeamStatLines(props: { format: IScorekeeperFormat; team:
         Tossup points {showPoints(team.tossupPoints)}
         {format.bonus.enabled && <> · Bonus points {team.bonusPoints}</>}
         {team.bonusBouncebackPoints > 0 && <> · Bouncebacks {team.bonusBouncebackPoints}</>}
-        {team.lightningPoints > 0 && <> · Lightning {team.lightningPoints}</>}
+        {team.parts.map((part) => (
+          <Fragment key={part.name}>
+            {' '}
+            · {part.name} {part.points}
+          </Fragment>
+        ))}
+        {team.parts.length === 0 && team.lightningPoints > 0 && <> · Lightning {team.lightningPoints}</>}
         {team.adjustmentPoints !== 0 && <> · Adjustment {signed(team.adjustmentPoints)}</>}
       </p>
     </section>

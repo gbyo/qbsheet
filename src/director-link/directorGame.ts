@@ -9,6 +9,15 @@ import {
 } from '../game/GamePackage';
 import { advancedFromBasic, newAdvancedAnswerType } from '../qbj/AdvancedScoringRules';
 import { advancedRulesInput, basicRulesInput, scoringRulesInputFormat } from '../qbj/ScoringRulesInput';
+import { isGamePlan, type GamePart } from '../scoring/GamePlan';
+import {
+  maximumTimeoutsPerTeam,
+  readRoomProcedure,
+  roomProcedureIsActive,
+  roomProcedureVersion,
+  type IRoomBreak,
+  type IRoomProcedure,
+} from '../scoring/RoomProcedure';
 import type { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 
 const PREFIX = 'director';
@@ -30,6 +39,61 @@ export function isSheetFor(value: IGamePackage, game: RoomGame): boolean {
 }
 
 function format(rules: RoomRules): IScorekeeperFormat | null {
+  const made = plainFormat(rules);
+  if (!made) return null;
+  const parts = (rules.parts ?? []).map((p): GamePart =>
+    p.kind === 'tossups'
+      ? { kind: p.kind, count: p.count, bonuses: p.bonuses }
+      : {
+          kind: p.kind,
+          name: p.name,
+          each: p.each,
+          answers: p.answers,
+          points: p.points,
+          rebound: p.rebound,
+          sweep: p.sweep,
+          ...(p.seconds === null ? {} : { seconds: p.seconds }),
+        },
+  );
+  const { overtime_first_to: firstTo, ends_above: above, bonus_limit: limit } = rules;
+  if (!parts.length && !firstTo && !above && !limit) return made;
+  const plan = {
+    parts,
+    ...(limit ? { bonusLimit: limit } : {}),
+    ...(above ? { endsAbove: above } : {}),
+    ...(firstTo ? { overtimeFirstTo: firstTo } : {}),
+  };
+  // Null for parts this version does not know, so that nobody scores by the wrong rules.
+  return isGamePlan(plan) ? { ...made, plan } : null;
+}
+
+/** When a room stops, and what it allows. Undefined when the director set none of it. */
+export function procedureOf(rules: RoomRules): IRoomProcedure | undefined {
+  const breaks: IRoomBreak[] = [];
+  const parts = rules.parts ?? [];
+  let [afterTossup, afterTurns] = [0, 0];
+  parts.forEach((p, i) => {
+    if (p.kind === 'tossups') [afterTossup, afterTurns] = [afterTossup + p.count, 0];
+    else afterTurns += 1;
+    // After the last part the game is over, or goes to overtime.
+    if (p.then && i < parts.length - 1)
+      breaks.push({ afterTossup, ...(afterTurns ? { afterTurns } : {}), label: p.then });
+  });
+  if (rules.halves && !rules.timed && !parts.length)
+    breaks.push({ afterTossup: Math.floor(rules.tossups / 2), label: 'Halftime' });
+  const procedure = readRoomProcedure({
+    version: roomProcedureVersion,
+    halves: rules.halves ?? false,
+    breaks,
+    halfLengthMinutes: rules.timed ? rules.half_minutes : undefined,
+    timeoutsPerTeam: Math.min(rules.timeouts ?? 0, maximumTimeoutsPerTeam),
+    timeoutDurationSeconds: rules.timeout_seconds,
+    ...(rules.subs_at_breaks ? { substitutionPolicy: 'breaks-timeouts-overtime' } : {}),
+  });
+  return roomProcedureIsActive(procedure) ? procedure : undefined;
+}
+
+function plainFormat(rules: RoomRules): IScorekeeperFormat | null {
   const input = basicRulesInput({
     tossupValue: rules.tossup,
     powerValue: rules.power ?? undefined,
@@ -81,8 +145,10 @@ export function directorDefinition(
   game: RoomGame,
   players: [string[], string[]],
 ): IGameDefinition | null {
-  const scorekeeperFormat = format(rulesOf(room, game));
+  const rules = rulesOf(room, game);
+  const scorekeeperFormat = format(rules);
   if (!scorekeeperFormat) return null;
+  const procedure = procedureOf(rules);
   const side = (i: 0 | 1) => ({ name: game.teams[i].name, players: players[i].map((name) => ({ name })) });
   return {
     format: gamePackageFormat,
@@ -90,14 +156,24 @@ export function directorDefinition(
     producer: gamePackageProducer,
     tournament: { name: room.tournament, key: tournament },
     scheduledMatchId: matchId(tournament, game),
-    round: { number: game.round, name: roundName(game), revision: 1 },
+    round: {
+      number: game.round,
+      name: roundName(game),
+      revision: 1,
+      ...(game.packet ? { packetName: game.packet } : {}),
+    },
     room: { name: room.room },
     left: side(0),
     right: side(1),
     scorekeeperFormat,
+    ...(procedure ? { procedure } : {}),
     origin: 'director',
   };
 }
+
+/** Minutes after midnight, the way this device shows a time. */
+export const clockTime = (minutes: number) =>
+  new Date(2000, 0, 1, 0, minutes).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 /** What people call this game's round. */
 export const roundName = (game: RoomGame) =>

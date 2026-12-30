@@ -67,6 +67,25 @@ try {
   await button('Scoresheets').click();
   assert.equal(await director.title(), 'Four Rooms - Scoresheets');
   assert.equal(await printed('scoresheets'), 8, 'seven rounds and a blank one');
+  // The longest rules there are, with parts and breaks, still fit on one page for each game.
+  for (const rules of ['Virginia (VHSL)', 'Masonic Bowl']) {
+    const setup = director.locator('nav, aside').getByRole('button', { name: /Format/ });
+    await setup.first().click();
+    await director.getByRole('button', { name: 'Change scoring', exact: true }).click();
+    await director
+      .getByRole('dialog')
+      .getByRole('combobox', { name: /^Rules/ })
+      .selectOption(rules);
+    await director.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+    await director.getByText(rules).first().waitFor();
+    await director
+      .locator('nav, aside')
+      .getByRole('button', { name: /^4?\s*Rooms/ })
+      .first()
+      .click();
+    await button('Scoresheets').click();
+    assert.equal(await printed(`scoresheets-${rules.slice(0, 7)}`), 8, `${rules}: each game on one page`);
+  }
   say('one room is on paper: it prints a sheet for every game, each on one page');
 
   await way('Another app').click();

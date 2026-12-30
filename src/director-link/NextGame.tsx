@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { RoomGame, RoomTeam } from '@qbsheet/hub-types';
 import type { IStoredGameRecord } from '../game/GameStore';
 import ControlIcon from '../scorer/ControlIcon';
-import { roundName } from './directorGame';
+import { clockTime, roundName } from './directorGame';
 import { matchup } from './roomGames';
 
 interface NextGameProps {
@@ -82,7 +82,16 @@ export default function NextGame(props: NextGameProps) {
   return (
     <section className="room-card director-room-next" aria-labelledby="next-title">
       <h2 id="next-title">{roundName(game)}</h2>
-      {game.packet && <p>Packet: {game.packet}</p>}
+      {(game.packet || game.planned !== undefined) && (
+        <p>
+          {[
+            game.planned !== undefined && `Starts at ${clockTime(game.planned)}`,
+            game.packet && `Packet: ${game.packet}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
       <div className="director-room-teams">
         {game.teams.map((team, i) => (
           <Side

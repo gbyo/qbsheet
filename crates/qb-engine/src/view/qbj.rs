@@ -169,7 +169,7 @@ fn rules(r: &Rules) -> Value {
     }
     if r.lightning {
         out["lightning_count_per_team"] = json!(1);
-        out["lightning_divisor"] = json!(10);
+        out["lightning_divisor"] = json!(r.lightning_step());
     }
     out
 }

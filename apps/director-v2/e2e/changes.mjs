@@ -70,6 +70,8 @@ try {
   await shot(director, 'changes-rules');
   await button(director, 'Change it').click();
   await director.getByText('Change this anyway?').waitFor({ state: 'hidden' });
+  // A game started in the moment before the new rules reach the room rightly keeps the old ones.
+  await connect(two, links[1]);
   const second = await begin(two);
   await one
     .getByText(/Tossup 2 of 3/)

@@ -27,6 +27,8 @@ pub struct TeamBox {
     pub bonus_points: i32,
     pub bounceback_points: i32,
     pub lightning: i32,
+    /// Points in each part of the game that is not tossups. Empty when the room did not say.
+    pub parts: Vec<(String, i32)>,
     /// Points from overtime tossups, so that scoring rates can leave them out.
     pub overtime: i32,
     /// How many of each value those were.
@@ -99,6 +101,10 @@ fn team(of: &Value) -> TeamBox {
         bonus_points: number(of, "bonus_points"),
         bounceback_points: number(of, "bonus_bounceback_points"),
         lightning: number(of, "lightning_points"),
+        parts: list(of, "_parts")
+            .iter()
+            .filter_map(|p| Some((p.get("name")?.as_str()?.to_string(), number(p, "points"))))
+            .collect(),
         overtime: overtime.iter().map(|(v, n)| v * *n as i32).sum(),
         overtime_counts: overtime,
     }
@@ -122,7 +128,7 @@ impl GameResult {
         let credit = |r: &GameResult| {
             let mut teams = read(r)?.teams;
             teams.iter_mut().for_each(|t| t.players.sort_by(|a, b| a.name.cmp(&b.name)));
-            Some(teams.map(|t| (t.players, t.bonuses_heard, t.bonus_points, t.bounceback_points, t.lightning)))
+            Some(teams.map(|t| (t.players, t.bonuses_heard, t.bonus_points, t.bounceback_points, t.lightning, t.parts)))
         };
         match (credit(self), credit(new)) {
             (Some(old), Some(new)) => old != new && new.iter().any(|t| !t.0.is_empty()),

@@ -13,10 +13,13 @@ import { GameDefinitionOrigin, IQbjIdentity } from '../game/GameDefinition';
 import { IGamePackage, IGamePackageTeam } from '../game/GamePackage';
 import { validateGamePackage } from '../game/GamePackageValidation';
 import deriveGame, { IGameSetup, IDerivedGame, ITeamSetup } from './deriveGame';
+import type { IGamePlan } from './GamePlan';
 import { IScorekeeperAnswerType, IScorekeeperFormat, scorekeeperFormatProblems } from './ScorekeeperFormat';
 import {
   IRoomBreak,
   IRoomProcedure,
+  breakAt,
+  breakPosition,
   isKnownRoomProcedureVersion,
   readableRoomProcedureVersions,
 } from './RoomProcedure';
@@ -113,6 +116,8 @@ const eventPropertyKeys = {
   'tossup-dead': [],
   bonus: ['team', 'parts', 'controlledPoints', 'bouncebackPoints'],
   lightning: ['team', 'points'],
+  // The rest goes to `extras`, for the reason given at `procedure-exception` below.
+  'part-turn': ['team'],
   substitution: ['team', 'activePlayers'],
   'roster-add': ['team', 'playerName'],
   'end-regulation': ['lastRegulationQuestion'],
@@ -188,6 +193,7 @@ const origins: readonly GameDefinitionOrigin[] = [
   'qbg',
   'legacy-assignment',
   'manual',
+  'director',
 ];
 
 const serverDeliveries = ['none', 'pending', 'sent', 'rejected'] as const;
@@ -515,6 +521,7 @@ function scoringRulesSection(snapshot: ISpreadsheetGameSnapshot, grid: string[][
     ['lightning.divisor', encodeNumber(format.lightning.divisor)],
     ['players.maximumActive', encodeNumber(format.players.maximumActive)],
     ['totalDivisor', encodeNumber(format.totalDivisor)],
+    ...(format.plan ? [['plan', encodeOptionalJson(format.plan)] as [string, string]] : []),
   ]);
   grid.push([]);
   grid.push(['ANSWER_TYPES']);
@@ -551,7 +558,7 @@ function procedureSection(snapshot: ISpreadsheetGameSnapshot, grid: string[][]):
   grid.push(['BREAKS']);
   grid.push([...breakColumns]);
   for (const roomBreak of procedure?.breaks ?? []) {
-    grid.push([encodeNumber(roomBreak.afterTossup), encodeOptionalText(roomBreak.label)]);
+    grid.push([encodeNumber(breakAt(roomBreak)), encodeOptionalText(roomBreak.label)]);
   }
   grid.push([]);
 }
@@ -969,12 +976,16 @@ function sectionOrError(sections: Map<string, ParsedSection>, name: string): Par
   return section;
 }
 
-function keyValueMap(section: ParsedSection, expectedKeys: readonly string[]): Map<string, string> {
+function keyValueMap(
+  section: ParsedSection,
+  expectedKeys: readonly string[],
+  optionalKeys: readonly string[] = [],
+): Map<string, string> {
   const rows = section.rows.filter(({ row }) => !row.every((cell) => cell === ''));
   if (rows.length === 0)
     dataError('missing-header', `The ${section.name} section is empty.`, { section: section.name });
   expectHeader(rows[0].row, ['key', 'value'], section.name, rows[0].rowNumber);
-  const expected = new Set(expectedKeys);
+  const expected = new Set([...expectedKeys, ...optionalKeys]);
   const result = new Map<string, string>();
   for (const entry of rows.slice(1)) {
     const row = expectRowWidth(entry.row, 2, section.name, entry.rowNumber);
@@ -1231,7 +1242,9 @@ function parseFormat(section: ParsedSection): IScorekeeperFormat {
     dataError('missing-answer-types', 'The SCORING_RULES section has no ANSWER_TYPES table.', {
       section: section.name,
     });
-  const settings = keyValueMap({ name: section.name, rows: nonblank.slice(0, answerMarker) }, formatKeys);
+  const settings = keyValueMap({ name: section.name, rows: nonblank.slice(0, answerMarker) }, formatKeys, [
+    'plan',
+  ]);
   const answerHeader = nonblank[answerMarker + 1];
   if (!answerHeader)
     dataError('missing-header', 'The answer types table has no header.', { section: section.name });
@@ -1326,6 +1339,8 @@ function parseFormat(section: ParsedSection): IScorekeeperFormat {
     players: { maximumActive: readNumber('players.maximumActive') },
     totalDivisor: readNumber('totalDivisor'),
   };
+  const plan = decodeOptionalJson(settings.get('plan') ?? '', { section: section.name, column: 'plan' });
+  if (plan !== undefined) format.plan = plan as IGamePlan;
   const problems = scorekeeperFormatProblems(format);
   if (problems.length > 0) dataError('invalid-scoring-rules', problems[0], { section: section.name });
   return format;
@@ -1346,12 +1361,16 @@ function parseProcedure(section: ParsedSection): IRoomProcedure | undefined {
   const breaks: IRoomBreak[] = [];
   for (const entry of nonblank.slice(breakMarker + 2)) {
     const row = expectRowWidth(entry.row, breakColumns.length, section.name, entry.rowNumber);
-    const afterTossup = decodeNumber(
+    const at = decodeNumber(
       requiredCell(row, 0, { section: section.name, row: entry.rowNumber, column: 'after_tossup' }),
       { section: section.name, row: entry.rowNumber, column: 'after_tossup' },
     );
-    if (!Number.isInteger(afterTossup) || afterTossup < 1 || (breaks.at(-1)?.afterTossup ?? 0) >= afterTossup)
-      dataError('invalid-break-order', 'Room breaks must be distinct positive integers in ascending order.', {
+    // 6.02 is after tossup 6 and the two parts that follow it.
+    const tossup = Math.floor(at);
+    const afterTurns = Math.round((at - tossup) * 100);
+    const before = breaks.at(-1);
+    if (at < 0.01 || (before && breakAt(before) >= at) || breakPosition(tossup, afterTurns) !== at)
+      dataError('invalid-break-order', 'Room breaks must be distinct positive numbers in ascending order.', {
         section: section.name,
         row: entry.rowNumber,
         column: 'after_tossup',
@@ -1361,7 +1380,11 @@ function parseProcedure(section: ParsedSection): IRoomProcedure | undefined {
       row: entry.rowNumber,
       column: 'label',
     });
-    breaks.push({ afterTossup, ...(label !== undefined ? { label } : {}) });
+    breaks.push({
+      afterTossup: tossup,
+      ...(afterTurns ? { afterTurns } : {}),
+      ...(label !== undefined ? { label } : {}),
+    });
   }
   if (!present) return undefined;
   const version = decodeNumber(
@@ -1509,6 +1532,13 @@ function validScoreEvent(value: unknown): value is ScoreEvent {
           (typeof value.controlledPoints === 'number' && Number.isFinite(value.controlledPoints))) &&
         (value.bouncebackPoints === undefined ||
           (typeof value.bouncebackPoints === 'number' && Number.isFinite(value.bouncebackPoints)))
+      );
+    case 'part-turn':
+      return (
+        team(value.team) &&
+        [value.part, value.turn, value.right, value.rebound ?? 0].every(
+          (n) => Number.isInteger(n) && Number(n) >= 0,
+        )
       );
     case 'lightning':
     case 'adjustment':
@@ -1696,6 +1726,9 @@ function parseEvent(row: string[], rowNumber: number): ScoreEvent {
     case 'lightning':
       raw.team = readTeam();
       raw.points = readOptionalNumber(7, 'points');
+      break;
+    case 'part-turn':
+      raw.team = readTeam();
       break;
     case 'substitution':
       raw.team = readTeam();

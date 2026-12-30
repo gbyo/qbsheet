@@ -46,10 +46,11 @@ async function toRooms() {
     .click();
   await button(director, /Rooms/).first().click();
 }
+// The tab also counts what needs the director, such as a computer that cannot be kept awake.
 const toRun = () =>
   director
-    .getByRole('button', { name: 'Run', exact: true })
-    .or(director.getByRole('link', { name: 'Run', exact: true }))
+    .getByRole('button', { name: /^Run/ })
+    .or(director.getByRole('link', { name: /^Run/ }))
     .first()
     .click();
 async function deploy(name, address, secret, action) {

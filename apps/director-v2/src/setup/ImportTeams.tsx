@@ -7,7 +7,7 @@ import { Sheet } from '../ui/Sheet';
 import { count, longDate } from '../ui/words';
 import type { Found } from './readFile';
 import { readAny } from './readOld';
-import { summary } from './Scoring';
+import { summary } from './rules';
 
 /** Choose a file from another program, look at what is in it, then bring it in. */
 export function ImportTeams({ view }: { view: SetupView }) {

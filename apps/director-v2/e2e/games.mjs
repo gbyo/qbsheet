@@ -186,7 +186,11 @@ try {
   await director.getByText('also play each other').waitFor();
   await button('Change it').click();
   await dialog().waitFor({ state: 'hidden' });
-  assert.notDeepEqual((await cells()).slice(0, 2), first.slice(0, 2));
+  // The new schedule can arrive just after the window closes.
+  await director.waitForFunction(
+    (was) => document.querySelector('.schedule tbody td button').innerText !== was,
+    first[0],
+  );
   say('two teams traded games');
 
   // A new round with one more game.

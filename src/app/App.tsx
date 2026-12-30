@@ -86,6 +86,7 @@ import JoinRoom from '../director-link/JoinRoom';
 import SendFileDialog from '../director-link/SendFileDialog';
 import { nowSent, type SendBy, type WayBack } from '../director-link/ways';
 import { downloadStoredGameQbj } from './FinishedGameDownload';
+import GetDirectorDialog, { callAlert, canCall } from '../director-link/GetDirectorDialog';
 import { directorDefinition, directorGameOf, rulesOf } from '../director-link/directorGame';
 import type { ScoreEvent } from '../scoring/ScoreEvents';
 import { carriedGame } from '../director-link/carryOn';
@@ -1257,6 +1258,13 @@ export default function App() {
     [roomGamesNow, current],
   );
 
+  /** Asking the director to come, from inside a game. */
+  const [askingDirector, setAskingDirector] = useState(false);
+  const directorCall = useMemo(
+    () => callAlert(directorRoom.state, () => setAskingDirector(true)),
+    [directorRoom.state],
+  );
+
   /** The game whose file is being sent to the director. */
   const [sending, setSending] = useState<{ record: IStoredGameRecord; way?: SendBy } | null>(null);
   /** Read afresh: while a game is being scored, the list in memory is behind what has been saved. */
@@ -1635,6 +1643,8 @@ export default function App() {
               status: directorRoom.state.status === 'connected' ? 'Connected' : 'Saving on this device',
               news: directorNews,
               onSendFile: () => openSendFile(current.id),
+              onGetDirector: canCall(directorRoom.state) ? () => setAskingDirector(true) : undefined,
+              call: directorCall,
             }
           }
           onConnectionLost={() => {
@@ -1646,6 +1656,19 @@ export default function App() {
           }}
         />
         {sendFile}
+        {askingDirector && directorRoom.link && (
+          <GetDirectorDialog
+            state={directorRoom.state}
+            onCall={(reason, packet) =>
+              void directorRoom.link?.call(reason, {
+                packet,
+                game: directorGameOf(current.package)?.game ?? null,
+              })
+            }
+            onCallOff={() => void directorRoom.link?.callOff()}
+            onClose={() => setAskingDirector(false)}
+          />
+        )}
       </>
     );
   }

@@ -8,7 +8,7 @@ import styles from './report.css?inline';
 const file = (id: string) => (id === 'standings' ? 'index.html' : `${id}.html`);
 
 /** Every report as its own page, linked to each other, in one zip. Needs nothing but a browser. */
-export async function webPages(view: ReportView): Promise<Uint8Array> {
+export async function webPages(view: ReportView, part: string | null = null): Promise<Uint8Array> {
   const [{ renderToStaticMarkup }, { zipStatReportBundle }] = await Promise.all([
     import('react-dom/server'),
     import('@qbsheet/tournament-formats'),
@@ -24,13 +24,13 @@ export async function webPages(view: ReportView): Promise<Uint8Array> {
           <head>
             <meta charSet="utf-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1" />
-            <title>{`${title}, ${view.name}`}</title>
+            <title>{[title, part, view.name].filter(Boolean).join(', ')}</title>
             <style dangerouslySetInnerHTML={{ __html: styles }} />
           </head>
           <body className="report-page">
             <header>
               <h1>{view.name}</h1>
-              <p>{[longDate(date), place, question_set].filter(Boolean).join(' · ')}</p>
+              <p>{[part, longDate(date), place, question_set].filter(Boolean).join(' · ')}</p>
               <nav aria-label="Reports">
                 {pages.map((p) => (
                   <a key={p.id} href={file(p.id)} aria-current={p.id === id ? 'page' : undefined}>

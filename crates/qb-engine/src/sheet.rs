@@ -31,6 +31,12 @@ pub struct SheetTeam {
     pub bonus_points: i32,
     pub bounceback_points: i32,
     pub lightning: i32,
+    /// Points in each part of the game that is not tossups, in order. They make up `lightning`.
+    #[serde(default)]
+    pub parts: Vec<i32>,
+    /// Bonuses heard, where counting correct tossups does not say.
+    #[serde(default)]
+    pub bonuses: Option<u32>,
     /// Which of the answers above came in overtime.
     pub overtime: Counts,
 }
@@ -79,6 +85,9 @@ impl SheetTeam {
     }
     /// One for every correct tossup, except in overtime when that has none.
     pub fn bonuses_heard(&self, rules: &Rules) -> u32 {
+        if let Some(said) = self.bonuses.filter(|_| rules.bonuses_vary()) {
+            return said;
+        }
         match (rules.bonuses, rules.overtime_bonuses) {
             (false, _) => 0,
             (true, true) => self.right(),
@@ -86,7 +95,11 @@ impl SheetTeam {
         }
     }
     pub fn points(&self) -> i32 {
-        self.players.iter().map(|p| worth(&p.counts)).sum::<i32>() + self.bonus_points + self.bounceback_points + self.lightning
+        self.players.iter().map(|p| worth(&p.counts)).sum::<i32>() + self.bonus_points + self.bounceback_points + self.extra()
+    }
+    /// Points from everything that is not a tossup or a bonus.
+    fn extra(&self) -> i32 {
+        if self.parts.is_empty() { self.lightning } else { self.parts.iter().sum() }
     }
     fn is_empty(&self) -> bool {
         self.players.iter().all(|p| p.heard == 0 && tidy(&p.counts).is_empty())
@@ -106,6 +119,8 @@ impl Scoresheet {
             t.players.len() > 100
                 || t.players.iter().any(|p| p.heard > 1000 || p.counts.iter().any(|(v, n)| v.abs() > 1000 || *n > 1000))
                 || [t.bonus_points, t.bounceback_points, t.lightning].iter().any(|p| p.abs() > 5000)
+                || t.parts.iter().any(|p| p.abs() > 5000)
+                || t.bonuses.is_some_and(|b| b > 1000)
                 || t.overtime.iter().any(|(v, n)| v.abs() > 1000 || *n > 1000)
         };
         self.tossups > 1000 || self.overtime > self.tossups || self.teams.iter().any(team)
@@ -139,6 +154,14 @@ impl Scoresheet {
                 out.push(format!("{name} heard {bonuses} bonuses, which cannot be worth {}.", team.bonus_points));
             } else if rules.bonuses && team.bonus_points % rules.bonus_part.max(1) != 0 {
                 out.push(format!("{name}’s bonus points are not a multiple of {}.", rules.bonus_part));
+            }
+            for ((what, most), got) in rules.figures().iter().zip(&team.parts) {
+                if got > most {
+                    out.push(format!("{name} cannot score {got} in {what}. The most is {most}."));
+                }
+            }
+            if rules.bonuses_vary() && bonuses > team.right() {
+                out.push(format!("{name} heard {bonuses} bonuses but answered {} tossups.", team.right()));
             }
             let all = tidy(&team.players.iter().flat_map(|p| p.counts.clone()).collect::<Vec<_>>());
             if tidy(&team.overtime).iter().any(|(v, n)| all.get(v).is_none_or(|a| a < n)) {
@@ -190,7 +213,14 @@ impl Scoresheet {
                 set("bonuses_heard", rules.bonuses, team.bonuses_heard(rules).into());
                 set("bonus_points", rules.bonuses, team.bonus_points.into());
                 set("bonus_bounceback_points", rules.bouncebacks, team.bounceback_points.into());
-                set("lightning_points", rules.lightning, team.lightning.into());
+                set("lightning_points", rules.lightning, team.extra().into());
+                side.remove("_parts");
+                if !team.parts.is_empty() {
+                    let figures = rules.figures();
+                    let parts: Vec<Value> =
+                        figures.iter().zip(&team.parts).map(|((name, _), got)| json!({ "name": name, "points": got })).collect();
+                    side.insert("_parts".into(), json!(parts));
+                }
                 side.remove("YfData");
                 if self.overtime > 0 {
                     side.insert("YfData".into(), json!({ "overTimeBuzzes": counts(&team.overtime) }));
@@ -259,6 +289,12 @@ pub fn sheet(t: &Tournament, game: GameId) -> Option<SheetView> {
             bonus_points: mine.bonus_points,
             bounceback_points: mine.bounceback_points,
             lightning: mine.lightning,
+            parts: rules
+                .figures()
+                .iter()
+                .map(|(name, _)| mine.parts.iter().filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, p)| p).sum())
+                .collect(),
+            bonuses: rules.bonuses_vary().then_some(mine.bonuses_heard),
             overtime: list(&mine.overtime_counts),
         }
     };
