@@ -102,10 +102,6 @@ describe('the questions page', () => {
     for (const link of screen.getAllByRole('link', { name: 'About' })) {
       expect(link).toHaveAttribute('href', '../');
     }
-    expect(screen.getByRole('link', { name: 'How connected rooms work' })).toHaveAttribute(
-      'href',
-      '../tournaments/',
-    );
     expect(screen.getByRole('link', { name: 'What scoring a game involves' })).toHaveAttribute(
       'href',
       '../scoring/',

@@ -66,21 +66,12 @@ describe('the product page', () => {
     expect(flow?.textContent).not.toContain('No internet required');
   });
 
-  test('offers three ways in and keeps tournament control optional', () => {
+  test('offers a file or a game of your own, and no connection yet', () => {
     render(<About />);
 
-    // A file, a server, and self-created games all have to be present. Tournament control is useful,
-    // but a practice, scrimmage, or tryout has no assignment to receive and no result to send back.
-    expect(
-      screen.getByText(
-        /Open a QBJ assignment, connect QBSheet to tournament control, or create a game yourself/,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /Connected games can be sent back to tournament control; any game can be downloaded as QBJ/,
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Open a QBJ assignment, or create a game yourself/)).toBeInTheDocument();
+    expect(screen.getByText(/Any game can be downloaded as QBJ/)).toBeInTheDocument();
+    expect(screen.queryByText(/QBTCP/)).toBeNull();
   });
 
   test('answers the four things a director asks in a section of their own', () => {
@@ -102,26 +93,15 @@ describe('the product page', () => {
     expect(bands[0].querySelector('.about-assurance-grid')).not.toBeNull();
   });
 
-  test('introduces the other two products without taking the page over', () => {
-    const { container } = render(<About />);
+  test('says Director V2 is coming soon and QBLive is waiting for it', () => {
+    render(<About />);
 
-    expect(screen.getByText('One system')).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Three parts of a tournament day.' }),
+      screen.getByRole('heading', { level: 2, name: 'Director V2 is coming soon.' }),
     ).toBeInTheDocument();
-    for (const term of ['QBSheet', 'Director', 'QBLive']) {
-      expect(screen.getByText(term, { selector: 'dt' })).toBeInTheDocument();
-    }
-    // Relative, and each product page is a directory below this one.
-    expect(screen.getByRole('link', { name: 'About Director' })).toHaveAttribute('href', './director/');
+    expect(screen.getByText(/Waiting for Director V2\./)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'About QBLive' })).toHaveAttribute('href', './qblive/');
-
-    // A supporting section, not a second hero: no tint of its own, no actions, and one line each.
-    const family = container.querySelector('.about-family');
-    expect(family).not.toBeNull();
-    expect(family?.closest('.about-band')).toBeNull();
-    expect(family?.querySelector('.about-actions')).toBeNull();
-    expect(family?.querySelectorAll('.about-definition-list > div')).toHaveLength(3);
+    expect(screen.queryByRole('link', { name: 'About Director' })).toBeNull();
   });
 
   test('explains the open-by-design promise and keeps its documentation links', () => {
@@ -133,26 +113,19 @@ describe('the product page', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'QBSheet uses open formats and an open protocol, so tournament data can move between the scoresheet and compatible tournament software.',
+        'QBSheet uses open formats, so tournament data can move between the scoresheet and compatible tournament software.',
       ),
     ).toBeInTheDocument();
     // Still a definition list, which is the presentation this section is kept for.
-    for (const term of ['QBJ', 'QBTCP', 'Open source', 'Self-hosting']) {
+    for (const term of ['QBJ', 'Open source', 'Self-hosting']) {
       expect(screen.getByText(term, { selector: 'dt' })).toBeInTheDocument();
     }
     expect(screen.getByText(/Portable files for assignments, games, and results\./)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Live communication with compatible tournament-control software\./),
-    ).toBeInTheDocument();
     expect(screen.getByText(/QBSheet is licensed under the GNU AGPL\./)).toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: 'Read the QBJ documentation' })).toHaveAttribute(
       'href',
       'https://github.com/gbyo/qbsheet/blob/main/docs/QBJ_ASSIGNMENT_PROFILE.md',
-    );
-    expect(screen.getByRole('link', { name: 'Read the protocol overview' })).toHaveAttribute(
-      'href',
-      'https://github.com/gbyo/qbsheet/blob/main/docs/QBTCP.md',
     );
     expect(screen.getByRole('link', { name: 'View the source on GitHub' })).toHaveAttribute(
       'href',

@@ -140,8 +140,6 @@ function wikiPages(): IPrerenderedPage[] {
 const prerenderedPages: IPrerenderedPage[] = [
   { html: 'about/index.html', module: '/src/about/About.tsx' },
   { html: 'about/scoring/index.html', module: '/src/about/Scoring.tsx' },
-  { html: 'about/tournaments/index.html', module: '/src/about/Tournaments.tsx' },
-  { html: 'about/director/index.html', module: '/src/about/Director.tsx' },
   { html: 'about/qblive/index.html', module: '/src/about/QbLive.tsx' },
   { html: 'about/self-host/index.html', module: '/src/about/SelfHost.tsx' },
   { html: 'about/faq/index.html', module: '/src/about/Faq.tsx' },
@@ -512,8 +510,6 @@ export default defineConfig({
         'game-package-creator': resolve(import.meta.dirname, 'game-package-creator/index.html'),
         about: resolve(import.meta.dirname, 'about/index.html'),
         'about-scoring': resolve(import.meta.dirname, 'about/scoring/index.html'),
-        'about-tournaments': resolve(import.meta.dirname, 'about/tournaments/index.html'),
-        'about-director': resolve(import.meta.dirname, 'about/director/index.html'),
         'about-qblive': resolve(import.meta.dirname, 'about/qblive/index.html'),
         'about-self-host': resolve(import.meta.dirname, 'about/self-host/index.html'),
         'about-faq': resolve(import.meta.dirname, 'about/faq/index.html'),

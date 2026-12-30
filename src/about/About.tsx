@@ -34,21 +34,12 @@
  * a tournament whose format the copy quietly excluded is a tournament that reads this page and leaves.
  */
 import productImage from '../assets/about-qbsheet-practice.webp';
-import {
-  ActionLinks,
-  PageFooter,
-  PageHeader,
-  githubUrl,
-  pageUrl,
-  qbjDocsUrl,
-  qbtcpDocsUrl,
-} from './PageChrome';
+import { ActionLinks, PageFooter, PageHeader, githubUrl, pageUrl, qbjDocsUrl } from './PageChrome';
 
 const slug = '' as const;
 
 /** Relative, because this page does not know what directory the deployment put it in. */
 const selfHostUrl = pageUrl(slug, 'self-host');
-const directorUrl = pageUrl(slug, 'director');
 const qbliveUrl = pageUrl(slug, 'qblive');
 
 /**
@@ -73,7 +64,7 @@ const stages = [
     name: 'Start',
     idea: 'Start with a game.',
     detail:
-      'Open a QBJ assignment, connect QBSheet to tournament control, or create a game yourself for practice, scrimmages, and tryouts. QBSheet asks for the teams, players, and scoring rules it still needs.',
+      'Open a QBJ assignment, or create a game yourself for tournaments, practices, scrimmages, and tryouts. QBSheet asks for the teams, players, and scoring rules it still needs.',
   },
   {
     number: '02',
@@ -87,7 +78,7 @@ const stages = [
     name: 'Finish',
     idea: 'Keep the finished result.',
     detail:
-      'When the game is over, QBSheet keeps the result on the device. Connected games can be sent back to tournament control; any game can be downloaded as QBJ.',
+      'When the game is over, QBSheet keeps the result on the device. Any game can be downloaded as QBJ.',
   },
 ];
 
@@ -184,51 +175,30 @@ function AssuranceSection() {
 }
 
 /**
- * The other two products, introduced once and briefly.
- *
- * # Why this page mentions them at all
- *
- * Because the reader who has got this far is often the person who would need all three, and until
- * this section existed the only statement of the product family on this site was three words in a
- * header navigation. A director evaluating a scoresheet for sixteen rooms is also the person who
- * has to run those sixteen rooms and put standings somewhere the parents can see them.
- *
- * # Why it is not longer than this
- *
- * This page markets the scorer. Director and QBLive have their own pages, written for their own
- * readers, and the job here is one line each and a route to them — not a second hero and not a
- * feature grid that competes with the scoring workflow above it. So it reuses the definition list
- * exactly as the open-by-design section below it does, and it does not take the tint: there is one
- * band on this page and it belongs to tournament day.
+ * What is not here yet. Director V2 is not released, so tournament connection is off and QBLive, which
+ * publishes from Director, waits with it.
  */
-function FamilySection() {
+function ComingSoonSection() {
   return (
     <section className="about-section about-family" aria-labelledby="family-heading">
       <div className="about-section-heading about-section-heading-narrow">
-        <p className="about-kicker">One system</p>
-        <h2 id="family-heading">Three parts of a tournament day.</h2>
-        <p>
-          QBSheet is the scoresheet. Two other pieces sit either side of it, and each is optional until you
-          want it.
-        </p>
+        <p className="about-kicker">Coming soon</p>
+        <h2 id="family-heading">Director V2 is coming soon.</h2>
+        <p>Until it is out, score games directly in QBSheet.</p>
       </div>
       <dl className="about-definition-list">
         <div>
           <dt>QBSheet</dt>
-          <dd>Score each game, in a browser, connected or not. You are reading its page.</dd>
+          <dd>Available now. Create a game or open a game file.</dd>
         </div>
         <div>
-          <dt>Director</dt>
-          <dd>
-            Run the tournament from the desktop application on the tournament-control computer.{' '}
-            <a href={directorUrl}>About Director</a>.
-          </dd>
+          <dt>Director V2</dt>
+          <dd>Coming soon. Connecting rooms to tournament control is off until then.</dd>
         </div>
         <div>
           <dt>QBLive</dt>
           <dd>
-            Let everyone follow along, from what tournament control chooses to publish.{' '}
-            <a href={qbliveUrl}>About QBLive</a>.
+            Waiting for Director V2. <a href={qbliveUrl}>About QBLive</a>.
           </dd>
         </div>
       </dl>
@@ -245,8 +215,7 @@ export default function About() {
         <section className="about-hero" aria-labelledby="about-title">
           <h1 id="about-title">The simpler way to keep score.</h1>
           <p className="about-hero-copy">
-            QBSheet keeps quiz bowl scoring fast, flexible, and out of your way, whether you’re connected or
-            offline.
+            QBSheet keeps quiz bowl scoring fast, flexible, and out of your way, online or offline.
           </p>
           <ActionLinks slug={slug} />
         </section>
@@ -266,15 +235,15 @@ export default function About() {
 
         <AssuranceSection />
 
-        <FamilySection />
+        <ComingSoonSection />
 
         <section className="about-section about-open" aria-labelledby="open-heading">
           <div className="about-section-heading about-section-heading-narrow">
             <p className="about-kicker">OPEN BY DESIGN</p>
             <h2 id="open-heading">Your games aren&apos;t locked into QBSheet.</h2>
             <p>
-              QBSheet uses open formats and an open protocol, so tournament data can move between the
-              scoresheet and compatible tournament software.
+              QBSheet uses open formats, so tournament data can move between the scoresheet and compatible
+              tournament software.
             </p>
           </div>
           <dl className="about-definition-list">
@@ -283,13 +252,6 @@ export default function About() {
               <dd>
                 Portable files for assignments, games, and results.{' '}
                 <a href={qbjDocsUrl}>Read the QBJ documentation</a>.
-              </dd>
-            </div>
-            <div>
-              <dt>QBTCP</dt>
-              <dd>
-                Live communication with compatible tournament-control software.{' '}
-                <a href={qbtcpDocsUrl}>Read the protocol overview</a>.
               </dd>
             </div>
             <div>

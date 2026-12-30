@@ -44,7 +44,6 @@ import {
 const slug = 'qblive' as const;
 
 /** Relative, because this page does not know what directory the deployment put it in. */
-const directorUrl = pageUrl(slug, 'director');
 const scoringUrl = pageUrl(slug, 'scoring');
 
 const open = { href: qbliveUrl, label: 'Open QBLive', external: true } as const;
@@ -115,7 +114,7 @@ function ModelSection() {
           <dt>Director</dt>
           <dd>
             Runs the tournament and decides what is public. Everything QBLive shows was published from
-            tournament control. <a href={directorUrl}>About Director</a>.
+            tournament control.
           </dd>
         </div>
         <div>
@@ -196,6 +195,9 @@ export default function QbLive() {
         <section className="about-hero" aria-labelledby="qblive-title">
           <p className="about-kicker">QBLive</p>
           <h1 id="qblive-title">Follow the tournament as it happens.</h1>
+          <p className="about-hero-copy">
+            <strong>QBLive is waiting for Director V2, which is coming soon.</strong>
+          </p>
           <p className="about-hero-copy">
             QBLive is the public view of a quiz bowl tournament: the schedule, the standings, the statistics,
             and the announcements that tournament control has published. It opens in an ordinary browser, and

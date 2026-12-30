@@ -6,6 +6,7 @@ import { useAppUpdate } from '../pwa/useAppUpdate';
 import { IUnreadableRecord } from '../game/GameRecordUpgrade';
 import { DiagnosticsOutcome, IDiagnosticServer, downloadDiagnostics, safeAddress } from './Diagnostics';
 import { isSafariBrowser } from './browserCompatibility';
+import { tournamentConnectionEnabled } from './TournamentConnection';
 
 type CheckState = 'pass' | 'warn' | 'fail' | 'info';
 type CheckKind = 'required' | 'recommended' | 'connected';
@@ -828,11 +829,12 @@ export default function DeviceReadiness(props: {
     );
   };
 
+  const connectionOn = tournamentConnectionEnabled();
   const requiredFailures = checks.filter(
     (check) => check.kind === 'required' && check.state === 'fail',
   ).length;
   const connectedFailures = checks.filter(
-    (check) => check.kind === 'connected' && check.state === 'fail',
+    (check) => connectionOn && check.kind === 'connected' && check.state === 'fail',
   ).length;
   const connectedIntent = serverAddress.trim() !== '' || serverTest.kind !== 'untested';
   const recommendations = checks.filter(
@@ -866,7 +868,7 @@ export default function DeviceReadiness(props: {
   const sections: Array<{ kind: CheckKind; title: string }> = [
     { kind: 'required', title: 'Required for a safe game' },
     { kind: 'recommended', title: 'Recommended before the tournament' },
-    { kind: 'connected', title: 'Connected scoring' },
+    ...(connectionOn ? [{ kind: 'connected' as const, title: 'Connected scoring' }] : []),
   ];
 
   return (
@@ -1008,58 +1010,64 @@ export default function DeviceReadiness(props: {
         </p>
       )}
 
-      <section className="shell-section">
-        <h2 className="shell-heading">Tournament control</h2>
-        <form className="connect-form readiness-server-test" onSubmit={(event) => void testServer(event)}>
-          <label className="shell-label" htmlFor="readiness-server-address">
-            Tournament control address
-          </label>
-          <input
-            id="readiness-server-address"
-            className="shell-input"
-            type="text"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="http://192.168.1.24:8787"
-            value={serverAddress}
-            onChange={(event) => {
-              serverTestSequence.current += 1;
-              setServerAddress(event.target.value);
-              setServerTest({ kind: 'untested' });
-            }}
-          />
-          <button type="submit" className="shell-button is-primary" disabled={serverTest.kind === 'testing'}>
-            {serverTest.kind === 'testing' ? 'Testing…' : 'Test connection'}
-          </button>
-        </form>
-        {serverTest.kind === 'passed' && (
-          <>
-            <p className="readiness-test-result is-pass" role="status">
-              ✓ {serverTest.message}
+      {connectionOn && (
+        <section className="shell-section">
+          <h2 className="shell-heading">Tournament control</h2>
+          <form className="connect-form readiness-server-test" onSubmit={(event) => void testServer(event)}>
+            <label className="shell-label" htmlFor="readiness-server-address">
+              Tournament control address
+            </label>
+            <input
+              id="readiness-server-address"
+              className="shell-input"
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="http://192.168.1.24:8787"
+              value={serverAddress}
+              onChange={(event) => {
+                serverTestSequence.current += 1;
+                setServerAddress(event.target.value);
+                setServerTest({ kind: 'untested' });
+              }}
+            />
+            <button
+              type="submit"
+              className="shell-button is-primary"
+              disabled={serverTest.kind === 'testing'}
+            >
+              {serverTest.kind === 'testing' ? 'Testing…' : 'Test connection'}
+            </button>
+          </form>
+          {serverTest.kind === 'passed' && (
+            <>
+              <p className="readiness-test-result is-pass" role="status">
+                ✓ {serverTest.message}
+              </p>
+              <p className="readiness-detail">
+                Protocol: {serverTest.protocol}.{' '}
+                {serverTest.canonical
+                  ? 'This device is using the canonical protocol.'
+                  : 'This server did not announce QBTCP, so this device is using the deprecated /api/v1 routes. Scoring works; ask whether tournament control can be updated.'}
+              </p>
+            </>
+          )}
+          {serverTest.kind === 'failed' && (
+            <p className="readiness-test-result is-fail" role="alert">
+              × {serverTest.message}
             </p>
-            <p className="readiness-detail">
-              Protocol: {serverTest.protocol}.{' '}
-              {serverTest.canonical
-                ? 'This device is using the canonical protocol.'
-                : 'This server did not announce QBTCP, so this device is using the deprecated /api/v1 routes. Scoring works; ask whether tournament control can be updated.'}
-            </p>
-          </>
-        )}
-        {serverTest.kind === 'failed' && (
-          <p className="readiness-test-result is-fail" role="alert">
-            × {serverTest.message}
-          </p>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
       <section className="shell-section">
         <h2 className="shell-heading">Diagnostics</h2>
         <p className="readiness-detail">
           Saves one file describing this device: the build it is running, the browser and screen, every check
-          above, what tournament control answered, storage health, recent connection activity and any recent
-          errors. It contains no pairing code, no room or session token, and nothing typed into a message box,
-          so it is safe to send to whoever is helping.
+          above, storage health, recent connection activity and any recent errors. It contains no pairing
+          code, no room or session token, and nothing typed into a message box, so it is safe to send to
+          whoever is helping.
         </p>
         <button type="button" className="shell-button readiness-inline-action" onClick={saveDiagnostics}>
           Download diagnostics

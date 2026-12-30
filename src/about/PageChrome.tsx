@@ -136,20 +136,16 @@ interface INavPage {
  * below would both double every product link on the site and present them as siblings of `FAQ` and
  * `Privacy` rather than of `Scorer`. `About` remains the route back into the writing.
  */
-const productPages: { slug: PageSlug; label: string }[] = [
-  { slug: 'director', label: 'Director' },
-  { slug: 'qblive', label: 'QBLive' },
-];
+const productPages: { slug: PageSlug; label: string }[] = [{ slug: 'qblive', label: 'QBLive' }];
 
 const primaryPages: INavPage[] = [
   { slug: '', label: 'About' },
   { slug: 'scoring', label: 'Scoring' },
-  { slug: 'tournaments', label: 'Tournaments' },
   { slug: 'self-host', label: 'Self-host' },
   { slug: 'faq', label: 'FAQ' },
   // One entry for the whole wiki, whose own sidebar carries its sixteen pages. A section that
   // navigates itself does not need the site navigation to enumerate it.
-  { slug: 'wiki', label: 'Wiki', path: 'wiki/home' },
+  { slug: 'wiki', label: 'Wiki', path: 'wiki/start-here' },
 ];
 
 /** Where a navigation entry points, which is the slug's directory unless it names another. */

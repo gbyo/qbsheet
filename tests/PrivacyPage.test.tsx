@@ -37,7 +37,7 @@ describe('the privacy page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Privacy' })).toBeInTheDocument();
     const hero = words(container.querySelector('.about-hero'));
     expect(hero).toContain('no user accounts, no analytics, and no application server');
-    expect(hero).toContain('what the software stores on a device and what a connected room transmits');
+    expect(hero).toContain('what the software stores on a device');
   });
 
   test('lists the absences, each checkable against the source', () => {
@@ -73,27 +73,6 @@ describe('the privacy page', () => {
     expect(said).toContain(
       "Clearing the browser's data for the site removes the local copy from that browser",
     );
-    expect(said).toContain(
-      'Connected tournament servers may retain data they have received under their operators’ policies',
-    );
-  });
-
-  test('discloses what a connected room sends and who receives it', () => {
-    const { container } = render(<Privacy />);
-
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Data sent by a connected room' }),
-    ).toBeInTheDocument();
-
-    const connected = words(container.querySelector('.about-connected'));
-    // The disclosure. A page listing only absences would be incomplete here.
-    expect(connected).toContain("The scorekeeper's name");
-    expect(connected).toContain('an opaque per-device identifier');
-    // The recipient, which is the reader's own server.
-    expect(connected).toContain('That server is not run by this project');
-    expect(connected).toContain('A room that is not connected transmits none of this');
-    // The rule that makes an exported scoresheet safe to send on.
-    expect(connected).toContain('are not written into QBJ documents, log lines, or error messages');
   });
 
   test('does not overreach about the web server that serves the site', () => {

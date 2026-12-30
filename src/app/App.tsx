@@ -73,6 +73,7 @@ import {
 } from './ConnectedSession';
 import { ControlOpenResult, IControlConnection, openControl } from './ControlPairing';
 import { IPairingLaunchIntent, PairingLaunchResult, takePairingLaunch } from './PairingLaunch';
+import { tournamentConnectionEnabled, tournamentConnectionOffMessage } from './TournamentConnection';
 import useLeaveWarning from './useLeaveWarning';
 import WelcomeScreen from './WelcomeScreen';
 import ConnectedSetup from './ConnectedSetup';
@@ -298,6 +299,26 @@ export function screenAfterLaunch(
   };
 }
 
+/**
+ * Startup while tournament connection is off.
+ *
+ * A pairing held from before is left in storage and ignored, so an unfinished game is resumed from
+ * the home screen and scored locally. A finished result still waiting to be handed over keeps the
+ * completion screen that asks for it.
+ */
+export function screenWithoutConnection(
+  launch: PairingLaunchResult,
+  held: IConnectedSession | null,
+  records: IStoredGameRecord[],
+  unreadable: readonly IUnreadableRecord[] = [],
+): { screen: Screen; notice: string } {
+  const ordinary = screenAfterLoad(held, records, unreadable);
+  return {
+    screen: ordinary.kind === 'completed' ? ordinary : { kind: 'home' },
+    notice: launch.kind === 'none' ? '' : tournamentConnectionOffMessage,
+  };
+}
+
 /** The starting lineup a package named, turned into the engine's setup. */
 export function setupFromPackage(packageValue: IGamePackage): IGameSetup {
   const side = (team: IGamePackage['left']) => ({
@@ -366,6 +387,8 @@ function recoveryCheckpointFor(
     completed: record.completedAt !== undefined,
   };
 }
+
+const noRecords: IStoredGameRecord[] = [];
 
 export default function App() {
   const [store, setStore] = useState<GameStore | null>(null);
@@ -609,7 +632,7 @@ export default function App() {
   }, [store, refresh]);
 
   useAutomaticResultDelivery({
-    records,
+    records: tournamentConnectionEnabled() ? records : noRecords,
     service: resultDelivery,
     onAttemptFinished: refreshCurrentStore,
   });
@@ -623,7 +646,9 @@ export default function App() {
       const listed = await opened.list();
       resultDeliveryCapabilities.prune(new Set(listed.map((record) => record.id)));
       if (cancelled) return;
-      const restoredConnection = readConnection();
+      const connectionOn = tournamentConnectionEnabled();
+      const held = readConnection();
+      const restoredConnection = connectionOn ? held : null;
       setStore(opened);
       setRecords(listed);
       setUnreadable(opened.unreadable);
@@ -631,7 +656,9 @@ export default function App() {
       // A launch link is only allowed to decide this once durable local state has been read, because
       // the questions it has to answer — is this device already paired, is there an unfinished game
       // depending on that pairing — are questions about storage. Nothing has touched the network yet.
-      const start = screenAfterLaunch(launched, restoredConnection, listed, opened.unreadable);
+      const start = connectionOn
+        ? screenAfterLaunch(launched, restoredConnection, listed, opened.unreadable)
+        : screenWithoutConnection(launched, held, listed, opened.unreadable);
       setScreen(
         start.screen.kind === 'pairing' && start.screen.launch
           ? { ...start.screen, launchKey: ++pairingLaunchSequence.current }
@@ -1259,7 +1286,8 @@ export default function App() {
   );
 
   const canRetryResult = useCallback(
-    (record: IStoredGameRecord) => resultDelivery?.canRetry(record) ?? false,
+    (record: IStoredGameRecord) =>
+      tournamentConnectionEnabled() && (resultDelivery?.canRetry(record) ?? false),
     [resultDelivery],
   );
 

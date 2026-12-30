@@ -112,7 +112,7 @@ describe('the scoring page', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Finishing a game' })).toBeInTheDocument();
     const finish = words(container.querySelector('.about-finish'));
     expect(finish).toContain('shows the completed scoresheet for review before the game is submitted');
-    expect(finish).toContain('the result is downloaded as a QBJ file');
+    expect(finish).toContain('The result is downloaded as a QBJ file');
     expect(finish).toContain('remains on the device after it has been handed over');
   });
 
@@ -128,10 +128,6 @@ describe('the scoring page', () => {
     for (const link of screen.getAllByRole('link', { name: 'About' })) {
       expect(link).toHaveAttribute('href', '../');
     }
-    expect(screen.getByRole('link', { name: 'How connected rooms work' })).toHaveAttribute(
-      'href',
-      '../tournaments/',
-    );
 
     const footer = container.querySelector('.about-footer nav');
     const self = within(footer as HTMLElement).getByRole('link', { name: 'Scoring' });
