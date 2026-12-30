@@ -46,7 +46,7 @@ git clone https://github.com/gbyo/qbsheet.git
 cd qbsheet && npm ci && npm start
 ```
 
-CI runs Node 22. Develop against that version.
+CI runs Node 24. Develop against that version.
 
 ## Repository layout
 

@@ -45,7 +45,7 @@ describe('the self-hosting page', () => {
 
     // The commands themselves, which are the reason somebody is on this page.
     const build = steps[0]?.textContent ?? '';
-    expect(build).toContain('Node.js 20 or later');
+    expect(build).toContain('Node.js 24 or later');
     expect(build).toContain('npm ci');
     expect(build).toContain('npm run build');
     expect(build).toContain('dist/');
