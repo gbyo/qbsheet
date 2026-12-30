@@ -115,6 +115,8 @@ pub enum Event {
     ResultCleared { game: GameId },
     ResultHeld { held: Held },
     HeldDropped { game: GameId },
+    /// One waiting score is turned down. Any others go on waiting.
+    HeldRefused { game: GameId, log: String },
     /// A room's later score no longer needs a person, so its earlier one stops waiting.
     HeldWithdrawn { game: GameId, log: String },
     NumbersSkipped { to: u32 },

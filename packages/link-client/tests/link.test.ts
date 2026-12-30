@@ -296,7 +296,8 @@ describe('RoomLink', () => {
       await link.record(7, op(2));
       await until(() => parcels.length > 0);
       expect(parcels[0][0]).toMatchObject({ t: 'hello', secret: null, key: 'k' });
-      expect(parcels[0][1]).toMatchObject({ t: 'push', entries: [{ seq: 2 }] });
+      // Director has the first entry, but may come back from a copy that does not.
+      expect(parcels[0][1]).toMatchObject({ t: 'push', entries: [{ seq: 1 }, { seq: 2 }] });
       away = false;
       giveUp();
       await settle(link);

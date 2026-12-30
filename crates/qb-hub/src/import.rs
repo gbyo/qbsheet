@@ -294,7 +294,7 @@ impl Core {
         let held = t.held.iter().find(|h| matches!(&h.result.source, Source::Room { log: l } if l == log))?;
         let current = t.results.get(&held.game);
         let ask = view::ask_about(held, current, &self.names(held.game)?)?;
-        let easy = held.reason != HoldReason::Altered && current.is_none_or(|r| r.agrees_with(&held.result));
+        let easy = held.reason != HoldReason::Altered && current.is_none_or(|r| r.agrees_with(&held.result) && !r.changes_stats(&held.result));
         Some(Imported { game: Some(held.game), ask: Some(ask), easy, ..Imported::new("", Review, "") })
     }
 

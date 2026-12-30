@@ -78,7 +78,7 @@ pub fn apply(t: &mut Tournament, event: &Event) {
                     || (h.reason.is_imported()
                         && result.source != Source::Director
                         && h.result.source != result.source
-                        && !h.result.agrees_with(&result))
+                        && (!h.result.agrees_with(&result) || result.changes_stats(&h.result)))
             });
             t.again.remove(&game);
             t.results.insert(game, result);
@@ -104,6 +104,17 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             let from_room = t.held.iter().any(|h| h.game == game && !h.reason.is_imported());
             t.held.retain(|h| h.game != game);
             if from_room && !t.results.contains_key(&game) {
+                t.placed.retain(|_, g| *g != game);
+                t.again.insert(game);
+            }
+        }
+        Event::HeldRefused { game, log } => {
+            let source = Source::Room { log };
+            let ours = |h: &Held| h.game == game && !h.reason.is_imported();
+            // Turning down a room's own score means the game needs another, whatever files still wait.
+            let from_room = t.held.iter().any(|h| ours(h) && h.result.source == source);
+            t.held.retain(|h| h.game != game || h.result.source != source);
+            if from_room && !t.results.contains_key(&game) && !t.held.iter().any(ours) {
                 t.placed.retain(|_, g| *g != game);
                 t.again.insert(game);
             }

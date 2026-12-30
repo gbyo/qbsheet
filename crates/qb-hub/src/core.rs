@@ -843,14 +843,16 @@ impl Core {
         let Some(page) = &self.page else { return };
         let to = page.saved.clone().filter(|s| s.on);
         let replaced = page.saved.as_ref().map(|s| s.replaced.clone()).unwrap_or_default();
-        if to.is_none() && page.feed.borrow().to.is_none() && page.feed.borrow().replaced == replaced {
+        let hide = page.saved.clone().filter(|s| !s.on);
+        let same = |was: &Feed| was.replaced == replaced && was.hide == hide;
+        if to.is_none() && page.feed.borrow().to.is_none() && same(&page.feed.borrow()) {
             return;
         }
         let public = live::public(self.history.state());
         page.feed.send_if_modified(|was| {
-            let changed = was.to != to || was.replaced != replaced || *was.public != public;
+            let changed = was.to != to || !same(was) || *was.public != public;
             if changed {
-                *was = Feed { to, public: Arc::new(public), replaced };
+                *was = Feed { to, public: Arc::new(public), replaced: replaced.clone(), hide: hide.clone() };
             }
             changed
         });
