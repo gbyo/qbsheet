@@ -16,7 +16,7 @@ macro_rules! all {
 fn typescript_types_are_up_to_date() {
     let decls = all![
         OfferStage, Rules, RoomRules, Team, Room, Outcome, HoldReason, Command, Refusal, Shape, Offer, SetupView, SetupTeam, ScheduleRound, ScheduleGame,
-        RunView, DayState, DayItem, RoundView, GameState, RunGame, Ask, NextStep, TiedTeam, BracketGroup, BracketSeat,
+        RunView, DayState, DayItem, RoundView, GameState, RunGame, Ask, Choice, NextStep, TiedTeam, BracketGroup, BracketSeat,
         Elsewhere, Joining, RoomsView, OwnMailbox, Way, RoomCard, RoomDevice,
         Screen, Watch, Home, Saved, Head, WireEntry, Op, FromScorer, Refused, FromDirector, RoomState, RoomGameState,
         RoomGame, RoomTeam, Left, MailboxStatus, LiveStatus, LiveView,

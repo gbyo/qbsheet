@@ -78,11 +78,16 @@ export function GameSheet({
             <option value="second-forfeits">{game.names[1]} forfeited</option>
           </select>
         </label>
-        {!settled && others.length > 0 && (
+        {!settled && others.length + round.free_rooms.length > 0 && (
           <label>
             Room
             <select className="input" value={room ?? ''} onChange={(e) => setRoom(Number(e.target.value))}>
               <option value={game.room ?? ''}>{game.room_name}</option>
+              {round.free_rooms.map((r) => (
+                <option key={`free${r.id}`} value={r.id}>
+                  {r.name}, empty this round
+                </option>
+              ))}
               {others.map((g) => (
                 <option key={g.id} value={g.room ?? ''}>
                   {g.room_name}, trading places with {g.names[0]} and {g.names[1]}

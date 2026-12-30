@@ -65,12 +65,14 @@ pub struct Imported {
     pub text: String,
     pub game: Option<GameId>,
     pub ask: Option<Ask>,
+    /// Saying yes to `ask` changes no score and trusts no edited file, so many can be accepted at once.
+    pub easy: bool,
     pub choices: Vec<ImportChoice>,
 }
 
 impl Imported {
     fn new(title: impl Into<String>, became: ImportedAs, text: impl Into<String>) -> Imported {
-        Imported { title: title.into(), score: None, became, text: text.into(), game: None, ask: None, choices: vec![] }
+        Imported { title: title.into(), score: None, became, text: text.into(), game: None, ask: None, easy: false, choices: vec![] }
     }
     fn at(self, game: GameId, score: String) -> Imported {
         Imported { game: Some(game), score: Some(score), ..self }
@@ -137,13 +139,10 @@ impl Core {
         if p.tournament != hex(&self.reach.card.identity) {
             return Imported::new(as_filed, Unread, format!("This is from another tournament, {}.", p.tournament_name));
         }
-        let names = self.names(p.game);
         // Its teams may have been renamed since, but not both of them and into each other's rivals.
-        let Some(names) = names.filter(|n| n.iter().any(|n| p.teams.iter().any(|t| same(n, t)))) else {
-            let text = format!("{} against {} is not on the schedule any more.", p.teams[0], p.teams[1]);
-            return Imported::new(as_filed, Unread, text);
-        };
-        let title = self.title(p.game);
+        let scheduled = self.names(p.game).filter(|n| n.iter().any(|n| p.teams.iter().any(|t| same(n, t))));
+        let names = scheduled.clone().unwrap_or_else(|| p.teams.clone());
+        let title = if scheduled.is_some() { self.title(p.game) } else { as_filed.clone() };
         let head = p.head();
         let all: Vec<Op> = p.entries.iter().flat_map(|e| ops(e)).collect();
         let last = all.iter().rev().find_map(|op| match op {
@@ -166,7 +165,8 @@ impl Core {
         let copy = |kind: &str| sha(&format!("{kind}\n{}\n{}", p.log, head.hash))[..32].to_string();
 
         if let Some(device) = device.filter(|_| whole).or(known.then(|| p.device.clone())) {
-            let was = self.history.state().results.get(&p.game).map(|r| (r.points, r.source.clone()));
+            let before = self.history.state();
+            let was = before.results.get(before.placed.get(&p.log).unwrap_or(&p.game)).map(|r| (r.points, r.source.clone()));
             let mut log = Log { id: p.log.clone(), device, game: p.game };
             let mine = self.store.log(&p.log).ok().flatten().is_none_or(|l| l.device == log.device);
             let mut taken = if mine { self.take(&log, &p.wire()) } else { Taken::Fork(1) };
@@ -175,35 +175,41 @@ impl Core {
                 log.id = copy("fork");
                 taken = self.take(&log, &p.wire_as(&log.id));
             }
-            let refused = match taken {
-                Taken::Upto { refused, .. } => refused,
+            match taken {
+                Taken::Upto { .. } => {}
                 Taken::NotSaved(why) => return done(Imported::new(title, Unread, why)),
                 Taken::Fork(_) | Taken::Broken => return done(Imported::new(title, Unread, "This file contradicts itself.")),
-            };
-            if let Some(ask) = self.ask_about(p.game, &log.id) {
-                return done(Imported { ask: Some(ask), ..Imported::new(title, Review, "") });
+            }
+            let t = self.history.state();
+            if let Some(stray) = t.strays.iter().find(|s| s.log == log.id) {
+                return done(Imported { ask: Some(view::ask_stray(t, stray)), ..Imported::new(title, Review, "") });
+            }
+            if let Some(waiting) = self.waiting(&log.id) {
+                return Imported { title, score: Some(score.clone()), ..waiting };
             }
             let Some(last) = last else {
                 let after = reached.map_or(0, |r| r.1);
                 let text = format!("Not finished: saved after tossup {after}. Another device in the room can carry on from there.");
                 return done(Imported::new(title, if known { Had } else { Unfinished }, text));
             };
-            if let Some(why) = refused {
-                return done(Imported::new(title, Unread, why));
-            }
-            let counted = self.history.state().results.get(&p.game).is_some_and(|r| r.points == last.points);
+            let now = t.results.get(t.placed.get(&log.id).unwrap_or(&p.game));
             let own = Source::Room { log: log.id };
+            let counted = now.is_some_and(|r| r.source == own || r.points == last.points);
             return done(match was {
                 _ if known && counted => Imported::new(title, Had, "This result is already counted."),
                 _ if known => Imported::new(title, Had, "You already decided on this result."),
                 Some((points, source)) if source == own && points != last.points => {
                     Imported::new(title, Counted, format!("Corrected by the room. It was {}.", line(&names, points)))
                 }
-                Some((_, source)) if source != own => Imported::new(title, Had, "The same score is already counted."),
+                _ if now.is_some_and(|r| r.source != own) => Imported::new(title, Had, "The same score is already counted."),
                 _ => Imported::new(title, Counted, "Counted."),
             });
         }
 
+        if scheduled.is_none() {
+            let text = format!("{} against {} is not on the schedule any more.", p.teams[0], p.teams[1]);
+            return Imported::new(as_filed, Unread, text);
+        }
         let Some(last) = last else {
             let text = "This game is not finished, and Director cannot tell which device made it. Nothing was used.";
             return done(Imported::new(title, Unread, text));
@@ -258,8 +264,8 @@ impl Core {
                 Some(r) if r.points == last.points => "This result is already counted.",
                 _ => "You already decided on this result.",
             };
-            return match self.ask_about(game, id) {
-                Some(ask) => Imported { ask: Some(ask), ..Imported::new(title, Review, "") },
+            return match self.waiting(id) {
+                Some(waiting) => Imported { title, ..waiting },
                 None => Imported::new(title, Had, text),
             };
         }
@@ -277,13 +283,19 @@ impl Core {
             return Imported::new(title, Unread, e.to_string());
         }
         self.history.commit(record);
-        Imported { ask: self.ask_about(game, id), ..Imported::new(title, Review, "") }
+        self.changed = true;
+        let waiting = self.waiting(id).unwrap_or_else(|| Imported::new("", Review, ""));
+        Imported { title, ..waiting }
     }
 
-    fn ask_about(&self, game: GameId, log: &str) -> Option<Ask> {
+    /// The question still open about one log, if there is one.
+    fn waiting(&self, log: &str) -> Option<Imported> {
         let t = self.history.state();
-        let held = t.held.iter().find(|h| h.game == game && matches!(&h.result.source, Source::Room { log: l } if l == log))?;
-        Some(view::ask(held, t.results.get(&game), &self.names(game)?))
+        let held = t.held.iter().find(|h| matches!(&h.result.source, Source::Room { log: l } if l == log))?;
+        let current = t.results.get(&held.game);
+        let ask = view::ask_about(held, current, &self.names(held.game)?)?;
+        let easy = held.reason != HoldReason::Altered && current.is_none_or(|r| r.agrees_with(&held.result));
+        Some(Imported { game: Some(held.game), ask: Some(ask), easy, ..Imported::new("", Review, "") })
     }
 
     fn names(&self, game: GameId) -> Option<[String; 2]> {
@@ -403,6 +415,7 @@ fn walk<'a>(
                 objects.insert(id, v);
             }
             if o.get("match_teams").is_some_and(Value::is_array) {
+                o.values().for_each(|x| index(x, objects));
                 return found.push((v, round));
             }
             let mut round = round;
@@ -415,6 +428,19 @@ fn walk<'a>(
                 }
             }
             o.values().for_each(|x| walk(x, round, objects, rounds, found));
+        }
+        _ => {}
+    }
+}
+
+fn index<'a>(v: &'a Value, objects: &mut HashMap<&'a str, &'a Value>) {
+    match v {
+        Value::Array(a) => a.iter().for_each(|x| index(x, objects)),
+        Value::Object(o) => {
+            if let Some(id) = o.get("id").and_then(Value::as_str) {
+                objects.insert(id, v);
+            }
+            o.values().for_each(|x| index(x, objects));
         }
         _ => {}
     }
@@ -455,13 +481,13 @@ fn score(team: &Value) -> Option<i32> {
         return Some(points);
     }
     let players = team.get("match_players")?.as_array()?;
-    let mut total = 0;
+    let mut total = 0i32;
     for c in players.iter().filter_map(|p| p.get("answer_counts")?.as_array()).flatten() {
         let value = c.pointer("/answer/value").or_else(|| c.pointer("/answer_type/value")).and_then(whole)?;
-        total += value * c.get("number").and_then(whole)?;
+        total = total.checked_add(value.checked_mul(c.get("number").and_then(whole)?)?)?;
     }
     for extra in ["bonus_points", "bonus_bounceback_points", "lightning_points"] {
-        total += team.get(extra).and_then(whole).unwrap_or(0);
+        total = total.checked_add(team.get(extra).and_then(whole).unwrap_or(0))?;
     }
     Some(total)
 }

@@ -59,6 +59,7 @@ function Preview({
       teams: found.teams,
       rules: rules ? found.rules : null,
       details: details ? found.details : null,
+      force: false,
     });
     if (done) onClose();
   };

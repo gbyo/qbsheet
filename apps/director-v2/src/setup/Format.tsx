@@ -18,15 +18,24 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
   const hidden = view.offers.length - shown.length;
   const fits = shown.filter((o) => o.fits);
   const others = shown.filter((o) => !o.fits);
-  const choose = (o: Offer) => go({ do: 'choose-plan', shape: o.shape });
+  const choose = (o: Offer) => go({ do: 'choose-plan', shape: o.shape, force: false });
+  const rooms = (
+    <Counter
+      label="Rooms you can use"
+      value={view.rooms.length}
+      max={64}
+      onChange={(n) => void go({ do: 'set-room-count', count: n })}
+    />
+  );
   if (view.locked) {
     return (
       <>
         <PageHead title="Format">
-          Games have been played, so the format can no longer change. You can still change the scoring for
-          games that have not started.
+          Games have been played, so the format can no longer change. You can still add rooms, and change the
+          scoring for games that have not started.
         </PageHead>
         <div className="settings">
+          {rooms}
           <Scoring rules={view.rules} />
         </div>
       </>
@@ -53,12 +62,7 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
         Say how much space and time you have, then choose how the teams will play.
       </PageHead>
       <div className="settings">
-        <Counter
-          label="Rooms you can use"
-          value={view.rooms.length}
-          max={64}
-          onChange={(n) => void go({ do: 'set-room-count', count: n })}
-        />
+        {rooms}
         <Counter
           label="Rounds you have time for"
           value={view.rounds}

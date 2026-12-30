@@ -63,16 +63,46 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   const [leaving, setLeaving] = useState(false);
   /** The finished game the scorekeeper has moved on from. */
   const [passed, setPassed] = useState('');
-  const { now, later, done, moved, mine } = roomGames(
+  const { now, later, again, done, moved, mine } = roomGames(
     state.room?.games ?? [],
     records,
     link?.tournamentId ?? null,
     picked,
   );
   const unfinished = [...mine.values()].filter(isActive).length;
-  const none = !now && !later.length && !done.length;
+  const none = !now && !later.length && !again.length && !done.length;
 
   const send = state.room?.send;
+
+  const finished = (g: RoomGame) => {
+    const record = mine.get(g.id);
+    const score = record?.finalScore;
+    const points = score ? [score.left, score.right] : g.points;
+    return (
+      <li key={g.id}>
+        <span>Round {g.round}</span>
+        <span>
+          {points ? `${g.teams[0].name} ${points[0]}, ${g.teams[1].name} ${points[1]}` : matchup(g)}
+          <small>{delivery(g, record, link?.delivered(g.id) ?? false, state.status)}</small>
+          <StillToDo ways={record && !isActive(record) ? stillToDo(send, record) : []} />
+        </span>
+        {record && (
+          <span className="director-room-actions">
+            <button
+              type="button"
+              className="shell-button shell-button-quiet"
+              aria-label={`${isActive(record) ? 'Open' : 'Fix'} round ${g.round}`}
+              onClick={() => void (isActive(record) ? onOpen(record) : onFix(record))}
+            >
+              {isActive(record) ? 'Open' : 'Fix'}
+            </button>
+            <SendFile record={record} delivered={link?.delivered(g.id) ?? false} onSend={onSend} />
+          </span>
+        )}
+      </li>
+    );
+  };
+
   const has = (record: IStoredGameRecord) =>
     link?.delivered(directorGameOf(record.package)?.game ?? 0) ?? false;
   const missing = (record: IStoredGameRecord) => !has(record) && state.status !== 'connected';
@@ -100,6 +130,12 @@ export default function DirectorRoom(props: DirectorRoomProps) {
         </p>
       )}
 
+      {again.length > 0 && (
+        <section>
+          <h2>Needs a new score</h2>
+          <ul className="director-room-games">{again.map(finished)}</ul>
+        </section>
+      )}
       {after && link && send && (
         <AfterGame
           key={after.id}
@@ -143,7 +179,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
                   {record.package.left.name} and {record.package.right.name}
                   <small>
                     {isActive(record)
-                      ? 'The director moved this game. What you scored is still saved here.'
+                      ? 'The director moved this game or changed the schedule. What you scored is still saved here.'
                       : (link?.delivered(directorGameOf(record.package)?.game ?? 0) ?? false)
                         ? 'You scored this. Director has the result.'
                         : unsentWords(state.status, record)}
@@ -201,36 +237,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
       {done.length > 0 && !after && (
         <section>
           <h2>Finished</h2>
-          <ul className="director-room-games">
-            {done.map((g) => {
-              const record = mine.get(g.id);
-              const score = record?.finalScore;
-              const points = score ? [score.left, score.right] : g.points;
-              return (
-                <li key={g.id}>
-                  <span>Round {g.round}</span>
-                  <span>
-                    {points ? `${g.teams[0].name} ${points[0]}, ${g.teams[1].name} ${points[1]}` : matchup(g)}
-                    <small>{delivery(g, record, link?.delivered(g.id) ?? false, state.status)}</small>
-                    <StillToDo ways={record && !isActive(record) ? stillToDo(send, record) : []} />
-                  </span>
-                  {record && (
-                    <span className="director-room-actions">
-                      <button
-                        type="button"
-                        className="shell-button shell-button-quiet"
-                        aria-label={`${isActive(record) ? 'Open' : 'Fix'} round ${g.round}`}
-                        onClick={() => void (isActive(record) ? onOpen(record) : onFix(record))}
-                      >
-                        {isActive(record) ? 'Open' : 'Fix'}
-                      </button>
-                      <SendFile record={record} delivered={link?.delivered(g.id) ?? false} onSend={onSend} />
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <ul className="director-room-games">{done.map(finished)}</ul>
         </section>
       )}
       <footer>
@@ -334,6 +341,7 @@ function delivery(
     return 'You changed this game but did not submit it. Press Fix, then submit it again.';
   }
   if (record && !delivered) return unsentWords(status, record);
+  if (g.state === 'again') return 'The director needs a new score. Press Fix, then submit it again.';
   if (g.state === 'checking') return 'The director is checking this result';
   return 'Director has this result';
 }
