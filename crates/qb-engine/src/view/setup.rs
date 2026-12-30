@@ -15,9 +15,10 @@ pub struct SetupView {
     pub rules: Rules,
     pub offers: Vec<Offer>,
     pub chosen: Option<Shape>,
-    /// "2 pools of 5, then playoffs"
+    /// "2 pools of 5, rebracketed playoffs"
     pub chosen_title: Option<String>,
     pub schedule: Vec<ScheduleRound>,
+    pub details: Details,
     /// Games exist, so the plan can no longer change.
     pub locked: bool,
 }
@@ -28,8 +29,9 @@ pub struct SetupTeam {
     pub id: TeamId,
     pub name: String,
     pub school: String,
-    pub players: Vec<String>,
+    pub players: Vec<Player>,
     pub dropped: bool,
+    pub tags: Vec<Tag>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -37,6 +39,8 @@ pub struct SetupTeam {
 pub struct ScheduleRound {
     pub round: u32,
     pub stage: String,
+    /// Empty when nobody has said which packet this round uses.
+    pub packet: String,
     pub games: Vec<ScheduleGame>,
     pub byes: Vec<String>,
     /// "Lunch", when a break follows this round.
@@ -50,6 +54,8 @@ pub struct ScheduleGame {
     pub room: Option<RoomId>,
     pub room_name: String,
     pub names: [String; 2],
+    /// "Pool A", when more than one group plays at once.
+    pub group: String,
 }
 
 /// A first guess that suits a one-day event: enough rounds for a full round robin, up to ten.
@@ -66,6 +72,11 @@ pub fn setup(t: &Tournament) -> SetupView {
     let mut schools: Vec<&str> = t.teams.iter().map(|x| x.school.as_str()).collect();
     schools.sort_unstable();
     schools.dedup();
+    let offers = if !t.has_scores() { offers(active, t.rooms.len() as u32, rounds) } else { vec![] };
+    let chosen_title = t.plan.as_ref().filter(|_| !t.stages.is_empty()).map(|p| {
+        // The list may have added words to tell it from another.
+        offers.iter().find(|o| o.shape == *p).map_or_else(|| title(p, &t.stages), |o| o.title.clone())
+    });
     SetupView {
         name: t.name.clone(),
         teams: t
@@ -77,16 +88,18 @@ pub fn setup(t: &Tournament) -> SetupView {
                 school: x.school.clone(),
                 players: x.players.clone(),
                 dropped: x.dropped,
+                tags: x.tags.clone(),
             })
             .collect(),
         schools: schools.len() as u32,
         rooms: t.rooms.clone(),
         rounds,
         rules: t.rules.clone(),
-        offers: if !t.has_scores() { offers(active, t.rooms.len() as u32, rounds) } else { vec![] },
+        offers,
         chosen: t.plan.clone(),
-        chosen_title: t.plan.as_ref().filter(|_| !t.stages.is_empty()).map(|p| title(p, &t.stages)),
+        chosen_title,
         schedule: schedule(t),
+        details: t.details.clone(),
         locked: t.has_scores(),
     }
 }
@@ -98,6 +111,7 @@ pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
             ScheduleRound {
                 round,
                 stage: games.first().and_then(|g| t.stage(g.stage)).map_or(String::new(), |s| s.name.clone()),
+                packet: t.packet(round).unwrap_or_default().into(),
                 byes: byes(t, round),
                 then: t.breaks.iter().find(|b| b.after_round == round).map(|b| b.name.clone()),
                 games: games
@@ -107,6 +121,10 @@ pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
                         room: g.room,
                         room_name: g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),
                         names: side_names(t, g),
+                        group: t
+                            .stage(g.stage)
+                            .filter(|s| s.groups.len() > 1)
+                            .map_or(String::new(), |s| s.groups[g.group].name.clone()),
                     })
                     .collect(),
             }
@@ -117,7 +135,7 @@ pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
 /// Teams with nothing to play this round, while their stage is under way and its teams are known.
 pub fn byes(t: &Tournament, round: u32) -> Vec<String> {
     let games: Vec<&Game> = t.games.iter().filter(|g| g.round == round).collect();
-    if games.iter().any(|g| t.sides(g).is_none()) || matches!(t.plan, Some(Shape::RoundRobin { last_game: true, .. })) && round == t.last_round() {
+    if games.iter().any(|g| t.sides(g).is_none()) || t.plan.as_ref().is_some_and(Shape::has_final) && round == t.last_round() {
         return vec![];
     }
     let busy: Vec<TeamId> = games.iter().filter_map(|g| t.sides(g)).flatten().collect();

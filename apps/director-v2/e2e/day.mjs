@@ -9,6 +9,7 @@
  * BROWSER_PATH picks the browser. WEBKIT_PATH puts the rooms on WebKit, the engine every iPad browser uses.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   begin,
   end,
@@ -45,10 +46,10 @@ try {
   await director.getByRole('button', { name: 'Next: Format' }).click();
   await director.getByRole('button', { name: 'Change scoring' }).click();
   await shot(director, 'setup-scoring');
-  await director.getByLabel('Tossups in a game').fill('2');
+  await director.getByLabel('Tossups', { exact: true }).fill('2');
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await director.getByText('2 tossups, 15/10/−5, with bonuses').waitFor();
-  await director.getByText('2 pools of 5, then playoffs').click();
+  await director.getByText('2 pools of 5, 4/6 playoffs').click();
   await shot(director, 'setup-format');
   await director.getByRole('button', { name: 'Next: Schedule' }).click();
   await director.getByLabel('Lunch break').selectOption({ label: 'After round 5' });
@@ -212,22 +213,37 @@ try {
   await director.getByRole('heading', { name: 'Playoffs' }).waitFor();
   await shot(director, 'standings');
   const table = await director
-    .locator('.table tbody tr')
+    .locator('main .report .stat')
+    .first()
+    .locator('tbody tr')
     .evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent)));
   // Work out the playoff records separately from the scores the rooms showed.
   const sum = (i) => table.reduce((n, r) => n + Number(r[i]), 0);
   assert.equal(sum(2), sum(3), 'as many wins as losses');
-  await director.getByRole('button', { name: 'Players' }).click();
-  await director.locator('.players tbody tr').first().waitFor();
-  await shot(director, 'players');
+  await director.getByRole('button', { name: 'Individuals' }).click();
+  await director.getByRole('columnheader', { name: 'Player' }).waitFor();
+  await shot(director, 'individuals');
   const counted = await director
-    .locator('.players tbody tr')
+    .locator('main .report .stat tbody tr')
     .evaluateAll((rows) => rows.map((r) => Number(r.children[4].textContent)));
   assert.equal(
     counted.reduce((a, b) => a + b, 0),
     powers,
     'every power reached the player table once',
   );
+  await director.getByRole('button', { name: 'Export' }).click();
+  await shot(director, 'export');
+  for (const [i, ending] of ['zip', 'sqbs', 'qbj'].entries()) {
+    const saved = director.waitForEvent('download');
+    await director.locator('.exports').getByRole('button', { name: 'Save' }).nth(i).click();
+    const file = await saved;
+    assert(file.suggestedFilename().endsWith(`.${ending}`));
+    if (ending === 'zip') continue;
+    const text = readFileSync(await file.path(), 'utf8');
+    TEAMS.forEach((team) => assert(text.includes(team), `${team} is in the ${ending} file`));
+    if (ending === 'qbj') assert.equal(text.match(/"type": ?"Match"/g)?.length, expected.size);
+  }
+  say('saved the reports for other programs');
   await shot(rooms[0], 'room-finished');
   assert.deepEqual(problems, []);
   say(`all ${expected.size} games match on both sides`);

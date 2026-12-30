@@ -193,6 +193,7 @@ describe('carrying on from another device', () => {
     const buzz = event('b', { type: 'tossup-buzz', team: 'left', playerName: 'Renamed' });
     const late = event('c', { type: 'tossup-buzz', team: 'left', playerName: 'Late' });
     const ops: Op[] = [
+      { op: 'begin', teams: [1, 2], rules: room.rules, at: 77 },
       { op: 'roster', team: 1, players: ['Ada'] },
       { op: 'add', event: added, after: null },
       { op: 'add', event: buzz, after: 'a' },
@@ -202,6 +203,8 @@ describe('carrying on from another device', () => {
     expect(carriedGame(game, ops)).toEqual({
       players: [['Ada', 'Renamed'], ['Bo']],
       events: [added, buzz, late],
+      // The device carrying on begins its own attempt later than this.
+      began: 77,
     });
   });
 });

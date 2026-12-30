@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use crate::apply::apply;
-use crate::command::{Command, Event, Refusal};
+use crate::command::{Command, Event, NewTeam, Refusal};
 use crate::model::*;
 use crate::names::{parse_teams, school_of};
 use crate::plan::{give_rooms, lay_out, offers, Shape};
@@ -21,7 +21,23 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             ok(Event::Renamed { name: name.into() })
         }
         Command::AddTeams { text, force } => add_teams(t, text, *force),
-        Command::SetTeam { team, name, players } => set_team(t, *team, name, players),
+        Command::SetTeam { team, name, players, tags } => set_team(t, *team, name, players, tags),
+        Command::ImportTeams { teams, rules, details, force } => {
+            import_teams(t, teams, rules.as_ref(), details.as_ref(), *force)
+        }
+        Command::SetDetails { details } => ok(Event::DetailsSet { details: details.clone() }),
+        Command::SetPackets { names } => {
+            let mut names: Vec<String> = names.iter().map(|n| n.trim().chars().take(60).collect()).collect();
+            names.truncate(MAX_ROUNDS as usize);
+            while names.last().is_some_and(String::is_empty) {
+                names.pop();
+            }
+            let mut seen = HashSet::new();
+            if let Some(twice) = names.iter().find(|n| !n.is_empty() && !seen.insert(n.to_lowercase())) {
+                return no(format!("{twice} is on two rounds. Teams would hear the same questions twice."));
+            }
+            ok(Event::PacketsSet { names })
+        }
         Command::OrderTeams { order, force } => {
             let same: HashSet<_> = order.iter().collect();
             if order.len() != t.teams.len() || !t.teams.iter().all(|x| same.contains(&x.id)) {
@@ -46,8 +62,8 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             ok(Event::RoomsSet { rooms })
         }
         Command::SetRounds { count } => {
-            if !(1..=40).contains(count) {
-                return no("Choose between 1 and 40 rounds.");
+            if !(1..=MAX_ROUNDS).contains(count) {
+                return no(format!("Choose between 1 and {MAX_ROUNDS} rounds."));
             }
             ok(Event::RoundsSet { count: *count })
         }
@@ -56,7 +72,11 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
                 && (1..=12).contains(&rules.players)
                 && rules.tossup > 0
                 && rules.power.is_none_or(|p| p > rules.tossup)
-                && rules.neg.is_none_or(|n| n < 0);
+                && rules.super_power.is_none_or(|s| rules.power.is_some_and(|p| s > p))
+                && rules.neg.is_none_or(|n| n < 0)
+                && (1..=10).contains(&rules.bonus_parts)
+                && rules.bonus_part > 0
+                && (1..=20).contains(&rules.overtime);
             if !sensible {
                 return no("Those rules do not add up. A power is worth more than a tossup, and a neg takes points away.");
             }
@@ -71,14 +91,14 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             let Some(x) = t.team(*team) else { return no("That team is not in this tournament.") };
             let mut all = x.players.clone();
             for p in players.iter().map(|p| p.trim()).filter(|p| !p.is_empty()) {
-                if !all.iter().any(|a| a.eq_ignore_ascii_case(p)) {
-                    all.push(p.into());
+                if !all.iter().any(|a| a.name.eq_ignore_ascii_case(p)) {
+                    all.push(Player::named(p));
                 }
             }
             if all == x.players {
                 return Ok(vec![]);
             }
-            ok(Event::TeamChanged { team: x.id, name: x.name.clone(), school: x.school.clone(), players: all })
+            ok(Event::TeamChanged { team: x.id, name: x.name.clone(), school: x.school.clone(), players: all, tags: x.tags.clone() })
         }
         Command::ChoosePlan { shape, force } => {
             if t.has_scores() {
@@ -98,7 +118,7 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
         Command::EnterResult { game, points, outcome, force } => enter_result(t, *game, *points, *outcome, *force),
         Command::ClearResult { game, force } => {
             let g = find(t, *game)?;
-            if t.built_on(g.stage) && !force {
+            if t.relied_on(g) && !force {
                 return later_games_depend(t, g);
             }
             ok(Event::ResultCleared { game: *game })
@@ -142,10 +162,14 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
                 _ => no("That game already has a score."),
             }
         }
+        Command::SkipNumbers => ok(Event::NumbersSkipped { to: t.next_id.saturating_add(SKIPPED_NUMBERS) }),
         Command::ConfirmBrackets { stage, groups } => confirm_brackets(t, *stage, groups),
         Command::BreakTie { stage, group, order } => {
-            let known = crate::standings::table(t, *stage, *group).unwrap_or_default();
-            if order.len() < 2 || !order.iter().all(|id| known.iter().any(|r| r.team == *id)) {
+            // Teams level for a wild card come from several groups, filed under a number past the last one.
+            let Some(s) = t.stage(*stage) else { return no("That stage is gone.") };
+            let from = if *group < s.groups.len() { &s.groups[*group..=*group] } else { &s.groups[..] };
+            let known = |id: &TeamId| from.iter().any(|g| g.teams.as_ref().is_some_and(|m| m.contains(id)));
+            if order.len() < 2 || !order.iter().all(known) {
                 return no("Those teams are not in that group.");
             }
             ok(Event::TieBroken { tie: TieDecision { stage: *stage, group: *group, order: order.clone() } })
@@ -201,6 +225,13 @@ fn replan(t: &Tournament, change: Event) -> Decision {
     }
     let mut after = t.clone();
     apply(&mut after, &events[0]);
+    // A format the director built themselves is kept for as long as it still works.
+    if matches!(shape, Shape::Stages { .. }) {
+        if let Ok(event) = plan_event(&after, shape) {
+            events.push(event);
+            return Ok(events);
+        }
+    }
     let count = after.teams.iter().filter(|x| !x.dropped).count();
     let options = offers(count, after.rooms.len() as u32, after.rounds_wanted.unwrap_or_else(|| suggested_rounds(count)));
     let kind = std::mem::discriminant(shape);
@@ -217,6 +248,11 @@ fn replan(t: &Tournament, change: Event) -> Decision {
 }
 
 const MAX_ROOMS: usize = 64;
+const MAX_ROUNDS: u32 = 40;
+const MAX_TEAMS: usize = 128;
+const MAX_PLAYERS: usize = 100;
+/// More teams, rooms and games than one tournament makes between a copy and the day it is opened.
+const SKIPPED_NUMBERS: u32 = 10_000;
 
 fn add_teams(t: &Tournament, text: &str, force: bool) -> Decision {
     let parsed = parse_teams(text);
@@ -232,20 +268,24 @@ fn add_teams(t: &Tournament, text: &str, force: bool) -> Decision {
             return no(format!("{name} is on the list twice. Add a letter to tell the teams apart."));
         }
     }
-    if t.teams.len() + parsed.len() > 128 {
-        return no("QBSheet can run up to 128 teams.");
+    let teams = parsed.into_iter().map(|(name, players)| NewTeam { school: String::new(), name, players, tags: vec![] }).collect();
+    join(t, teams, force)
+}
+
+/// Put new teams at the end of the list, with rooms for them if the director has not chosen a number.
+fn join(t: &Tournament, new: Vec<NewTeam>, force: bool) -> Decision {
+    if t.teams.len() + new.len() > MAX_TEAMS {
+        return no(format!("QBSheet can run up to {MAX_TEAMS} teams."));
     }
-    let teams = parsed
+    let teams = new
         .into_iter()
         .enumerate()
-        .map(|(i, (name, players))| Team {
-            id: t.next_id + i as u32,
-            school: school_of(&name),
-            name,
-            players,
-            dropped: false,
+        .map(|(i, x)| {
+            let players = roster(&x.name, &x.players)?;
+            let school = if x.school.trim().is_empty() { school_of(&x.name) } else { x.school.trim().into() };
+            Ok(Team { id: t.next_id + i as u32, school, name: x.name, players, dropped: false, tags: x.tags })
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, Refusal>>()?;
     new_schedule(t, force)?;
     // Until a plan is chosen, assume a room for every game unless the director has said otherwise.
     let (before, after) = (t.teams.len() / 2, (t.teams.len() + teams.len()) / 2);
@@ -257,23 +297,95 @@ fn add_teams(t: &Tournament, text: &str, force: bool) -> Decision {
     Ok(events)
 }
 
-fn set_team(t: &Tournament, team: TeamId, name: &str, players: &[String]) -> Decision {
+/// A file knows who is coming, so it fills in what is missing and never takes anyone off a team.
+fn import_teams(
+    t: &Tournament,
+    teams: &[NewTeam],
+    rules: Option<&Rules>,
+    details: Option<&Details>,
+    force: bool,
+) -> Decision {
+    let mut new: Vec<NewTeam> = vec![];
+    let mut events = vec![];
+    let mut seen = HashSet::new();
+    for x in teams {
+        let x = NewTeam { name: x.name.split_whitespace().collect::<Vec<_>>().join(" "), ..x.clone() };
+        if x.name.is_empty() {
+            return no("One of the teams in this file has no name.");
+        }
+        if !seen.insert(x.name.to_lowercase()) {
+            return no(format!("This file has two teams called {}.", x.name));
+        }
+        let Some(old) = t.teams.iter().find(|o| o.name.eq_ignore_ascii_case(&x.name)) else {
+            new.push(x);
+            continue;
+        };
+        let mut players = old.players.clone();
+        for p in &x.players {
+            match players.iter_mut().find(|o| o.name.eq_ignore_ascii_case(p.name.trim())) {
+                Some(o) if o.grade.is_empty() => o.grade = p.grade.clone(),
+                Some(_) => {}
+                None => players.push(p.clone()),
+            }
+        }
+        let tags = if old.tags.is_empty() { x.tags.clone() } else { old.tags.clone() };
+        let players = roster(&x.name, &players)?;
+        if players != old.players || tags != old.tags {
+            events.push(Event::TeamChanged { team: old.id, name: old.name.clone(), school: old.school.clone(), players, tags });
+        }
+    }
+    if !new.is_empty() {
+        if t.has_scores() {
+            return no(format!("Games have already been played, so {} cannot join the schedule.", new[0].name));
+        }
+        events.extend(join(t, new, force)?);
+    }
+    if let Some(rules) = rules.filter(|r| !t.has_scores() && t.rules != **r) {
+        events.extend(decide(t, &Command::SetRules { rules: rules.clone(), force })?);
+    }
+    if let Some(details) = details.filter(|d| **d != Details::default() && t.details == Details::default()) {
+        events.push(Event::DetailsSet { details: details.clone() });
+    }
+    if events.is_empty() {
+        return no("Everything in this file is already here.");
+    }
+    Ok(events)
+}
+
+/// Tidy names, no blanks, and nobody twice.
+fn roster(team: &str, players: &[Player]) -> Result<Vec<Player>, Refusal> {
+    let tidy = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let players: Vec<Player> = players
+        .iter()
+        .map(|p| Player { name: tidy(&p.name), grade: tidy(&p.grade), tags: p.tags.clone() })
+        .filter(|p| !p.name.is_empty())
+        .collect();
+    let mut seen = HashSet::new();
+    if let Some(twice) = players.iter().find(|p| !seen.insert(p.name.to_lowercase())) {
+        return no(format!("{} is on {team} twice. Add an initial to tell them apart.", twice.name));
+    }
+    if players.len() > MAX_PLAYERS {
+        return no(format!("{team} has more than {MAX_PLAYERS} players."));
+    }
+    Ok(players)
+}
+
+fn set_team(t: &Tournament, team: TeamId, name: &str, players: &[Player], tags: &[Tag]) -> Decision {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() {
         return no("Give the team a name.");
     }
-    if t.team(team).is_none() {
-        return no("That team is gone.");
-    }
+    let Some(old) = t.team(team) else { return no("That team is gone.") };
     if t.teams.iter().any(|x| x.id != team && x.name.eq_ignore_ascii_case(&name)) {
         return no(format!("There is already a team called {name}."));
     }
-    let players: Vec<String> = players.iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
-    let mut seen = HashSet::new();
-    if let Some(twice) = players.iter().find(|p| !seen.insert(p.to_lowercase())) {
-        return no(format!("{twice} is listed twice. Add an initial to tell them apart."));
+    let players = roster(&name, players)?;
+    // A school that came from a file may not be guessable from the name, so only a new name changes it.
+    let school = if name == old.name { old.school.clone() } else { school_of(&name) };
+    if name == old.name && players == old.players && tags == old.tags {
+        return Ok(vec![]);
     }
-    ok(Event::TeamChanged { team, school: school_of(&name), name, players })
+    ok(Event::TeamChanged { team, school, name, players, tags: tags.to_vec() })
 }
 
 fn remove_team(t: &Tournament, team: TeamId) -> Decision {
@@ -333,13 +445,22 @@ fn start_round(t: &Tournament, round: u32) -> Decision {
         return Ok(vec![]);
     }
     if games.iter().any(|g| t.sides(g).is_none()) {
-        return no("Confirm the brackets first, so this round knows who is playing.");
+        return no(if t.stage(games[0].stage).is_some_and(|s| s.cards) {
+            "Finish the round before this one first. Its results decide who plays."
+        } else {
+            "Confirm the brackets first, so this round knows who is playing."
+        });
     }
     ok(Event::RoundStarted { round })
 }
 
 fn later_games_depend(t: &Tournament, g: &Game) -> Decision {
-    let next = t.stages.iter().find(|s| s.groups.iter().any(|x| x.slots.iter().any(|slot| matches!(slot, Slot::Place { stage, .. } if *stage == g.stage))));
+    if !t.built_on(g.stage) {
+        return Err(Refusal::ask_first(
+            "The next round was dealt using this result. Changing it updates the standings but does not move any teams.",
+        ));
+    }
+    let next = t.stages.iter().find(|s| s.groups.iter().any(|x| x.slots.iter().any(|slot| slot.source() == Some(g.stage))));
     let name = next.map_or("The next stage".to_string(), |s| format!("The {}", s.name.to_lowercase()));
     Err(Refusal::ask_first(format!(
         "{name} was filled in using this result. Changing it updates the standings but does not move any teams."
@@ -361,21 +482,20 @@ fn enter_result(t: &Tournament, game: GameId, points: [i32; 2], outcome: Outcome
             let held = t.held.iter().any(|h| h.game == game);
             return Ok(if held { vec![Event::HeldDropped { game }] } else { vec![] });
         }
-        if t.built_on(g.stage) && !force {
+        if t.relied_on(g) && !force {
             return later_games_depend(t, g);
         }
     }
     ok(Event::ResultSet { game, result })
 }
 
-/// Where a room's final belongs: its own game, or the one the director placed it in before.
+/// Where a room's final belongs: its own game, or the one this scoresheet's score went to before.
 fn place_of<'a>(t: &'a Tournament, game: GameId, log: &str, teams: Option<[TeamId; 2]>) -> Option<(&'a Game, bool)> {
     let own = t.game(game).filter(|g| t.sides(g).is_some_and(|s| teams.is_none_or(|x| x == s)));
     if let Some(g) = own {
         return Some((g, false));
     }
-    let source = Source::Room { log: log.into() };
-    let g = t.results.iter().find(|(_, r)| r.source == source).and_then(|(id, _)| t.game(*id))?;
+    let g = t.game(*t.placed.get(log)?)?;
     match (t.sides(g)?, teams?) {
         (s, x) if s == x => Some((g, false)),
         ([a, b], x) if x == [b, a] => Some((g, true)),
@@ -408,27 +528,32 @@ fn record_final(
     let game = g.id;
     let result = if flip { result.flipped() } else { result };
     let hold = |reason| ok(Event::ResultHeld { held: Held { game, reason, result: result.clone() } });
+    // What this scoresheet sent before, if a person still has to look at it.
+    let waiting = t.held.iter().find(|h| h.game == game && h.result.source == result.source);
+    let withdraw = || Ok(waiting.map(|_| Event::HeldWithdrawn { game, log: log.into() }).into_iter().collect());
     if let Some(old) = t.results.get(&game) {
         if *old == result {
-            return Ok(vec![]);
+            return withdraw();
         }
         let agrees = old.agrees_with(&result);
         let correction = old.source == result.source;
         if !agrees && !correction {
             return hold(HoldReason::Conflict);
         }
-        if !agrees && t.built_on(g.stage) {
+        if !agrees && t.relied_on(g) {
             return hold(HoldReason::LateChange);
         }
         if agrees && !correction && old.qbj.is_some() {
             // A second device agrees. Keep the first box score.
-            return Ok(vec![]);
+            return withdraw();
         }
     }
     // Another device's score is already waiting for a person, so this one waits beside it.
     let mut rivals = t.held.iter().filter(|h| h.game == game && h.result.source != result.source).peekable();
     if rivals.peek().is_some() {
-        return if rivals.any(|h| h.result.agrees_with(&result)) { Ok(vec![]) } else { hold(HoldReason::Conflict) };
+        // A second device saying the same adds nothing, unless it said something else before.
+        let repeats = waiting.is_none() && rivals.any(|h| h.result.agrees_with(&result));
+        return if repeats { Ok(vec![]) } else { hold(HoldReason::Conflict) };
     }
     if protest {
         return hold(HoldReason::Protest);
@@ -446,8 +571,8 @@ fn confirm_brackets(t: &Tournament, stage: StageId, groups: &[Vec<TeamId>]) -> D
         return no("Games in these brackets have already started.");
     }
     for from in s.groups.iter().flat_map(|g| &g.slots) {
-        if let Slot::Place { stage: from, .. } = from {
-            if !t.stage_done(*from) {
+        if let Some(from) = from.source() {
+            if !t.stage_done(from) {
                 return no("Some games before this are still open.");
             }
         }

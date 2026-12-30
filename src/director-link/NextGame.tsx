@@ -81,6 +81,11 @@ export default function NextGame(props: NextGameProps) {
   return (
     <section className="director-room-next" aria-labelledby="next-title">
       <h2 id="next-title">Round {game.round}</h2>
+      {game.packet && (
+        <p>
+          Read <strong>{game.packet}</strong>.
+        </p>
+      )}
       <div className="director-room-teams">
         {game.teams.map((team, i) => (
           <Side

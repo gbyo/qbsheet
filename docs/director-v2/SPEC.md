@@ -121,7 +121,8 @@ which is what makes every bug report replayable.
 
 **Undo** adds a compensating event. It never removes one. Undoing something later work depends on is
 refused with the name of what depends on it. Numbers of teams, rooms and games are never used again, even
-after an undo, because a room may still be scoring a game that was undone.
+after an undo, because a room may still be scoring a game that was undone. A saved copy can be older than
+what rooms are scoring, so opening one skips ahead, and any number a room mentions is taken.
 
 **Once a game has started**, a change that would make a new schedule asks first. A new room or more time does
 not touch the schedule. Each game keeps the rules it began with. After the first score, the format is fixed.
@@ -284,18 +285,22 @@ Director has told it about. As a last resort, scan the code again: the game in p
 
 ```
 entry  = { logId, seq, prev, at, op }          hash = SHA-256(prev + entry)
-op     = begin(teams, rules) | add(event, after) | replace(event) | remove(eventId) | roster(team, players) | summary | final(qbj)
+op     = begin(teams, rules, at) | add(event, after) | replace(event) | remove(eventId) | roster(team, players) | summary | final(qbj)
 ```
 
 - One log per game per device. `seq` starts at 1 and has no gaps.
 - `remove` and `replace` exist because Scorer's undo and corrections change its event list. The log
   records the change; it never rewrites an earlier entry.
 - `begin` is first in every log. It says who is playing and by which rules, so a result can never be
-  counted for other teams.
+  counted for other teams. `at` is when that attempt at the game began. Of several logs for a game, the
+  latest to begin is the one on screen and the one carried on, whatever order they arrive in. A device
+  carrying on puts its `at` after the one it follows.
 - `summary` carries the current score and question for the Run screen.
-- A corrected final is another `final`. V1 has no way to send one.
+- A corrected final is another `final`. V1 has no way to send one. It replaces that log's earlier score if
+  one is still waiting for the director, and it stays with the game that score went to, also after the
+  director edits it.
 - **A device dies in the middle of a game.** The room's state says which games have `begun`. A second
-  device that is let in offers to carry on with everything in the log last heard from, or to start again.
+  device that is let in offers to carry on with everything in the latest log, or to start again.
 - `hello` lists every log the device holds, not only unsent ones. If Director has less than it once
   confirmed, because it opened an older copy, the rest is sent again.
 

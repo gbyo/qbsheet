@@ -1,7 +1,10 @@
 //! Tournament plans: which ones suit these numbers, and how each becomes stages and games.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
+use crate::formats::{self, repeated, Tier};
 use crate::model::*;
 use crate::schedule::{fit, round_robin, Pair};
 
@@ -17,6 +20,15 @@ pub enum Shape {
     /// Pools, then brackets made of the top `per_tier` of each pool, the next `per_tier`, and so on.
     /// Teams that met in a pool keep that result and do not play again.
     Pools { pools: u32, per_tier: u32 },
+    /// Anything else: a first stage, then any number of regroupings.
+    Stages { first: Tier, cards: u32, then: Vec<Vec<Tier>>, last_game: bool },
+}
+
+impl Shape {
+    /// Ends with one game for the title, which most teams are not in.
+    pub fn has_final(&self) -> bool {
+        matches!(self, Shape::RoundRobin { last_game: true, .. } | Shape::Stages { last_game: true, .. })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,10 +46,12 @@ pub struct Offer {
     pub fits: bool,
     /// "Needs 11 rounds", when it does not fit.
     pub problem: Option<String>,
+    /// One of the few to show first.
+    pub best: bool,
 }
 
 /// One stage of a plan, enough to draw it: how long it lasts and how many teams are in each group.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct OfferStage {
     pub rounds: u32,
@@ -49,9 +63,10 @@ pub struct Built {
     pub games: Vec<Game>,
 }
 
-const ORDINALS: [&str; 8] = ["Top", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
+/// More brackets than this is a list nobody can read.
+const MAX_BRACKETS: usize = 8;
 
-/// The best few plans, best first. Plans that nearly fit follow, saying what they would need.
+/// Every plan for this many teams: the best few first, then the ones that nearly fit, then all the others.
 pub fn offers(teams: usize, rooms: u32, rounds: u32) -> Vec<Offer> {
     if teams < 2 {
         return vec![];
@@ -71,26 +86,49 @@ pub fn offers(teams: usize, rooms: u32, rounds: u32) -> Vec<Offer> {
             shapes.push(Shape::Pools { pools, per_tier });
         }
     }
+    shapes.extend(formats::known(teams));
     let mut all: Vec<(i64, Offer)> = shapes.into_iter().filter_map(|s| offer(s, teams, rooms, rounds)).collect();
     all.sort_by_key(|(score, o)| (!o.fits, -*score));
 
-    // One choice per way of dividing the field: near-duplicates only make the list harder to read.
-    let mut kept: Vec<Offer> = vec![];
+    // Two shapes can describe the same day. Keep the better-scoring one.
+    let mut seen = HashSet::new();
+    all.retain(|(_, o)| seen.insert(o.stages.clone()));
+    tell_apart(&mut all);
+
+    // One suggestion per way of dividing the field: near-duplicates only make the list harder to read.
+    let mut divided = HashSet::new();
     let (mut fitting, mut near) = (0, 0);
-    for (_, o) in all {
-        let same = |k: &Offer| match (&k.shape, &o.shape) {
-            (Shape::Pools { pools: a, .. }, Shape::Pools { pools: b, .. }) => a == b,
-            _ => false,
-        };
+    for (_, o) in &mut all {
+        let pools = o.stages[0].groups.len();
         let room = if o.fits { fitting < 4 } else { near < 2 && o.rounds <= rounds + 4 };
-        if room && !kept.iter().any(same) {
+        if room && (pools == 1 || divided.insert(pools)) {
             if o.fits { fitting += 1 } else { near += 1 }
-            kept.push(o);
+            o.best = true;
         }
     }
+    let mut kept: Vec<Offer> = all.into_iter().map(|(_, o)| o).collect();
     // Within the ones that need more, the smallest step up comes first.
-    kept.sort_by_key(|o| if o.fits { 0 } else { o.rounds });
+    kept.sort_by_key(|o| (!o.best, if o.fits { 0 } else { o.rounds }));
     kept
+}
+
+/// Give plans that would share a title a few more words, and drop any that are the same day again.
+fn tell_apart(all: &mut Vec<(i64, Offer)>) {
+    let mut days = HashSet::new();
+    all.retain(|(_, o)| days.insert((o.title.clone(), o.rounds, o.games)));
+    let carries = |s: &Shape| !matches!(s, Shape::Stages { then, .. } if then.iter().flatten().all(|t| !t.carry));
+    let shared = |all: &[(i64, Offer)], title: &str| all.iter().filter(|(_, o)| o.title == title).count() > 1;
+    for i in 0..all.len() {
+        if shared(all, &all[i].1.title) && !carries(&all[i].1.shape) {
+            all[i].1.title += ", no carryover";
+        }
+    }
+    for i in 0..all.len() {
+        if shared(all, &all[i].1.title) {
+            let o = &mut all[i].1;
+            o.title += &format!(", {}", count(o.rounds, "round"));
+        }
+    }
 }
 
 fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Offer)> {
@@ -109,22 +147,23 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
             })
             .collect()
     };
-    let optional = matches!(shape, Shape::RoundRobin { last_game: true, .. });
-    let sure = if optional { 1 } else { built.stages.len() };
+    let optional = shape.has_final();
+    let sure = built.stages.len() - optional as usize;
     let (mut least, mut most) = (0, 0);
     for stage in &built.stages[..sure] {
         let counts: Vec<u32> = (0..stage.groups.len()).flat_map(|g| per_group(stage, g)).collect();
         least += counts.iter().min()?;
         most += counts.iter().max()?;
     }
-    if most > least + 2 || least == 0 {
+    let spread = if matches!(shape, Shape::Stages { .. }) { 5 } else { 2 };
+    if most > least + spread || least == 0 {
         return None;
     }
     let slots_per_round = teams / 2;
-    let byes = (1..=last).any(|r| {
+    let byes = (1..=last - optional as u32).any(|r| {
         let playing = built.games.iter().filter(|g| g.round == r).count();
         playing < slots_per_round || teams % 2 == 1
-    }) && !(optional && teams % 2 == 0);
+    });
 
     let mut problems = vec![];
     if last > rounds {
@@ -135,7 +174,7 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
     }
     let (title, detail) = describe(&shape, &built.stages, (least, most));
     let mut score = least as i64 * 10 - (most - least) as i64 * 4 - if byes { 3 } else { 0 };
-    score += match shape {
+    score += match &shape {
         Shape::SomeRounds { .. } => -45,
         Shape::RoundRobin { last_game: true, .. } => 1,
         Shape::RoundRobin { .. } => 4,
@@ -145,6 +184,8 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
             let thin_top = built.stages[1].groups[0].slots.len() < 4;
             -(if thin_pools { 25 } else { 0 }) - if thin_top { 15 } else { 0 }
         }
+        // Worth suggesting when it makes better use of the day than a simpler format does.
+        Shape::Stages { cards, then, .. } => -(9 * then.len() as i64) - if *cards > 0 { 20 } else { 0 },
     };
     Some((
         score,
@@ -164,6 +205,7 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
             games: (least, most),
             byes,
             fits: problems.is_empty(),
+            best: false,
             problem: (!problems.is_empty()).then(|| format!("Needs {}", problems.join(" and "))),
             shape,
         },
@@ -187,34 +229,46 @@ fn describe(shape: &Shape, stages: &[Stage], (least, most): (u32, u32)) -> (Stri
     };
     match shape {
         Shape::RoundRobin { legs: 1, last_game: false } => {
-            ("Everyone plays everyone".into(), format!("Each team plays {games}. The best record wins."))
+            ("Single round robin".into(), format!("Everyone plays everyone once, {games} each. The best record wins."))
         }
         Shape::RoundRobin { legs: 1, last_game: true } => (
-            "Everyone plays everyone, then a final".into(),
-            format!("Each team plays {games}. Then the top two play for the title."),
+            "Single round robin, final".into(),
+            format!("Everyone plays everyone once, {games} each. Then the top two play for the title."),
         ),
         Shape::RoundRobin { legs, .. } => (
-            format!("Everyone plays everyone {}", if *legs == 2 { "twice".into() } else { format!("{legs} times") }),
-            format!("Each team plays {games}."),
+            if *legs == 2 { "Double round robin".into() } else { "Triple round robin".into() },
+            format!("Everyone plays everyone {}, {games} each. The best record wins.", if *legs == 2 { "twice" } else { "three times" }),
         ),
         Shape::SomeRounds { .. } => (
-            "As many different opponents as fit".into(),
-            format!("Each team plays {games}, never the same team twice. Not everyone meets."),
+            "Partial round robin".into(),
+            format!("As much of a round robin as fits. Each team plays {games}, never the same team twice, but not everyone meets."),
         ),
         Shape::Pools { pools, .. } => {
             let sizes: Vec<usize> = stages[0].groups.iter().map(|g| g.slots.len()).collect();
             let (small, big) = (*sizes.iter().min().unwrap(), *sizes.iter().max().unwrap());
             let size = if small == big { format!("{small}") } else { format!("{small} or {big}") };
             let brackets = &stages[1].groups;
-            let then = if brackets.iter().all(|b| b.slots.len() == 2) {
-                "After the pools, each team plays whoever finished in the same place in the other pool.".to_string()
+            let each: Vec<String> = brackets.iter().map(|b| b.slots.len().to_string()).collect();
+            let (name, then) = if brackets.iter().all(|b| b.slots.len() == 2) {
+                ("crossover games".to_string(), "Then each team plays whoever finished in the same place in the other pool.".to_string())
             } else {
-                "The top teams from each pool then play for the title, and the rest play for place.".into()
+                let tiers: Vec<(u32, usize)> = brackets.iter().map(|b| (b.slots.len() as u32, 1)).collect();
+                (
+                    format!("{} playoffs", each.join("/")),
+                    format!(
+                        "Then teams are regrouped by how they finished.{} Teams that have already met do not play again, and that result carries over.",
+                        formats::playing_for(&tiers)
+                    ),
+                )
             };
             (
-                format!("{pools} pools of {size}, then playoffs"),
-                format!("Each team plays {games}. {then}"),
+                format!("{pools} pools of {size}, {name}"),
+                format!("Teams are split into {pools} pools, and everyone plays the others in their pool once. {then} Each team plays {games}."),
             )
+        }
+        Shape::Stages { first, cards, then, last_game } => {
+            let (title, detail) = formats::describe(first, *cards, then, *last_game);
+            (title, format!("{detail} Each team plays {games}."))
         }
     }
 }
@@ -226,25 +280,19 @@ pub fn lay_out(shape: &Shape, teams: &[TeamId], schools: &[String], first_id: u3
         id += 1;
         id - 1
     };
-    let everyone = |name: &str| Group {
-        name: name.into(),
-        slots: teams.iter().map(|t| Slot::Team { team: *t }).collect(),
-        teams: Some(teams.to_vec()),
-    };
+    let everyone = || Group::known("Everyone", teams.to_vec());
     match shape {
         Shape::RoundRobin { legs, last_game } => {
             let stage = next();
-            let once = round_robin(teams.len());
-            let rounds: Vec<Vec<Pair>> = (0..*legs)
-                .flat_map(|leg| once.iter().map(move |r| r.iter().map(|&(a, b)| if leg % 2 == 1 { (b, a) } else { (a, b) }).collect()))
-                .collect();
+            let rounds = repeated(teams.len(), *legs);
             let last = rounds.len() as u32;
             let mut stages = vec![Stage {
                 id: stage,
                 name: "Round robin".into(),
-                groups: vec![everyone("Everyone")],
+                groups: vec![everyone()],
                 ledger: Ledger::Fresh,
                 rounds: (1, last),
+                cards: false,
             }];
             let mut games = place(&rounds, stage, 0, 1, &mut next);
             if *last_game {
@@ -252,17 +300,8 @@ pub fn lay_out(shape: &Shape, teams: &[TeamId], schools: &[String], first_id: u3
                     return None;
                 }
                 let final_stage = next();
-                stages.push(Stage {
-                    id: final_stage,
-                    name: "Final".into(),
-                    groups: vec![Group {
-                        name: "Final".into(),
-                        slots: (1..=2).map(|place| Slot::Place { stage, group: 0, place }).collect(),
-                        teams: None,
-                    }],
-                    ledger: Ledger::Fresh,
-                    rounds: (last + 1, last + 1),
-                });
+                let slots = (1..=2).map(|place| Slot::Place { stage, group: 0, place }).collect();
+                stages.push(Stage::final_game(final_stage, slots, last + 1));
                 games.extend(place(&[vec![(0, 1)]], final_stage, 0, last + 1, &mut next));
             }
             Some(Built { stages, games })
@@ -275,18 +314,22 @@ pub fn lay_out(shape: &Shape, teams: &[TeamId], schools: &[String], first_id: u3
                 stages: vec![Stage {
                     id: stage,
                     name: "Rounds".into(),
-                    groups: vec![everyone("Everyone")],
+                    groups: vec![everyone()],
                     ledger: Ledger::Fresh,
                     rounds: (1, *rounds),
+                    cards: false,
                 }],
                 games: place(some, stage, 0, 1, &mut next),
             })
         }
         Shape::Pools { pools, per_tier } => pools_then_playoffs(*pools as usize, *per_tier as usize, teams, schools, &mut next),
+        Shape::Stages { first, cards, then, last_game } => {
+            formats::lay_out(first, *cards, then, *last_game, teams, schools, &mut next)
+        }
     }
 }
 
-fn place(rounds: &[Vec<Pair>], stage: StageId, group: usize, first: u32, next: &mut impl FnMut() -> u32) -> Vec<Game> {
+pub(crate) fn place(rounds: &[Vec<Pair>], stage: StageId, group: usize, first: u32, next: &mut impl FnMut() -> u32) -> Vec<Game> {
     rounds
         .iter()
         .enumerate()
@@ -305,7 +348,8 @@ fn pools_then_playoffs(
     if teams.len() < pools * 3 {
         return None;
     }
-    let members = deal(pools, teams, schools);
+    let sizes: Vec<u32> = (0..pools).map(|p| ((teams.len() + pools - 1 - p) / pools) as u32).collect();
+    let members = deal(&sizes, teams, schools);
     let (small, big) = (teams.len() / pools, teams.len().div_ceil(pools));
     if small <= per_tier && pools * small <= per_tier {
         return None;
@@ -332,13 +376,14 @@ fn pools_then_playoffs(
             tiers.push(tier);
         }
     }
-    if tiers.len() < 2 || tiers.len() > ORDINALS.len() {
+    if tiers.len() < 2 || tiers.len() > MAX_BRACKETS {
         return None;
     }
 
     let playoffs = next();
     let mut last = prelim_rounds;
     let mut groups = vec![];
+    let mut top = 1;
     for (g, tier) in tiers.iter().enumerate() {
         let pairs: Vec<Pair> = (0..tier.len())
             .flat_map(|a| (a + 1..tier.len()).map(move |b| (a, b)))
@@ -348,38 +393,43 @@ fn pools_then_playoffs(
         last = last.max(prelim_rounds + rounds.len() as u32);
         games.extend(place(&rounds, playoffs, g, prelim_rounds + 1, next));
         groups.push(Group {
-            name: format!("{} bracket", ORDINALS[g]),
+            name: formats::places(top, tier.len()),
             slots: tier.iter().map(|(pool, place)| Slot::Place { stage: prelims, group: *pool, place: place + 1 }).collect(),
             teams: None,
+            tier: g as u32,
+            fresh: false,
+            hands: vec![],
         });
+        top += tier.len();
     }
     let pool_groups = members
         .iter()
         .enumerate()
-        .map(|(i, pool)| Group {
-            name: format!("Pool {}", (b'A' + i as u8) as char),
-            slots: pool.iter().map(|t| Slot::Team { team: *t }).collect(),
-            teams: Some(pool.clone()),
-        })
+        .map(|(i, pool)| Group::known(&format!("Pool {}", (b'A' + i as u8) as char), pool.clone()))
         .collect();
     Some(Built {
         stages: vec![
-            Stage { id: prelims, name: "Prelims".into(), groups: pool_groups, ledger: Ledger::Fresh, rounds: (1, prelim_rounds) },
-            Stage { id: playoffs, name: "Playoffs".into(), groups, ledger: Ledger::CarryOver, rounds: (prelim_rounds + 1, last) },
+            Stage { id: prelims, name: "Prelims".into(), groups: pool_groups, ledger: Ledger::Fresh, rounds: (1, prelim_rounds), cards: false },
+            Stage { id: playoffs, name: "Playoffs".into(), groups, ledger: Ledger::CarryOver, rounds: (prelim_rounds + 1, last), cards: false },
         ],
         games,
     })
 }
 
-/// Deal seeds back and forth across the pools, then swap within a row where that keeps a school's teams apart.
-fn deal(pools: usize, teams: &[TeamId], schools: &[String]) -> Vec<Vec<TeamId>> {
-    let mut seats: Vec<Vec<usize>> = vec![vec![]; pools];
-    for (row, chunk) in (0..teams.len()).collect::<Vec<_>>().chunks(pools).enumerate() {
-        let mut order: Vec<usize> = (0..pools).collect();
+/// Deal seeds back and forth across pools of these sizes, then swap within a row where that keeps a
+/// school's teams apart.
+pub(crate) fn deal(sizes: &[u32], teams: &[TeamId], schools: &[String]) -> Vec<Vec<TeamId>> {
+    let mut seats: Vec<Vec<usize>> = vec![vec![]; sizes.len()];
+    let mut waiting = 0..teams.len();
+    for row in 0.. {
+        let mut order: Vec<usize> = (0..sizes.len()).filter(|p| seats[*p].len() < sizes[*p] as usize).collect();
         if row % 2 == 1 {
             order.reverse();
         }
-        let mut left: Vec<usize> = chunk.to_vec();
+        let mut left: Vec<usize> = waiting.by_ref().take(order.len()).collect();
+        if left.is_empty() {
+            break;
+        }
         for (i, &pool) in order.iter().enumerate() {
             if left.is_empty() {
                 break;

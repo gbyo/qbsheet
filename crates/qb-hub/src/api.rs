@@ -67,6 +67,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/close", post(close))
         .route("/commands", post(command))
         .route("/undo", post(undo))
+        .route("/qbj", get(qbj))
         .route("/devices", post(device))
         .route("/copy", get(copy).post(open_copy).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
         .route("/watch", get(watch))
@@ -165,13 +166,17 @@ fn free_path(dir: &Path, file: &str) -> PathBuf {
 /// The open tournament as one file, for a USB stick.
 async fn copy(State(hub): State<Arc<Hub>>) -> Response {
     let (reply, bytes) = oneshot::channel();
-    if let Some(s) = hub.session.lock().await.as_ref() {
-        let _ = s.core.send(Msg::Copy { reply });
+    // A sender nobody takes would be waited for forever, so refuse before waiting.
+    match hub.session.lock().await.as_ref() {
+        Some(s) => {
+            let _ = s.core.send(Msg::Copy { reply });
+        }
+        None => return answer(Err(Refusal::new("No tournament is open."))),
     }
     match bytes.await {
         Ok(Ok(bytes)) => bytes.into_response(),
         Ok(Err(why)) => answer(Err(Refusal::new(why))),
-        Err(_) => answer(Err(Refusal::new("No tournament is open."))),
+        Err(_) => answer(Err(Refusal::new("The tournament closed before this finished."))),
     }
 }
 
@@ -185,11 +190,11 @@ async fn open_copy(State(hub): State<Arc<Hub>>, Query(Named { name }): Query<Nam
     if let Err(e) = std::fs::write(&path, &bytes) {
         return answer(Err(Refusal::new(format!("The copy could not be saved. {e}"))));
     }
-    let opened = hub.open(path.clone()).await;
-    if opened.is_err() {
+    if let Err(e) = hub.open(path.clone()).await {
         let _ = std::fs::remove_file(path);
+        return answer(Err(Refusal::new(e)));
     }
-    answer(opened.map_err(Refusal::new))
+    answer(hub.ask(|reply| Msg::Restored { reply }).await)
 }
 
 async fn create(State(hub): State<Arc<Hub>>, Json(Named { name }): Json<Named>) -> Response {
@@ -228,11 +233,28 @@ async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command }): Json<
     if matches!(command, Command::RecordBegun { .. } | Command::RecordFinal { .. } | Command::RecordPlayers { .. }) {
         return answer(Err(Refusal::new("Only a room can send that.")));
     }
+    if matches!(command, Command::SkipNumbers) {
+        return answer(Err(Refusal::new("Only opening a copy does that.")));
+    }
     answer(hub.ask(|reply| Msg::Do { id, command, reply }).await)
 }
 
 async fn undo(State(hub): State<Arc<Hub>>) -> Response {
     answer(hub.ask(|reply| Msg::Undo { reply }).await)
+}
+
+async fn qbj(State(hub): State<Arc<Hub>>) -> Response {
+    let (reply, file) = oneshot::channel();
+    match hub.session.lock().await.as_ref() {
+        Some(s) => {
+            let _ = s.core.send(Msg::Qbj { reply });
+        }
+        None => return answer(Err(Refusal::new("No tournament is open."))),
+    }
+    match file.await {
+        Ok(file) => Json(file).into_response(),
+        Err(_) => answer(Err(Refusal::new("The tournament closed before this finished."))),
+    }
 }
 
 #[derive(Deserialize)]

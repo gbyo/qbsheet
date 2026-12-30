@@ -7,6 +7,8 @@ import type { LeftOrRight } from '../scoring/types';
 export interface CarriedGame {
   players: [string[], string[]];
   events: ScoreEvent[];
+  /** When the other device's attempt began, so this one can be later. */
+  began: number;
 }
 
 /** Everyone the scoring mentions for one team, except players the scoring itself adds. */
@@ -30,5 +32,6 @@ export function carriedGame(game: RoomGame, ops: Op[]): CarriedGame {
     // A name the first device corrected or added is in the scoring but may not be in the list.
     return [...new Set([...names, ...namesIn(events, i === 0 ? 'left' : 'right')])];
   };
-  return { players: [side(0), side(1)], events };
+  const began = Math.max(0, ...ops.map((o) => (o.op === 'begin' ? o.at : 0)));
+  return { players: [side(0), side(1)], events, began };
 }

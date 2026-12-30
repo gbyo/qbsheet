@@ -26,7 +26,7 @@ export function RunHead({ view, current, onShow, onStandings }: HeadProps) {
   return (
     <PageHead
       title={`Round ${round.round}`}
-      aside={round.stage}
+      aside={[round.stage, round.packet].filter(Boolean).join(', ')}
       actions={
         view.finished ? (
           <Button variant="primary" onPress={onStandings}>

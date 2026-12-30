@@ -6,7 +6,7 @@
  * Build and run as for day.mjs.
  */
 import assert from 'node:assert/strict';
-import { begin, end, finish, firstTossup, open, PORT, problems } from './support.mjs';
+import { begin, end, finish, firstTossup, open, player, PORT, problems } from './support.mjs';
 import { roomBrowser, roomLinks, say, shot, startHub } from './support.mjs';
 
 const TEAMS = ['Greenwood A', 'Riverton', 'Lakeside B', 'Dixie'];
@@ -33,9 +33,21 @@ try {
   await button(director, 'Create').click();
   await director.getByLabel('Teams, one per line').fill(TEAMS.join('\n'));
   await button(director, 'Add 4 teams').click();
+  // Typing players for the first two teams never leaves the keyboard: Enter moves down, then to the next team.
+  for (const team of TEAMS.slice(0, 2)) {
+    await director.waitForFunction(
+      (n) => document.activeElement.closest('.team-panel')?.getAttribute('aria-label') === n,
+      team,
+    );
+    for (const n of [1, 2]) {
+      await director.keyboard.type(player(team, n));
+      await director.keyboard.press('Enter');
+    }
+    await director.keyboard.press('Enter');
+  }
   await button(director, 'Next: Format').click();
   await button(director, 'Change scoring').click();
-  await director.getByLabel('Tossups in a game').fill('3');
+  await director.getByLabel('Tossups', { exact: true }).fill('3');
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await director.getByText('3 tossups, 15/10/−5, with bonuses').waitFor();
   await button(director, 'Use the suggested format').click();

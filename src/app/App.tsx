@@ -1248,7 +1248,7 @@ export default function App() {
   /** The game just taken over from another device, until it is put down. */
   const [carriedOver, setCarriedOver] = useState('');
   const startDirectorGame = useCallback(
-    async (game: RoomGame, players: [string[], string[]], events: ScoreEvent[] = []) => {
+    async (game: RoomGame, players: [string[], string[]], events: ScoreEvent[] = [], after = 0) => {
       const { link, state } = directorRoom;
       if (!link?.tournamentId || !state.room) return;
       const definition = directorDefinition(link.tournamentId, state.room, game, players);
@@ -1270,6 +1270,8 @@ export default function App() {
         op: 'begin' as const,
         teams: [game.teams[0].id, game.teams[1].id] as [number, number],
         rules: rulesOf(state.room, game),
+        // Later than the attempt this one carries on, even if that device's clock ran ahead.
+        at: Math.max(Date.now(), after + 1),
       };
       const rosters = game.teams.map((team, i) => ({
         op: 'roster' as const,
@@ -1294,8 +1296,8 @@ export default function App() {
     async (game: RoomGame) => {
       const ops = await directorRoom.link?.copy(game.id);
       if (!ops) return false;
-      const { players, events } = carriedGame(game, ops);
-      await startDirectorGame(game, players, events);
+      const { players, events, began } = carriedGame(game, ops);
+      await startDirectorGame(game, players, events, began);
       return true;
     },
     [directorRoom, startDirectorGame],

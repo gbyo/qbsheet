@@ -5,14 +5,14 @@ import { Home } from './home/Home';
 import { hub, useView } from './hub';
 import { Run } from './run/Run';
 import { Setup, type SetupProps } from './setup/Setup';
-import { Standings } from './standings/Standings';
+import { Stats } from './reports/Stats';
 import { Icon } from './ui/Icon';
 
-type Place = 'setup' | 'run' | 'standings';
+type Place = 'setup' | 'run' | 'stats';
 const PLACES: [Place, string][] = [
   ['setup', 'Setup'],
   ['run', 'Run'],
-  ['standings', 'Standings'],
+  ['stats', 'Stats'],
 ];
 
 export function App() {
@@ -111,10 +111,10 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
         <Run
           onSetup={() => setPlace('setup')}
           onRoom={(room) => setPlace('setup', { step: 'rooms', room })}
-          onStandings={() => setPlace('standings')}
+          onStandings={() => setPlace('stats')}
         />
       )}
-      {place === 'standings' && <Standings day={day.view} />}
+      {place === 'stats' && <Stats day={day.view} />}
     </div>
   );
 }

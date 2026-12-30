@@ -34,6 +34,8 @@ export function Run({ onSetup, onRoom, onStandings }: RunProps) {
         >
           Add your teams and choose a format, then run the day from here.
         </PageHead>
+        {/* A schedule can be cleared while rooms are still finishing games from it. */}
+        <NeedsYou view={view} />
       </main>
     );
   }

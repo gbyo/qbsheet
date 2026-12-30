@@ -34,7 +34,15 @@ pub enum Op {
     Replace { event: serde_json::Value },
     Remove { id: String },
     /// The scoresheet was opened: who is playing, by which rules. First in every log.
-    Begin { teams: [u32; 2], rules: RoomRules },
+    /// `at` is when this attempt at the game began, on the device's clock and in milliseconds since 1970.
+    /// A device carrying on from another puts it later than the one it follows. Of several logs for a
+    /// game, the latest to begin is the one being scored, whatever order they arrive in.
+    Begin {
+        teams: [u32; 2],
+        rules: RoomRules,
+        #[serde(default)]
+        at: u64,
+    },
     /// Players typed in the room for one team.
     Roster { team: u32, players: Vec<String> },
     /// Where the game stands, for Director's Run screen.
@@ -113,9 +121,15 @@ pub struct RoomRules {
     pub tossups: u32,
     pub tossup: i32,
     pub power: Option<i32>,
+    pub super_power: Option<i32>,
     pub neg: Option<i32>,
     pub bonuses: bool,
     pub bouncebacks: bool,
+    pub bonus_parts: u32,
+    pub bonus_part: i32,
+    pub overtime: u32,
+    pub overtime_bonuses: bool,
+    pub lightning: bool,
     pub players: u32,
     pub timed: bool,
 }
@@ -142,6 +156,9 @@ pub enum RoomGameState {
 pub struct RoomGame {
     pub id: u32,
     pub round: u32,
+    /// Which questions to read, if the director has said.
+    #[serde(default)]
+    pub packet: Option<String>,
     pub teams: [RoomTeam; 2],
     pub state: RoomGameState,
     /// The score Director counted.

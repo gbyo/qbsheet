@@ -12,7 +12,20 @@ pub enum Command {
     Rename { name: String },
     /// A pasted list, one team per line.
     AddTeams { text: String, #[serde(default)] force: bool },
-    SetTeam { team: TeamId, name: String, players: Vec<String> },
+    SetTeam { team: TeamId, name: String, players: Vec<Player>, #[serde(default)] tags: Vec<Tag> },
+    /// Teams read from a file. One already on the list gets the file's players added to it.
+    ImportTeams {
+        teams: Vec<NewTeam>,
+        #[serde(default)]
+        rules: Option<Rules>,
+        #[serde(default)]
+        details: Option<Details>,
+        #[serde(default)]
+        force: bool,
+    },
+    SetDetails { details: Details },
+    /// One name for each round, in order. An empty name means nobody has said.
+    SetPackets { names: Vec<String> },
     /// The whole list in its new seed order.
     OrderTeams { order: Vec<TeamId>, #[serde(default)] force: bool },
     /// Before play this deletes the team. Afterwards it leaves, and its remaining games are off.
@@ -47,10 +60,23 @@ pub enum Command {
     SettleHeld { game: GameId, take: Option<String> },
     /// Count a stray for this game, or leave it out.
     PlaceStray { log: String, game: Option<GameId> },
+    /// This file came from a copy, which may be older than what rooms are still scoring. Leave the
+    /// numbers it may already have handed out unused.
+    SkipNumbers,
     ConfirmBrackets { stage: StageId, groups: Vec<Vec<TeamId>> },
     BreakTie { stage: StageId, group: usize, order: Vec<TeamId> },
     /// Move a game. If the other room is busy that round, the two games swap.
     MoveGame { game: GameId, room: RoomId },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct NewTeam {
+    pub name: String,
+    /// Empty to work it out from the name.
+    pub school: String,
+    pub players: Vec<Player>,
+    pub tags: Vec<Tag>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -59,7 +85,9 @@ pub enum Command {
 pub enum Event {
     Renamed { name: String },
     TeamsAdded { teams: Vec<Team> },
-    TeamChanged { team: TeamId, name: String, school: String, players: Vec<String> },
+    TeamChanged { team: TeamId, name: String, school: String, players: Vec<Player>, #[serde(default)] tags: Vec<Tag> },
+    DetailsSet { details: Details },
+    PacketsSet { names: Vec<String> },
     TeamsOrdered { order: Vec<TeamId> },
     TeamRemoved { team: TeamId },
     TeamDropped { team: TeamId },
@@ -74,6 +102,9 @@ pub enum Event {
     ResultCleared { game: GameId },
     ResultHeld { held: Held },
     HeldDropped { game: GameId },
+    /// A room's later score no longer needs a person, so its earlier one stops waiting.
+    HeldWithdrawn { game: GameId, log: String },
+    NumbersSkipped { to: u32 },
     GameBegun { game: GameId, begun: Begun },
     ResultStray { stray: Stray },
     StrayDropped { log: String },

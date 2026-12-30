@@ -1,26 +1,31 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { renderSVG } from 'uqr';
-import type { RoomCard, RoomsView } from '@qbsheet/hub-types';
+import { useState, type FormEvent } from 'react';
+import type { RoomCard, RoomsView, SetupView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
+import { usePrint } from '../print/Paper';
+import { DeskCards, DoorSigns } from '../print/RoomPaper';
+import { Code } from '../ui/Code';
 import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
 
-/** How a room gets its scoresheet: a big code to scan here, or a printed card for each door. */
+/** How a room gets its scoresheet: a big code to scan here, or a printed card for each desk. */
 export function Rooms({
   view,
+  setup,
   first,
   onNext,
 }: {
   view: RoomsView;
+  setup: SetupView;
   first: number | null;
   onNext: () => void;
 }) {
   const [picked, setPicked] = useState(first);
   const [renaming, setRenaming] = useState(false);
+  const [paper, print] = usePrint<'desk' | 'door'>('desk');
   const room = view.rooms.find((r) => r.id === picked) ?? view.rooms[0];
   if (!room) return <PageHead title="No rooms yet">Choose how many rooms you have under Format.</PageHead>;
   return (
@@ -29,8 +34,11 @@ export function Rooms({
         title="Rooms"
         actions={
           <>
-            <Button onPress={() => window.print()}>
-              <Icon name="print" /> Print door cards
+            <Button onPress={() => print('desk')}>
+              <Icon name="print" /> Print desk cards
+            </Button>
+            <Button onPress={() => print('door')}>
+              <Icon name="print" /> Print door signs
             </Button>
             <Button variant="primary" onPress={onNext}>
               Next: Run the day
@@ -38,10 +46,10 @@ export function Rooms({
           </>
         }
       >
-        Each room needs one iPad, phone or laptop to keep score. If a room has none, you can type its scores
-        yourself.
+        Each room needs one iPad, phone or laptop to keep score. A desk card has the room’s code and games for
+        its scorekeeper. A door sign goes outside and has only the games.
       </PageHead>
-      <div className="rooms screen-only">
+      <div className="rooms">
         <ul className="rooms-list" aria-label="Rooms">
           {view.rooms.map((r) => (
             <li key={r.id}>
@@ -79,17 +87,7 @@ export function Rooms({
         </section>
       </div>
       {renaming && <Rename key={room.id} room={room} onClose={() => setRenaming(false)} />}
-      <div className="print-only">
-        {view.rooms.map((r) => (
-          <article key={r.id} className="door-card">
-            <p>{view.name}</p>
-            <h1>{r.name}</h1>
-            <Code link={r.link} />
-            <p>Scorekeeper: point your camera at this code to open the scoresheet for this room.</p>
-            {view.address && <p>No camera? Join the same Wi-Fi and go to {view.address} in a browser.</p>}
-          </article>
-        ))}
-      </div>
+      {paper === 'desk' ? <DeskCards rooms={view} setup={setup} /> : <DoorSigns rooms={view} setup={setup} />}
     </>
   );
 }
@@ -146,13 +144,5 @@ function Devices({ room }: { room: RoomCard }) {
         ))}
       </ul>
     </>
-  );
-}
-
-function Code({ link }: { link: string }) {
-  // Always black on white: some phone cameras cannot read an inverted code.
-  const svg = useMemo(() => renderSVG(link, { border: 2, ecc: 'L' }), [link]);
-  return (
-    <div className="code" role="img" aria-label="Code to scan" dangerouslySetInnerHTML={{ __html: svg }} />
   );
 }

@@ -24,7 +24,7 @@ const startRound = async (n) => {
 };
 const setTossups = async (n) => {
   await button(director, 'Change scoring').click();
-  await director.getByLabel('Tossups in a game').fill(String(n));
+  await director.getByLabel('Tossups', { exact: true }).fill(String(n));
   await director.getByRole('button', { name: 'Save', exact: true }).click();
 };
 const connect = async (page, link) => {

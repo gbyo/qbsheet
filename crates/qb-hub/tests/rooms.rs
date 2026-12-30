@@ -231,7 +231,8 @@ fn players_typed_in_one_room_reach_the_next() {
     phone.hear_until(|m| matches!(m, FromDirector::Ack { seq: 2, .. }));
     let setup = hub.view("setup");
     let found = setup["teams"].as_array().unwrap().iter().find(|t| t["id"] == team).unwrap();
-    assert_eq!(found["players"], serde_json::json!(["Ada", "Grace", "Alan"]));
+    let names: Vec<&str> = found["players"].as_array().unwrap().iter().filter_map(|p| p["name"].as_str()).collect();
+    assert_eq!(names, ["Ada", "Grace", "Alan"]);
     assert_eq!(hub.view("run")["day"][0]["finals"], 1, "two changes in one message both count");
     hub.close();
 }
@@ -296,7 +297,7 @@ fn enter(hub: &Hub, id: u64, room: usize) -> (Phone, RoomState) {
 }
 fn begin(room: &RoomState) -> String {
     let teams = [0, 1].map(|i| room.games[0].teams[i].id);
-    body(Op::Begin { teams, rules: room.rules.clone() })
+    body(Op::Begin { teams, rules: room.rules.clone(), at: 1 })
 }
 
 #[test]
@@ -360,5 +361,58 @@ fn copies_do_not_wait_for_one_open_game_and_include_corrections() {
     let copy = Hub::open(&copies.join("Latest.qbst"));
     let run = copy.view("run");
     assert_eq!(run["round"]["games"][0]["points"], serde_json::json!([90, 100]));
+    copy.close();
+}
+
+#[test]
+fn an_abandoned_attempt_resent_late_does_not_come_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let hub = day(&path);
+    let secret = hub.secret(0);
+    let (mut phone, room) = enter(&hub, 1, 0);
+    let game = room.games[0].id;
+    let attempt = |at: u64, points: [i32; 2]| {
+        let teams = [0, 1].map(|i| room.games[0].teams[i].id);
+        vec![
+            body(Op::Begin { teams, rules: room.rules.clone(), at }),
+            body(Op::Summary { points, question: 3 }),
+            body(Op::Summary { points, question: 4 }),
+        ]
+    };
+    let (old, new) = (attempt(10, [30, 0]), attempt(20, [0, 45]));
+    // The newer attempt arrives first, then the older one in two pieces.
+    push(&mut phone, "log-newer", game, &new);
+    push(&mut phone, "log-older", game, &old[..1]);
+    push(&mut phone, "log-older", game, &old);
+    let shown = |hub: &Hub| hub.view("run")["round"]["games"][0]["points"].clone();
+    assert_eq!(shown(&hub), serde_json::json!([0, 45]));
+    hub.close();
+
+    let hub = Hub::open(&path);
+    assert_eq!(shown(&hub), serde_json::json!([0, 45]), "and the same after a restart");
+    let mut second = Phone::new(&hub, 2);
+    second.hello(secret, None, vec![]);
+    assert_eq!(second.hear().unwrap(), FromDirector::Wait);
+    hub.let_in("device-2");
+    second.hear_until(|m| matches!(m, FromDirector::Welcome { .. }));
+    second.say(&FromScorer::Copy { game });
+    let copy = second.hear_until(|m| matches!(m, FromDirector::Copy { .. }));
+    assert_eq!(copy, FromDirector::Copy { game, entries: new.clone() });
+    hub.close();
+}
+
+#[test]
+fn a_device_that_joins_reaches_the_latest_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let copies = dir.path().join("Copies");
+    set_up(Hub::with_backups(&path, Some(copies.clone()))).close();
+    // Nothing has changed since this one opened.
+    let hub = Hub::with_backups(&path, Some(copies.clone()));
+    let (_phone, _) = enter(&hub, 1, 0);
+    hub.close();
+    let copy = Hub::open(&copies.join("Latest.qbst"));
+    assert_eq!(copy.view("rooms")["rooms"][0]["devices"][0]["id"], "device-1");
     copy.close();
 }
