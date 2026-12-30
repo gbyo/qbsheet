@@ -225,7 +225,8 @@ describe('the Send file window', () => {
     const onSent = vi.fn();
     const asked = { ...link, getState: () => ({ room: { ...room, send } }) } as unknown as RoomLink;
     render(<SendFileDialog link={asked} record={record} onSent={onSent} way={way} onClose={vi.fn()} />);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled());
+    if (way || !send)
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Download/ })).toBeEnabled());
     return { shared, onSent };
   };
 
@@ -255,20 +256,39 @@ describe('the Send file window', () => {
     expect(screen.queryByRole('button', { name: 'Share file' })).toBeNull();
     expect(onSent).not.toHaveBeenCalled();
   });
-  it('shows where the director wants files', async () => {
-    await show('Safari/605', undefined, {
+  it('asks which way, then shows only the steps for it', async () => {
+    const send = {
       form: { to: 'https://forms.example/1', always: true, paste: true, upload: false },
       email: { to: 'td@example.org', always: true },
       folder: { to: 'https://drive.example/x', always: false },
       note: null,
-    });
-    expect(screen.getByRole('link', { name: 'td@example.org' })).toHaveAttribute(
-      'href',
-      expect.stringMatching(/^mailto:td@example\.org\?subject=Round%202/),
-    );
-    expect(screen.getByRole('link', { name: 'Open folder' })).toHaveAttribute(
+    };
+    const { onSent } = await show('Safari/605', undefined, send);
+    const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+    press(/^Email/);
+    expect(document.querySelectorAll('.is-primary')).toHaveLength(1);
+    press('Send it another way');
+    press('Shared folder');
+    expect(screen.getByRole('link', { name: 'Open the folder' })).toHaveAttribute(
       'href',
       'https://drive.example/x',
+    );
+    press('Send it another way');
+    press(/^Another way/);
+    expect(await screen.findByRole('button', { name: 'Copy it as text' })).toBeEnabled();
+    expect(onSent).not.toHaveBeenCalled();
+  });
+  it('goes from the download to the email', async () => {
+    const send = { form: null, email: { to: 'td@example.org', always: true }, folder: null, note: null };
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }));
+    const { onSent } = await show('Safari/605', undefined, send, 'email');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    expect(onSent).toHaveBeenCalledWith('downloaded', 'email');
+    expect(screen.getByRole('link', { name: 'Write the email' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^mailto:td@example\.org\?subject=Round%202/),
     );
   });
   it('shows only the way that was picked', async () => {
@@ -279,7 +299,7 @@ describe('the Send file window', () => {
       note: null,
     };
     const { onSent } = await show('Safari/605', async () => {}, send, 'folder');
-    expect(screen.queryByRole('link', { name: 'td@example.org' })).toBeNull();
+    expect(screen.queryByText(/td@example\.org/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Share file' }));
     await waitFor(() => expect(onSent).toHaveBeenCalledWith('shared', 'folder'));
   });

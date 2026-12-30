@@ -13,14 +13,16 @@ import { isActive } from '../game/GameStore';
 import BrandLogo from '../BrandLogo';
 import QrScannerDialog from '../app/QrScannerDialog';
 import { parseScannedQbsheetCode, readScannedQbsheetCode } from '../app/ScannedQbsheetCode';
+import ControlIcon from '../scorer/ControlIcon';
 import AfterGame from './AfterGame';
 import LeaveRoomDialog from './LeaveRoomDialog';
 import NextGame from './NextGame';
 import { directorGameOf } from './directorGame';
+import RoomGameList, { type GameRow } from './RoomGameList';
 import RoomStatus from './RoomStatus';
-import { matchup, roomGames } from './roomGames';
+import { roomGames } from './roomGames';
 import type { Room } from './useRoomLink';
-import { everyGame, ifMissing, sentSince, stillToDo, WAY_NAMES, type WayBack } from './ways';
+import { everyGame, sentSince, stillToDo, WAY_NAMES, type WayBack } from './ways';
 import './director-room.css';
 
 export interface DirectorRoomProps {
@@ -62,7 +64,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   const [scanning, setScanning] = useState(false);
   const [leaving, setLeaving] = useState(false);
   /** The finished game the scorekeeper has moved on from. */
-  const [passed, setPassed] = useState('');
+  const [passed, setPassed] = useState(remembered);
   const { now, later, done, moved, mine } = roomGames(
     state.room?.games ?? [],
     records,
@@ -80,9 +82,75 @@ export default function DirectorRoom(props: DirectorRoomProps) {
     .filter((r) => !isActive(r) && !r.unsubmittedChange)
     .sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? ''))
     .at(-1);
-  const other = last && missing(last) && ifMissing(send).length > 0;
-  const asks = last && send && (everyGame(send).length > 0 || other || send.note);
-  const after = asks && last.id !== passed && !(now && mine.has(now.id)) ? last : null;
+  const after = last && passed !== seenKey(last) && !(now && mine.has(now.id)) ? last : null;
+
+  /** What went into the form after every game is said beside the form, not as news about Director. */
+  const sentByHand = (record: IStoredGameRecord) =>
+    sentSince(record)?.to?.some((way) => !everyGame(send).includes(way));
+
+  const actions = (record: IStoredGameRecord): GameRow['actions'] => {
+    const file = { label: 'Send file', icon: 'upload' as const, onPress: () => onSend(record) };
+    if (isActive(record)) {
+      return [
+        { label: 'Open the game', icon: 'play', primary: true, onPress: () => void onOpen(record) },
+        file,
+      ];
+    }
+    const fix = { label: 'Fix a mistake', icon: 'pencil' as const, onPress: () => void onFix(record) };
+    if (record.unsubmittedChange) return [{ ...fix, label: 'Finish fixing it', primary: true }, file];
+    return has(record) ? [fix, file] : [{ ...file, primary: true }, fix];
+  };
+  const movedRows = moved.map((record): GameRow => {
+    const { left, right, round } = record.package;
+    const score = isActive(record) ? undefined : record.finalScore;
+    return {
+      key: record.id,
+      round: round.name,
+      teams: [left.name, right.name],
+      points: score && [score.left, score.right],
+      note: isActive(record)
+        ? 'The director moved this game. What you scored is still saved here.'
+        : has(record)
+          ? HAS
+          : unsentWords(state.status, record),
+      settled: !isActive(record) && has(record),
+      actions: actions(record),
+    };
+  });
+  const laterRows = later.map((g): GameRow => ({
+    key: String(g.id),
+    round: `Round ${g.round}`,
+    teams: [g.teams[0].name, g.teams[1].name],
+    note: mine.has(g.id) ? 'Started on this device' : undefined,
+    actions: [
+      {
+        label: 'Score this round now',
+        icon: 'play',
+        primary: true,
+        onPress: () => {
+          setPicked(g.id);
+          window.scrollTo?.({ top: 0 });
+        },
+      },
+    ],
+  }));
+  const doneRows = done.map((g): GameRow => {
+    const record = mine.get(g.id);
+    const score = record?.finalScore;
+    const words = delivery(g, record, link?.delivered(g.id) ?? false, state.status);
+    const todo = record && !isActive(record) ? stillToDo(send, record) : [];
+    return {
+      key: String(g.id),
+      round: `Round ${g.round}`,
+      teams: [g.teams[0].name, g.teams[1].name],
+      points: score ? [score.left, score.right] : (g.points ?? undefined),
+      note: todo.length
+        ? `${words}. Still to do: ${todo.map((w) => WAY_NAMES[w]).join(' and ')}`.replace('..', '.')
+        : words,
+      settled: words === HAS && !todo.length,
+      actions: record ? actions(record) : [],
+    };
+  });
 
   return (
     <main className="shell director-room">
@@ -92,15 +160,15 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           <h1>{state.room?.room ?? 'Joining your room'}</h1>
           <p>{state.room?.tournament}</p>
         </div>
+        <RoomStatus room={room} onScan={() => setScanning(true)} />
       </header>
-      <RoomStatus room={room} onScan={() => setScanning(true)} />
       {notice && (
-        <p className="shell-notice" role="status">
+        <p className="room-notice" role="status">
           {notice}
         </p>
       )}
 
-      {after && link && send && (
+      {after && link ? (
         <AfterGame
           key={after.id}
           link={link}
@@ -108,139 +176,63 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           send={send}
           delivered={has(after)}
           missing={missing(after)}
-          status={has(after) ? 'Director has this result' : waitingWords(state.status)}
+          status={
+            has(after)
+              ? HAS
+              : sentByHand(after)
+                ? unsentWords(state.status, after)
+                : waitingWords(state.status)
+          }
           onSent={(how, way) => onSent(after, how, way)}
           next={now?.round}
           onSend={(way) => onSend(after, way)}
+          onFix={() => void onFix(after)}
           onNext={() => {
-            setPassed(after.id);
+            setPassed(seenKey(after));
+            remember(seenKey(after));
             window.scrollTo?.({ top: 0 });
           }}
         />
+      ) : (
+        <>
+          {now && (
+            <NextGame
+              key={now.id}
+              game={now}
+              record={mine.get(now.id)}
+              onStart={onStart}
+              onOpen={onOpen}
+              onCarryOn={onCarryOn}
+              onSend={onSend}
+            />
+          )}
+          {!now && !none && <p className="room-card director-room-end">No more games in this room.</p>}
+          {none && state.room && (
+            <p className="room-card director-room-end">No games here yet. Keep this page open.</p>
+          )}
+          <RoomGameList title="No longer in this room" icon="swap" rows={movedRows} />
+          <RoomGameList title="Later rounds" icon="clock" rows={laterRows} folded />
+          <RoomGameList
+            title="Finished rounds"
+            icon="review"
+            rows={doneRows}
+            folded={now !== undefined && doneRows.every((r) => r.settled || !r.actions.length)}
+          />
+        </>
       )}
-      {now && !after && (
-        <NextGame
-          key={now.id}
-          game={now}
-          record={mine.get(now.id)}
-          onStart={onStart}
-          onOpen={onOpen}
-          onCarryOn={onCarryOn}
-          onSend={onSend}
-        />
+      {/* Right after a game there is one way on. These come back on the next screen. */}
+      {!after && (
+        <footer>
+          <button type="button" className="shell-button shell-button-quiet" onClick={onOther}>
+            <ControlIcon name="play" />
+            Score a different game
+          </button>
+          <button type="button" className="shell-button shell-button-quiet" onClick={() => setLeaving(true)}>
+            <ControlIcon name="leave" />
+            Leave this room
+          </button>
+        </footer>
       )}
-      {!now && !none && !after && <p className="director-room-end">No more games in this room.</p>}
-      {none && state.room && <p className="director-room-end">No games here yet. Keep this page open.</p>}
-
-      {moved.length > 0 && !after && (
-        <section>
-          <h2>No longer in this room</h2>
-          <ul className="director-room-games">
-            {moved.map((record) => (
-              <li key={record.id}>
-                <span>{record.package.round.name}</span>
-                <span>
-                  {record.package.left.name} and {record.package.right.name}
-                  <small>
-                    {isActive(record)
-                      ? 'The director moved this game. What you scored is still saved here.'
-                      : (link?.delivered(directorGameOf(record.package)?.game ?? 0) ?? false)
-                        ? 'You scored this. Director has the result.'
-                        : unsentWords(state.status, record)}
-                  </small>
-                </span>
-                <span className="director-room-actions">
-                  <button
-                    type="button"
-                    className="shell-button shell-button-quiet"
-                    aria-label={`${isActive(record) ? 'Open' : 'Fix'} ${record.package.round.name}`}
-                    onClick={() => void (isActive(record) ? onOpen(record) : onFix(record))}
-                  >
-                    {isActive(record) ? 'Open' : 'Fix'}
-                  </button>
-                  <SendFile
-                    record={record}
-                    delivered={link?.delivered(directorGameOf(record.package)?.game ?? 0) ?? false}
-                    onSend={onSend}
-                  />
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {later.length > 0 && !after && (
-        <section>
-          <h2>Later</h2>
-          <ul className="director-room-games">
-            {later.map((g) => (
-              <li key={g.id}>
-                <span>Round {g.round}</span>
-                <span>
-                  {matchup(g)}
-                  {mine.has(g.id) && <small>Started on this device</small>}
-                </span>
-                <span className="director-room-actions">
-                  <button
-                    type="button"
-                    className="shell-button shell-button-quiet"
-                    aria-label={`Score round ${g.round} now`}
-                    onClick={() => {
-                      setPicked(g.id);
-                      window.scrollTo?.({ top: 0 });
-                    }}
-                  >
-                    Score this now
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {done.length > 0 && !after && (
-        <section>
-          <h2>Finished</h2>
-          <ul className="director-room-games">
-            {done.map((g) => {
-              const record = mine.get(g.id);
-              const score = record?.finalScore;
-              const points = score ? [score.left, score.right] : g.points;
-              return (
-                <li key={g.id}>
-                  <span>Round {g.round}</span>
-                  <span>
-                    {points ? `${g.teams[0].name} ${points[0]}, ${g.teams[1].name} ${points[1]}` : matchup(g)}
-                    <small>{delivery(g, record, link?.delivered(g.id) ?? false, state.status)}</small>
-                    <StillToDo ways={record && !isActive(record) ? stillToDo(send, record) : []} />
-                  </span>
-                  {record && (
-                    <span className="director-room-actions">
-                      <button
-                        type="button"
-                        className="shell-button shell-button-quiet"
-                        aria-label={`${isActive(record) ? 'Open' : 'Fix'} round ${g.round}`}
-                        onClick={() => void (isActive(record) ? onOpen(record) : onFix(record))}
-                      >
-                        {isActive(record) ? 'Open' : 'Fix'}
-                      </button>
-                      <SendFile record={record} delivered={link?.delivered(g.id) ?? false} onSend={onSend} />
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-      <footer>
-        <button type="button" className="shell-button shell-button-quiet" onClick={onOther}>
-          Score something else
-        </button>
-        <button type="button" className="shell-button shell-button-quiet" onClick={() => setLeaving(true)}>
-          Leave this room
-        </button>
-      </footer>
 
       {leaving && (
         <LeaveRoomDialog
@@ -270,30 +262,27 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   );
 }
 
-function StillToDo({ ways }: { ways: WayBack[] }) {
-  if (!ways.length) return null;
-  return <small>Still to do: {ways.map((w) => WAY_NAMES[w]).join(' and ')}</small>;
-}
-
 /** Other kinds of code were turned away above. */
 const ignore = () => undefined;
 
-function SendFile(props: {
-  record: IStoredGameRecord;
-  delivered: boolean;
-  onSend: (record: IStoredGameRecord) => void;
-}) {
-  const { record, delivered, onSend } = props;
-  return (
-    <button
-      type="button"
-      className={`shell-button${delivered ? ' shell-button-quiet' : ''}`}
-      aria-label={`Send file for ${record.package.round.name.toLowerCase()}`}
-      onClick={() => onSend(record)}
-    >
-      Send file
-    </button>
-  );
+const HAS = 'The director has this result';
+
+/** A game that was fixed gets its screen again. */
+const seenKey = (record: IStoredGameRecord) => `${record.id} ${record.completedAt ?? ''}`;
+const SEEN = 'qbsheet.room.seen';
+function remembered() {
+  try {
+    return localStorage.getItem(SEEN) ?? '';
+  } catch {
+    return '';
+  }
+}
+function remember(key: string) {
+  try {
+    localStorage.setItem(SEEN, key);
+  } catch {
+    // Only matters after a reload.
+  }
 }
 
 const SENT_WORDS: Record<IFileSent['how'], string> = {
@@ -303,17 +292,17 @@ const SENT_WORDS: Record<IFileSent['how'], string> = {
 };
 
 function waitingWords(status: LinkStatus) {
-  if (status === 'connected') return 'Sending to Director…';
+  if (status === 'connected') return 'Sending to the director…';
   return status === 'refused' || status === 'waiting'
-    ? 'Saved here. It will be sent when the director lets this device in.'
-    : 'Saved here. It will be sent when Director is in reach.';
+    ? 'Saved on this device. Sends when the director lets you in.'
+    : 'Saved on this device. Sends when you reconnect.';
 }
 
 function unsentWords(status: LinkStatus, record: IStoredGameRecord) {
   if (status === 'connected') return waitingWords(status);
   const sent = sentSince(record);
   if (sent) {
-    return `${SENT_WORDS[sent.how]}. Director has not confirmed it yet.`;
+    return `${SENT_WORDS[sent.how]}. The director has not confirmed it yet.`;
   }
   return waitingWords(status);
 }
@@ -331,9 +320,9 @@ function delivery(
   }
   if (g.state === 'off') return 'Not played';
   if (record?.unsubmittedChange) {
-    return 'You changed this game but did not submit it. Press Fix, then submit it again.';
+    return 'You changed this game but did not submit it. Press Finish fixing it, then submit it.';
   }
   if (record && !delivered) return unsentWords(status, record);
   if (g.state === 'checking') return 'The director is checking this result';
-  return 'Director has this result';
+  return HAS;
 }

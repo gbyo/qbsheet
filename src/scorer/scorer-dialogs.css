@@ -957,3 +957,35 @@
 }
 
 /* #endregion */
+
+/* A window that is a list of things to press: an icon, then its words, on the left. */
+:is(.scorer-flag-options, .scorer-export-options) > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding-inline: 16px;
+  text-align: left;
+}
+
+:is(.scorer-flag-options, .scorer-export-options) .scorer-control-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+:is(.scorer-flag-options, .scorer-export-options) .scorer-choice .scorer-control-icon {
+  color: var(--room-muted);
+}
+
+/* Facts in two columns: the label on the left edge, the value on the right one. */
+.scorer-detail-rows > .scorer-detail-row {
+  flex-wrap: nowrap;
+  padding: 6px 0;
+  border: 0;
+}
+
+.scorer-detail-rows > .scorer-detail-row > .scorer-detail-value {
+  flex: 1 1 auto;
+  text-align: right;
+}

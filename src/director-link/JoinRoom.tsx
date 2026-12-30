@@ -5,17 +5,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { NotJoined } from '@qbsheet/link-client';
 import BrandLogo from '../BrandLogo';
+import ControlIcon from '../scorer/ControlIcon';
 import type { Room } from './useRoomLink';
 import './director-room.css';
 
 const WHY: Record<NotJoined, string> = {
   code: 'No room has that code. Check it against the card on your desk.',
-  away: 'Director is not connected to the internet right now. Tell the director, then try again.',
+  away: 'The director’s computer is not connected to the internet right now. Tell the director, then try again.',
   busy: 'Other devices are already asking to join this room. Tell the director.',
   many: 'Too many codes were tried from this network. Wait a minute, then try again.',
   declined: 'The director did not let this device in.',
   late: 'The director did not answer. Tell them you are waiting, then try again.',
-  version: 'This page and Director are different versions. Reload the page, then try again.',
+  version:
+    'This page and the director’s computer have different versions of QBSheet. Reload the page, then try again.',
   offline: 'This device cannot reach the internet. Check its Wi-Fi, then try again.',
   page: 'Codes do not work on this page. Open qbsheet.com/join instead.',
 };
@@ -57,20 +59,25 @@ export default function JoinRoom(props: { room: Room; onJoined: () => void; onCa
     <main className="shell director-room join-room">
       <header className="director-room-head">
         <BrandLogo className="shell-brand-logo" />
-        <h1>{number ? 'Tell the director this number' : 'Join your room'}</h1>
       </header>
+      <h1>{number ? 'Tell the director this number' : 'Join your room'}</h1>
       {number ? (
         <>
-          <p className="join-number">{number}</p>
-          <p role="status">Your room opens here when the director presses Allow.</p>
-          <div className="shell-actions">
-            <button type="button" className="shell-button" onClick={cancel}>
+          <div className="room-card">
+            <p className="join-number">{number}</p>
+            <p role="status" className="room-title">
+              <ControlIcon name="clock" />
+              Your room opens here when the director presses Allow.
+            </p>
+          </div>
+          <div className="room-buttons">
+            <button type="button" className="shell-button room-button" onClick={cancel}>
               Cancel
             </button>
           </div>
         </>
       ) : (
-        <form onSubmit={(e) => void ask(e)}>
+        <form className="room-card" onSubmit={(e) => void ask(e)}>
           <label className="shell-label" htmlFor="room-code">
             Code on your desk card
           </label>
@@ -93,15 +100,20 @@ export default function JoinRoom(props: { room: Room; onJoined: () => void; onCa
             }}
           />
           {problem && (
-            <p id="join-problem" className="shell-errors" role="alert">
+            <p id="join-problem" className="room-problem" role="alert">
               {problem}
             </p>
           )}
-          <div className="shell-actions">
-            <button type="submit" className="shell-button is-primary" disabled={asking || !code.trim()}>
+          <div className="room-buttons">
+            <button
+              type="submit"
+              className="shell-button room-button is-primary"
+              disabled={asking || !code.trim()}
+            >
+              <ControlIcon name="next" />
               {asking ? 'Looking for your room…' : 'Join'}
             </button>
-            <button type="button" className="shell-button" onClick={asking ? cancel : onCancel}>
+            <button type="button" className="shell-button room-button" onClick={asking ? cancel : onCancel}>
               Cancel
             </button>
           </div>

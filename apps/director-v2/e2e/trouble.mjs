@@ -61,7 +61,7 @@ try {
   };
   const one = await join('one', links[0]);
   const two = await join('two', links[1]);
-  await Promise.all([one, two].map((p) => p.getByText('Connected to Director').waitFor()));
+  await Promise.all([one, two].map((p) => p.getByText('Connected', { exact: true }).waitFor()));
   await button(director, 'Next: Run the day').click();
 
   // Round 1: the device in room 1 dies after a tossup, and a spare one takes over.
@@ -122,15 +122,15 @@ try {
   await button(again, 'No buzz').click();
   await again.getByLabel('Final score confirmed with both teams').check();
   await button(again, 'Submit result').click();
-  await again.getByText('Director turned this device away').waitFor();
+  await again.getByText('can no longer use this room').waitFor();
   await again
-    .getByText(/Saved here/)
+    .getByText(/Saved on this device/)
     .first()
     .waitFor();
   await shot(again, 'removed');
   await again.goto(links[1]);
   await again
-    .getByText(/Connected to Director|Ask the director/)
+    .getByText(/^Connected$|Ask the director/)
     .first()
     .waitFor();
   await shot(again, 'removed-rescanned');
@@ -157,8 +157,11 @@ try {
   await shot(spare, 'moved-while-scoring');
   await button(spare, 'No buzz').click();
   await finish(spare);
-  await spare.getByText('You scored this. Director has the result.').waitFor();
+  await spare.getByText('The director has this result').waitFor();
   await shot(spare, 'moved-finished');
+  await button(spare, /^(Go to round|Done)/).click();
+  await spare.getByRole('heading', { name: 'No longer in this room' }).waitFor();
+  await shot(spare, 'moved-list');
   await settled(1);
   assert.match(await director.locator('.game').first().innerText(), /Room 1/);
   await shot(director, 'moved-director');

@@ -25,7 +25,7 @@ const finals = (n) =>
   director.waitForFunction((k) => document.querySelectorAll('.game.final').length === k, n, {
     timeout: 30_000,
   });
-const connected = (page) => page.getByText('Connected to Director').waitFor({ timeout: 40_000 });
+const connected = (page) => page.getByText('Connected', { exact: true }).waitFor({ timeout: 40_000 });
 async function join(name, link) {
   const page = (pages[name] = await open(name, SIZE, roomBrowser));
   await page.goto(link);
@@ -77,7 +77,7 @@ try {
   await firstTossup(one, second[0].teams[0], 10);
   await firstTossup(two, second[1].teams[1], 30);
   await Promise.all([finish(one), finish(two)]);
-  await two.getByText('Saved here. It will be sent').first().waitFor();
+  await two.getByText('Saved on this device. Sends').first().waitFor();
   // A scorekeeper who finishes and closes the iPad straight away.
   await wait(1000);
   await two.context().close();
@@ -104,7 +104,7 @@ try {
   const backup = director.locator('[data-service=backup]').getByRole('button');
   await backup.click();
   await button(director, 'Turn off').click();
-  await one.getByText('Director is out of reach').waitFor({ timeout: 30_000 });
+  await one.getByText('Not connected').waitFor({ timeout: 30_000 });
   await shot(director, 'internet-off');
   await backup.click();
   await button(director, 'Turn on').click();
@@ -118,7 +118,7 @@ try {
   t = Date.now();
   const local = await join('local', real[1]);
   await local
-    .getByText(/Connected to Director|Ask the director/)
+    .getByText(/^Connected$|Ask the director/)
     .first()
     .waitFor();
   say(`with no internet, a room on the same Wi-Fi joined in ${((Date.now() - t) / 1000).toFixed(1)} s`);

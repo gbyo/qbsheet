@@ -4,66 +4,88 @@ import type { SendForm } from '@qbsheet/hub-types';
 import type { IFileSent } from '../game/GameStore';
 import { downloadFile } from '../integrations/file/QbjDownload';
 import type { GameFile } from './gameFile';
-import WayRow from './WayRow';
+import ControlIcon from '../scorer/ControlIcon';
+import Task from './Task';
 
 export default function FormWay(props: {
   form: SendForm;
   file: GameFile | null;
-  done: boolean;
+  /** How the result left this device. Only a person knows whether the form was submitted. */
+  done?: IFileSent['how'];
   /** The next thing to do here. */
   primary?: boolean;
   onSent: (how: IFileSent['how']) => void;
 }) {
   const { form, file, done, primary, onSent } = props;
-  const [did, setDid] = useState<'copied' | 'downloaded' | null>(null);
+  const [did, setDid] = useState<IFileSent['how'] | undefined>();
   const [problem, setProblem] = useState('');
   const finish = (how: 'copied' | 'downloaded') => {
     setDid(how);
     setProblem('');
     onSent(how);
-    // Some browsers refuse this after the copy. The link that appears in the row does the same.
+    // Some browsers refuse this after the copy. The link that appears here does the same.
     const page = window.open(form.to, '_blank');
     if (page) page.opener = null;
   };
   const paste = async () => {
     if (!file?.copy) return;
     if (await copyText(file.copy)) finish('copied');
-    else setProblem('This browser would not copy the result. Send the file instead.');
+    else setProblem('This browser would not copy the result. Upload the file instead.');
   };
   const upload = () => {
     if (file && downloadFile(file.text, file.name)) finish('downloaded');
     else setProblem('This browser would not save the file.');
   };
   const pasting = form.paste && file?.copy !== null;
-  const words = {
-    copied: 'Result copied. Paste it into the form, then submit the form.',
-    downloaded: 'File downloaded. Add it to the form, then submit the form.',
-  };
-  const how = pasting
-    ? 'Copies the result and opens the form. Paste it in, then submit the form.'
-    : 'Downloads the file and opens the form. Add the file, then submit the form.';
+  const how = did ?? done;
+  if (how) {
+    const copied = how === 'copied';
+    return (
+      <Task
+        icon="form"
+        title={copied ? 'Now paste it into the Google Form' : 'Now add the file to the Google Form'}
+        about={`The result is ${copied ? 'copied' : 'downloaded'}. ${copied ? 'Paste it in' : 'Add it'}, then submit the form.`}
+        problem={problem}
+        links={
+          <>
+            <a href={form.to} target="_blank" rel="noopener noreferrer">
+              <ControlIcon name="next" />
+              Open the form
+            </a>
+            <button type="button" disabled={!file} onClick={() => void (pasting ? paste() : upload())}>
+              <ControlIcon name={pasting ? 'copy' : 'download'} />
+              {pasting ? 'Copy it again' : 'Download it again'}
+            </button>
+          </>
+        }
+      />
+    );
+  }
   return (
-    <WayRow
-      name="Google Form"
-      done={done}
-      about={did ? words[did] : how}
+    <Task
+      icon="form"
+      title="Put the result in the Google Form"
+      about={
+        pasting
+          ? 'This copies the result and opens the form. Paste it in, then submit the form.'
+          : 'This downloads the file and opens the form. Add the file, then submit the form.'
+      }
+      actionIcon={pasting ? 'copy' : 'download'}
       action={pasting ? 'Copy and open form' : 'Download and open form'}
-      primary={primary && !done}
+      primary={primary}
       disabled={!file}
       problem={problem}
       onPress={() => void (pasting ? paste() : upload())}
-    >
-      {did && (
-        <a href={form.to} target="_blank" rel="noopener noreferrer">
-          Open the form
-        </a>
-      )}
-      {pasting && form.upload && (
-        <button type="button" disabled={!file} onClick={upload}>
-          Upload the file instead
-        </button>
-      )}
-    </WayRow>
+      links={
+        pasting &&
+        (form.upload || problem) && (
+          <button type="button" disabled={!file} onClick={upload}>
+            <ControlIcon name="upload" />
+            Upload a file instead
+          </button>
+        )
+      }
+    />
   );
 }
 

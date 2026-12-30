@@ -8,8 +8,10 @@ describe('ExportDialog', () => {
 
     expect(screen.getByRole('dialog', { name: 'Save a copy' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download a backup' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Download current QBJ' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Download legacy match-only QBJ' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download for another app (QBJ)' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Download for older apps (match-only QBJ)' }),
+    ).not.toBeInTheDocument();
   });
 
   test('runs the selected export and closes the ordinary dialog', () => {
@@ -25,7 +27,7 @@ describe('ExportDialog', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download current QBJ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download for another app (QBJ)' }));
     expect(partial).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });

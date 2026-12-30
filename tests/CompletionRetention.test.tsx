@@ -6,7 +6,7 @@
  * The two things the completion screen must never cost a room, driven through the real application.
  *
  * A correction has to land on the *same* saved game, because the whole reason the completion screen
- * may be left is that the result is on this device: a "Correct result" that opened a fresh
+ * may be left is that the result is on this device: a "Fix a mistake" that opened a fresh
  * scoresheet would quietly discard the game it claimed to be correcting. And the record has to
  * survive everything that looks like an ending — a download, a handoff, walking out of the screen —
  * because those are three independent claims about three independent copies, and the room that
@@ -76,7 +76,7 @@ describe('correcting a finished result', () => {
     expect(screen.getByText('35')).toBeInTheDocument();
 
     await openGameDetails();
-    await press('Correct result');
+    await press('Fix a mistake');
 
     // The scorer, holding the same events rather than a new game at zero.
     expect(await screen.findByRole('heading', { name: 'Check the final score' })).toBeInTheDocument();

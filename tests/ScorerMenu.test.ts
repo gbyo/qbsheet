@@ -145,9 +145,9 @@ describe('what depends on the format', () => {
 
 describe('what depends on the host, and is absent rather than disabled', () => {
   test('the mid-game QBJ forms belong to a host that can deliver them', () => {
-    expect(menu({ canDownloadForms: false })).not.toContain('Download current QBJ');
-    expect(menu({ canDownloadForms: true })).toContain('Download current QBJ');
-    expect(menu({ canDownloadForms: true })).toContain('Download legacy match-only QBJ');
+    expect(menu({ canDownloadForms: false })).not.toContain('Download for another app (QBJ)');
+    expect(menu({ canDownloadForms: true })).toContain('Download for another app (QBJ)');
+    expect(menu({ canDownloadForms: true })).toContain('Download for older apps (match-only QBJ)');
   });
 
   /*

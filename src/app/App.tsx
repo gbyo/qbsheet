@@ -1617,7 +1617,11 @@ export default function App() {
               writer: director,
               status: directorRoom.state.status === 'connected' ? 'Connected' : 'Saving on this device',
               news: directorNews,
-              onSendFile: () => setSending({ id: current.id }),
+              // The list of games is only read again when something asks. This needs the score as it is now.
+              onSendFile: () =>
+                void refreshCurrentStore()
+                  .catch(() => undefined)
+                  .then(() => setSending({ id: current.id })),
             }
           }
           onConnectionLost={() => {

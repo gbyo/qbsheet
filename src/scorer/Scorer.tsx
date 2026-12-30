@@ -2404,7 +2404,7 @@ export default function Scorer(props: IScorerProps) {
         id: 'durability-journal',
         fingerprint: 'event-journal-save-failed',
         tone: 'error',
-        title: 'Event journal save failed — do not reload or close this tab.',
+        title: 'This game is not being saved. Do not reload or close this tab.',
         body: 'The game currently exists only on this screen. Download a QBJ backup now and again when the game ends.',
         priority: 1,
         persistent: true,

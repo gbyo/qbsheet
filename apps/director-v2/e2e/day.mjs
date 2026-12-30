@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   begin,
+  moveOn,
   end,
   finish,
   firstTossup,
@@ -68,7 +69,7 @@ try {
     links.map(async (link, i) => {
       rooms[i] = await open(`Room ${i + 1}`, { width: 1080, height: 810 }, roomBrowser);
       await rooms[i].goto(link);
-      await rooms[i].getByText('Connected to Director').waitFor();
+      await rooms[i].getByText('Connected', { exact: true }).waitFor();
       assert(!rooms[i].url().includes('#'), 'the card is taken out of the address');
     }),
   );
@@ -104,6 +105,7 @@ try {
 
     const games = await Promise.all(
       playing.map(async (page, k) => {
+        await moveOn(page);
         await page.getByRole('heading', { name: `Round ${round}`, exact: true }).waitFor();
         await page.getByRole('button', { name: `Start round ${round}` }).waitFor();
         const game = await begin(page);
@@ -122,7 +124,7 @@ try {
       killHub();
       await wait(500);
       await Promise.all(playing.map(finish));
-      await playing[0].getByText('Saved here. It will be sent').first().waitFor();
+      await playing[0].getByText('Saved on this device. Sends').first().waitFor();
       await shot(playing[0], 'room-offline');
       await shot(director, 'run-hub-gone');
       await startHub('Winter Classic');
@@ -161,7 +163,7 @@ try {
       // A scorekeeper goes back into a finished game: tossup 2 was not dead after all.
       const [first, fixed] = [playing[0], games[0]];
       const winner = (round + 0) % 2;
-      await first.getByRole('button', { name: 'Fix' }).first().click();
+      await first.getByRole('button', { name: 'Fix a mistake' }).click();
       await shot(first, 'room-fixing');
       await first.getByRole('button', { name: 'Undo', exact: true }).click();
       await first
@@ -199,7 +201,7 @@ try {
       await typedScore.waitFor();
       await shot(director, 'run-needs-you');
       await director.getByRole('button', { name: 'Don’t allow' }).click();
-      await stray.getByText('Director turned this device away').waitFor();
+      await stray.getByText('can no longer use this room').waitFor();
       await stray.context().close();
       await director.getByRole('button', { name: /^Undo/ }).click();
       await typedScore.waitFor({ state: 'detached' });

@@ -287,12 +287,12 @@ describe('downloading QBJ during a game', () => {
     await startLineups();
   }
 
-  test('"Download current QBJ" writes an official serialized document', async () => {
+  test('"Download for another app (QBJ)" writes an official serialized document', async () => {
     const downloads = captureDownloads();
     await openAssignmentAndStart();
 
     await pressControl('Save a copy…');
-    await pressControl('Download current QBJ');
+    await pressControl('Download for another app (QBJ)');
 
     expect(downloads.files).toHaveLength(1);
     const written = JSON.parse(downloads.files[0].contents);
@@ -308,7 +308,7 @@ describe('downloading QBJ during a game', () => {
     await openAssignmentAndStart();
 
     await pressControl('Save a copy…');
-    await pressControl('Download current QBJ');
+    await pressControl('Download for another app (QBJ)');
 
     expect(downloads.files[0].name).toBe('R04_Room-204_Ninety-Six_vs_Greenwood.partial.qbj');
   });
@@ -343,7 +343,7 @@ describe('downloading QBJ during a game', () => {
     });
 
     await pressControl('Save a copy…');
-    await pressControl('Download QBSheet backup');
+    await pressControl('Download a copy for QBSheet');
 
     expect(downloads.files).toHaveLength(1);
     expect(downloads.files[0].name).toBe('R04_Room-204_Ninety-Six_vs_Greenwood.qbsheet');
@@ -361,7 +361,7 @@ describe('downloading QBJ during a game', () => {
     await openAssignmentAndStart();
 
     await pressControl('Save a copy…');
-    await pressControl('Download legacy match-only QBJ');
+    await pressControl('Download for older apps (match-only QBJ)');
 
     const written = JSON.parse(downloads.files[0].contents);
     expect(written.objects).toBeUndefined();
@@ -373,7 +373,7 @@ describe('downloading QBJ during a game', () => {
     await openAssignmentAndStart();
 
     await pressControl('Save a copy…');
-    await pressControl('Download current QBJ');
+    await pressControl('Download for another app (QBJ)');
 
     const contents = downloads.files[0].contents.toLowerCase();
     for (const forbidden of ['token', 'pairing', 'deviceid', 'authorization', '_yf_scorekeeper_recovery']) {
