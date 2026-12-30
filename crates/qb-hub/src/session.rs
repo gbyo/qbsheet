@@ -1,7 +1,7 @@
 //! An open tournament: its file, its thread, and the ports rooms use.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU32, AtomicU64};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -43,6 +43,8 @@ pub struct Options {
 pub struct Session {
     pub path: PathBuf,
     pub core: UnboundedSender<Msg>,
+    /// How many devices are connected now.
+    pub connected: Arc<AtomicU32>,
     tasks: Vec<JoinHandle<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
     _name: Option<Named>,
@@ -143,8 +145,9 @@ impl Session {
         if started.is_ok() {
             owner = owner.with_live(feed).map_err(|e| e.to_string())?;
         }
+        let connected = owner.connected.clone();
         let thread = std::thread::Builder::new().name("tournament".into()).spawn(move || owner.run(inbox)).map_err(|e| e.to_string())?;
-        Ok(Session { path: path.into(), core, tasks, thread: Some(thread), _name: Named::announce(&uuid(&name), ports.rtc) })
+        Ok(Session { path: path.into(), core, connected, tasks, thread: Some(thread), _name: Named::announce(&uuid(&name), ports.rtc) })
     }
 
     /// Finish what is being saved, then let go of the file and the ports.

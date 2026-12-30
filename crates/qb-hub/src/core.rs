@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use qb_engine::history::{Actor, Recorded};
@@ -20,6 +21,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 
 use crate::asks::{Asks, Codes, LetIn};
+use crate::awake::Awake;
 use crate::import::{ImportFile, Imported};
 use crate::links::Links;
 use crate::live::{self, Feed, LiveStatus, LiveView};
@@ -203,6 +205,9 @@ pub struct Core {
     asks: Asks,
     /// Devices waiting to be let in that left scores in the mailbox. They may be switched off.
     left_behind: HashSet<String>,
+    awake: Awake,
+    /// How many devices are connected, for the window to ask about before it quits.
+    pub connected: Arc<AtomicU32>,
 }
 
 impl Core {
@@ -265,6 +270,8 @@ impl Core {
             links,
             asks: Asks::default(),
             left_behind: HashSet::new(),
+            awake: Awake::default(),
+            connected: Arc::default(),
         })
     }
 
@@ -439,6 +446,9 @@ impl Core {
                     }
                 }
                 self.asks.tick(now());
+                let connected = self.talking.values().filter(|t| t.allowed).count() as u32;
+                self.connected.store(connected, Ordering::Relaxed);
+                self.awake.tick(connected > 0);
                 self.ticks += 1;
                 if self.ticks.is_multiple_of(5) {
                     self.reach.card.addresses = qb_link::address::local();

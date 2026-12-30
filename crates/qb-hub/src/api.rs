@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::body::Bytes;
@@ -32,12 +32,14 @@ pub struct Hub {
     pub options: Options,
     pub session: Mutex<Option<Session>>,
     pub quit: Notify,
+    /// This hub's address, once it has one.
+    pub url: OnceLock<String>,
     watchers: AtomicU64,
 }
 
 impl Hub {
     pub fn new(dir: PathBuf, token: String, options: Options) -> Arc<Hub> {
-        Arc::new(Hub { dir, token, options, session: Mutex::new(None), quit: Notify::new(), watchers: AtomicU64::new(1) })
+        Arc::new(Hub { dir, token, options, session: Mutex::new(None), quit: Notify::new(), url: OnceLock::new(), watchers: AtomicU64::new(1) })
     }
 
     pub async fn open(&self, path: PathBuf) -> Result<(), String> {
@@ -48,8 +50,24 @@ impl Hub {
         if let Some(old) = held.take() {
             old.close().await;
         }
-        *held = Some(Session::open(&path, &self.options).await?);
-        Ok(())
+        let opened = Session::open(&path, &self.options).await.map(|s| *held = Some(s));
+        self.leave_card(held.as_ref());
+        opened
+    }
+
+    pub fn card(&self) -> PathBuf {
+        self.dir.join(".hub.json")
+    }
+
+    /// Lets a window that was closed or crashed find the hub that is still running. If the hub itself
+    /// crashed, the card says which tournament to open again.
+    pub fn leave_card(&self, open: Option<&Session>) {
+        let Some(url) = self.url.get() else { return };
+        let file = open.and_then(|s| Some(s.path.file_stem()?.to_string_lossy().into_owned()));
+        let card = serde_json::json!({ "url": url, "token": self.token, "pid": std::process::id(), "file": file });
+        if let Err(e) = write_private(&self.card(), &card.to_string()) {
+            eprintln!("Could not write to {}: {e}", self.dir.display());
+        }
     }
 
     async fn ask(&self, make: impl FnOnce(oneshot::Sender<Answer>) -> Msg) -> Answer {
@@ -107,6 +125,15 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
     }
 }
 
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    open.open(path)?.write_all(text.as_bytes())
+}
+
 /// The token stops other programs; the host check stops web pages that point a name at this computer.
 async fn guard(State(hub): State<Arc<Hub>>, request: Request, next: Next) -> Response {
     let host = request.headers().get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
@@ -132,6 +159,8 @@ fn answer(a: Answer) -> Response {
 pub struct Home {
     /// The open tournament's file name, if there is one.
     pub open: Option<String>,
+    /// How many devices are connected to it.
+    pub connected: u32,
     pub tournaments: Vec<Saved>,
 }
 
@@ -158,8 +187,10 @@ async fn home(State(hub): State<Arc<Hub>>) -> Json<Home> {
         })
         .collect();
     tournaments.sort_by_key(|t| std::cmp::Reverse(t.changed));
-    let open = hub.session.lock().await.as_ref().and_then(|s| Some(s.path.file_stem()?.to_string_lossy().into()));
-    Json(Home { open, tournaments })
+    let held = hub.session.lock().await;
+    let open = held.as_ref().and_then(|s| Some(s.path.file_stem()?.to_string_lossy().into()));
+    let connected = held.as_ref().map_or(0, |s| s.connected.load(Ordering::Relaxed));
+    Json(Home { open, connected, tournaments })
 }
 
 #[derive(Deserialize)]
@@ -237,9 +268,12 @@ async fn create(State(hub): State<Arc<Hub>>, Json(Named { name }): Json<Named>) 
 }
 
 async fn close(State(hub): State<Arc<Hub>>) -> Response {
-    if let Some(s) = hub.session.lock().await.take() {
+    let mut held = hub.session.lock().await;
+    if let Some(s) = held.take() {
         s.close().await;
     }
+    hub.leave_card(None);
+    drop(held);
     answer(Ok(()))
 }
 

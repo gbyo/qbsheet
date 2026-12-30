@@ -1,0 +1,8 @@
+{
+  "identifier": "window",
+  "description": "The page comes from the hub on this computer. All it may ask of the window is to print.",
+  "local": false,
+  "windows": ["main"],
+  "remote": { "urls": ["http://127.0.0.1:*"] },
+  "permissions": ["core:webview:allow-print"]
+}

@@ -349,7 +349,11 @@ export type Home = {
 /**
  * The open tournament's file name, if there is one.
  */
-open: string | null, tournaments: Array<Saved>, };
+open: string | null, 
+/**
+ * How many devices are connected to it.
+ */
+connected: number, tournaments: Array<Saved>, };
 export type Saved = { name: string, 
 /**
  * Milliseconds since 1970.
