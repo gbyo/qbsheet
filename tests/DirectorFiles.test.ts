@@ -1,4 +1,5 @@
 /** The files Director reads teams from, and the ones it writes for other statistics programs. */
+import { PLAIN } from '../apps/director-v2/src/setup/rules';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ReportView, SideReport, TeamLine } from '@qbsheet/hub-types';
@@ -198,6 +199,7 @@ const line = (team: number, name: string, wins: number, points: number, against:
   per_bonus: 13.33,
   bounceback_rate: null,
   lightning_per_game: null,
+  parts: [],
 });
 const side = (team: number, name: string, points: number): SideReport => ({
   team,
@@ -210,6 +212,7 @@ const side = (team: number, name: string, points: number): SideReport => ({
   bounceback_points: 0,
   bouncebacks_heard: 0,
   lightning: 0,
+  parts: [],
   players: [
     { name: 'Ana', heard: 20, counts: [1, 1, 1], points: 20 },
     { name: 'Ben', heard: 10, counts: [0, 1, 0], points: 10 },
@@ -236,6 +239,7 @@ const view: ReportView = {
     lightning: false,
     players: 4,
     timed: false,
+    ...PLAIN,
   },
   values: [15, 10, -5],
   stages: [
@@ -310,6 +314,9 @@ const view: ReportView = {
   swaps: [],
   typed: 0,
   finished: true,
+  parts: [],
+  tie_order: [],
+  sections: [],
 };
 
 describe('reports for another program', () => {

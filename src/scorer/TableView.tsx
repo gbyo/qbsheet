@@ -1,3 +1,4 @@
+import { timeoutsLeft } from './timeoutsLeft';
 import ScoreValue, { ScoreReaction } from './secrets/ScoreReaction';
 /**
  * The two teams as the room is actually sitting.
@@ -471,10 +472,7 @@ function TableTeam(props: ITableTeamProps) {
         </p>
       </header>
       {timeoutsUsed !== undefined && timeoutsPerTeam !== undefined && timeoutsPerTeam > 0 && (
-        <p className="scorer-team-timeout">
-          {Math.max(0, timeoutsPerTeam - timeoutsUsed)} remaining
-          {timeoutsUsed > 0 && ` (${timeoutsUsed} used)`}
-        </p>
+        <p className="scorer-team-timeout">{timeoutsLeft(timeoutsPerTeam - timeoutsUsed)}</p>
       )}
 
       {/* The table itself: a quiet rectangle whose only job is to say these chairs are one table. */}

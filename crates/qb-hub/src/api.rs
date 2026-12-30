@@ -23,6 +23,7 @@ use crate::import::{ImportFile, Imported};
 use crate::live;
 use crate::rooms::Way;
 use crate::session::{Options, Session};
+use crate::templates::Template;
 use crate::web::{ask, host, origin};
 
 pub struct Hub {
@@ -32,6 +33,8 @@ pub struct Hub {
     pub options: Options,
     pub session: Mutex<Option<Session>>,
     pub quit: Notify,
+    /// Held while the file of templates is being changed.
+    templates: Mutex<()>,
     /// This hub's address, once it has one.
     pub url: OnceLock<String>,
     watchers: AtomicU64,
@@ -39,7 +42,7 @@ pub struct Hub {
 
 impl Hub {
     pub fn new(dir: PathBuf, token: String, options: Options) -> Arc<Hub> {
-        Arc::new(Hub { dir, token, options, session: Mutex::new(None), quit: Notify::new(), url: OnceLock::new(), watchers: AtomicU64::new(1) })
+        Arc::new(Hub { dir, token, options, session: Mutex::new(None), quit: Notify::new(), templates: Mutex::new(()), url: OnceLock::new(), watchers: AtomicU64::new(1) })
     }
 
     pub async fn open(&self, path: PathBuf) -> Result<(), String> {
@@ -110,6 +113,8 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/ways", post(keep_score))
         .route("/live/setup", post(set_up_live))
         .route("/send-to", post(send_to))
+        .route("/calls", post(answer_call))
+        .route("/templates", get(templates).post(keep_template))
         .route("/links", post(gave_links))
         // The largest file any known app writes is a whole tournament, at a few megabytes.
         .route("/import", post(import).layer(DefaultBodyLimit::max(32 * 1024 * 1024)))
@@ -414,6 +419,36 @@ async fn import(State(hub): State<Arc<Hub>>, Json(file): Json<ImportFile>) -> Re
     match answer.await {
         Ok(found) if sent => Json(found).into_response(),
         _ => self::answer(Err(Refusal::new("No tournament is open."))),
+    }
+}
+
+#[derive(Deserialize)]
+struct CallAnswer {
+    room: u32,
+    coming: bool,
+}
+
+async fn answer_call(State(hub): State<Arc<Hub>>, Json(CallAnswer { room, coming }): Json<CallAnswer>) -> Response {
+    answer(hub.ask(|reply| Msg::AnswerCall { room, coming, reply }).await)
+}
+
+async fn templates(State(hub): State<Arc<Hub>>) -> Json<Vec<Template>> {
+    Json(crate::templates::read(&hub.dir))
+}
+
+#[derive(Deserialize)]
+struct KeepTemplate {
+    name: String,
+    /// `None` to delete it.
+    template: Option<Template>,
+}
+
+/// Answers with the whole list as it is now.
+async fn keep_template(State(hub): State<Arc<Hub>>, Json(KeepTemplate { name, template }): Json<KeepTemplate>) -> Response {
+    let _one = hub.templates.lock().await;
+    match crate::templates::keep(&hub.dir, &name, template) {
+        Ok(all) => Json(all).into_response(),
+        Err(why) => answer(Err(Refusal::new(why))),
     }
 }
 

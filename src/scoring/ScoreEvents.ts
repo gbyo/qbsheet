@@ -160,6 +160,21 @@ export interface ILightningEvent extends IScoreEventBase {
  * This is what makes tossups heard come out right: a player's TUH is the number of cycles that were
  * played while they were on this list.
  */
+/** One team's turn in a part of the game that is not tossups. See `GamePlan`. */
+export interface IPartTurnEvent extends IScoreEventBase {
+  type: 'part-turn';
+  /** Which of the plan's parts. */
+  part: number;
+  /** Counts both teams' turns, from 0. */
+  turn: number;
+  /** Whose turn it was. */
+  team: LeftOrRight;
+  /** Answers that team got right. */
+  right: number;
+  /** Answers the other team then got right. */
+  rebound?: number;
+}
+
 export interface ISubstitutionEvent extends IScoreEventBase {
   type: 'substitution';
   team: LeftOrRight;
@@ -410,6 +425,7 @@ export type ScoreEvent =
   | ITossupDeadEvent
   | IBonusEvent
   | ILightningEvent
+  | IPartTurnEvent
   | ISubstitutionEvent
   | IRosterAddEvent
   | IEndRegulationEvent

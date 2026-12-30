@@ -88,6 +88,9 @@
   .paper-table .round {
     width: 18mm;
   }
+  .paper-table .time {
+    width: 24mm;
+  }
   .paper-table .packet {
     width: 45mm;
   }
@@ -297,8 +300,9 @@
   }
   .score-sheet th,
   .score-sheet td {
-    height: 6.6mm;
+    height: var(--row, 6.6mm);
     padding: 0;
+    line-height: 1;
     border: 1px solid #777;
     font-weight: 400;
     text-align: center;
@@ -321,8 +325,12 @@
     writing-mode: vertical-rl;
     transform: rotate(180deg);
   }
-  .score-sheet tbody tr:nth-child(5n) > * {
+  .score-sheet .fifth > * {
     border-bottom-width: 2px;
+  }
+  .score-sheet .paper-part th {
+    background: #eee;
+    font-weight: 600;
   }
   .score-sheet tfoot tr:first-child > * {
     border-top: 3px solid #000;

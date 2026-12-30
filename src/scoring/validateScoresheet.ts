@@ -60,6 +60,7 @@ const knownEventTypes = new Set<ScoreEvent['type']>([
   'tossup-dead',
   'bonus',
   'lightning',
+  'part-turn',
   'substitution',
   'roster-add',
   'end-regulation',
@@ -147,6 +148,13 @@ function isDerivableEvent(value: unknown, format: IScorekeeperFormat): value is 
     }
     case 'lightning':
       return validTeam(event.team) && finiteNumber(event.points);
+    case 'part-turn':
+      return (
+        validTeam(event.team) &&
+        [event.part, event.turn, event.right, event.rebound ?? 0].every(
+          (n) => Number.isInteger(n) && Number(n) >= 0,
+        )
+      );
     case 'adjustment':
       return validTeam(event.team) && Number.isInteger(event.points) && event.points !== 0;
     case 'substitution':
@@ -542,7 +550,8 @@ function validateQuestion(
   // The engine's own rule, not a restatement of it. A question whose period is not yet derived is
   // read as regulation, which is what the three inline clauses here did before.
   const expectedBonus =
-    answerType !== undefined && bonusFollows(format, answerType, question?.period ?? 'regulation');
+    answerType !== undefined &&
+    bonusFollows(format, answerType, question?.period ?? 'regulation', questionNumber);
   const bonus = bonuses[0];
   if (bonus && !conversion) {
     addUnique(

@@ -35,6 +35,7 @@ import {
   procedureAllowances,
 } from '../scoring/ProcedureExceptions';
 import {
+  breakAt,
   IRoomBreak,
   IRoomProcedure,
   defaultRoomProcedure,
@@ -219,6 +220,7 @@ export function ProcedureExceptionForm(props: {
 /** `5, 10, 15` — the breaks as an editable field, because a list of tossup numbers is what they are. */
 function breaksField(procedure: IRoomProcedure): string {
   return roomBreaks(procedure)
+    .filter((entry) => !entry.afterTurns)
     .map((entry) => String(entry.afterTossup))
     .join(', ');
 }
@@ -230,18 +232,23 @@ function breaksField(procedure: IRoomProcedure): string {
  * `readRoomProcedure` does — there is no defensible reading of "after tossup 4.5".
  */
 function readBreaksField(value: string, existing: IRoomBreak[]): IRoomBreak[] | undefined {
-  const labels = new Map(existing.map((entry) => [entry.afterTossup, entry.label]));
+  const labels = new Map(
+    existing.filter((entry) => !entry.afterTurns).map((entry) => [entry.afterTossup, entry.label]),
+  );
   const numbers = value
     .split(/[\s,]+/)
     .filter((part) => part !== '')
     .map((part) => Number(part))
     .filter((number) => Number.isInteger(number) && number >= 1);
   const unique = Array.from(new Set(numbers)).sort((first, second) => first - second);
-  if (unique.length === 0) return undefined;
-  return unique.map((afterTossup) => {
+  // Breaks after a part that is not tossups come from the director, and stay.
+  const others = existing.filter((entry) => entry.afterTurns);
+  if (unique.length === 0) return others.length > 0 ? others : undefined;
+  const typed = unique.map((afterTossup) => {
     const label = labels.get(afterTossup);
     return { afterTossup, ...(label !== undefined ? { label } : {}) };
   });
+  return [...typed, ...others].sort((a, b) => breakAt(a) - breakAt(b));
 }
 
 /**

@@ -56,7 +56,7 @@ try {
   await firstTossup(room, teams[0], 20);
   await room.getByRole('button', { name: 'No buzz' }).click();
   await finish(room);
-  await director.locator('.side b', { hasText: '35' }).waitFor();
+  await director.locator('.game', { hasText: 'Final' }).getByText('35', { exact: true }).waitFor();
   say('room 1 sent its game');
 
   // Room 2 hands over a sheet of paper.

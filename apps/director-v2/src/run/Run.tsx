@@ -8,6 +8,9 @@ import { GameSheet } from './GameSheet';
 import { Games } from './Games';
 import { NeedsYou } from './NeedsYou';
 import { Decision, RunHead } from './Next';
+import { PacketSheet } from './PacketSheet';
+import { expected } from './times';
+import { useNow } from '../ui/useNow';
 
 interface RunProps {
   onSetup: () => void;
@@ -19,6 +22,9 @@ interface RunProps {
 export function Run({ onSetup, onRoom, onStandings }: RunProps) {
   const [round, setRound] = useState<number | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  /** The game whose packet is being changed. */
+  const [packet, setPacket] = useState<number | null>(null);
+  const time = useNow();
   const { view, copied } = useView('run', round);
   const { view: rooms } = useView('rooms');
   if (!view) return null;
@@ -41,21 +47,23 @@ export function Run({ onSetup, onRoom, onStandings }: RunProps) {
     );
   }
   const now = view.round;
+  const times = expected(view.day, view.each, time);
   const byHand = new Map(
     rooms?.rooms.flatMap(({ id, way }) => (way === 'qbsheet' ? [] : [[id, way] as const])),
   );
   const game = now?.games.find((g) => g.id === open);
   return (
     <main className="run">
-      <DayStrip day={view.day} shown={now?.round ?? null} onShow={setRound} />
+      <DayStrip day={view.day} shown={now?.round ?? null} times={times} onShow={setRound} />
       <RunHead
         view={view}
+        times={times}
         byHand={byHand}
         current={view.current}
         onShow={setRound}
         onStandings={onStandings}
       />
-      <NeedsYou view={view} />
+      <NeedsYou view={view} onPacket={setPacket} />
       {view.next && <Decision step={view.next} />}
       {now && (
         <Games
@@ -68,8 +76,19 @@ export function Run({ onSetup, onRoom, onStandings }: RunProps) {
       )}
       <Backup name={view.name} at={copied} />
       {game && now && (
-        <GameSheet key={game.id} game={game} round={now} onRoom={onRoom} onClose={() => setOpen(null)} />
+        <GameSheet
+          key={game.id}
+          game={game}
+          round={now}
+          onRoom={onRoom}
+          onPacket={() => {
+            setOpen(null);
+            setPacket(game.id);
+          }}
+          onClose={() => setOpen(null)}
+        />
       )}
+      {packet !== null && <PacketSheet id={packet} onClose={() => setPacket(null)} />}
     </main>
   );
 }

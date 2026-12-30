@@ -210,7 +210,7 @@ fn team(t: &Tournament, x: &Team, letter: String, roster: &[Player], place: Opti
 
 fn pools(t: &Tournament, s: &Stage, next: Option<&Stage>) -> Vec<Value> {
     let mut top = 0;
-    let numbered = |g: &Group| g.teams.iter().flatten().filter_map(|id| t.teams.iter().position(|x| x.id == *id)).map(|i| i + 1).collect::<Vec<_>>();
+    let numbered = |g: &Group| g.members().iter().flatten().filter_map(|id| t.teams.iter().position(|x| x.id == *id)).map(|i| i + 1).collect::<Vec<_>>();
     s.groups
         .iter()
         .enumerate()
@@ -240,7 +240,7 @@ fn pools(t: &Tournament, s: &Stage, next: Option<&Stage>) -> Vec<Value> {
                 },
                 "name": g.name,
                 "position": g.tier + 1,
-                "pool_teams": g.teams.iter().flatten().map(|id| json!({ "YfData": {}, "team": point(team_id(t, *id)) })).collect::<Vec<_>>(),
+                "pool_teams": g.members().iter().flatten().map(|id| json!({ "YfData": {}, "team": point(team_id(t, *id)) })).collect::<Vec<_>>(),
             })
         })
         .collect()
@@ -286,7 +286,7 @@ fn game(t: &Tournament, g: &Game, sheet: Option<&boxes::GameBox>, people: &BTree
         .stages
         .iter()
         .filter(|s| s.rounds.0 > g.round && !g.tiebreaker)
-        .filter(|s| (0..s.groups.len()).any(|n| keeps(s, n) && s.groups[n].teams.as_ref().is_some_and(|m| sides.iter().all(|x| m.contains(x)))))
+        .filter(|s| (0..s.groups.len()).any(|n| keeps(s, n) && sides.iter().all(|x| s.groups[n].has(*x))))
         .map(|s| point(phase_id(s.id)))
         .collect();
     let mut out = json!({
@@ -352,7 +352,7 @@ fn rules(r: &Rules, values: &[i32]) -> Value {
         "answer_types": values.iter().map(|v| json!({ "value": v, "id": answer_id(*v) })).collect::<Vec<_>>(),
     });
     if r.lightning {
-        out["lightning_divisor"] = json!(10);
+        out["lightning_divisor"] = json!(r.lightning_step());
     }
     if r.bonuses {
         out["maximum_bonus_score"] = json!(r.bonus_most());

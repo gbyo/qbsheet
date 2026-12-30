@@ -13,7 +13,10 @@ export interface BoxTeam {
   players: BoxPlayer[];
   bonus: string;
   bounceback: string;
-  lightning: string;
+  /** Points in each part that is not tossups, or one figure for them all. */
+  lightning: string[];
+  /** Bonuses heard, when the answers do not say. */
+  bonuses: string;
   overtime: string[];
 }
 export interface Box {
@@ -24,6 +27,15 @@ export interface Box {
   scorekeeper: string;
   notes: string;
 }
+
+/** The figures to ask for besides tossups and bonuses. */
+export const partNames = (view: SheetView) => {
+  const named = view.rules.parts.flatMap((p) => (p.kind === 'turns' ? [p.name] : []));
+  // Two parts with the same name are one figure, as they are in the reports. Capitals do not tell them apart.
+  const key = (name: string) => name.replace(/[A-Z]/g, (c) => c.toLowerCase());
+  const once = named.filter((name, i) => named.findIndex((other) => key(other) === key(name)) === i);
+  return once.length ? once : view.rules.lightning ? ['Lightning'] : [];
+};
 
 export const number = (text: string) => {
   const n = Number(text.trim().replace('−', '-'));
@@ -60,7 +72,10 @@ export function startBox(view: SheetView): Box {
       ],
       bonus: filled ? String(team.bonus_points) : '',
       bounceback: shown(team.bounceback_points),
-      lightning: shown(team.lightning),
+      lightning: view.rules.parts.length
+        ? partNames(view).map((_, i) => shown(team.parts[i] ?? 0))
+        : [shown(team.lightning)],
+      bonuses: team.bonuses === null ? '' : String(team.bonuses),
       overtime: each(team.overtime),
     })),
   };
@@ -77,6 +92,10 @@ export const heardBy = (box: Box, p: BoxPlayer) => p.heard.trim() || (answered(p
 export const playerPoints = (view: SheetView, p: BoxPlayer) =>
   p.counts.reduce((sum, c, i) => sum + number(c) * view.values[i], 0);
 
+/** Some tossups have no bonus, so nobody can count them from the answers. */
+export const bonusesVary = ({ rules: r }: SheetView) =>
+  r.bonuses && (r.bonus_limit !== null || r.parts.some((p) => p.kind === 'tossups' && !p.bonuses));
+
 export function bonusesHeard(view: SheetView, team: BoxTeam) {
   const right = (counts: string[]) =>
     counts.reduce((sum, c, i) => sum + (view.values[i] > 0 ? number(c) : 0), 0);
@@ -86,7 +105,7 @@ export function bonusesHeard(view: SheetView, team: BoxTeam) {
 
 export function total(view: SheetView, box: Box, i: number) {
   const { players, bonus, bounceback, lightning } = box.teams[i];
-  const extra = number(bonus) + number(bounceback) + number(lightning);
+  const extra = number(bonus) + number(bounceback) + lightning.reduce((n, l) => n + number(l), 0);
   return players.reduce((sum, p) => sum + playerPoints(view, p), extra);
 }
 
@@ -101,7 +120,9 @@ export function readBox(view: SheetView, box: Box): Scoresheet {
       .map((p) => ({ name: p.name.trim(), heard: number(heardBy(box, p)), counts: counts(p.counts) })),
     bonus_points: number(t.bonus),
     bounceback_points: number(t.bounceback),
-    lightning: number(t.lightning),
+    lightning: t.lightning.reduce((n, l) => n + number(l), 0),
+    parts: view.rules.parts.length ? t.lightning.map(number) : [],
+    bonuses: bonusesVary(view) && t.bonuses.trim() ? number(t.bonuses) : null,
     overtime: overtime ? counts(t.overtime) : [],
   });
   return {

@@ -43,6 +43,9 @@ import {
   protestBlocksCheckpoint,
   protestBlocksSuddenDeathTossup,
   protestCheckpointPolicy,
+  breakAt,
+  breakPosition,
+  roomBreaks,
   roomBreakLabel,
   roomBreakTaken,
   roomBreaksAreScheduled,
@@ -110,6 +113,7 @@ import {
 import { correctPlayerName, correctTeamName } from '../scoring/identityCorrection';
 import canApplyScoreEvent from '../scoring/canApplyScoreEvent';
 import { attachScorerRecovery, IScorerRecoveryIdentity } from './ScorerRecovery';
+import TurnPrompt from './TurnPrompt';
 import useRoomClock from './useRoomClock';
 import usePlayerSeating from './usePlayerSeating';
 import { orderBySeating, PlayerSeating, reseatLineup } from './PlayerSeating';
@@ -167,7 +171,7 @@ import MotionNumber, {
   recentMotionMs,
 } from './ScoringMotion';
 import { bonusPartResultTotals, bouncebackOptions, regularBonusTotals } from './bonusOptions';
-import { extraTimeoutsGranted, substitutionAllowed } from '../scoring/ProcedureExceptions';
+import { breaksSkipped, extraTimeoutsGranted, substitutionAllowed } from '../scoring/ProcedureExceptions';
 import removeOvertime, { overtimeQuestionNumbers, overtimeRemovalNote } from '../scoring/overtimeCorrection';
 import { canonicalSideForDisplay, displaySideForCanonical, mapSides } from './DisplaySideMapping';
 import useDisplaySideMapping from './useDisplaySideMapping';
@@ -237,6 +241,8 @@ export interface IScorerProps {
   onDownload: (qbj: object) => void;
   /** Send the game so far to the director as a file, when Director sent the game. */
   onSendFile?: () => void;
+  /** For a room Director knows about: ask the director to come. */
+  onGetDirector?: () => void;
   /** Writes QBSheet's exact, credential-free recovery envelope, when the host supports it. */
   onDownloadQbsheetBackup?: (backup: IQbsheetBackup) => void;
   /**
@@ -700,6 +706,7 @@ export default function Scorer(props: IScorerProps) {
     onSubmit,
     onDownload,
     onSendFile,
+    onGetDirector,
     onDownloadQbsheetBackup,
     onDownloadForm,
     onCorrectGame,
@@ -727,10 +734,12 @@ export default function Scorer(props: IScorerProps) {
   const controlRequest: ControlRequestState = useMemo(
     () =>
       suppliedControlRequest ??
-      (onRequestControl
-        ? { kind: 'unavailable' as const }
-        : { kind: 'unsupported' as const, error: 'This game is being scored from a file.' }),
-    [onRequestControl, suppliedControlRequest],
+      (onGetDirector
+        ? { kind: 'elsewhere' as const }
+        : onRequestControl
+          ? { kind: 'unavailable' as const }
+          : { kind: 'unsupported' as const, error: 'This game is being scored from a file.' }),
+    [onGetDirector, onRequestControl, suppliedControlRequest],
   );
 
   const recoveryStatus: IScorerRecoveryStatus = useMemo(
@@ -1081,7 +1090,9 @@ export default function Scorer(props: IScorerProps) {
     );
     return () => window.clearTimeout(timer);
   }, [completionMotion]);
-  useScreenWakeLock(phase.kind === 'tossup' || phase.kind === 'bonus' || phase.kind === 'timeout');
+  useScreenWakeLock(
+    phase.kind === 'tossup' || phase.kind === 'bonus' || phase.kind === 'turn' || phase.kind === 'timeout',
+  );
   const {
     configured: roomClockConfigured,
     pause: pauseRoomClock,
@@ -2014,12 +2025,20 @@ export default function Scorer(props: IScorerProps) {
         roomBreakTaken(procedure, phase.kind === 'score-check' ? game.halfBreaks.length : 0),
       )
     : 'Halftime';
+  const turnsPart = (() => {
+    const part = phase.kind === 'turn' ? format.plan?.parts[phase.part] : undefined;
+    return part?.kind === 'turns' ? part : undefined;
+  })();
   const progressText = (() => {
     if (phase.kind === 'complete') return 'Game complete';
     if (phase.kind === 'lineup') return 'Choose starters';
     if (phase.kind === 'score-check') return `${currentBreakName} · after tossup ${phase.afterQuestion}`;
     if (phase.kind === 'checkpoint') {
       return phase.checkpoint === 'overtime' ? 'Regulation complete' : 'Initial overtime complete';
+    }
+    if (phase.kind === 'turn') {
+      const turns = (turnsPart?.each ?? 0) * 2;
+      return `${turnsPart?.name}${turns > 2 ? ` ${phase.turn + 1} of ${turns}` : ''}`;
     }
     if (phase.kind === 'timeout') return `Timeout · ${displayedTeams[displayForCanonical(phase.team)].name}`;
     if (phase.period === 'overtime') {
@@ -2047,6 +2066,50 @@ export default function Scorer(props: IScorerProps) {
       digits: String(phase.questionNumber).length,
     };
   })();
+
+  /** A break that is due right now, before anything else is read. */
+  const breakNow = (() => {
+    const begun =
+      phase.kind === 'tossup' && game.questions.some((q) => q.questionNumber === phase.questionNumber);
+    if (begun || (phase.kind !== 'tossup' && phase.kind !== 'turn')) return null;
+    if (roomBreaksAreScheduled(procedure)) {
+      const position = breakPosition(lastPlayedQuestion(game), game.turnPartsDone);
+      const done = game.halfBreaks.length + breaksSkipped(events.events);
+      const at = roomBreaks(procedure).findIndex((b, i) => i >= done && breakAt(b) === position);
+      if (at < 0) return null;
+      const label = roomBreakLabel(procedure, roomBreaks(procedure)[at]);
+      return {
+        label: `Start ${/^(Break|Halftime)$/.test(label) ? label.toLowerCase() : label}`,
+        words: `Time for ${label === 'Break' ? 'a break' : label.toLowerCase()}.`,
+        // Earlier breaks the room went straight past.
+        missed: at - done,
+      };
+    }
+    // A half that ran on the clock ends when the clock does.
+    return roomTakesBreaks(procedure) && roomClock.state.status === 'expired' && game.halfBreaks.length === 0
+      ? { label: 'Start halftime', words: 'The first half is over.', missed: 0 }
+      : null;
+  })();
+  const takeBreak = () => {
+    if (!breakNow) return;
+    const { missed } = breakNow;
+    record(
+      ...Array.from({ length: missed }, () => ({
+        id: newEventId(),
+        type: 'procedure-exception' as const,
+        questionNumber: currentQuestion,
+        allowance: 'skip-break' as const,
+        authority: 'moderator' as const,
+        reason: 'The room played on without this break.',
+      })),
+      {
+        id: newEventId(),
+        type: 'half-break',
+        questionNumber: currentQuestion,
+        lastQuestion: lastPlayedQuestion(game),
+      },
+    );
+  };
 
   /**
    * Hand the current scoresheet to the application to write out.
@@ -2336,6 +2399,7 @@ export default function Scorer(props: IScorerProps) {
     keyboardEnabled,
     submitting,
     timeoutAvailable,
+    onGetDirector,
     canRedo: events.canRedo,
     onRedo: redoWithFeedback,
     canDownloadForms: onDownloadForm !== undefined,
@@ -3047,6 +3111,16 @@ export default function Scorer(props: IScorerProps) {
                 />
               )}
 
+              {breakNow && (
+                <div className="scorer-break-due">
+                  <span>{breakNow.words}</span>
+                  <button type="button" className="scorer-action" onClick={takeBreak} disabled={submitting}>
+                    <ControlIcon name="pause" />
+                    {breakNow.label}
+                  </button>
+                </div>
+              )}
+
               {phase.kind === 'tossup' && playBlockedByProtest && (
                 <div className="scorer-check-outstanding" role="alert">
                   <strong>Resolve the open protest before the next sudden-death tossup.</strong>
@@ -3076,6 +3150,29 @@ export default function Scorer(props: IScorerProps) {
                 </div>
               )}
 
+              {phase.kind === 'turn' && turnsPart && (
+                <TurnPrompt
+                  key={phase.part}
+                  part={turnsPart}
+                  phase={phase}
+                  game={game}
+                  sides={displaySideMapping}
+                  disabled={submitting}
+                  onRecord={(team, right, rebound) =>
+                    record({
+                      id: newEventId(),
+                      type: 'part-turn',
+                      questionNumber: phase.questionNumber,
+                      part: phase.part,
+                      turn: phase.turn,
+                      team,
+                      right,
+                      ...(rebound > 0 ? { rebound } : {}),
+                    })
+                  }
+                />
+              )}
+
               {phase.kind === 'checkpoint' && (
                 <div className="scorer-checkpoint" aria-label={`${phase.checkpoint} checkpoint`}>
                   <p className="scorer-checkpoint-title">
@@ -3091,7 +3188,11 @@ export default function Scorer(props: IScorerProps) {
                   </p>
                   <p className="scorer-dialog-note">
                     {phase.checkpoint === 'overtime'
-                      ? `${format.overtime.minimumQuestionCount} tossups · ${
+                      ? `${
+                          format.plan?.overtimeFirstTo
+                            ? `First to ${format.plan.overtimeFirstTo} correct tossups`
+                            : `${format.overtime.minimumQuestionCount} tossups`
+                        } · ${
                           format.overtime.includesBonuses ? 'bonuses included' : 'no bonuses'
                         }. ${substitutionMessage}`
                       : `Next score change wins. ${substitutionMessage}`}
@@ -3179,6 +3280,7 @@ export default function Scorer(props: IScorerProps) {
             emphasizeQuestion={emphasizedQuestion}
             motion={recentMotion}
             onInspect={(questionNumber) => openReviewAt(questionNumber, true)}
+            onInspectTurns={() => openReviewAt(undefined)}
           />
         </div>
       )}
@@ -3448,6 +3550,13 @@ export default function Scorer(props: IScorerProps) {
       )}
       {dialog === 'flag' && (
         <FlagDialog
+          onGetDirector={
+            onGetDirector &&
+            (() => {
+              setDialog(null);
+              onGetDirector();
+            })
+          }
           onProtest={() => setDialog('protests')}
           onIssue={(category) => {
             setIssueCategory(category);

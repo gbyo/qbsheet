@@ -5,6 +5,7 @@
 import type { Details, NewDay, NewTeam, Player, Rules, Tag } from '@qbsheet/hub-types';
 import { many, node, text, type Node } from './nodes';
 import { readDay } from './readDay';
+import { PLAIN } from './rules';
 
 export interface Found {
   /** "YellowFruit file", for telling the director what this was. */
@@ -131,6 +132,7 @@ function rules(r: Node, at: (x: unknown) => Node): Rules | null {
   /** The usual three, and then whatever is left. */
   const [tossup, power, superPower, ...others] = [...up].reverse();
   return {
+    ...PLAIN,
     tossups: n('maximum_regulation_tossup_count', n('regulation_tossup_count', 20)),
     tossup,
     power: power ?? null,

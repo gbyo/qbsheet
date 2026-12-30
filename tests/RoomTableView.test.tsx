@@ -141,6 +141,7 @@ function derivedTeam(name: string, players: string[], points = 0): IDerivedTeam 
     bonusPoints: 0,
     bonusBouncebackPoints: 0,
     lightningPoints: 0,
+    parts: [],
     adjustmentPoints: 0,
     bonusesHeard: 0,
     players: players.map((playerName) => ({

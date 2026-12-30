@@ -13,6 +13,7 @@ mod links;
 pub mod live;
 pub mod rooms;
 pub mod session;
+pub mod templates;
 pub mod web;
 
 pub fn now() -> i64 {

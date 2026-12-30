@@ -739,7 +739,7 @@ fn a_room_link_is_a_copy_and_director_says_when_it_is_old() {
     // Nobody has it yet, so a change is not a new version. After it was copied, a change is.
     let player = |name: &str| {
         let team = &first.room.games[0].teams[0];
-        Command::SetTeam { team: team.id, name: name.into(), players: vec![], tags: vec![] }
+        Command::SetTeam { team: team.id, name: name.into(), players: vec![], tags: vec![], fixed: vec![] }
     };
     hub.go(player("Early"));
     let (early, _) = hub.link(0);
@@ -1220,9 +1220,13 @@ fn a_forfeit_on_the_scoresheet_beats_the_score() {
     hub.close();
 }
 
+/// These tests use several ports in a row, so only one of them looks for free ones at a time.
+static PORTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 async fn a_start_that_fails_lets_go_of_its_ports() {
     use qb_hub::session::{Options, Ports, Session};
+    let _one = PORTS.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Day.qbst");
     // A free port, held so that the start fails after other ports are open.
@@ -1240,15 +1244,24 @@ async fn a_start_that_fails_lets_go_of_its_ports() {
 async fn the_address_a_room_types_opens_the_join_page() {
     use qb_hub::session::{Options, Ports, Session};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let _one = PORTS.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let scorer = dir.path().join("scorer");
     std::fs::create_dir_all(scorer.join("join")).unwrap();
     std::fs::write(scorer.join("join/index.html"), "join here").unwrap();
-    let free = std::net::TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
-    let ports = Ports::from(free);
-    let lan = ports.lan;
-    let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: Some(scorer), mailbox_url: None };
-    let session = Session::open(&dir.path().join("Day.qbst"), &options).await.map_err(|e| e.to_string()).unwrap();
+    // Another program can hold the port after a free one, so try a few.
+    let mut open = None;
+    for _ in 0..20 {
+        let free = std::net::TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
+        let ports = Ports::from(free);
+        let lan = ports.lan;
+        let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: Some(scorer.clone()), mailbox_url: None };
+        if let Ok(session) = Session::open(&dir.path().join("Day.qbst"), &options).await {
+            open = Some((session, lan));
+            break;
+        }
+    }
+    let (session, lan) = open.expect("some ports are free");
     let ask = async |path: &str| {
         let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", lan)).await.unwrap();
         stream.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
@@ -1278,5 +1291,39 @@ fn handing_over_does_not_let_a_device_score_another_rooms_game() {
     let games = hub.view("run")["round"]["games"].clone();
     let asked = games.as_array().unwrap().iter().find(|g| g["id"] == other.games[0].id).unwrap().clone();
     assert!(asked["ask"]["question"].as_str().unwrap().contains("another room"), "{asked}");
+    hub.close();
+}
+
+#[test]
+fn a_room_can_get_the_director_and_hears_that_they_are_coming() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("day.qbst");
+    let hub = day(&path);
+    let (mut phone, room) = enter(&hub, 1, 0);
+    let call = |at| FromScorer::Call { reason: "Wrong packet".into(), packet: true, game: Some(room.games[0].id), at };
+    let state = |m: &FromDirector| match m {
+        FromDirector::Room { room, .. } => Some(room.call.clone()),
+        _ => None,
+    };
+    phone.say(&call(5));
+    phone.hear_until(|m| state(m).flatten().is_some_and(|c| c.at == 5 && !c.coming));
+    // A device that lost its connection says it again, and that is the same call.
+    phone.say(&call(5));
+    let shown = hub.view("run")["calls"].clone();
+    assert_eq!((shown.as_array().unwrap().len(), &shown[0]["packet"]), (1, &room.games[0].id.into()));
+
+    let press = |hub: &Hub, coming| {
+        let (reply, answer) = oneshot::channel();
+        hub.core.send(Msg::AnswerCall { room: shown[0]["room"].as_u64().unwrap() as u32, coming, reply }).ok().unwrap();
+        answer.blocking_recv().unwrap().unwrap();
+    };
+    press(&hub, true);
+    phone.hear_until(|m| state(m).flatten().is_some_and(|c| c.coming));
+    // Closing Director does not lose it.
+    hub.close();
+    let hub = Hub::open(&path);
+    assert_eq!(hub.view("run")["calls"][0]["coming"], true);
+    press(&hub, false);
+    assert_eq!(hub.view("run")["calls"].as_array().unwrap().len(), 0);
     hub.close();
 }

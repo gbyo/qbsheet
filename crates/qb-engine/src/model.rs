@@ -138,6 +138,21 @@ pub struct Group {
     /// Games in the bracket that turned out not to be needed.
     #[serde(default)]
     pub spare: Vec<GameId>,
+    /// Late teams that took over for a team that left.
+    #[serde(default)]
+    pub stand_ins: Vec<StandIn>,
+}
+
+/// From `round` on, `new` plays every game that `old` would have. What `old` already played stays its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct StandIn {
+    pub round: u32,
+    pub old: TeamId,
+    pub new: TeamId,
+    /// Games from that round on that had already been played or begun. They stay `old`'s.
+    #[serde(default)]
+    pub kept: Vec<GameId>,
 }
 
 impl Group {
@@ -149,6 +164,20 @@ impl Group {
             teams: Some(teams),
             ..Group::default()
         }
+    }
+
+    /// Everyone who plays in this group, with teams that took over for another. `None` until it is filled.
+    pub fn members(&self) -> Option<Vec<TeamId>> {
+        let mut all = self.teams.clone()?;
+        all.extend(self.stand_ins.iter().map(|s| s.new));
+        Some(all)
+    }
+    pub fn has(&self, team: TeamId) -> bool {
+        self.members().is_some_and(|m| m.contains(&team))
+    }
+    /// Who plays for this team in this round: itself, unless another took over.
+    pub fn holder(&self, team: TeamId, round: u32) -> TeamId {
+        self.stand_ins.iter().fold(team, |id, s| if s.old == id && s.round <= round { s.new } else { id })
     }
 }
 
@@ -217,6 +246,68 @@ pub struct Game {
 pub struct Break {
     pub after_round: u32,
     pub name: String,
+    /// How long it is planned to take.
+    #[serde(default)]
+    pub minutes: u32,
+}
+
+/// When the director means to start each round. Times are minutes after midnight, where the tournament is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(default)]
+pub struct Times {
+    /// `None` when nobody planned any times.
+    pub start: Option<u32>,
+    /// From the start of one round to the start of the next.
+    pub each: u32,
+    /// Rounds that start at a time of their own. Later rounds follow on from it.
+    pub fixed: BTreeMap<u32, u32>,
+}
+
+/// One way to separate teams with the same record. They are tried in the director's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(rename_all = "kebab-case")]
+pub enum TieStep {
+    /// Only when all of them have played each other.
+    HeadToHead,
+    /// Stop and play a tiebreaker, when the tie decides who goes where. Otherwise the next step is used.
+    PlayOff,
+    PointsPerGame,
+    /// Points for each bonus heard. Needs box scores.
+    PointsPerBonus,
+    /// Points for each game among the teams that are tied.
+    PointsAmongTied,
+    /// Correct tossups for each game. Needs box scores.
+    CorrectTossups,
+    /// The fewest points allowed for each game.
+    PointsAllowed,
+}
+
+pub fn usual_ties() -> Vec<TieStep> {
+    vec![TieStep::HeadToHead, TieStep::PointsPerGame]
+}
+
+/// What was read in one game, where that is not simply its round's packet.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(default)]
+pub struct Reading {
+    /// Read instead of the round's packet.
+    pub packet: Option<String>,
+    /// Also read from, by mistake.
+    pub also: Vec<String>,
+    /// The director knows that a team has heard it before.
+    pub agreed: bool,
+}
+
+/// A player whose name was wrong. A room may still send the old one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct NameFix {
+    pub team: TeamId,
+    pub from: String,
+    pub to: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -371,6 +462,7 @@ pub struct PlaceSwap {
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 #[serde(default)]
 pub struct Rules {
+    /// In all of its parts together, when it is played in parts.
     pub tossups: u32,
     pub tossup: i32,
     pub power: Option<i32>,
@@ -395,6 +487,71 @@ pub struct Rules {
     /// Players a team may have in at once.
     pub players: u32,
     pub timed: bool,
+    /// Stop for halftime halfway through the tossups. A game in parts says where it stops itself.
+    pub halves: bool,
+    /// The length of a half on the clock.
+    pub half_minutes: Option<u32>,
+    /// How many each team may call in a game.
+    pub timeouts: u32,
+    pub timeout_seconds: Option<u32>,
+    /// Players may only change at a break, in a timeout or before overtime.
+    pub subs_at_breaks: bool,
+    /// The parts of a game, in order. Empty for an ordinary game of tossups.
+    pub parts: Vec<Part>,
+    /// Overtime goes to the first team with this many correct answers.
+    pub overtime_first_to: Option<u32>,
+    /// The game ends once a team has more than this many points.
+    pub ends_above: Option<i32>,
+    /// The game ends once this many bonuses have been read.
+    pub bonus_limit: Option<u32>,
+}
+
+/// One part of a game that has several.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Part {
+    /// Tossups for both teams, worth what the rules say.
+    Tossups {
+        count: u32,
+        bonuses: bool,
+        /// The break after it, such as "Halftime". Empty to go straight on.
+        #[serde(default)]
+        then: String,
+    },
+    /// Questions for one team at a time: directed questions, a category round, a worksheet.
+    Turns {
+        name: String,
+        /// How many turns each team gets.
+        each: u32,
+        /// Answers in one turn.
+        answers: u32,
+        /// Points for each answer.
+        points: i32,
+        /// The other team may answer what the first one missed.
+        rebound: bool,
+        /// Extra points for getting a whole turn right.
+        #[serde(default)]
+        sweep: i32,
+        /// Time for one turn.
+        #[serde(default)]
+        seconds: Option<u32>,
+        #[serde(default)]
+        then: String,
+    },
+}
+
+impl Part {
+    /// The most either team can score in it, on its own turns and the other team's.
+    pub fn most(&self) -> i32 {
+        match self {
+            Part::Tossups { .. } => 0,
+            Part::Turns { each, answers, points, rebound, sweep, .. } => {
+                let own = *each as i32 * (*answers as i32 * points + sweep);
+                if *rebound { own + *each as i32 * *answers as i32 * points } else { own }
+            }
+        }
+    }
 }
 
 impl Default for Rules {
@@ -416,6 +573,15 @@ impl Default for Rules {
             lightning: false,
             players: 4,
             timed: false,
+            halves: false,
+            half_minutes: None,
+            timeouts: 0,
+            timeout_seconds: None,
+            subs_at_breaks: false,
+            parts: vec![],
+            overtime_first_to: None,
+            ends_above: None,
+            bonus_limit: None,
         }
     }
 }
@@ -428,13 +594,62 @@ impl Rules {
         all.sort_unstable_by(|a, b| b.cmp(a));
         all
     }
+    /// The parts that are not tossups, in order.
+    pub fn turns(&self) -> impl Iterator<Item = &Part> {
+        self.parts.iter().filter(|p| matches!(p, Part::Turns { .. }))
+    }
+    /// Every part that is not tossups, and the most a team can score in it. Parts with the same name are
+    /// one figure, here and in every report.
+    pub fn figures(&self) -> Vec<(String, i32)> {
+        let mut out: Vec<(String, i32)> = vec![];
+        for p in self.turns() {
+            let Part::Turns { name, .. } = p else { continue };
+            match out.iter_mut().find(|(n, _)| n.eq_ignore_ascii_case(name)) {
+                Some((_, most)) => *most += p.most(),
+                None => out.push((name.clone(), p.most())),
+            }
+        }
+        out
+    }
+    /// What points from those parts always go up by, for programs that ask.
+    pub fn lightning_step(&self) -> i32 {
+        fn shared(a: i32, b: i32) -> i32 {
+            if b == 0 { a } else { shared(b, a % b) }
+        }
+        let step = self.turns().fold(0, |n, p| if let Part::Turns { points, sweep, .. } = p { shared(shared(*points, *sweep), n) } else { n });
+        if step > 0 { step } else { 10 }
+    }
+    /// The same rules with what the parts decide filled in: how many tossups, and whether there are bonuses.
+    pub fn settled(&self) -> Rules {
+        let mut r = self.clone();
+        if r.parts.is_empty() {
+            return r;
+        }
+        r.tossups = r.parts.iter().map(|p| if let Part::Tossups { count, .. } = p { *count } else { 0 }).sum();
+        r.bonuses = r.parts.iter().any(|p| matches!(p, Part::Tossups { bonuses: true, .. }));
+        let turns = r.turns().next().is_some();
+        r.lightning = turns;
+        r.halves = false;
+        r
+    }
+    /// Counting correct tossups does not say how many bonuses a team heard.
+    pub fn bonuses_vary(&self) -> bool {
+        self.bonuses && (self.bonus_limit.is_some() || !self.parts.is_empty() && self.with_bonuses() < self.tossups)
+    }
+    /// Tossups before overtime that have a bonus.
+    pub fn with_bonuses(&self) -> u32 {
+        if self.parts.is_empty() {
+            return if self.bonuses { self.tossups } else { 0 };
+        }
+        self.parts.iter().map(|p| if let Part::Tossups { count, bonuses: true, .. } = p { *count } else { 0 }).sum()
+    }
     /// The most points one bonus can be worth.
     pub fn bonus_most(&self) -> i32 {
         self.bonus_total.unwrap_or(self.bonus_part * self.bonus_parts as i32)
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct Tournament {
     pub name: String,
@@ -471,9 +686,59 @@ pub struct Tournament {
     /// The packet for each round, starting with round 1. Empty where nobody has said.
     #[serde(default)]
     pub packets: Vec<String>,
+    /// Packets kept for a game that cannot use its round's.
+    #[serde(default)]
+    pub spare_packets: Vec<String>,
+    #[serde(default)]
+    pub read: BTreeMap<GameId, Reading>,
+    /// The first round of each team that came late. Before that it was not here, which is not a bye.
+    #[serde(default)]
+    pub came_late: BTreeMap<TeamId, u32>,
+    #[serde(default)]
+    pub fixes: Vec<NameFix>,
+    #[serde(default)]
+    pub times: Times,
+    #[serde(default = "usual_ties")]
+    pub tie_order: Vec<TieStep>,
     #[serde(default)]
     pub details: Details,
     pub next_id: u32,
+}
+
+impl Default for Tournament {
+    fn default() -> Self {
+        Tournament {
+            tie_order: usual_ties(),
+            came_late: BTreeMap::new(),
+            name: String::new(),
+            rules: Rules::default(),
+            teams: vec![],
+            rooms: vec![],
+            rounds_wanted: None,
+            plan: None,
+            stages: vec![],
+            games: vec![],
+            breaks: vec![],
+            started: vec![],
+            results: BTreeMap::new(),
+            held: vec![],
+            ties: vec![],
+            swaps: vec![],
+            arranged: false,
+            begun: BTreeMap::new(),
+            strays: vec![],
+            placed: BTreeMap::new(),
+            again: BTreeSet::new(),
+            gone_rooms: vec![],
+            packets: vec![],
+            spare_packets: vec![],
+            read: BTreeMap::new(),
+            fixes: vec![],
+            times: Times::default(),
+            details: Details::default(),
+            next_id: 0,
+        }
+    }
 }
 
 impl Tournament {
@@ -498,8 +763,21 @@ impl Tournament {
 
     /// Who plays a game, or `None` while its bracket is not settled.
     pub fn sides(&self, game: &Game) -> Option<[TeamId; 2]> {
-        if game.teams.is_some() {
-            return game.teams;
+        let seated = self.seated(game)?;
+        let Some(stage) = self.stage(game.stage) else { return Some(seated) };
+        // A team that took over does not take over what was already under way.
+        let stand_ins = stage.groups.iter().flat_map(|g| &g.stand_ins);
+        Some(seated.map(|id| stand_ins.clone().rev().fold(id, |id, s| if s.new == id && s.kept.contains(&game.id) { s.old } else { id })))
+    }
+
+    /// Who is in a game's seats now, counting everyone who has taken over from somebody.
+    fn seated(&self, game: &Game) -> Option<[TeamId; 2]> {
+        let took_over = |sides: [TeamId; 2]| match self.stage(game.stage) {
+            Some(s) => sides.map(|id| s.groups.iter().fold(id, |id, g| g.holder(id, game.round))),
+            None => sides,
+        };
+        if let Some(teams) = game.teams {
+            return Some(took_over(teams));
         }
         let stage = self.stage(game.stage)?;
         let group = stage.groups.get(game.group)?;
@@ -508,7 +786,17 @@ impl Tournament {
             return Some([(*hand.get(game.seats[0])?)?, (*hand.get(game.seats[1])?)?]);
         }
         let teams = group.teams.as_ref()?;
-        Some([*teams.get(game.seats[0])?, *teams.get(game.seats[1])?])
+        Some(took_over([*teams.get(game.seats[0])?, *teams.get(game.seats[1])?]))
+    }
+
+    /// When a round is planned to start, in minutes after midnight.
+    pub fn planned(&self, round: u32) -> Option<u32> {
+        let mut at = self.times.fixed.get(&1).copied().or(self.times.start);
+        for r in 2..=round {
+            let pause: u32 = self.breaks.iter().filter(|b| b.after_round + 1 == r).map(|b| b.minutes).sum();
+            at = self.times.fixed.get(&r).copied().or(at.map(|a| a + self.times.each + pause));
+        }
+        at.filter(|_| round > 0 && self.times.start.is_some()).map(|a| a % (24 * 60))
     }
 
     /// A room or the director has begun playing, so the schedule must not change unasked.
@@ -598,11 +886,15 @@ impl Tournament {
         for g in 0..self.stages[at].groups.len() {
             let group = &self.stages[at].groups[g];
             let old = group.hands.clone();
-            let mut hands: Vec<Vec<Option<TeamId>>> = vec![group.teams.iter().flatten().map(|t| Some(*t)).collect()];
+            let took_over = |hand: Vec<Option<TeamId>>, round: u32| -> Vec<Option<TeamId>> {
+                hand.into_iter().map(|x| x.map(|id| group.holder(id, round))).collect()
+            };
+            let first = group.teams.iter().flatten().map(|t| Some(*t)).collect();
+            let mut hands: Vec<Vec<Option<TeamId>>> = vec![took_over(first, rounds.0)];
             for round in rounds.0 + 1..=rounds.1 {
                 let i = (round - rounds.0) as usize;
                 if let Some(kept) = old.get(i).filter(|h| self.round_begun(round) && h.iter().all(Option::is_some)) {
-                    hands.push(kept.clone());
+                    hands.push(took_over(kept.clone(), round));
                     continue;
                 }
                 let before = &hands[i - 1];
@@ -620,7 +912,7 @@ impl Tournament {
                     let (won, lost) = if winner == 0 { (first, second) } else { (second, first) };
                     (hand[a.min(b)], hand[a.max(b)]) = (Some(won), Some(lost));
                 }
-                hands.push(hand);
+                hands.push(took_over(hand, round));
             }
             self.stages[at].groups[g].hands = hands;
         }

@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
-import type { Ask, Joining, RunView } from '@qbsheet/hub-types';
+import type { Ask, Joining, RoomCall, RunView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
 import { Icon } from '../ui/Icon';
+import { useNow } from '../ui/useNow';
+import { ago } from '../ui/words';
 
 /** Every question waiting for a person, with its answers. When this is not on screen, nothing is wrong. */
-export function NeedsYou({ view }: { view: RunView }) {
+export function NeedsYou({ view, onPacket }: { view: RunView; onPacket?: (game: number) => void }) {
   const { go } = useGo();
   const choices = (ask: Ask) =>
     ask.choices.map((c) => (
@@ -16,7 +18,13 @@ export function NeedsYou({ view }: { view: RunView }) {
     ));
   const asks = view.round?.games.filter((g) => g.ask) ?? [];
   if (
-    asks.length + view.elsewhere.length + view.joining.length + view.strays.length + view.notices.length ===
+    asks.length +
+      view.calls.length +
+      view.packets.length +
+      view.elsewhere.length +
+      view.joining.length +
+      view.strays.length +
+      view.notices.length ===
     0
   )
     return null;
@@ -26,6 +34,15 @@ export function NeedsYou({ view }: { view: RunView }) {
         <Icon name="alert" /> Needs your attention
       </h2>
       <ul>
+        {view.calls.map((c) => (
+          <Call key={c.room} {...c} onPacket={onPacket} />
+        ))}
+        {view.packets.map((p) => (
+          <Item key={`packet${p.game}`} where={`Round ${p.round}, ${p.room_name}`} text={p.ask.question}>
+            {choices(p.ask)}
+            {onPacket && <Button onPress={() => onPacket(p.game)}>Another packet</Button>}
+          </Item>
+        ))}
         {asks.map(
           (g) =>
             g.ask && (
@@ -50,6 +67,37 @@ export function NeedsYou({ view }: { view: RunView }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** A room asked for the director. It stays until the director says it is dealt with, or the room does. */
+function Call({
+  room,
+  room_name,
+  reason,
+  packet,
+  at,
+  coming,
+  onPacket,
+}: RoomCall & { onPacket?: (game: number) => void }) {
+  const { run } = useGo();
+  const now = useNow();
+  return (
+    <Item
+      where={room_name}
+      text={
+        <>
+          {reason}
+          <small>
+            {coming ? 'They know you are coming. ' : ''}Asked {ago(at, now)} ago
+          </small>
+        </>
+      }
+    >
+      {packet !== null && onPacket && <Button onPress={() => onPacket(packet)}>Change the packet</Button>}
+      {!coming && <Button onPress={() => void run(() => hub.answerCall(room, true))}>On my way</Button>}
+      <Button onPress={() => void run(() => hub.answerCall(room, false))}>Done</Button>
+    </Item>
   );
 }
 

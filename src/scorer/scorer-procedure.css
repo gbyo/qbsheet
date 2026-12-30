@@ -1381,3 +1381,21 @@ button.scorer-starter-tile[aria-disabled='true'] {
 }
 
 /* #endregion */
+
+/* A break that is due before the next question. */
+.scorer-break-due {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.scorer-turn-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}

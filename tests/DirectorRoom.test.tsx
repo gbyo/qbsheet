@@ -44,6 +44,7 @@ function show(
         status: 'connected',
         room: { ...room, games } as RoomState,
         unsent: 0,
+        call: null,
         version: null,
         durable: true,
         ...rest,

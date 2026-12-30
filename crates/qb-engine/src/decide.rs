@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use crate::apply::apply;
 use crate::day::{self, NewDay};
 use crate::command::{Command, Event, NewTeam, Refusal};
+use crate::late::{self, LatePlace, LateSpot};
 use crate::model::*;
 use crate::names::{parse_teams, school_of};
 use crate::sheet::Scoresheet;
@@ -23,14 +24,18 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             ok(Event::Renamed { name: name.into() })
         }
         Command::AddTeams { text, force } => add_teams(t, text, *force),
-        Command::SetTeam { team, name, players, tags } => set_team(t, *team, name, players, tags),
+        Command::SetTeam { team, name, players, tags, fixed } => set_team(t, *team, name, players, tags, fixed),
+        Command::JoinLate { name, players, place } => join_late(t, name, players, place),
         Command::ImportTeams { teams, rules, details, day: Some(day), .. } => open_day(t, teams, rules.as_ref(), details.as_ref(), day),
         Command::ImportTeams { teams, rules, details, day: None, force } => {
             import_teams(t, teams, rules.as_ref(), details.as_ref(), *force)
         }
         Command::SetDetails { details } => ok(Event::DetailsSet { details: details.clone() }),
-        Command::SetPackets { names } => {
-            let mut names: Vec<String> = names.iter().map(|n| n.trim().chars().take(60).collect()).collect();
+        Command::SetPackets { names, spare } => {
+            let tidy = |n: &String| -> String { n.trim().chars().take(60).collect() };
+            let mut names: Vec<String> = names.iter().map(tidy).collect();
+            let spare: Option<Vec<String>> =
+                spare.as_ref().map(|s| s.iter().map(tidy).filter(|n| !n.is_empty()).take(MAX_ROUNDS as usize).collect());
             names.truncate(MAX_ROUNDS as usize);
             while names.last().is_some_and(String::is_empty) {
                 names.pop();
@@ -39,7 +44,10 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             if let Some(twice) = names.iter().find(|n| !n.is_empty() && !seen.insert(n.to_lowercase())) {
                 return no(format!("{twice} is on two rounds. Teams would hear the same questions twice."));
             }
-            ok(Event::PacketsSet { names })
+            if let Some(twice) = spare.iter().flatten().find(|n| !seen.insert(n.to_lowercase())) {
+                return no(format!("{twice} is a spare and is also used somewhere else. A spare has to be one nobody will hear."));
+            }
+            ok(Event::PacketsSet { names, spare })
         }
         Command::OrderTeams { order, force } => {
             let same: HashSet<_> = order.iter().collect();
@@ -72,6 +80,10 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             ok(Event::RoundsSet { count: *count })
         }
         Command::SetRules { rules, force } => {
+            let rules = &rules.settled();
+            if let Some(why) = odd_parts(rules) {
+                return no(why);
+            }
             let sensible = (1..=100).contains(&rules.tossups)
                 && (1..=12).contains(&rules.players)
                 && rules.tossup > 0
@@ -97,8 +109,8 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
         Command::RecordPlayers { team, players } => {
             let Some(x) = t.team(*team) else { return no("That team is not in this tournament.") };
             let mut all = x.players.clone();
-            for p in players.iter().map(|p| p.trim()).filter(|p| !p.is_empty()) {
-                if !all.iter().any(|a| a.name.eq_ignore_ascii_case(p)) {
+            for p in players.iter().map(|p| t.right_name(*team, p)).filter(|p| !p.is_empty()) {
+                if !all.iter().any(|a| a.name.eq_ignore_ascii_case(&p)) {
                     all.push(Player::named(p));
                 }
             }
@@ -114,12 +126,30 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             new_schedule(t, *force)?;
             Ok(vec![plan_event(t, shape)?])
         }
-        Command::SetBreak { after_round, name } => {
+        Command::SetTimes { times } => {
+            let day = 24 * 60;
+            let real = times.start.is_none_or(|s| s < day)
+                && (times.start.is_none() || (1..=600).contains(&times.each))
+                && times.fixed.iter().all(|(r, at)| (1..=MAX_ROUNDS).contains(r) && *at < day);
+            if !real {
+                return no("Give the first round a start time, and say how many minutes each round takes.");
+            }
+            Ok(if *times == t.times { vec![] } else { vec![Event::TimesSet { times: times.clone() }] })
+        }
+        Command::SetTieOrder { order } => {
+            let mut seen = HashSet::new();
+            if order.iter().any(|s| !seen.insert(*s)) {
+                return no("Each way to settle a tie can be used once.");
+            }
+            Ok(if *order == t.tie_order { vec![] } else { vec![Event::TieOrderSet { order: order.clone() }] })
+        }
+        Command::SetReading { game, reading, force } => set_reading(t, *game, reading.as_ref(), *force),
+        Command::SetBreak { after_round, name, minutes } => {
             if *after_round == 0 || *after_round >= t.last_round() {
                 return no("A break goes between two rounds.");
             }
             let name = name.as_ref().map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
-            ok(Event::BreakSet { after_round: *after_round, name })
+            ok(Event::BreakSet { after_round: *after_round, name, minutes: (*minutes).min(600) })
         }
         Command::StartRound { round } => start_round(t, *round),
         Command::EnterResult { game, points, outcome, sheet, force } => {
@@ -179,6 +209,7 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             match t.home_for(stray) {
                 Some((g, flip)) if g.id == *game => {
                     let result = if flip { stray.result.clone().flipped() } else { stray.result.clone() };
+                    let result = t.sides(g).map_or_else(|| result.clone(), |s| t.with_right_names(s, result.clone()));
                     Ok(vec![Event::ResultSet { game: *game, result }, dropped])
                 }
                 _ => no("That game already has a score."),
@@ -190,7 +221,7 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             // Teams level for a wild card come from several groups, filed under a number past the last one.
             let Some(s) = t.stage(*stage) else { return no("That stage is gone.") };
             let from = if *group < s.groups.len() { &s.groups[*group..=*group] } else { &s.groups[..] };
-            let known = |id: &TeamId| from.iter().any(|g| g.teams.as_ref().is_some_and(|m| m.contains(id)));
+            let known = |id: &TeamId| from.iter().any(|g| g.has(*id));
             if order.len() < 2 || !order.iter().all(known) {
                 return no("Those teams are not in that group.");
             }
@@ -216,6 +247,63 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             Ok(if swaps == t.swaps { vec![] } else { vec![Event::SwapsSet { swaps }] })
         }
     }
+}
+
+/// The largest score Scorer accepts. Rules beyond its limits would save, and then no room could start.
+const MOST_POINTS: i64 = 1_000_000_000;
+
+/// What is wrong with the parts of a game, in words the director can act on.
+fn odd_parts(rules: &Rules) -> Option<String> {
+    if rules.halves && rules.tossups < 2 {
+        return Some("A game needs at least two tossups to have a halftime.".into());
+    }
+    if rules.timeouts > 20
+        || rules.overtime_first_to.is_some_and(|n| !(1..=20).contains(&n))
+        || rules.ends_above.is_some_and(|n| !(1..=MOST_POINTS).contains(&i64::from(n)))
+    {
+        return Some("Check the timeouts, overtime and winning score.".into());
+    }
+    if rules.bonus_limit.is_some_and(|n| n > 10_000) {
+        return Some("A game can end after up to 10,000 bonuses.".into());
+    }
+    let bonus = rules.bonus_total.map_or(i64::from(rules.bonus_part) * i64::from(rules.bonus_parts), i64::from);
+    if bonus > MOST_POINTS || rules.values().iter().any(|v| i64::from(*v).abs() > MOST_POINTS) {
+        return Some("Those point values are more than a room can score.".into());
+    }
+    if rules.parts.is_empty() {
+        return None;
+    }
+    if rules.timed {
+        return Some("A game played in parts ends after its last part, so it cannot run on a clock.".into());
+    }
+    if rules.parts.len() > 20 {
+        return Some("A game can have up to 20 parts.".into());
+    }
+    if rules.tossups == 0 {
+        return Some("Add at least one part with tossups. Overtime uses them too.".into());
+    }
+    let mut seen = HashSet::new();
+    for p in &rules.parts {
+        match p {
+            Part::Tossups { count, .. } if !(1..=100).contains(count) => return Some("A part needs between 1 and 100 tossups.".into()),
+            Part::Tossups { .. } => {}
+            Part::Turns { name, each, answers, points, sweep, seconds, .. } => {
+                if name.trim().is_empty() {
+                    return Some("Give every part a name. Scorekeepers see it.".into());
+                }
+                if !(1..=40).contains(each)
+                    || !(1..=60).contains(answers)
+                    || !(1..=500).contains(points)
+                    || !(0..=1000).contains(sweep)
+                    || seconds.is_some_and(|s| !(1..=86_400).contains(&s))
+                {
+                    return Some(format!("Check the numbers for {}.", name.trim()));
+                }
+                seen.insert(name.trim().to_lowercase());
+            }
+        }
+    }
+    None
 }
 
 fn no<T>(message: impl Into<String>) -> Result<T, Refusal> {
@@ -308,7 +396,7 @@ fn add_teams(t: &Tournament, text: &str, force: bool) -> Decision {
         return no("Type or paste at least one team name.");
     }
     if t.has_scores() {
-        return no("Games have already been played, so a new team cannot join the schedule.");
+        return no("Games have already been played. Add teams one at a time, so each can be given a place.");
     }
     let mut seen: HashSet<String> = t.teams.iter().map(|x| x.name.to_lowercase()).collect();
     for (name, _) in &parsed {
@@ -365,7 +453,7 @@ fn open_day(t: &Tournament, new: &[NewTeam], rules: Option<&Rules>, details: Opt
         Event::PlanSet { shape: Shape::File, stages: built.stages, games: built.games },
     ];
     if day.packets.iter().any(|p| !p.trim().is_empty()) {
-        more.extend(decide(t, &Command::SetPackets { names: day.packets.clone() })?);
+        more.extend(decide(t, &Command::SetPackets { names: day.packets.clone(), spare: None })?);
     }
     more.extend(started.into_iter().map(|round| Event::RoundStarted { round }));
     more.extend(built.results.into_iter().map(|(game, result)| Event::ResultSet { game, result }));
@@ -482,7 +570,7 @@ fn roster(team: &str, players: &[Player]) -> Result<Vec<Player>, Refusal> {
     Ok(players)
 }
 
-fn set_team(t: &Tournament, team: TeamId, name: &str, players: &[Player], tags: &[Tag]) -> Decision {
+fn set_team(t: &Tournament, team: TeamId, name: &str, players: &[Player], tags: &[Tag], fixed: &[[String; 2]]) -> Decision {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() {
         return no("Give the team a name.");
@@ -494,10 +582,107 @@ fn set_team(t: &Tournament, team: TeamId, name: &str, players: &[Player], tags: 
     let players = roster(&name, players)?;
     // A school that came from a file may not be guessable from the name, so only a new name changes it.
     let school = if name == old.name { old.school.clone() } else { school_of(&name) };
-    if name == old.name && players == old.players && tags == old.tags {
+    let tidy = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let fixed: Vec<(String, String)> =
+        fixed.iter().map(|[from, to]| (tidy(from), tidy(to))).filter(|(from, to)| from != to && !from.is_empty()).collect();
+    if let Some((_, to)) = fixed.iter().find(|(_, to)| !players.iter().any(|p| p.name == *to)) {
+        return no(format!("{to} is not on {name}. Add the player first."));
+    }
+    let mut events = renames(team, &fixed);
+    if name != old.name || players != old.players || tags != old.tags {
+        events.push(Event::TeamChanged { team, school, name, players, tags: tags.to_vec() });
+    }
+    Ok(events)
+}
+
+/// The changes of name, in an order that keeps players apart. They were all made at once, so where one player
+/// takes a name that another is giving up, as when two are swapped, everyone goes by a stand-in name first.
+fn renames(team: TeamId, fixed: &[(String, String)]) -> Vec<Event> {
+    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    let crossed = fixed.iter().enumerate().any(|(i, (_, to))| fixed.iter().enumerate().any(|(k, (from, _))| i != k && same(from, to)));
+    let fix = |from: String, to: String| Event::PlayerFixed { fix: NameFix { team, from, to } };
+    if !crossed {
+        return fixed.iter().map(|(from, to)| fix(from.clone(), to.clone())).collect();
+    }
+    // Nobody can type this character, so it is never somebody's name.
+    let meanwhile = |i: usize| format!("\u{1}{i}");
+    let away = fixed.iter().enumerate().map(|(i, (from, _))| fix(from.clone(), meanwhile(i)));
+    let back = fixed.iter().enumerate().map(|(i, (_, to))| fix(meanwhile(i), to.clone()));
+    away.chain(back).collect()
+}
+
+fn join_late(t: &Tournament, name: &str, players: &[Player], place: &LatePlace) -> Decision {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() {
+        return no("Give the team a name.");
+    }
+    if t.teams.iter().any(|x| x.name.eq_ignore_ascii_case(&name)) {
+        return no(format!("There is already a team called {name}."));
+    }
+    if t.teams.len() >= MAX_TEAMS {
+        return no(format!("QBSheet can run up to {MAX_TEAMS} teams."));
+    }
+    let same = |spot: &LateSpot| match (&spot.place, place) {
+        (LatePlace::Team { team: a, .. }, LatePlace::Team { team: b, round }) => a == b && spot.rounds.contains(round),
+        (LatePlace::Group { stage: a, group: x, .. }, LatePlace::Group { stage: b, group: y, round }) => {
+            (a, x) == (b, y) && spot.rounds.contains(round)
+        }
+        _ => false,
+    };
+    if !late::spots(t).iter().any(same) {
+        return no("That place is no longer open. Look again.");
+    }
+    let teams = enter(t, vec![NewTeam { school: String::new(), name, players: players.to_vec(), tags: vec![] }])?;
+    let id = teams[0].id;
+    let mut events = vec![Event::TeamsAdded { teams }];
+    match place {
+        LatePlace::Team { team, round } => {
+            for s in &t.stages {
+                for (g, group) in s.groups.iter().enumerate() {
+                    if group.teams.is_some() && group.has(*team) && s.rounds.1 >= *round {
+                        let kept = t
+                            .games
+                            .iter()
+                            .filter(|g| g.stage == s.id && g.round >= *round && !late::untouched(t, g))
+                            .filter(|g| t.sides(g).is_some_and(|x| x.contains(team)))
+                            .map(|g| g.id)
+                            .collect();
+                        let stand_in = StandIn { round: *round, old: *team, new: id, kept };
+                        events.push(Event::StoodIn { stage: s.id, group: g, stand_in });
+                    }
+                }
+            }
+        }
+        LatePlace::Group { stage, group, round } => {
+            for x in late::seats(t, *stage, *group, *round, id, id + 1).map_err(Refusal::new)? {
+                events.push(Event::SeatAdded { stage: x.stage, group: x.group, slot: x.slot, team: x.team, games: x.games });
+            }
+        }
+    }
+    Ok(events)
+}
+
+fn set_reading(t: &Tournament, game: GameId, reading: Option<&Reading>, force: bool) -> Decision {
+    let g = find(t, game)?;
+    let tidy = |n: &String| -> String { n.trim().chars().take(60).collect() };
+    let reading = reading.map(|r| Reading {
+        packet: r.packet.as_ref().map(tidy).filter(|p| !p.is_empty()),
+        also: r.also.iter().map(tidy).filter(|p| !p.is_empty()).collect(),
+        agreed: r.agreed,
+    });
+    let reading = reading.filter(|r| *r != Reading::default());
+    if t.read.get(&game) == reading.as_ref() {
         return Ok(vec![]);
     }
-    ok(Event::TeamChanged { team, school, name, players, tags: tags.to_vec() })
+    if let Some(packet) = reading.as_ref().filter(|r| !r.agreed).and_then(|r| r.packet.as_deref()).filter(|_| !force) {
+        let name = |id: TeamId| t.team(id).map_or(String::new(), |x| x.name.clone());
+        let before: Vec<String> =
+            t.heard_before(g, packet).iter().map(|(id, round)| format!("{} heard {packet} in round {round}.", name(*id))).collect();
+        if !before.is_empty() {
+            return Err(Refusal::ask_first(before.join(" ")));
+        }
+    }
+    ok(Event::ReadingSet { game, reading })
 }
 
 fn remove_team(t: &Tournament, team: TeamId, force: bool) -> Decision {
@@ -651,6 +836,7 @@ fn record_import(t: &Tournament, game: GameId, result: GameResult, protest: bool
     if !real(result.points) {
         return no("Its score is outside anything a real game reaches.");
     }
+    let result = t.sides(g).map_or_else(|| result.clone(), |s| t.with_right_names(s, result.clone()));
     let says_more =
         |r: &GameResult| !r.agrees_with(&result) || (r.qbj.is_none() && result.qbj.is_some()) || r.changes_stats(&result);
     let known = t.results.get(&game).into_iter().chain(t.held.iter().filter(|h| h.game == game).map(|h| &h.result));
@@ -712,6 +898,7 @@ fn record_final(
     };
     let game = g.id;
     let result = if flip { result.flipped() } else { result };
+    let result = t.sides(g).map_or_else(|| result.clone(), |s| t.with_right_names(s, result.clone()));
     let hold = |reason| ok(Event::ResultHeld { held: Held { game, reason, result: result.clone(), protest } });
     // What this scoresheet sent before, if a person still has to look at it.
     let waiting = t.held.iter().find(|h| h.game == game && h.result.source == result.source);
@@ -869,7 +1056,7 @@ fn add_game(
     if !tiebreaker {
         ask_about(unusual(t, round, teams, &[]), force)?;
     }
-    let inside = |x: TeamId| stage.groups.iter().position(|g| g.teams.as_ref().is_some_and(|m| m.contains(&x)));
+    let inside = |x: TeamId| stage.groups.iter().position(|g| g.has(x));
     let group = inside(teams[0]).or(inside(teams[1])).unwrap_or(0);
     let room = Some(free_room(t, round, room)?);
     let game = Game { id: t.next_id, stage: stage.id, group, round, room, seats: [0, 0], teams: Some(teams), tiebreaker, if_needed: false };

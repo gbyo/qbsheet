@@ -5,8 +5,10 @@ import { Icon } from '../ui/Icon';
 import { count, points as minus } from '../ui/words';
 import {
   bonusesHeard,
+  bonusesVary,
   heardBy,
   number,
+  partNames,
   playerPoints,
   total,
   withBlank,
@@ -223,7 +225,7 @@ function Team({
       <div className="box-line">
         {rules.bonuses && (
           <Small
-            label={`Points on ${count(heard, 'bonus', 'bonuses')}`}
+            label={bonusesVary(view) ? 'Bonus points' : `Points on ${count(heard, 'bonus', 'bonuses')}`}
             value={team.bonus}
             onChange={(bonus) => onChange({ bonus })}
           />
@@ -235,9 +237,17 @@ function Team({
             onChange={(bounceback) => onChange({ bounceback })}
           />
         )}
-        {rules.lightning && (
-          <Small label="Lightning" value={team.lightning} onChange={(lightning) => onChange({ lightning })} />
+        {bonusesVary(view) && (
+          <Small label="Bonuses heard" value={team.bonuses} onChange={(bonuses) => onChange({ bonuses })} />
         )}
+        {partNames(view).map((part, i) => (
+          <Small
+            key={part}
+            label={part}
+            value={team.lightning[i] ?? ''}
+            onChange={(points) => onChange({ lightning: put(team.lightning, i, points) })}
+          />
+        ))}
       </div>
       <p className={sum === points ? 'adds-up' : 'adds-up wrong'}>
         <Icon name={sum === points ? 'check' : 'alert'} />

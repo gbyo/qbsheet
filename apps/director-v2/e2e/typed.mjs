@@ -113,7 +113,7 @@ try {
   await button(await compared(first), 'Allow').click();
   await first.getByRole('heading', { name: 'Room 1' }).waitFor();
   await connected(first);
-  assert.equal(await director.locator('.needs').count(), 0);
+  assert.equal(await director.locator('.needs .join-number').count(), 0);
   await shot(first, 'typed-in');
   await first.emulateMedia({ colorScheme: 'dark' });
   await first.reload();
@@ -142,7 +142,7 @@ try {
   await button(await compared(spare), 'Allow').click();
   await connected(spare);
   await wait(500);
-  assert.equal(await director.locator('.needs').count(), 0);
+  assert.equal(await director.locator('.needs .join-number').count(), 0);
   say('a spare device joined a room that already had one, and the director was asked once');
 
   const waiting = await device('waiting');

@@ -26,11 +26,13 @@
  * an entry it has to read past every time. `disabled` is reserved for what is unavailable *now* —
  * chiefly during a submission — which is a different statement and reads as one.
  */
+import { hasTurns } from '../scoring/GamePlan';
 import { IGameMenuItem, joinMenuGroups } from './GameMenu';
 import { IDerivedGame, ScoringPhase } from '../scoring/deriveGame';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import {
   IRoomProcedure,
+  breakPosition,
   roomBreakDue,
   roomBreakLabel,
   roomBreaksAreScheduled,
@@ -113,6 +115,8 @@ export interface IScorerMenuInput {
   onLeave?: () => void;
   /** Opens the ordinary export dialog when the scorer host provides it. */
   openExport?: () => void;
+  /** Asks the director to come to this room. */
+  onGetDirector?: () => void;
 }
 
 export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[] {
@@ -141,12 +145,16 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
     onRedo,
     onLeave,
     openExport,
+    onGetDirector,
     tournamentControlled = false,
   } = input;
 
   const general: IGameMenuItem[] = [
     ...(canRedo && onRedo
       ? [{ label: 'Redo', icon: 'redo' as const, onSelect: onRedo, phoneOnly: true }]
+      : []),
+    ...(onGetDirector
+      ? [{ label: 'Get the director', icon: 'message' as const, onSelect: onGetDirector }]
       : []),
     {
       // Named for what it does rather than for the state it is in, and stating the current state
@@ -174,7 +182,8 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
 
   /** Things that move the round along. Only ever what this format and this moment actually allow. */
   const round: IGameMenuItem[] = [];
-  if (format.lightning.enabled) {
+  // Points for a part of the game are entered when the game gets to it.
+  if (format.lightning.enabled && !hasTurns(format.plan)) {
     round.push({
       label: 'Lightning / worksheet',
       icon: 'lightning',
@@ -207,8 +216,9 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
     // A scheduled room is only offered the break it actually owes; an unscheduled `halves` room keeps
     // the moderator-chosen break it has always had. Offering "End this half" to a room whose
     // procedure says "after tossup 5, 10 and 15" would be offering it a break nobody scheduled.
-    const due = roomBreakDue(procedure, game.halfBreaks, lastPlayed);
-    if (roomMayBreakNow(procedure, game.halfBreaks, lastPlayed)) {
+    const position = breakPosition(lastPlayed, game.turnPartsDone);
+    const due = roomBreakDue(procedure, game.halfBreaks, position);
+    if (roomMayBreakNow(procedure, game.halfBreaks, position)) {
       round.push({
         label: roomBreaksAreScheduled(procedure)
           ? `${roomBreakLabel(procedure, due)} · after tossup ${due?.afterTossup}`

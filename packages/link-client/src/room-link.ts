@@ -3,6 +3,8 @@ import { unzlibSync } from 'fflate';
 import type {
   RoomCopy,
   RoomGame,
+  RoomCalling,
+  RoomPart,
   RoomRules,
   RoomState,
   RoomTeam,
@@ -65,6 +67,20 @@ const shape = <T>(fields: Record<keyof Required<T>, Check>): Check => {
 };
 
 const team = shape<RoomTeam>({ id: num, name: text, players: list(text) });
+const part: Check = (x) =>
+  (x as { kind?: unknown } | null)?.kind === 'tossups'
+    ? shape<Extract<RoomPart, { kind: 'tossups' }>>({ kind: text, count: num, bonuses: flag, then: text })(x)
+    : shape<Extract<RoomPart, { kind: 'turns' }>>({
+        kind: (kind) => kind === 'turns',
+        name: text,
+        each: num,
+        answers: num,
+        points: num,
+        rebound: flag,
+        sweep: num,
+        seconds: maybe(num),
+        then: text,
+      })(x);
 const rules = shape<RoomRules>({
   tossups: num,
   tossup: num,
@@ -82,6 +98,15 @@ const rules = shape<RoomRules>({
   lightning: flag,
   players: num,
   timed: flag,
+  halves: maybe(flag),
+  half_minutes: maybe(num),
+  timeouts: maybe(num),
+  timeout_seconds: maybe(num),
+  subs_at_breaks: maybe(flag),
+  parts: maybe(list(part)),
+  overtime_first_to: maybe(num),
+  ends_above: maybe(num),
+  bonus_limit: maybe(num),
 });
 const STATES: unknown[] = ['later', 'ready', 'accepted', 'checking', 'again', 'off'];
 const game = shape<RoomGame>({
@@ -93,10 +118,20 @@ const game = shape<RoomGame>({
   state: (x) => STATES.includes(x),
   points: maybe(two(num)),
   begun: flag,
+  planned: maybe(num),
   rules: maybe(rules),
 });
 const way = shape<SendWay>({ to: text, always: flag });
 const form = shape<SendForm>({ to: text, always: flag, paste: flag, upload: flag });
 const send = shape<SendTo>({ form: maybe(form), email: maybe(way), folder: maybe(way), note: maybe(text) });
-const room = shape<RoomState>({ tournament: text, room: text, rules, games: list(game), send: maybe(send) });
+const calling = shape<RoomCalling>({ reason: text, at: num, coming: flag });
+const room = shape<RoomState>({
+  tournament: text,
+  room: text,
+  rules,
+  games: list(game),
+  send: maybe(send),
+  calls: maybe(flag),
+  call: maybe(calling),
+});
 const isCopy = shape<RoomCopy>({ v: num, tournament: text, room_id: num, version: num, at: num, room });

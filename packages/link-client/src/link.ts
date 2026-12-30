@@ -1,7 +1,7 @@
 import type { FromDirector, FromScorer, Left, Op, RoomCopy, RoomState } from '@qbsheet/hub-types';
 import type { Card } from './card';
 import type { WhileAway } from './mailbox';
-import { newId, Outbox, type Membership } from './outbox';
+import { newId, Outbox, type Call, type Membership } from './outbox';
 import { pack, type Labels, type Packed } from './result';
 import { openAny, type Pipe, type RouteName } from './routes';
 
@@ -28,6 +28,8 @@ export interface LinkState {
   room: RoomState | null;
   /** Actions Director has not confirmed yet. */
   unsent: number;
+  /** What this device asked the director for. Null when it asked nothing, or the director dealt with it. */
+  call: Call | null;
   /** The version of the room link that what is shown came from. Null if Director sent it. */
   version: number | null;
   /** False when this browser is not saving anything. */
@@ -129,7 +131,14 @@ export class RoomLink {
     private outbox: Outbox,
     private open: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>,
   ) {
-    this.snapshot = { status: 'none', room: null, unsent: 0, version: null, durable: outbox.durable };
+    this.snapshot = {
+      status: 'none',
+      room: null,
+      unsent: 0,
+      call: null,
+      version: null,
+      durable: outbox.durable,
+    };
   }
 
   static async start(options: LinkOptions = {}): Promise<RoomLink> {
@@ -310,6 +319,32 @@ export class RoomLink {
     });
   }
 
+  /** Ask the director to come. Without a connection it is kept, and sent once there is one. */
+  async call(reason: string, about: { packet: boolean; game: number | null }): Promise<void> {
+    if (!this.member) return;
+    const call: Call = { reason, ...about, at: Date.now() };
+    // A new call takes the place of one Director still has, so there is nothing left to take back.
+    await this.remember({ ...this.member, call, calledOff: undefined });
+    this.publish();
+    this.sayCall();
+  }
+
+  /** The room does not need the director any more. Without a connection, this too is sent once there is one. */
+  async callOff(): Promise<void> {
+    if (!this.member) return;
+    const calledOff = this.member.call?.at ?? this.member.calledOff;
+    await this.remember({ ...this.member, call: undefined, calledOff });
+    this.publish();
+    if (this.status === 'connected') this.say({ t: 'call-off' });
+  }
+
+  private sayCall() {
+    const call = this.member?.call;
+    if (!call || call.known || this.status !== 'connected' || !this.member?.room?.calls) return;
+    const { reason, packet, game, at } = call;
+    this.say({ t: 'call', reason, packet, game, at });
+  }
+
   /** Whether Director has confirmed a game's final score, and everything recorded for it. */
   delivered(game: number): boolean {
     const log = this.member && this.outbox.current(this.member.identity, game);
@@ -347,6 +382,7 @@ export class RoomLink {
       status: this.status,
       room: this.member?.room ?? null,
       unsent: logs.reduce((n, l) => n + l.seq - l.acked, 0),
+      call: this.member?.call ?? null,
       version: this.member?.link ?? null,
       durable: this.outbox.durable,
     };
@@ -515,6 +551,22 @@ export class RoomLink {
       await this.remember({ ...member, room, roomAt: at, link: undefined });
   }
 
+  /** Director said what it knows about this room's call. */
+  private async settleCall() {
+    const member = this.member;
+    if (!member) return;
+    if (member.calledOff !== undefined) {
+      if (member.room?.call?.at === member.calledOff) this.say({ t: 'call-off' });
+      else await this.remember({ ...member, calledOff: undefined });
+      return;
+    }
+    const call = member.call;
+    if (!call) return;
+    if (member.room?.call?.at === call.at) {
+      if (!call.known) await this.remember({ ...member, call: { ...call, known: true } });
+    } else if (call.known) await this.remember({ ...member, call: undefined });
+  }
+
   private say(m: FromScorer) {
     try {
       this.pipe?.send(JSON.stringify(m));
@@ -533,7 +585,9 @@ export class RoomLink {
         if (m.addresses.length) card.addresses = m.addresses;
         await this.remember({ ...member, key: m.key, card, room: m.room, roomAt: m.at, link: undefined });
         for (const h of m.logs) await this.resume(h.log, h.seq, h.hash);
+        await this.settleCall();
         this.set('connected');
+        this.sayCall();
         void this.pump();
         return;
       }
@@ -562,6 +616,7 @@ export class RoomLink {
           await this.remember({ ...member, card: { ...member.card, host: m.host } });
         }
         await this.use(m.room, m.at);
+        await this.settleCall();
         this.publish();
         return;
       case 'copy':

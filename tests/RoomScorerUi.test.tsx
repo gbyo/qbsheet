@@ -2244,7 +2244,7 @@ describe('halves and timeouts, when the tournament asked for them', () => {
     pressControl('Timeout');
     fireEvent.click(within(screen.getByLabelText('Timeout')).getByText('Ninety Six'));
 
-    expect(screen.getByText('0 remaining (1 used)')).toBeTruthy();
+    expect(screen.getByText('No timeouts left')).toBeTruthy();
   });
 
   test('a swapped timeout choice is displayed first but records the canonical right team', () => {
@@ -2271,7 +2271,7 @@ describe('halves and timeouts, when the tournament asked for them', () => {
     ).toEqual(['Greenwood', 'Ninety Six']);
     fireEvent.click(within(timeout).getByText('Greenwood'));
 
-    expect(screen.getByText('0 remaining (1 used)')).toBeTruthy();
+    expect(screen.getByText('No timeouts left')).toBeTruthy();
     expect(latestEvents).toContainEqual(expect.objectContaining({ type: 'timeout-start', team: 'right' }));
   });
 });
