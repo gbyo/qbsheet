@@ -1,6 +1,7 @@
 //! Who is ahead, and why.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -206,35 +207,80 @@ fn split(rows: Vec<Row>, same: impl Fn(&Row, &Row) -> bool) -> Vec<Vec<Row>> {
     out
 }
 
-/// Put the winner of each tiebreaker straight above the team it beat, unless the director said otherwise.
-/// `marker` is the rank of the first of these rows.
+/// Let tiebreaker games put teams in order, unless the director already did. `marker` is the rank of the
+/// first of these rows.
 fn play_off(t: &Tournament, stage: StageId, rows: &mut [Row], marker: usize) {
     let mut games: Vec<&Game> = t.games.iter().filter(|g| g.tiebreaker && g.stage == stage).collect();
     games.sort_by_key(|g| (g.round, g.id));
-    let mut touched = vec![];
+    let free = |id| rows.iter().any(|r| r.team == id && r.because.as_deref() != Some("Director's decision"));
+    // Winner, then loser. A second game between two teams replaces the first.
+    let mut wins: Vec<(TeamId, TeamId)> = vec![];
     for g in games {
         let (Some(sides), Some(winner)) = (t.sides(g), t.results.get(&g.id).and_then(GameResult::winner)) else { continue };
-        let at = |id: TeamId| rows.iter().position(|r| r.team == id && r.because.as_deref() != Some("Director's decision"));
-        let (Some(won), Some(lost)) = (at(sides[winner]), at(sides[1 - winner])) else { continue };
-        if won > lost {
-            rows[lost..=won].rotate_right(1);
+        let (won, lost) = (sides[winner], sides[1 - winner]);
+        if free(won) && free(lost) {
+            wins.retain(|w| *w != (won, lost) && *w != (lost, won));
+            wins.push((won, lost));
         }
-        touched.extend(sides);
     }
-    if touched.is_empty() {
+    if wins.is_empty() {
         return;
     }
-    let old: Vec<usize> = rows.iter().map(|r| r.rank).collect();
-    for i in 0..rows.len() {
-        let settled = |r: &Row| touched.contains(&r.team);
-        let shares = i > 0 && old[i] == old[i - 1] && !(settled(&rows[i]) || settled(&rows[i - 1]));
-        rows[i].rank = if shares { rows[i - 1].rank } else { marker + i };
-        if touched.contains(&rows[i].team) {
-            (rows[i].level, rows[i].because) = (false, Some("Tiebreaker".into()));
+    // Until the end, a row's rank only says which rows it is level with.
+    let mut apart = wins.clone();
+    let mut from = 0;
+    while from < rows.len() {
+        let same = rows[from..].iter().take_while(|r| r.rank == rows[from].rank).count();
+        let level = &mut rows[from..from + same];
+        let among = |w: &(TeamId, TeamId)| [w.0, w.1].iter().all(|id| level.iter().any(|r| r.team == *id));
+        let (within, rest): (Vec<_>, Vec<_>) = apart.into_iter().partition(among);
+        apart = rest;
+        order_level(level, &within);
+        from += same;
+    }
+    // Teams the standings had already separated: the winner goes straight above the team it beat.
+    for (won, lost) in apart {
+        let at = |id| rows.iter().position(|r| r.team == id);
+        let (Some(a), Some(b)) = (at(won), at(lost)) else { continue };
+        if a > b {
+            rows[b..=a].rotate_right(1);
         }
+        for r in rows.iter_mut().filter(|r| r.team == won || r.team == lost) {
+            r.because = Some("Tiebreaker".into());
+        }
+    }
+    let keys: Vec<usize> = rows.iter().map(|r| r.rank).collect();
+    for i in 0..rows.len() {
+        rows[i].rank = if i > 0 && keys[i] == keys[i - 1] { rows[i - 1].rank } else { marker + i };
     }
     for i in 0..rows.len() {
         rows[i].level &= rows.iter().filter(|r| r.rank == rows[i].rank).count() > 1;
+    }
+}
+
+/// Order level teams by the tiebreakers among them, each as `(winner, loser)`. They stop being level only
+/// once every one of them has played one, so that no team is placed without playing.
+fn order_level(rows: &mut [Row], wins: &[(TeamId, TeamId)]) {
+    // The longest run of teams that beat one another down to this one.
+    let mut under: HashMap<TeamId, usize> = rows.iter().map(|r| (r.team, 0)).collect();
+    for _ in 0..rows.len() {
+        for (won, lost) in wins {
+            let below = under[won] + 1;
+            under.entry(*lost).and_modify(|n| *n = (*n).max(below));
+        }
+    }
+    // Teams that beat each other in a circle are still level.
+    if wins.iter().any(|(won, lost)| under[lost] <= under[won]) {
+        return;
+    }
+    rows.sort_by_key(|r| under[&r.team]);
+    if rows.iter().any(|r| !wins.iter().any(|w| r.team == w.0 || r.team == w.1)) {
+        return;
+    }
+    let first = rows[0].rank;
+    for i in 0..rows.len() {
+        rows[i].rank = first + rows.iter().take_while(|r| under[&r.team] < under[&rows[i].team]).count();
+        rows[i].because = Some("Tiebreaker".into());
     }
 }
 

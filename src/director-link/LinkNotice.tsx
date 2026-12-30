@@ -11,7 +11,13 @@ export default function LinkNotice(props: {
 }) {
   const { news, state, onSettle } = props;
   if (news.kind === 'another-room') {
-    const [here, there] = [state.room?.room ?? 'another room', news.copy.room.room];
+    const next = news.copy.room;
+    // Two tournaments can both have a Room 1, so say which is which.
+    const other = state.room !== null && state.room.tournament !== next.tournament;
+    const here = state.room
+      ? `${state.room.room}${other ? ` at ${state.room.tournament}` : ''}`
+      : 'another room';
+    const there = `${next.room}${other ? ` at ${next.tournament}` : ''}`;
     return (
       <NativeDialog
         title={`Change to ${there}?`}

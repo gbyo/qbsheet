@@ -353,6 +353,19 @@ describe('RoomLink', () => {
       expect(link.getState()).toMatchObject({ status: 'link', room: { room: 'Room 2' }, version: 1 });
       link.close();
     });
+
+    it('asks before changing to another tournament, even one this device has never been in', async () => {
+      const link = await start(fresh(), new FakeDirector());
+      await link.join(card);
+      await settle(link);
+      const other = { ...copy(1, 5), tournament: 'cd34'.repeat(16) };
+      expect(await link.openLink(other)).toBe('another-room');
+      expect(link.getState()).toMatchObject({ status: 'connected', room });
+      expect(await link.openLink(other, true)).toBe('opened');
+      await wait(20);
+      expect(link.getState()).toMatchObject({ status: 'link', room: other.room });
+      link.close();
+    });
   });
 
   describe('while only the internet mailbox answers', () => {

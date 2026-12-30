@@ -134,14 +134,15 @@ export function ChangeGame({ id, view, onClose }: { id: number; view: SetupView;
   const here = view.teams.filter((t) => !t.dropped);
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    const trades =
-      teams && now ? now.map((old, i) => [old, teams[i]] as const).filter(([a, b]) => a !== b) : [];
-    for (const pair of trades)
-      if (!(await go({ do: 'trade-teams', round: at.round, teams: [...pair], force: false }))) return;
-    if (round !== at.round && !(await go({ do: 'move-round', game: id, round, force: false }))) return;
-    if (room !== NONE && room !== (game.room ?? NONE) && !(await go({ do: 'move-game', game: id, room })))
-      return;
-    onClose();
+    const command = {
+      do: 'change-game',
+      game: id,
+      teams: teams && now && teams.some((t, i) => t !== now[i]) ? teams : null,
+      round,
+      room: room === NONE || room === (game.room ?? NONE) ? null : room,
+      force: false,
+    } as const;
+    if (await go(command)) onClose();
   };
   return (
     <Sheet title={`${game.names[0]} and ${game.names[1]}`} onClose={onClose}>

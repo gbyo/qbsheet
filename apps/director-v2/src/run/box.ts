@@ -95,8 +95,9 @@ export function readBox(view: SheetView, box: Box): Scoresheet {
     view.values.map((v, i): [number, number] => [v, number(typed[i])]).filter(([, n]) => n > 0);
   const overtime = number(box.overtime);
   const team = (t: BoxTeam): SheetTeam => ({
+    // A used line with no name is sent too, so that Director can ask for one.
     players: t.players
-      .filter((p) => p.name.trim())
+      .filter((p) => p.name.trim() || p.heard.trim() || answered(p))
       .map((p) => ({ name: p.name.trim(), heard: number(heardBy(box, p)), counts: counts(p.counts) })),
     bonus_points: number(t.bonus),
     bounceback_points: number(t.bounceback),

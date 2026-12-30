@@ -192,8 +192,10 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32, asked: bool) -> Op
     let per_group = |stage: &Stage, g: usize| -> Vec<u32> {
         let group = &stage.groups[g];
         if group.style.decides() {
-            let swiss = if let Shape::Stages { first, .. } = &shape { first.legs } else { 1 };
-            let (least, most) = swaps::games_each(group.style, group.slots.len(), if stage.id == built.stages[0].id { swiss } else { stage.rounds.1 + 1 - stage.rounds.0 });
+            // The group's own rounds. A longer group beside it makes the stage longer, not this one.
+            let own: HashSet<u32> =
+                built.games.iter().filter(|x| x.stage == stage.id && x.group == g).map(|x| x.round).collect();
+            let (least, most) = swaps::games_each(group.style, group.slots.len(), own.len() as u32);
             return vec![least, most];
         }
         (0..stage.groups[g].slots.len())

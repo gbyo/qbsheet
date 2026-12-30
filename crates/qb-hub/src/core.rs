@@ -894,7 +894,7 @@ impl Core {
                 })
                 .chain(self.asks.devices())
                 .collect(),
-            notices: self.notices.iter().cloned().chain(self.old_links()).collect(),
+            notices: self.notices.iter().cloned().chain(self.old_links()).chain(self.awake.trouble()).collect(),
         }
     }
 

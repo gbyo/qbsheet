@@ -10,9 +10,17 @@ pub struct Awake {
     until: Option<Instant>,
     asked: bool,
     hold: Option<hold::Hold>,
+    failed: bool,
 }
 
+const TROUBLE: &str = "This computer may go to sleep and cut off the rooms. Turn sleep off in its settings.";
+
 impl Awake {
+    /// What the director has to do themselves, if sleep cannot be held off.
+    pub fn trouble(&self) -> Option<String> {
+        self.failed.then(|| TROUBLE.into())
+    }
+
     /// Called every second with whether a room is connected.
     pub fn tick(&mut self, connected: bool) {
         let now = Instant::now();
@@ -25,9 +33,12 @@ impl Awake {
                 self.hold = hold::Hold::start();
                 self.asked = true;
             }
+            // It can fail to start, or be turned down and stop a moment later.
+            self.failed = !self.hold.as_mut().is_some_and(hold::Hold::running);
         } else {
             self.hold = None;
             self.asked = false;
+            self.failed = false;
         }
     }
 }
@@ -37,7 +48,7 @@ mod hold {
     use std::process::{Child, Command, Stdio};
 
     /// A small system program that holds sleep off for as long as it runs. It also stops when this one does.
-    pub struct Hold(Child);
+    pub struct Hold(pub(super) Child);
 
     impl Hold {
         pub fn start() -> Option<Hold> {
@@ -53,6 +64,10 @@ mod hold {
                 c
             };
             command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok().map(Hold)
+        }
+
+        pub fn running(&mut self) -> bool {
+            matches!(self.0.try_wait(), Ok(None))
         }
     }
 
@@ -75,13 +90,37 @@ mod hold {
     impl Hold {
         pub fn start() -> Option<Hold> {
             let (stay, stop) = channel::<()>();
+            let (answer, answered) = channel::<bool>();
             let hold = move || {
-                // SAFETY: it takes flags and returns flags.
-                unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+                // SAFETY: it takes flags and returns flags. Nothing back means no.
+                let kept = unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) } != 0;
+                let _ = answer.send(kept);
                 let _ = stop.recv();
                 unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
             };
-            std::thread::Builder::new().name("awake".into()).spawn(hold).ok().map(|_| Hold(stay))
+            std::thread::Builder::new().name("awake".into()).spawn(hold).ok()?;
+            answered.recv().ok()?.then(|| Hold(stay))
         }
+
+        pub fn running(&mut self) -> bool {
+            true
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_blocker_that_stops_is_reported_until_no_room_needs_it() {
+        let mut stopped = std::process::Command::new("false").spawn().unwrap();
+        stopped.wait().unwrap();
+        let mut awake = Awake { asked: true, hold: Some(hold::Hold(stopped)), ..Awake::default() };
+        awake.tick(true);
+        assert!(awake.trouble().is_some());
+        awake.until = None;
+        awake.tick(false);
+        assert_eq!(awake.trouble(), None);
     }
 }

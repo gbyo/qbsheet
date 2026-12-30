@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { zlibSync } from 'fflate';
 import { expect, it } from 'vitest';
 import { readRoomLink } from '../src';
 
@@ -31,4 +32,34 @@ it('says when any part of it is missing or changed', () => {
   }
   expect(readRoomLink(link.slice(5))).toBe('damaged');
   expect(readRoomLink(`${link.slice(0, 90)}${link.slice(91)}`)).toBe('damaged');
+});
+
+/** A link written by hand, the way anyone could. */
+function written(value: unknown): string {
+  const small = zlibSync(new TextEncoder().encode(JSON.stringify(value)));
+  const escaped: Record<string, string> = { Z: 'Zz', '+': 'Za', '/': 'Zb' };
+  return btoa(String.fromCharCode(...small))
+    .replace(/=+$/, '')
+    .replace(/[Z+/]/g, (c) => escaped[c]);
+}
+
+it('refuses a whole link whose room would break the page', () => {
+  const copy = readRoomLink(link);
+  if (typeof copy === 'string') throw new Error(copy);
+  const [first, second] = copy.room.games;
+  const games = (...list: unknown[]) => ({ ...copy, room: { ...copy.room, games: list } });
+  expect(readRoomLink(written(copy))).toEqual(copy);
+  for (const broken of [
+    null,
+    { v: 1 },
+    { ...copy, room: {} },
+    { ...copy, room: { ...copy.room, rules: {} } },
+    games({ ...first, teams: undefined }, second),
+    games({ ...first, teams: [first.teams[0]] }),
+    games({ ...first, teams: [first.teams[0], { id: 2, name: 'B' }] }),
+    games(first, { ...second, state: 'maybe' }),
+    games(null),
+  ])
+    expect(readRoomLink(written(broken)), JSON.stringify(broken)).toBe('damaged');
+  expect(readRoomLink(written({ ...copy, v: 2 }))).toBe('newer');
 });

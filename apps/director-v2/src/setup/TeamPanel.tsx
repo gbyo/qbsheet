@@ -211,7 +211,7 @@ export function TeamPanel({
       )}
       <footer>
         {!team.dropped && (
-          <Button variant="quiet" onPress={() => void go({ do: 'remove-team', team: team.id })}>
+          <Button variant="quiet" onPress={() => void go({ do: 'remove-team', team: team.id, force: false })}>
             {locked ? 'This team has left' : 'Remove team'}
           </Button>
         )}

@@ -34,7 +34,7 @@ pub enum Command {
     /// The whole list in its new seed order.
     OrderTeams { order: Vec<TeamId>, #[serde(default)] force: bool },
     /// Before play this deletes the team. Afterwards it leaves, and its remaining games are off.
-    RemoveTeam { team: TeamId },
+    RemoveTeam { team: TeamId, #[serde(default)] force: bool },
     SetRoomCount { count: u32 },
     RenameRoom { room: RoomId, name: String },
     SetRounds { count: u32 },
@@ -110,6 +110,18 @@ pub enum Command {
     MoveRound { game: GameId, round: u32, #[serde(default)] force: bool },
     /// These two trade games in one round. Either can have a bye.
     TradeTeams { round: u32, teams: [TeamId; 2], #[serde(default)] force: bool },
+    /// Everything about one game at once, so that calling it off changes nothing. `teams` trades them in
+    /// from their own games in that round, and `room` is only for a room the director chose.
+    ChangeGame {
+        game: GameId,
+        #[serde(default)]
+        teams: Option<[TeamId; 2]>,
+        round: u32,
+        #[serde(default)]
+        room: Option<RoomId>,
+        #[serde(default)]
+        force: bool,
+    },
     /// Every pair that trades final places. The whole list each time.
     SetSwaps { swaps: Vec<PlaceSwap> },
 }

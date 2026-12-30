@@ -254,7 +254,8 @@ export default function TeamPanel(props: ITeamPanelProps) {
        * way down, and ragged flex rows are what stop it being.
        */}
       <ul
-        className={`scorer-roster${columns > 6 ? ' has-most-answers' : columns > 5 ? ' has-more-answers' : ''}`}
+        // How many buttons a row has, up to the seven that no longer fit beside a name.
+        className={`scorer-roster answers-${Math.min(columns, 7)}`}
         style={{ '--scorer-answer-columns': columns } as CSSProperties}
       >
         {active.map((player, seat) => (

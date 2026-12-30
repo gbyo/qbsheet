@@ -49,7 +49,8 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             new_schedule(t, *force)?;
             replan(t, Event::TeamsOrdered { order: order.clone() })
         }
-        Command::RemoveTeam { team } => remove_team(t, *team),
+        Command::RemoveTeam { team, force } => remove_team(t, *team, *force),
+        Command::ChangeGame { game, teams, round, room, force } => change_game(t, *game, *teams, *round, *room, *force),
         Command::SetRoomCount { count } => set_rooms(t, *count),
         Command::RenameRoom { room, name } => {
             let name = name.trim();
@@ -499,9 +500,10 @@ fn set_team(t: &Tournament, team: TeamId, name: &str, players: &[Player], tags: 
     ok(Event::TeamChanged { team, school, name, players, tags: tags.to_vec() })
 }
 
-fn remove_team(t: &Tournament, team: TeamId) -> Decision {
+fn remove_team(t: &Tournament, team: TeamId, force: bool) -> Decision {
     let Some(found) = t.team(team) else { return no("That team is gone.") };
     if !t.in_play() {
+        new_schedule(t, force)?;
         return replan(t, Event::TeamRemoved { team });
     }
     if found.dropped {
@@ -598,6 +600,9 @@ fn enter_result(
     let old = t.results.get(&game);
     let sheet = sheet.filter(|_| played);
     let names = side_names(t, g);
+    if let Some(i) = sheet.and_then(Scoresheet::unnamed) {
+        return no(format!("A line for {} has numbers but no name. Type the name, or clear the line.", names[i]));
+    }
     let rules = t.begun.get(&game).map_or(&t.rules, |b| &b.rules);
     let result = GameResult {
         points,
@@ -791,6 +796,8 @@ fn move_game(t: &Tournament, game: GameId, room: RoomId) -> Decision {
     ok(Event::GamesMoved { moves })
 }
 
+const BEGUN: &str = "A room has started this game. If it finishes, Director will ask you what to do with its score.";
+
 /// A game that can still be changed: on the schedule, not from a card system, and with no score.
 fn not_played(t: &Tournament, game: GameId, force: bool) -> Result<&Game, Refusal> {
     let g = find(t, game)?;
@@ -801,9 +808,7 @@ fn not_played(t: &Tournament, game: GameId, force: bool) -> Result<&Game, Refusa
         return no("This game already has a score. Erase it first.");
     }
     if t.begun.contains_key(&game) && !force {
-        return Err(Refusal::ask_first(
-            "A room has started this game. If it finishes, Director will ask you what to do with its score.",
-        ));
+        return Err(Refusal::ask_first(BEGUN));
     }
     Ok(g)
 }
@@ -890,6 +895,57 @@ fn move_round(t: &Tournament, game: GameId, round: u32, force: bool) -> Decision
         ask_about(unusual(t, round, teams, &[game]), force)?;
     }
     ok(Event::RoundChanged { game, round, room: free_room(t, round, g.room)? })
+}
+
+fn change_game(
+    t: &Tournament,
+    game: GameId,
+    teams: Option<[TeamId; 2]>,
+    round: u32,
+    room: Option<RoomId>,
+    force: bool,
+) -> Decision {
+    let g = find(t, game)?;
+    let (mut after, mut events) = (t.clone(), vec![]);
+    let mut keep = |after: &mut Tournament, made: Vec<Event>| {
+        made.iter().for_each(|e| apply(after, e));
+        events.extend(made);
+    };
+    // Each step goes ahead here. What needs asking about is worked out from where they all end up.
+    if let (Some(new), Some(old)) = (teams, t.sides(g)) {
+        let left = old.iter().filter(|x| !new.contains(x));
+        for (a, b) in left.zip(new.iter().filter(|x| !old.contains(x))) {
+            let made = trade_teams(&after, g.round, [*a, *b], true)?;
+            keep(&mut after, made);
+        }
+    }
+    if round != g.round {
+        let made = move_round(&after, game, round, true)?;
+        keep(&mut after, made);
+    }
+    if let Some(room) = room {
+        let made = move_game(&after, game, room)?;
+        keep(&mut after, made);
+    }
+    let changed: Vec<(&Game, [TeamId; 2])> = after
+        .games
+        .iter()
+        .filter(|x| t.game(x.id).is_some_and(|was| was.round != x.round || t.sides(was) != after.sides(x)))
+        .filter_map(|x| Some((x, after.sides(x)?)))
+        .collect();
+    let mut odd = vec![];
+    if changed.iter().any(|(x, _)| t.begun.contains_key(&x.id)) {
+        odd.push(BEGUN.to_string());
+    }
+    for (x, sides) in &changed {
+        for what in unusual(&after, x.round, *sides, &[x.id]) {
+            if !odd.contains(&what) {
+                odd.push(what);
+            }
+        }
+    }
+    ask_about(odd, force)?;
+    Ok(events)
 }
 
 fn trade_teams(t: &Tournament, round: u32, [a, b]: [TeamId; 2], force: bool) -> Decision {

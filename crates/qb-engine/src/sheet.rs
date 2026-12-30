@@ -94,6 +94,12 @@ impl SheetTeam {
 }
 
 impl Scoresheet {
+    /// The first team with a line that was used and has nobody's name on it. Saved, it would be lost.
+    pub fn unnamed(&self) -> Option<usize> {
+        let lost = |p: &SheetPlayer| p.name.trim().is_empty() && (p.heard > 0 || !tidy(&p.counts).is_empty());
+        self.teams.iter().position(|t| t.players.iter().any(lost))
+    }
+
     /// Numbers no scoresheet could hold.
     pub fn is_nonsense(&self) -> bool {
         let team = |t: &SheetTeam| {

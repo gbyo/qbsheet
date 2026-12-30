@@ -148,7 +148,7 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::SetDetails { .. } => "Change tournament details".into(),
         Command::SetPackets { .. } => "Change packets".into(),
         Command::OrderTeams { .. } => "Reorder teams".into(),
-        Command::RemoveTeam { team: id } => format!("Remove {}", team(id)),
+        Command::RemoveTeam { team: id, .. } => format!("Remove {}", team(id)),
         Command::SetRoomCount { count } => format!("Use {count} rooms"),
         Command::RenameRoom { .. } => "Rename room".into(),
         Command::SetRounds { count } => format!("Plan for {count} rounds"),
@@ -173,6 +173,7 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::AddGame { tiebreaker: true, .. } => "Add tiebreaker".into(),
         Command::AddGame { .. } => "Add game".into(),
         Command::RemoveGame { game: id, .. } => format!("Remove {}", game(id)),
+        Command::ChangeGame { game: id, .. } => format!("Change {}", game(id)),
         Command::TradeTeams { teams: [a, b], .. } => format!("Trade {} and {}", team(a), team(b)),
         Command::SetSwaps { .. } => "Change final places".into(),
     }

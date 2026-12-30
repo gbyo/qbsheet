@@ -44,7 +44,7 @@ export type LinkOpened =
   | 'opened'
   /** This device already knows something newer, so it kept that. */
   | 'older'
-  /** This device is in another room. Nothing changed. */
+  /** This device is in another room, here or in another tournament. Nothing changed. */
   | 'another-room';
 
 /** The room a device is in. */
@@ -191,7 +191,8 @@ export class RoomLink {
   async openLink(copy: RoomCopy, move = false): Promise<LinkOpened> {
     const before = this.outbox.member(copy.tournament);
     const moved = before !== null && roomOf(before) !== copy.room_id;
-    if (moved && !move) return 'another-room';
+    const elsewhere = this.member !== null && this.member.identity !== copy.tournament;
+    if ((moved || elsewhere) && !move) return 'another-room';
     const kept = !moved && before?.room && (before.roomAt ?? 0) > copy.at ? before.room : null;
     this.member = {
       identity: copy.tournament,
