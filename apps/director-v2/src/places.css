@@ -1878,7 +1878,7 @@ textarea.import-paste {
   text-decoration-color: var(--qbs-border-strong);
   text-underline-offset: 4px;
 }
-.who:hover {
+.who:enabled:hover {
   background: var(--qbs-surface-hover);
 }
 .needed {

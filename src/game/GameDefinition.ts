@@ -122,6 +122,8 @@ export interface IGameDefinition extends IGamePackage {
    * scorekeeper who does not know what was assumed is the failure this prevents.
    */
   assumptions?: string[];
+  /** Who the director gave this room for this game. A name typed on the device wins. */
+  officials?: { moderator?: string; scorekeeper?: string };
   /** Present only after an explicit moderator decision; never inferred from an unreadable procedure. */
   procedureOverride?: IProcedureEnforcementOverride;
 }

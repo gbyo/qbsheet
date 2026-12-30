@@ -20,13 +20,15 @@ export function PickPerson({
   const { go } = useGo();
   const open = view.rounds.filter((r) => !r.done);
   const [first] = open;
-  const [when, setWhen] = useState('on ' + (first?.round ?? 1));
+  const [chosen, setWhen] = useState('');
+  // A round can finish while this is open, and then it is not a choice any more.
+  const when = open.some((r) => chosen.endsWith(` ${r.round}`)) ? chosen : `on ${first?.round ?? 1}`;
   const [how, round] = when.split(' ');
   const only = how === 'only';
   const name = view.rooms.find((r) => r.id === room)?.name ?? '';
   const now = only
     ? (view.rounds.find((r) => r.round === Number(round))?.rooms.find((x) => x.room === room)?.[job] ?? null)
-    : inRoom(view, room, job).what;
+    : inRoom(view, room, job, Number(round)).what;
   const pick = async (person: number | null) => {
     const change = { set: 'post' as const, person, room, job, round: Number(round), only };
     if (await go({ do: 'desk', change })) onClose();

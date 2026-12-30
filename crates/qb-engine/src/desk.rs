@@ -263,7 +263,14 @@ pub(crate) fn apply(desk: &mut Desk, part: DeskPart) {
 /// The last team of a school got another school name, so what is known about the school goes with it.
 pub(crate) fn rename_school(desk: &mut Desk, old: &str, new: &str) {
     if let Some(about) = desk.schools.remove(old) {
-        desk.schools.entry(new.into()).or_insert(about);
+        let kept = desk.schools.entry(new.into()).or_default();
+        // Two schools that turn out to be one: nobody's payment is lost.
+        kept.paid = kept.paid.saturating_add(about.paid);
+        kept.change = kept.change.saturating_add(about.change);
+        if kept.contact.is_empty() && kept.phone.is_empty() {
+            (kept.contact, kept.phone) = (about.contact, about.phone);
+        }
+        kept.why = [std::mem::take(&mut kept.why), about.why].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(", ");
     }
     for name in desk.staff.iter_mut().map(|p| &mut p.school).chain(desk.things.iter_mut().map(|x| &mut x.from)) {
         if same(name, old) {
@@ -310,7 +317,7 @@ fn tidied(mut posts: Vec<Post>) -> Vec<Post> {
 }
 
 /// Give somebody a job. They leave the one they had, and go to any they were already given for later.
-fn give(posts: &mut Vec<Post>, person: Option<PersonId>, room: RoomId, job: Job, round: u32, only: bool) {
+fn give(t: &Tournament, posts: &mut Vec<Post>, person: Option<PersonId>, room: RoomId, job: Job, round: u32, only: bool) {
     if only {
         let then = at(posts, room, job, round + 1);
         put_at(posts, room, job, round + 1, then);
@@ -320,7 +327,8 @@ fn give(posts: &mut Vec<Post>, person: Option<PersonId>, room: RoomId, job: Job,
         others.sort_unstable();
         others.dedup();
         for (r, j) in others {
-            if at(posts, r, j, round) == Some(who) {
+            // A game that is over keeps whoever was there.
+            if at(posts, r, j, round) == Some(who) && t.next_in(r, round) == round {
                 if only {
                     let then = at(posts, r, j, round + 1);
                     put_at(posts, r, j, round + 1, then);
@@ -353,6 +361,18 @@ impl Tournament {
         let last = self.last_round();
         (1..=last).find(|r| !self.round_done(*r)).unwrap_or(last.max(1))
     }
+    /// The first round, from this one on, whose game in this room is not over.
+    fn next_in(&self, room: RoomId, round: u32) -> u32 {
+        let over = |r: &u32| self.games.iter().any(|g| g.round == *r && g.room == Some(room) && self.is_settled(g));
+        (round..).find(|r| !over(r)).unwrap_or(round)
+    }
+    /// Whether this person had a job in a game that has been played or has begun.
+    pub fn has_worked(&self, person: PersonId) -> bool {
+        self.games
+            .iter()
+            .filter(|g| self.begun.contains_key(&g.id) || self.results.get(&g.id).is_some_and(|r| r.outcome == Outcome::Played))
+            .any(|g| [Job::Moderator, Job::Scorekeeper].iter().any(|j| self.official(g, *j).is_some_and(|p| p.id == person)))
+    }
     /// Somebody would read for a team from their own school.
     pub fn own_school(&self, person: &Person, game: &Game) -> bool {
         !person.school.is_empty()
@@ -366,9 +386,9 @@ impl Tournament {
     pub fn buzzers_in(&self, room: RoomId) -> Option<&Thing> {
         self.desk.things.iter().find(|x| x.kind == Kind::Buzzers && x.room == Some(room) && matches!(x.state, Condition::Works | Condition::Coming))
     }
-    /// Buzzer sets that no room has, those that are here first.
+    /// Buzzer sets that no room has, or whose room is gone, those that are here first.
     pub fn spare_buzzers(&self) -> Vec<&Thing> {
-        let spare = |x: &&Thing| x.kind == Kind::Buzzers && x.room.is_none() && matches!(x.state, Condition::Works | Condition::Coming);
+        let spare = |x: &&Thing| x.kind == Kind::Buzzers && x.room.is_none_or(|r| self.room(r).is_none()) && matches!(x.state, Condition::Works | Condition::Coming);
         let mut all: Vec<&Thing> = self.desk.things.iter().filter(spare).collect();
         all.sort_by_key(|x| x.state != Condition::Works);
         all
@@ -435,7 +455,7 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             let mut events = set(DeskPart::Staff(staff))?;
             if *state == Presence::Gone {
                 // What they did in earlier rounds stays.
-                events.extend(set_posts(t, without(&d.posts, *person, t.open_round()))?);
+                events.extend(set_posts(t, without(&d.posts, *person, |room| t.next_in(room, t.open_round())))?);
             }
             Ok(events)
         }
@@ -447,7 +467,7 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             if worked {
                 return no(format!("{} has worked in a finished game. Choose Left instead, and the reports keep their name.", p.name));
             }
-            let mut events = set_posts(t, without(&d.posts, *person, 0))?;
+            let mut events = set_posts(t, without(&d.posts, *person, |_| 0))?;
             events.extend(set(DeskPart::Staff(d.staff.iter().filter(|p| p.id != *person).cloned().collect()))?);
             Ok(events)
         }
@@ -467,14 +487,18 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             }
             let mut posts = d.posts.clone();
             let round = (*round).max(1);
-            if !only {
-                // For good, so nothing planned for later is left to move anybody again.
-                posts.retain(|p| (p.room, p.job) != (*room, *job) || p.from <= round);
+            if *only {
+                give(t, &mut posts, *person, *room, *job, round, true);
+            } else {
+                // For good, so nothing planned for later is left to move anybody again. Games that are
+                // over keep whoever was there.
                 if let Some(id) = person {
-                    posts = without(&posts, *id, round);
+                    posts = without(&posts, *id, |r| t.next_in(r, round));
                 }
+                let from = t.next_in(*room, round);
+                posts.retain(|p| (p.room, p.job) != (*room, *job) || p.from < from);
+                put_at(&mut posts, *room, *job, from, *person);
             }
-            give(&mut posts, *person, *room, *job, round, *only);
             events.extend(set_posts(t, posts)?);
             Ok(events)
         }
@@ -572,6 +596,9 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             if t.room(*room).is_none() {
                 return no("That room is gone.");
             }
+            if t.buzzers_in(*room).map(|x| x.id) != *thing || !t.spare_buzzers().iter().any(|x| x.id == *with) {
+                return no("The buzzers have moved since then. Look at Equipment.");
+            }
             if let Some(old) = things.iter_mut().find(|x| Some(x.id) == *thing) {
                 (old.room, old.state) = (None, Condition::Broken);
             }
@@ -607,7 +634,7 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             if !t.teams.iter().any(|x| school_of(x) == school) {
                 return no("That school has no teams here any more.");
             }
-            if about.paid.abs() > MONEY || about.change.abs() > MONEY {
+            if [about.paid, about.change].iter().any(|x| !(-MONEY..=MONEY).contains(x)) {
                 return no("That amount is too large.");
             }
             let about = School {
@@ -621,7 +648,7 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             if schools == d.schools { Ok(vec![]) } else { set(DeskPart::Schools(schools)) }
         }
         DeskChange::Fees { fees } => {
-            if [fees.team, fees.more.unwrap_or(0), fees.buzzers, fees.staff].iter().any(|x| !(0..=MONEY).contains(x)) {
+            if [fees.team, fees.more.unwrap_or(0), fees.buzzers, fees.staff].iter().any(|x| !(0..=FEE).contains(x)) {
                 return no("Those amounts do not look right.");
             }
             if *fees == d.fees { Ok(vec![]) } else { set(DeskPart::Fees(fees.clone())) }
@@ -659,6 +686,9 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
 /// $100,000, in cents. Anything more is a slip.
 const MONEY: i32 = 10_000_000;
 
+/// $10,000 for each team, set or person, so that no bill is too long a number to add up.
+const FEE: i32 = 1_000_000;
+
 /// A school as its teams spell it, or what was typed if none has that name.
 fn school_named(t: &Tournament, typed: &str) -> String {
     let typed = tidy(typed, 60);
@@ -693,10 +723,11 @@ fn read_person(t: &Tournament, line: &str) -> Option<Person> {
     Some(p)
 }
 
-/// The posts once somebody has left, from this round on.
-fn without(posts: &[Post], person: PersonId, round: u32) -> Vec<Post> {
+/// The posts once somebody has left, from the round `start` gives for each room.
+fn without(posts: &[Post], person: PersonId, start: impl Fn(RoomId) -> u32) -> Vec<Post> {
     let mut out = posts.to_vec();
     for p in posts.iter().filter(|p| p.person == Some(person)) {
+        let round = start(p.room);
         if p.from >= round {
             put_at(&mut out, p.room, p.job, p.from, None);
         } else if at(posts, p.room, p.job, round) == Some(person) {
@@ -745,7 +776,7 @@ fn filled(t: &Tournament, round: u32) -> Vec<Post> {
                 if at(&posts, room, job, r).is_some() {
                     continue;
                 }
-                let busy: BTreeSet<PersonId> = posts.iter().filter_map(|p| at(&posts, p.room, p.job, r)).collect();
+                let busy: BTreeSet<PersonId> = posts.iter().filter(|p| t.room(p.room).is_some()).filter_map(|p| at(&posts, p.room, p.job, r)).collect();
                 let able = |p: &&Person| match job {
                     Job::Moderator => matches!(p.can, Can::Moderate | Can::Both),
                     Job::Scorekeeper => matches!(p.can, Can::Score | Can::Both),
@@ -758,7 +789,7 @@ fn filled(t: &Tournament, round: u32) -> Vec<Post> {
                     .filter(able)
                     .min_by_key(|p| (anyone_here && p.state != Presence::Here, awkward(t, &posts, p, room, r) * usize::from(job == Job::Moderator), p.can == Can::Both));
                 if let Some(p) = best {
-                    give(&mut posts, Some(p.id), room, job, r, false);
+                    give(t, &mut posts, Some(p.id), room, job, r, false);
                     placed.push(room);
                 }
             }
@@ -816,7 +847,7 @@ pub fn bill(t: &Tournament, school: &str) -> Vec<(String, i32)> {
     // A team that left still owes if it came.
     let teams = t.teams.iter().filter(|x| school_of(x) == school && (!x.dropped || d.arrived.contains(&x.id) || played(x))).count() as i32;
     let sets = d.things.iter().filter(|x| x.kind == Kind::Buzzers && same(&x.from, school) && x.state != Condition::Broken).count() as i32;
-    let people = d.staff.iter().filter(|p| same(&p.school, school) && p.state != Presence::Gone).count() as i32;
+    let people = d.staff.iter().filter(|p| same(&p.school, school) && (p.state != Presence::Gone || t.has_worked(p.id))).count() as i32;
     let many = |n: i32, one: &str, more: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {more}") };
     let mut out = vec![];
     match f.more.filter(|m| *m != f.team && teams > 1) {

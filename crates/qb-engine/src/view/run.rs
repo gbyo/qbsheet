@@ -328,7 +328,7 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
         calls: live
             .calls
             .iter()
-            .map(|c| (c, call_help(t, c.room, &c.reason)))
+            .map(|c| (c, call_help(t, c.room, c.game, &c.reason)))
             .map(|(c, (phone, send))| RoomCall {
                 phone,
                 send,

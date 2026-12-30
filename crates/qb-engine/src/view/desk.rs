@@ -139,7 +139,6 @@ pub fn missing(t: &Tournament, live: &Live, round: u32) -> Vec<Missing> {
     // Whoever has played or worked in a game today is here, whether or not anybody ticked them off.
     let over = || t.games.iter().filter(|g| t.results.get(&g.id).is_some_and(|r| r.outcome == Outcome::Played) || t.begun.contains_key(&g.id));
     let played = |id: TeamId| over().any(|g| t.sides(g).is_some_and(|s| s.contains(&id)));
-    let worked = |id: PersonId| over().any(|g| [Job::Moderator, Job::Scorekeeper].iter().any(|j| t.official(g, *j).is_some_and(|p| p.id == id)));
     let room = |g: &Game| g.room.and_then(|r| t.room(r)).map(|r| r.name.clone());
     // Until somebody has been checked in, the director is not using check-in.
     if t.teams.iter().any(|x| d.arrived.contains(&x.id)) {
@@ -147,11 +146,12 @@ pub fn missing(t: &Tournament, live: &Live, round: u32) -> Vec<Missing> {
         let line = |id| contact(t, id).map_or_else(|| team_name(t, id), |c| format!("{} ({c})", team_name(t, id)));
         say(MissingKind::Teams, away.map(line).collect());
     }
-    if !d.posts.is_empty() {
+    // The only moderator may have left, and then no post is left either.
+    if !d.posts.is_empty() || d.staff.iter().any(|p| p.state == Presence::Gone) {
         say(MissingKind::Moderators, games.iter().filter(|g| t.official(g, Job::Moderator).is_none()).filter_map(|g| room(g)).collect());
         if d.staff.iter().any(|p| p.state == Presence::Here) {
             let due = games.iter().flat_map(|g| [Job::Moderator, Job::Scorekeeper].into_iter().filter_map(move |j| Some((*g, t.official(g, j)?))));
-            let away = due.filter(|(_, p)| p.state == Presence::Coming && !worked(p.id));
+            let away = due.filter(|(_, p)| p.state == Presence::Coming && !t.has_worked(p.id));
             let line = |(g, p): (&Game, &Person)| Some(format!("{} ({})", p.name, [Some(p.phone.clone()).filter(|x| !x.is_empty()), room(g)].into_iter().flatten().collect::<Vec<_>>().join(", ")));
             say(MissingKind::Staff, away.filter_map(line).collect());
         }
@@ -164,7 +164,7 @@ pub fn missing(t: &Tournament, live: &Live, round: u32) -> Vec<Missing> {
 }
 
 fn uses_buzzers(t: &Tournament) -> bool {
-    t.desk.things.iter().any(|x| x.kind == Kind::Buzzers && x.state != Condition::Returned)
+    t.desk.things.iter().any(|x| x.kind == Kind::Buzzers)
 }
 
 fn clashes(t: &Tournament) -> Vec<Clash> {
@@ -249,14 +249,18 @@ pub fn desk(t: &Tournament) -> DeskView {
 }
 
 /// Help with a room's call: who to phone, and a spare buzzer set to send.
-pub(super) fn call_help(t: &Tournament, room: RoomId, reason: &str) -> (Vec<String>, Vec<Choice>) {
-    let Some(game) = t.playing_in(room, t.games.iter().filter(|g| g.room == Some(room) && !t.is_settled(g)).map(|g| g.round).min().unwrap_or(0)) else {
+pub(super) fn call_help(t: &Tournament, room: RoomId, game: Option<GameId>, reason: &str) -> (Vec<String>, Vec<Choice>) {
+    let named = game.and_then(|id| t.game(id)).filter(|g| g.room == Some(room));
+    let Some(game) = named.or_else(|| t.playing_in(room, t.games.iter().filter(|g| g.room == Some(room) && !t.is_settled(g)).map(|g| g.round).min().unwrap_or(0))) else {
         return (vec![], vec![]);
     };
     let low = reason.to_lowercase();
     if low.contains("team is not here") {
-        let away = t.sides(game).into_iter().flatten().filter(|id| !t.desk.arrived.contains(id));
-        return (away.filter_map(|id| Some(format!("{}: {}", team_name(t, id), contact(t, id)?))).collect(), vec![]);
+        let sides: Vec<TeamId> = t.sides(game).into_iter().flatten().collect();
+        let away: Vec<TeamId> = sides.iter().copied().filter(|id| !t.desk.arrived.contains(id)).collect();
+        // Both came this morning, so either could be the one that is lost.
+        let who = if away.is_empty() { sides } else { away };
+        return (who.into_iter().filter_map(|id| Some(format!("{}: {}", team_name(t, id), contact(t, id)?))).collect(), vec![]);
     }
     if low.contains("buzzers") {
         let thing = t.buzzers_in(room).map(|x| x.id);

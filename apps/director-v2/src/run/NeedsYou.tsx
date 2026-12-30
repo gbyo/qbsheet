@@ -35,7 +35,7 @@ export function NeedsYou({ view, onPacket }: { view: RunView; onPacket?: (game: 
       </h2>
       <ul>
         {view.calls.map((c) => (
-          <Call key={c.room} {...c} onPacket={onPacket} />
+          <Call key={`${c.room} ${c.at}`} {...c} onPacket={onPacket} />
         ))}
         {view.packets.map((p) => (
           <Item key={`packet${p.game}`} where={`Round ${p.round}, ${p.room_name}`} text={p.ask.question}>

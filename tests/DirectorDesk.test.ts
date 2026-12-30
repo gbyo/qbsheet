@@ -3,6 +3,8 @@ import type { DeskView } from '@qbsheet/hub-types';
 import { describe, expect, it } from 'vitest';
 import { inRoom, ownSchool, placeOf, roundWords } from '../apps/director-v2/src/desk/duty';
 import { cents, money } from '../apps/director-v2/src/ui/words';
+import { directorDefinition } from '../src/director-link/directorGame';
+import { gameDefinitionFixture } from './support/directorLink';
 
 describe('money', () => {
   it('is read however it is typed', () => {
@@ -56,6 +58,15 @@ describe('who works where', () => {
     expect(placeOf(view, 9)).toBeNull();
   });
 
+  it('says which rounds when somebody is only there for some', () => {
+    expect(placeOf(day(0, [null, null], [7, null], [null, null]), 7)).toMatchObject({
+      rounds: [2],
+      others: [],
+    });
+    expect(placeOf(day(0, [7, null], [7, null]), 7)).toMatchObject({ rounds: null });
+    expect(inRoom(day(0, [7, 8], [7, 8], [8, 7]), 1, 'moderator', 3).what).toBe(8);
+  });
+
   it('leaves out finished rounds until the day is over', () => {
     expect(inRoom(day(1, [7, 8], [8, 7]), 1, 'moderator').what).toBe(8);
     expect(inRoom(day(2, [7, 8], [8, 7]), 1, 'moderator')).toMatchObject({ what: 7, rounds: [1] });
@@ -66,5 +77,16 @@ describe('who works where', () => {
     expect(ownSchool(view, ' greenwood', 1)).toEqual([1, 2]);
     expect(ownSchool(view, 'Greenwood', 2)).toEqual([]);
     expect(ownSchool(view, '', 1)).toEqual([]);
+  });
+});
+
+describe('the names a room is given', () => {
+  const { room, game } = gameDefinitionFixture;
+  const define = (names: object) => directorDefinition('abc', room, { ...game, ...names }, [['Ada'], ['Bo']]);
+
+  it('go into the game, so the scoresheet and its files have them', () => {
+    const names = { moderator: 'Ana Ruiz', scorekeeper: 'Dee Fox' };
+    expect(define(names)?.officials).toEqual(names);
+    expect(define({})).not.toHaveProperty('officials');
   });
 });

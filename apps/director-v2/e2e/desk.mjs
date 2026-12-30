@@ -210,9 +210,9 @@ try {
   ).json();
   const moderators = file.objects.filter((o) => o.type === 'Match' && o.moderator).map((o) => o.moderator);
   assert.equal(moderators.length, 3);
-  assert.ok(moderators.includes('Gus Hart'));
+  assert.deepEqual([...moderators].sort(), ['Bo Chen', 'Cy Park', 'Gus Hart']);
   const text = JSON.stringify(file);
-  for (const phone of ['555-0101', '555-0199']) assert.ok(!text.includes(phone), 'phone numbers stay here');
+  assert.ok(!text.includes('555-01'), 'phone numbers stay here');
   say('the exported file names each moderator, and has nobody’s phone number');
 
   // On a phone, and on paper.

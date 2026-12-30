@@ -153,7 +153,7 @@ function Amount({
 function SetFees({ fees, onClose }: { fees: Fees; onClose: () => void }) {
   const { go } = useGo();
   const [team, setTeam] = useState(typed(fees.team));
-  const [more, setMore] = useState(typed(fees.more));
+  const [more, setMore] = useState(fees.more === 0 ? '$0' : typed(fees.more));
   const [buzzers, setBuzzers] = useState(typed(fees.buzzers));
   const [staff, setStaff] = useState(typed(fees.staff));
   const all = [team, more, buzzers, staff].map(cents);

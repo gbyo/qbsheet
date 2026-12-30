@@ -83,6 +83,7 @@ export function Staff({ view }: { view: DeskView }) {
 function ByRoom({ view }: { view: DeskView }) {
   const [open, setOpen] = useState<{ room: number; job: Job } | null>(null);
   const used = view.rooms.filter((r) => view.rounds.some((x) => x.rooms.some((g) => g.room === r.id)));
+  const over = view.rounds.every((r) => r.done);
   const name = (id: number | null) => view.staff.find((p) => p.id === id)?.name ?? 'Nobody';
   return (
     <>
@@ -107,6 +108,7 @@ function ByRoom({ view }: { view: DeskView }) {
                     <button
                       type="button"
                       className="who"
+                      disabled={over}
                       aria-label={`${JOB[job]} in ${r.name}: ${name(what)}`}
                       onClick={() => setOpen({ room: r.id, job })}
                     >
@@ -202,8 +204,8 @@ function ByPerson({ view }: { view: DeskView }) {
 /** One room, and the rounds somewhere else under it. Printed too. */
 export function Where({ view, person }: { view: DeskView; person: Person }) {
   if (person.state === 'gone') return 'Left, or not coming';
-  if (person.can === 'other' && person.job) return person.job;
   const place = placeOf(view, person.id);
+  if (!place && person.can === 'other' && person.job) return person.job;
   if (!place) return <span className="muted">Spare</span>;
   return (
     <span>

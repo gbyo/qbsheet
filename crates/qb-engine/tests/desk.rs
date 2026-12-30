@@ -57,7 +57,7 @@ impl Day {
     }
     fn finish(&mut self, round: u32) {
         self.go(Command::StartRound { round });
-        let games: Vec<GameId> = self.t().games.iter().filter(|g| g.round == round).map(|g| g.id).collect();
+        let games: Vec<GameId> = self.t().games.iter().filter(|g| g.round == round && !self.t().is_settled(g)).map(|g| g.id).collect();
         for game in games {
             self.go(Command::EnterResult { game, points: [200, 100], outcome: Outcome::Played, sheet: None, force: false });
         }
@@ -229,6 +229,12 @@ fn check_in_says_who_to_phone() {
     let room = d.t().games.iter().find(|g| g.round == 1 && d.t().sides(g).unwrap().contains(&dixie)).unwrap().room.unwrap();
     let live = Live { calls: vec![LiveCall { room, reason: "A team is not here".into(), packet: false, game: None, at: 5, coming: false }], ..Live::default() };
     assert_eq!(view::run(d.t(), &live, None).calls[0].phone, ["Dixie: Pat Lee, 555-0199"]);
+    // Checked in this morning, and lost now. The call says which game it is about.
+    d.desk(DeskChange::Arrived { teams: vec![dixie], here: true });
+    let later = d.t().games.iter().find(|g| g.round > 1 && d.t().sides(g).unwrap().contains(&dixie)).unwrap().clone();
+    let call = LiveCall { room: later.room.unwrap(), reason: "A team is not here".into(), packet: false, game: Some(later.id), at: 5, coming: false };
+    let live = Live { calls: vec![call], ..Live::default() };
+    assert_eq!(view::run(d.t(), &live, None).calls[0].phone, ["Dixie: Pat Lee, 555-0199"]);
 
     d.finish(1);
     assert!(d.missing(2).is_empty(), "a team that has played is here");
@@ -286,4 +292,92 @@ fn everything_survives_being_saved_and_opened() {
     // Its numbers are not used again for something else.
     let most = d.t().desk.things.iter().map(|x| x.id).max().unwrap();
     assert!(d.t().next_id > most);
+}
+
+#[test]
+fn finished_games_keep_who_was_there() {
+    let mut d = staffed();
+    d.desk(DeskChange::FillPosts { round: 1 });
+    d.finish(1);
+    // Room 1 has finished round 2, and the others are still playing.
+    d.go(Command::StartRound { round: 2 });
+    let (room, bo) = (d.room(1), d.person("Bo"));
+    d.desk(DeskChange::Post { person: Some(bo), room, job: Job::Moderator, round: 2, only: false });
+    let game = d.t().games.iter().find(|g| g.round == 2 && g.room == Some(room)).unwrap().id;
+    d.go(Command::EnterResult { game, points: [200, 100], outcome: Outcome::Played, sheet: None, force: false });
+    d.desk(DeskChange::Presence { person: bo, state: Presence::Gone });
+    assert_eq!([d.on(1, Job::Moderator, 2), d.on(1, Job::Moderator, 3)], [Some("Bo"), None]);
+    // Somebody new from round 2 on starts with round 3 there.
+    let ana = d.person("Ana");
+    d.desk(DeskChange::Post { person: Some(ana), room, job: Job::Moderator, round: 2, only: false });
+    assert_eq!([d.on(1, Job::Moderator, 2), d.on(1, Job::Moderator, 3)], [Some("Bo"), Some("Ana")]);
+    d.sound();
+
+    for round in 2..=5 {
+        d.finish(round);
+    }
+    let last = d.mods(5);
+    let last = last.map(|x| x.map(str::to_string));
+    d.desk(DeskChange::Presence { person: ana, state: Presence::Gone });
+    assert_eq!(d.mods(5).map(|x| x.map(str::to_string)), last, "leaving after the last game changes nothing");
+}
+
+#[test]
+fn money_is_not_lost() {
+    let mut d = staffed();
+    d.desk(DeskChange::Fees { fees: Fees { team: 8000, more: Some(0), buzzers: 0, staff: 2000 } });
+    let owes = |d: &Day, school: &str| bill(d.t(), school).iter().map(|(_, c)| c).sum::<i32>();
+    // The discount for somebody who worked stays when they go home. A no-show earns none.
+    d.desk(DeskChange::FillPosts { round: 1 });
+    d.finish(1);
+    let helper = d.t().desk.staff.iter().find(|p| !p.school.is_empty() && d.t().has_worked(p.id)).unwrap().clone();
+    let before = owes(&d, &helper.school);
+    d.desk(DeskChange::Presence { person: helper.id, state: Presence::Gone });
+    assert_eq!(owes(&d, &helper.school), before);
+
+    // One school was spelled two ways, and both paid something.
+    let pay = |d: &mut Day, school: &str, paid| d.desk(DeskChange::School { school: school.into(), about: School { paid, contact: school.into(), ..School::default() } });
+    pay(&mut d, "Riverton", 3000);
+    pay(&mut d, "Dixie", 5000);
+    let x = d.t().teams.iter().find(|x| x.name == "Riverton").unwrap().clone();
+    d.go(Command::SetTeam { team: x.id, name: "Dixie B".into(), players: x.players, tags: vec![], fixed: vec![] });
+    let about = &d.t().desk.schools["Dixie"];
+    assert_eq!((about.paid, about.contact.as_str()), (8000, "Dixie"));
+    assert!(!d.t().desk.schools.contains_key("Riverton"));
+
+    let worst = School { paid: i32::MIN, ..School::default() };
+    assert!(d.refused(DeskChange::School { school: "Dixie".into(), about: worst }).contains("too large"));
+}
+
+#[test]
+fn one_spare_set_goes_to_one_room() {
+    let mut d = Day::new();
+    d.desk(DeskChange::AddThings { kind: Kind::Buzzers, count: 4, name: String::new(), from: String::new() });
+    d.desk(DeskChange::PlaceBuzzers);
+    let spare = d.t().spare_buzzers()[0].id;
+    let send = |d: &Day, n| DeskChange::Replace { thing: d.t().buzzers_in(d.room(n)).map(|x| x.id), room: d.room(n), with: spare };
+    let (first, second) = (send(&d, 1), send(&d, 2));
+    d.desk(first.clone());
+    assert!(d.refused(second).contains("moved"));
+    assert!(d.refused(first).contains("moved"));
+    assert_eq!(d.t().buzzers_in(d.room(1)).unwrap().id, spare);
+    assert!(d.t().buzzers_in(d.room(2)).is_some());
+}
+
+#[test]
+fn a_removed_room_frees_its_buzzers_and_its_staff() {
+    let mut d = Day::new();
+    d.desk(DeskChange::AddStaff { text: "Ana".into() });
+    d.desk(DeskChange::AddThings { kind: Kind::Buzzers, count: 1, name: String::new(), from: String::new() });
+    d.go(Command::SetRoomCount { count: 4 });
+    let (extra, thing, ana) = (d.room(4), d.t().desk.things[0].id, d.person("Ana"));
+    d.desk(DeskChange::Place { thing, room: Some(extra) });
+    d.desk(DeskChange::Post { person: Some(ana), room: extra, job: Job::Moderator, round: 1, only: false });
+    d.go(Command::SetRoomCount { count: 3 });
+    assert_eq!(d.t().spare_buzzers().len(), 1);
+    d.desk(DeskChange::FillPosts { round: 1 });
+    assert!(d.mods(1).contains(&Some("Ana")));
+    // The only moderator leaves, and Run still says that a room has nobody.
+    d.desk(DeskChange::Presence { person: ana, state: Presence::Gone });
+    assert!(d.missing(1).iter().any(|(k, who)| *k == MissingKind::Moderators && who.len() == 3));
 }

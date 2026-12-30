@@ -43,10 +43,10 @@ const ahead = (view: DeskView) => {
 };
 
 /** Who has this job in this room: somebody for most of its games, and anyone who covers the others. */
-export function inRoom(view: DeskView, room: number, job: Job) {
-  const games = ahead(view).flatMap((r) =>
-    r.rooms.filter((x) => x.room === room).map((x) => ({ round: r.round, what: x[job] })),
-  );
+export function inRoom(view: DeskView, room: number, job: Job, from = 0) {
+  const games = ahead(view)
+    .filter((r) => r.round >= from)
+    .flatMap((r) => r.rooms.filter((x) => x.room === room).map((x) => ({ round: r.round, what: x[job] })));
   return usual(games) ?? { what: null, rounds: null, others: [] };
 }
 
@@ -63,9 +63,14 @@ export function placeOf(view: DeskView, person: number) {
     const [room, job] = key.split(' ');
     return { room: view.rooms.find((r) => r.id === Number(room))?.name ?? '', job: job as Job };
   };
+  // The room's other rounds may be somebody else's, or nobody's, and nothing below says so.
+  const id = Number(found.what.split(' ')[0]);
+  const plays = ahead(view).filter((r) => r.rooms.some((x) => x.room === id)).length;
+  const here = at.filter((x) => x.what === found.what).map((x) => x.round);
+  const part = here.length + found.others.flatMap(([, rounds]) => rounds).length < plays;
   return {
     ...read(found.what),
-    rounds: found.rounds,
+    rounds: found.rounds ?? (part ? here : null),
     others: found.others.map(([key, rounds]) => ({ ...read(key), rounds })),
   };
 }

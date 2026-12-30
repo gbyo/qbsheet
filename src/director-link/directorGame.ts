@@ -167,6 +167,9 @@ export function directorDefinition(
     right: side(1),
     scorekeeperFormat,
     ...(procedure ? { procedure } : {}),
+    ...(game.moderator || game.scorekeeper
+      ? { officials: { moderator: game.moderator, scorekeeper: game.scorekeeper } }
+      : {}),
     origin: 'director',
   };
 }
