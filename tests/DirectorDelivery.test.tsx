@@ -16,7 +16,15 @@ const record = {
   package: definition,
   setup: { left: { name: 'Greenwood', players: ['Ada'] }, right: { name: 'Riverton', players: ['Bo'] } },
   events: [
-    { id: 'p', questionNumber: 1, type: 'protest', team: 'left', part: 'tossup', status: 'open', note: 'x' },
+    {
+      id: 'p',
+      questionNumber: 3,
+      type: 'protest',
+      team: 'right',
+      subject: 'tossup-answer',
+      status: 'open',
+      description: 'Should accept Turkey.',
+    },
   ],
   finalQbj: { match_teams: [{ points: 10 }, { points: 0 }] },
   serverDelivery: 'pending',
@@ -50,6 +58,7 @@ describe('a finished game that never got queued', () => {
 
     rerender({ list: [record] });
     await waitFor(() => expect(update).toHaveBeenCalledWith('r1', { serverDelivery: 'sent' }));
-    expect(ops).toEqual([expect.objectContaining({ op: 'final', protest: true })]);
+    const protests = [{ question: 3, team: 1, about: 'Tossup answer', text: 'Should accept Turkey.' }];
+    expect(ops).toEqual([expect.objectContaining({ op: 'final', protest: true, protests })]);
   });
 });

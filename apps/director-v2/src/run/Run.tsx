@@ -8,9 +8,11 @@ import { Before } from './Before';
 import { DayStrip } from './DayStrip';
 import { GameSheet } from './GameSheet';
 import { Games } from './Games';
+import { LastMessage, Messages } from './Messages';
 import { NeedsYou } from './NeedsYou';
 import { Decision, RunHead } from './Next';
 import { PacketSheet } from './PacketSheet';
+import { Protests } from './Protests';
 import { expected } from './times';
 import { useNow } from '../ui/useNow';
 
@@ -27,8 +29,11 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
   const [open, setOpen] = useState<number | null>(null);
   /** The game whose packet is being changed. */
   const [packet, setPacket] = useState<number | null>(null);
+  /** The game whose score is being changed because of a protest. */
+  const [settling, setSettling] = useState<number | null>(null);
+  const [telling, setTelling] = useState(false);
   const time = useNow();
-  const { view, copied } = useView('run', round);
+  const { view, copied, second } = useView('run', round);
   const { view: rooms } = useView('rooms');
   if (!view) return null;
   if (view.day.length === 0) {
@@ -65,8 +70,18 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
         current={view.current}
         onShow={setRound}
         onStandings={onStandings}
+        onMessage={rooms?.rooms.some((r) => r.way === 'qbsheet') ? () => setTelling(true) : undefined}
       />
       <NeedsYou view={view} onPacket={setPacket} />
+      <LastMessage messages={view.messages} onOpen={() => setTelling(true)} />
+      <Protests
+        protests={view.protests}
+        onChange={(p) => {
+          setRound(p.round);
+          setSettling(p.game);
+          setOpen(p.game);
+        }}
+      />
       {view.before && <Before {...view.before} onDesk={onDesk} />}
       {view.next && <Decision step={view.next} />}
       {now && (
@@ -78,18 +93,34 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
           onOpen={setOpen}
         />
       )}
-      <Backup name={view.name} at={copied} />
+      <Backup
+        name={view.name}
+        at={copied}
+        second={second}
+        said={view.notices.includes(second?.trouble ?? '')}
+      />
       {game && now && (
         <GameSheet
           key={game.id}
           game={game}
           round={now}
+          settling={settling === game.id}
           onRoom={onRoom}
           onPacket={() => {
             setOpen(null);
             setPacket(game.id);
           }}
-          onClose={() => setOpen(null)}
+          onClose={() => {
+            setOpen(null);
+            setSettling(null);
+          }}
+        />
+      )}
+      {telling && rooms && (
+        <Messages
+          rooms={rooms.rooms.filter((r) => r.way === 'qbsheet')}
+          messages={view.messages}
+          onClose={() => setTelling(false)}
         />
       )}
       {packet !== null && <PacketSheet id={packet} onClose={() => setPacket(null)} />}

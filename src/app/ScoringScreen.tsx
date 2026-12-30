@@ -134,6 +134,8 @@ export default function ScoringScreen(props: {
     /** Missing when this room cannot call the director. */
     onGetDirector?: () => void;
     call: IScorerAlert | null;
+    /** What the director told the room and nobody has read. */
+    messages: IScorerAlert[];
   } | null;
 }) {
   const {
@@ -609,14 +611,16 @@ export default function ScoringScreen(props: {
    */
   const news = director?.news;
   const call = director?.call;
+  const messages = director?.messages;
   const alerts = useMemo(
     () => [
       ...(live ? runtime.alerts : []),
+      ...(messages ?? []),
       ...(news ? [news] : []),
       ...(call ? [call] : []),
       ...(update.available ? [updateDeferredAlert()] : []),
     ],
-    [live, runtime.alerts, news, call, update.available],
+    [live, runtime.alerts, messages, news, call, update.available],
   );
 
   return (

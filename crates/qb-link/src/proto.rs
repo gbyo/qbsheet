@@ -3,7 +3,18 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+/// Goes up when a message changes in a way the other side has to know about. Something new that can safely be
+/// ignored needs no new number.
 pub const VERSION: u32 = 1;
+/// The oldest Scorer this can work with. Scorer updates itself and an installed Director does not, so they
+/// often differ. Raise it only when an older one would get a game wrong, such as by not knowing a rule.
+pub const OLDEST: u32 = 1;
+
+/// Whether the two can work together. Each says its own version and the oldest it can work with. One that does
+/// not say works only with its own.
+pub fn fits(v: u32, oldest: Option<u32>) -> bool {
+    v >= OLDEST && oldest.unwrap_or(v) <= VERSION
+}
 
 /// How far one game log goes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,10 +58,32 @@ pub enum Op {
     Roster { team: u32, players: Vec<String> },
     /// Where the game stands, for Director's Run screen.
     Summary { points: [i32; 2], question: u32 },
-    Final { points: [i32; 2], tossups: Option<u32>, #[serde(default)] protest: bool, qbj: serde_json::Value },
+    /// `protest` says one is not settled, and `protests` what each is about.
+    Final {
+        points: [i32; 2],
+        tossups: Option<u32>,
+        #[serde(default)]
+        protest: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "types", ts(optional, as = "Option<Vec<RoomProtest>>"))]
+        protests: Vec<RoomProtest>,
+        qbj: serde_json::Value,
+    },
     /// Something a newer Scorer sends. Stored, and otherwise ignored.
     #[serde(other)]
     Unknown,
+}
+
+/// A protest nobody has settled. The same fields as the engine's `Protest`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoomProtest {
+    pub question: u32,
+    /// Which of the game's two teams protested.
+    pub team: Option<u8>,
+    /// The kind of thing, such as "Tossup answer".
+    pub about: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -59,6 +92,10 @@ pub enum Op {
 pub enum FromScorer {
     Hello {
         v: u32,
+        /// The oldest Director this Scorer can work with. See [`fits`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "types", ts(optional))]
+        oldest: Option<u32>,
         device: String,
         name: String,
         room: u32,
@@ -77,7 +114,12 @@ pub enum FromScorer {
     Call { reason: String, #[serde(default)] packet: bool, game: Option<u32>, at: i64 },
     /// The room does not need the director any more.
     CallOff,
+    /// Somebody in the room has read the director's message sent `at` that time.
+    Seen { at: i64 },
     Ping,
+    /// Something a newer Scorer says. Ignored.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,7 +152,13 @@ pub enum FromDirector {
     },
     /// This room already has a device, so the director is being asked.
     Wait,
-    No { why: Refused },
+    /// `v` is Director's own version, so that the device can tell which of the two is out of date.
+    No {
+        why: Refused,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "types", ts(optional))]
+        v: Option<u32>,
+    },
     /// Everything up to `seq` is on Director's disk.
     Ack { log: String, seq: u64, hash: String },
     /// Director holds something different at `seq`. Continue in a new log; both are kept.
@@ -157,6 +205,21 @@ pub struct RoomState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "types", ts(optional))]
     pub call: Option<RoomCalling>,
+    /// What the director has told this room lately, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "types", ts(optional, as = "Option<Vec<RoomMessage>>"))]
+    pub messages: Vec<RoomMessage>,
+}
+
+/// Something the director told rooms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoomMessage {
+    /// When it was sent, in milliseconds since 1970. No two have the same.
+    pub at: i64,
+    pub text: String,
+    /// Somebody in this room has read it.
+    pub seen: bool,
 }
 
 /// A call for the director that has reached Director.
@@ -356,4 +419,59 @@ pub struct RoomTeam {
 pub fn entry_hash(previous: &str, log: &str, seq: u64, body: &str) -> String {
     let digest = Sha256::digest(format!("{previous}\n{log}\n{seq}\n{body}"));
     digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_meet_in_the_middle() {
+        assert!(fits(VERSION, Some(OLDEST)));
+        assert!(fits(VERSION, None));
+        // A newer Scorer that can still work with this Director, and one that cannot.
+        assert!(fits(VERSION + 5, Some(VERSION)));
+        assert!(!fits(VERSION + 5, Some(VERSION + 1)));
+        assert!(!fits(VERSION + 1, None));
+        assert!(!fits(OLDEST - 1, Some(OLDEST - 1)));
+    }
+
+    /// Word for word what the first version says. An installed Director goes on saying and hearing these, so if
+    /// this fails, the change needs a new version and not a new test.
+    #[test]
+    fn the_first_versions_messages_are_still_understood() {
+        let from_scorer = [
+            r#"{"t":"hello","v":1,"device":"abcdefgh","name":"iPad","room":3,"secret":"00","key":null,"logs":[{"log":"l","seq":1,"hash":"h"}]}"#,
+            r#"{"t":"push","log":"l","game":7,"entries":[{"seq":1,"hash":"h","body":"[]"}]}"#,
+            r#"{"t":"copy","game":7}"#,
+            r#"{"t":"hand","text":"x"}"#,
+            r#"{"t":"call","reason":"r","packet":true,"game":null,"at":5}"#,
+            r#"{"t":"call-off"}"#,
+            r#"{"t":"seen","at":5}"#,
+            r#"{"t":"ping"}"#,
+        ];
+        for text in from_scorer {
+            let m: FromScorer = serde_json::from_str(text).expect(text);
+            assert_ne!(m, FromScorer::Unknown, "{text}");
+        }
+        let op = r#"{"op":"final","points":[1,2],"tossups":20,"protest":true,"qbj":{}}"#;
+        assert!(matches!(serde_json::from_str(op), Ok(Op::Final { protest: true, .. })));
+        let from_director = [
+            r#"{"t":"wait"}"#,
+            r#"{"t":"no","why":"version"}"#,
+            r#"{"t":"ack","log":"l","seq":1,"hash":"h"}"#,
+            r#"{"t":"fork","log":"l","seq":1}"#,
+            r#"{"t":"copy","game":1,"entries":[]}"#,
+            r#"{"t":"pong"}"#,
+        ];
+        for text in from_director {
+            serde_json::from_str::<FromDirector>(text).expect(text);
+        }
+    }
+
+    #[test]
+    fn something_new_is_ignored_and_does_not_end_the_connection() {
+        let text = r#"{"t":"wave","from":"the future","how":[1,2]}"#;
+        assert_eq!(serde_json::from_str::<FromScorer>(text).unwrap(), FromScorer::Unknown);
+    }
 }

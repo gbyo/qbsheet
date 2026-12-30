@@ -142,8 +142,15 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             }
             t.held.retain(|h| h.game != game);
             t.results.remove(&game);
+            t.protests.remove(&game);
             t.placed.retain(|_, g| *g != game);
             t.again.insert(game);
+        }
+        Event::ProtestsSet { game, protests } => {
+            t.protests.remove(&game);
+            if !protests.is_empty() {
+                t.protests.insert(game, protests);
+            }
         }
         Event::ResultHeld { held } => {
             // A room's correction replaces its own score. Another device's score waits beside it.
@@ -223,6 +230,7 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             t.arranged = true;
             t.games.retain(|g| g.id != game);
             t.again.remove(&game);
+            t.protests.remove(&game);
         }
         Event::RoundChanged { game, round, room } => {
             t.arranged = true;
@@ -292,6 +300,7 @@ fn forget_play(t: &mut Tournament) {
     t.started.clear();
     t.results.clear();
     t.held.clear();
+    t.protests.clear();
     t.ties.clear();
     t.swaps.clear();
     t.arranged = false;

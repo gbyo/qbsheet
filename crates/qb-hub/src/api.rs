@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::body::Bytes;
@@ -19,6 +20,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::sync::{oneshot, Mutex, Notify};
 
 use crate::core::{Answer, Msg, Own, Watch};
+use crate::elsewhere::{self, FoundPlace};
 use crate::import::{ImportFile, Imported};
 use crate::live;
 use crate::rooms::Way;
@@ -114,6 +116,9 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/live/setup", post(set_up_live))
         .route("/send-to", post(send_to))
         .route("/calls", post(answer_call))
+        .route("/messages", post(tell))
+        .route("/messages/take-back", post(take_back))
+        .route("/places", get(places).post(keep_copies))
         .route("/templates", get(templates).post(keep_template))
         .route("/links", post(gave_links))
         // The largest file any known app writes is a whole tournament, at a few megabytes.
@@ -430,6 +435,59 @@ struct CallAnswer {
 
 async fn answer_call(State(hub): State<Arc<Hub>>, Json(CallAnswer { room, coming }): Json<CallAnswer>) -> Response {
     answer(hub.ask(|reply| Msg::AnswerCall { room, coming, reply }).await)
+}
+
+#[derive(Deserialize)]
+struct Tell {
+    text: String,
+    /// `None` for every room.
+    room: Option<u32>,
+}
+
+async fn tell(State(hub): State<Arc<Hub>>, Json(Tell { text, room }): Json<Tell>) -> Response {
+    answer(hub.ask(|reply| Msg::Tell { text, room, reply }).await)
+}
+
+#[derive(Deserialize)]
+struct Told {
+    /// When it was sent, which is what it is called.
+    at: i64,
+}
+
+async fn take_back(State(hub): State<Arc<Hub>>, Json(Told { at }): Json<Told>) -> Response {
+    answer(hub.ask(|reply| Msg::TakeBack { at, reply }).await)
+}
+
+/// A drive that does not answer must not hold up the window.
+async fn off_to_the_side<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    tokio::time::timeout(Duration::from_secs(10), tokio::task::spawn_blocking(work)).await.ok()?.ok()
+}
+
+async fn places(State(hub): State<Arc<Hub>>) -> Json<Vec<FoundPlace>> {
+    let chosen = elsewhere::read(&hub.dir);
+    Json(off_to_the_side(move || elsewhere::places(chosen.as_ref())).await.unwrap_or_default())
+}
+
+#[derive(Deserialize)]
+struct KeepCopies {
+    /// `None` to keep them only on this computer.
+    path: Option<String>,
+}
+
+async fn keep_copies(State(hub): State<Arc<Hub>>, Json(KeepCopies { path }): Json<KeepCopies>) -> Response {
+    let dir = hub.dir.clone();
+    let place = match path {
+        Some(path) => match off_to_the_side(move || elsewhere::check(&path, &dir)).await {
+            Some(Ok(place)) => Some(place),
+            Some(Err(why)) => return answer(Err(Refusal::new(why))),
+            None => return answer(Err(Refusal::new("That place did not answer. Check that it is connected."))),
+        },
+        None => None,
+    };
+    if let Err(why) = elsewhere::keep(&hub.dir, place.as_ref()) {
+        return answer(Err(Refusal::new(why)));
+    }
+    answer(hub.ask(|reply| Msg::Elsewhere { place, reply }).await)
 }
 
 async fn templates(State(hub): State<Arc<Hub>>) -> Json<Vec<Template>> {

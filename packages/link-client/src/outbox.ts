@@ -36,6 +36,8 @@ export interface Membership {
   call?: Call;
   /** When a call this room has taken back was made, until Director no longer has it. */
   calledOff?: number;
+  /** When the director's messages read here were sent, until Director knows they were read. */
+  read?: number[];
   joined: number;
 }
 

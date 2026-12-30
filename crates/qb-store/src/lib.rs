@@ -122,7 +122,11 @@ impl Store {
         let rows = q.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
         rows.map(|row| {
             let (seq, body) = row?;
-            serde_json::from_str(&body).map_err(|e| StoreError::Damaged(format!("change {seq}: {e}")))
+            serde_json::from_str(&body).map_err(|e| match serde_json::from_str::<serde_json::Value>(&body) {
+                // Whole, but about something this version has never heard of.
+                Ok(_) => StoreError::TooNew,
+                Err(_) => StoreError::Damaged(format!("change {seq}: {e}")),
+            })
         })
         .collect()
     }
@@ -284,6 +288,19 @@ mod tests {
         let path = dir.path().join("notes.qbst");
         std::fs::write(&path, "this is not a database, it is a text file that got renamed".repeat(20)).unwrap();
         assert!(matches!(Store::open(&path), Err(StoreError::NotATournament)));
+    }
+
+    #[test]
+    fn a_change_this_version_does_not_know_is_newer_and_not_damage() {
+        let s = Store::in_memory().unwrap();
+        let add = |seq: i64, body: &str| {
+            s.db.execute("INSERT INTO events (seq, at, actor, command, body) VALUES (?1, 0, 'director', NULL, ?2)", params![seq, body]).unwrap()
+        };
+        add(1, r#"{"seq":1,"at":0,"actor":"director","label":"Wave","events":[{"event":"waved","hands":2}],"undoes":null}"#);
+        assert!(matches!(s.history(), Err(StoreError::TooNew)));
+        s.db.execute("DELETE FROM events", []).unwrap();
+        add(1, r#"{"seq":1,"at":0,"#);
+        assert!(matches!(s.history(), Err(StoreError::Damaged(_))));
     }
 
     #[test]

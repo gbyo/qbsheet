@@ -1,6 +1,14 @@
 import 'fake-indexeddb/auto';
 import { createHash } from 'node:crypto';
-import type { FromDirector, FromScorer, Left, Op, RoomCopy, RoomState } from '@qbsheet/hub-types';
+import type {
+  FromDirector,
+  FromScorer,
+  Left,
+  Op,
+  RoomCopy,
+  RoomMessage,
+  RoomState,
+} from '@qbsheet/hub-types';
 import { describe, expect, it, vi } from 'vitest';
 import { entryHash, Outbox, RoomLink, sha256, type Card, type Pipe, type WhileAway } from '../src';
 
@@ -48,7 +56,12 @@ class FakeDirector {
   /** Whether this Director takes calls, and the one it has from this room. */
   takesCalls = false;
   calling: RoomState['call'];
-  private seen = () => (this.takesCalls ? { ...room, calls: true, call: this.calling } : room);
+  /** What it has told the room, and whether it is too old or too new for the page. */
+  messages: RoomMessage[] | undefined;
+  version: number | null = null;
+  hellos: FromScorer[] = [];
+  private seen = () => ({ ...this.base(), ...(this.messages ? { messages: this.messages } : {}) });
+  private base = () => (this.takesCalls ? { ...room, calls: true, call: this.calling } : room);
   open = async (): Promise<Pipe> => {
     await wait(0);
     if (!this.up) throw new Error('down');
@@ -81,6 +94,12 @@ class FakeDirector {
       const all = [...this.logs.values()].sort((a, b) => b.length - a.length);
       say({ t: 'copy', game: m.game, entries: (all[0] ?? []).map((e) => e.body) });
     }
+    if (m.t === 'seen') {
+      this.messages = this.messages?.map((x) => (x.at === m.at ? { ...x, seen: true } : x));
+      say({ t: 'room', room: this.seen(), at: 11 });
+    }
+    if (m.t === 'hello') this.hellos.push(m);
+    if (m.t === 'hello' && this.version !== null) return say({ t: 'no', why: 'version', v: this.version });
     if (m.t === 'hello') {
       const logs = m.logs.map((h) => this.head(h.log));
       say({
@@ -215,6 +234,66 @@ describe('RoomLink', () => {
     for (let i = 0; i < 400 && lengths().length < 2; i++) await wait(5);
     await settle(link);
     expect(lengths()).toEqual([2, 1]);
+    link.close();
+  });
+
+  it('says which side is out of date, and gets in once the director has updated', async () => {
+    const director = new FakeDirector();
+    director.version = 0;
+    const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    const status = () => link.getState().status;
+    await link.join(card);
+    await vi.waitFor(() => expect(status()).toBe('director-old'));
+    expect(director.hellos[0]).toMatchObject({ v: 1, oldest: 1 });
+    // What is scored meanwhile is kept, and the screen does not flicker while it asks again.
+    await link.record(7, op(1));
+    const said = new Set<string>();
+    link.subscribe(() => said.add(status()));
+    link.takeOver();
+    await vi.waitFor(() => expect(director.hellos).toHaveLength(2));
+    await wait(20);
+    expect([...said].filter((s) => s !== 'director-old')).toEqual([]);
+    director.version = null;
+    link.takeOver();
+    await settle(link);
+    expect(link.getState()).toMatchObject({ status: 'connected', unsent: 0 });
+
+    // A page that is older than Director has to be reloaded, so asking again is no use.
+    director.version = 9;
+    director.pipes.at(-1)?.onClose();
+    await vi.waitFor(() => expect(status()).toBe('version'), { timeout: 5000 });
+    link.close();
+  });
+
+  it('tells Director what was read here, even if it was read with no connection', async () => {
+    const director = new FakeDirector();
+    director.messages = [
+      { at: 1, text: 'Lunch is at 12:30.', seen: false },
+      { at: 2, text: 'Skip tossup 14.', seen: false },
+    ];
+    const name = fresh();
+    let link = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+    const unread = () =>
+      link
+        .getState()
+        .room?.messages?.filter((m) => !m.seen)
+        .map((m) => m.at);
+    await link.join(card);
+    await settle(link);
+    expect(unread()).toEqual([1, 2]);
+    await link.read(1);
+    expect(unread()).toEqual([2]);
+    await vi.waitFor(() => expect(director.messages?.map((m) => m.seen)).toEqual([true, false]));
+    director.up = false;
+    director.pipes.at(-1)?.onClose();
+    await link.read(2);
+    link.close();
+    director.up = true;
+    link = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+    expect(unread(), 'a reload does not bring it back').toEqual([]);
+    await settle(link);
+    expect(unread()).toEqual([]);
+    await vi.waitFor(() => expect(director.messages?.every((m) => m.seen)).toBe(true));
     link.close();
   });
 

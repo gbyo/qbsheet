@@ -153,8 +153,12 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             ok(Event::BreakSet { after_round: *after_round, name, minutes: (*minutes).min(600) })
         }
         Command::StartRound { round } => start_round(t, *round),
-        Command::EnterResult { game, points, outcome, sheet, force } => {
-            enter_result(t, *game, *points, *outcome, sheet.as_ref(), *force)
+        Command::EnterResult { game, points, outcome, sheet, settles, force } => {
+            let mut events = enter_result(t, *game, *points, *outcome, sheet.as_ref(), *force)?;
+            if *settles && t.protests.contains_key(game) {
+                events.push(Event::ProtestsSet { game: *game, protests: vec![] });
+            }
+            Ok(events)
         }
         Command::ClearResult { game, force } => {
             let g = find(t, *game)?;
@@ -167,7 +171,7 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             let begun = Begun { teams: *teams, rules: rules.clone() };
             Ok(if t.begun.get(game) == Some(&begun) { vec![] } else { vec![Event::GameBegun { game: *game, begun }] })
         }
-        Command::RecordFinal { game, log, teams, points, tossups, protest, qbj } => {
+        Command::RecordFinal { game, log, teams, points, tossups, protest, protests, qbj } => {
             let result = GameResult {
                 points: *points,
                 outcome: Outcome::Played,
@@ -175,25 +179,37 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
                 tossups: *tossups,
                 qbj: qbj.clone(),
             };
-            record_final(t, *game, log, *teams, forfeited(result), *protest)
+            record_final(t, *game, log, *teams, forfeited(result), open_protests(*protest, protests))
         }
-        Command::RecordImport { game, log, points, tossups, protest, qbj, why } => {
+        Command::RecordImport { game, log, points, tossups, protest, protests, qbj, why } => {
             let source = Source::Room { log: log.clone() };
             let result =
                 GameResult { points: *points, outcome: Outcome::Played, source, tossups: *tossups, qbj: qbj.clone() };
-            record_import(t, *game, forfeited(result), *protest, *why)
+            record_import(t, *game, forfeited(result), open_protests(*protest, protests), *why)
         }
-        Command::SettleHeld { game, take } => {
+        Command::SettleHeld { game, take, settled } => {
             let mut waiting = t.held.iter().filter(|h| h.game == *game).peekable();
             if waiting.peek().is_none() {
                 return no("That result has already been dealt with.");
             }
             let Some(log) = take else { return ok(Event::HeldDropped { game: *game }) };
             match waiting.find(|h| h.result.source == Source::Room { log: log.clone() }) {
-                Some(h) => Ok(vec![Event::ResultSet { game: *game, result: h.result.clone() }, Event::HeldDropped { game: *game }]),
+                Some(h) => {
+                    let mut events = vec![Event::ResultSet { game: *game, result: h.result.clone() }, Event::HeldDropped { game: *game }];
+                    if *settled {
+                        events.extend(protests_now(t, *game, vec![]));
+                    } else {
+                        events.extend(protests_after(t, *game, &h.result.source, open_protests(h.protest, &h.protests)));
+                    }
+                    Ok(events)
+                }
                 None => no("That score has changed. Look again."),
             }
         }
+        Command::SettleProtest { game } => match protests_now(t, *game, vec![]) {
+            Some(settled) => ok(settled),
+            None => no("That protest has already been settled."),
+        },
         Command::RefuseHeld { game, log } => {
             let source = Source::Room { log: log.clone() };
             if !t.held.iter().any(|h| h.game == *game && h.result.source == source) {
@@ -211,7 +227,11 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
                 Some((g, flip)) if g.id == *game => {
                     let result = if flip { stray.result.clone().flipped() } else { stray.result.clone() };
                     let result = t.sides(g).map_or_else(|| result.clone(), |s| t.with_right_names(s, result.clone()));
-                    Ok(vec![Event::ResultSet { game: *game, result }, dropped])
+                    let open = open_protests(stray.protest, &stray.protests);
+                    let open = if flip { flip_protests(open) } else { open };
+                    let mut events = vec![Event::ResultSet { game: *game, result }, dropped];
+                    events.extend(protests_now(t, *game, open));
+                    Ok(events)
                 }
                 _ => no("That game already has a score."),
             }
@@ -829,7 +849,7 @@ fn real(points: [i32; 2]) -> bool {
 }
 
 /// A file says a game is over, but nobody vouches for it. Always ask, unless it says nothing new.
-fn record_import(t: &Tournament, game: GameId, result: GameResult, protest: bool, why: HoldReason) -> Decision {
+fn record_import(t: &Tournament, game: GameId, result: GameResult, open: Vec<Protest>, why: HoldReason) -> Decision {
     let g = find(t, game)?;
     if t.sides(g).is_none() {
         return no("This game does not have its teams yet.");
@@ -844,7 +864,20 @@ fn record_import(t: &Tournament, game: GameId, result: GameResult, protest: bool
     if !known.into_iter().all(says_more) {
         return Ok(vec![]);
     }
-    ok(Event::ResultHeld { held: Held { game, reason: why, result, protest } })
+    ok(Event::ResultHeld { held: Held { game, reason: why, result, protest: !open.is_empty(), protests: open } })
+}
+
+/// Make these the protests open in a counted game, if that changes anything.
+fn protests_now(t: &Tournament, game: GameId, open: Vec<Protest>) -> Option<Event> {
+    let same = t.protests.get(&game).map_or(open.is_empty(), |now| *now == open);
+    (!same).then_some(Event::ProtestsSet { game, protests: open })
+}
+
+/// The protests in a game once this score counts. A score from somewhere else that mentions no protest does not
+/// settle one that is already open.
+fn protests_after(t: &Tournament, game: GameId, from: &Source, open: Vec<Protest>) -> Option<Event> {
+    let other = t.results.get(&game).is_some_and(|r| r.source != *from);
+    if open.is_empty() && other { None } else { protests_now(t, game, open) }
 }
 
 /// A scoresheet can say a team forfeited, whatever the points had reached.
@@ -891,22 +924,29 @@ fn record_final(
     log: &str,
     teams: Option<[TeamId; 2]>,
     result: GameResult,
-    protest: bool,
+    open: Vec<Protest>,
 ) -> Decision {
     let Some((g, flip)) = place_of(t, game, log, teams) else {
-        let stray = Stray { log: log.into(), teams, names: names_of(t, teams, &result), protest, result };
+        let stray = Stray { log: log.into(), teams, names: names_of(t, teams, &result), protest: !open.is_empty(), protests: open, result };
         return Ok(if t.strays.contains(&stray) { vec![] } else { vec![Event::ResultStray { stray }] });
     };
     let game = g.id;
     let result = if flip { result.flipped() } else { result };
+    let open = if flip { flip_protests(open) } else { open };
     let result = t.sides(g).map_or_else(|| result.clone(), |s| t.with_right_names(s, result.clone()));
-    let hold = |reason| ok(Event::ResultHeld { held: Held { game, reason, result: result.clone(), protest } });
+    let hold = |reason| {
+        ok(Event::ResultHeld { held: Held { game, reason, result: result.clone(), protest: !open.is_empty(), protests: open.clone() } })
+    };
     // What this scoresheet sent before, if a person still has to look at it.
     let waiting = t.held.iter().find(|h| h.game == game && h.result.source == result.source);
     let withdraw = || Ok(waiting.map(|_| Event::HeldWithdrawn { game, log: log.into() }).into_iter().collect());
     if let Some(old) = t.results.get(&game) {
         if *old == result {
-            return withdraw();
+            let changed = protests_after(t, game, &result.source, open);
+            return withdraw().map(|mut events: Vec<Event>| {
+                events.extend(changed);
+                events
+            });
         }
         let agrees = old.agrees_with(&result);
         let correction = old.source == result.source;
@@ -932,13 +972,16 @@ fn record_final(
         let repeats = waiting.is_none() && rivals.any(|h| h.result.agrees_with(&result));
         return if repeats { Ok(vec![]) } else { hold(HoldReason::Conflict) };
     }
-    if protest {
+    // The director already said to count this scoresheet while its protest is open.
+    let counting = t.protests.contains_key(&game) && t.results.get(&game).is_some_and(|r| r.source == result.source);
+    if !open.is_empty() && !counting {
         return hold(HoldReason::Protest);
     }
     if result.winner().is_none() {
         return hold(HoldReason::Tied);
     }
-    ok(Event::ResultSet { game, result })
+    let changed = protests_after(t, game, &result.source, open);
+    Ok([Event::ResultSet { game, result }].into_iter().chain(changed).collect())
 }
 
 fn confirm_brackets(t: &Tournament, stage: StageId, groups: &[Vec<TeamId>]) -> Decision {

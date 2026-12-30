@@ -4,12 +4,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use qb_engine::history::{Actor, Recorded};
 use qb_engine::view::{self, Live, LiveCall, LiveDevice, LiveGame};
 use qb_engine::{Command, History, HoldReason, Refusal, RoomId};
 use qb_link::join::Card;
-use qb_link::proto::{FromDirector, FromScorer, Head, Left, Op, Refused, RoomRules, RoomState, SendTo, WireEntry, VERSION};
+use qb_link::proto::{fits, FromDirector, FromScorer, Head, Left, Op, Refused, RoomRules, RoomState, SendTo, WireEntry, VERSION};
 use qb_link::room_link::{self, RoomCopy};
 use qb_link::routes::mailbox::{MailboxStatus, Place, Slot, Slots};
 use qb_link::routes::{Conn, Incoming};
@@ -22,15 +23,22 @@ use tokio::sync::{oneshot, watch};
 
 use crate::asks::{Asks, Codes, LetIn};
 use crate::awake::Awake;
+use crate::elsewhere::{self, Copied, Copier, Job, SecondPlace};
 use crate::import::{ImportFile, Imported};
 use crate::links::Links;
 use crate::live::{self, Feed, LiveStatus, LiveView};
+use crate::messages::{self, Messages};
 use crate::rooms::{self, OwnMailbox, RoomCard, RoomCopyLink, RoomDevice, RoomsView, Way, Ways};
 use crate::web::host;
 use crate::{now, random};
 
 /// While anything is changing, the latest copy is never older than this.
 const BACK_UP_MS: i64 = 60_000;
+/// The second place gets each round as it finishes, and otherwise this often. An online folder has to upload
+/// the whole file each time.
+const ELSEWHERE_MS: i64 = 5 * 60_000;
+/// How long to say that a room could not connect, if it never does.
+const MISFIT_MS: i64 = 15 * 60_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -95,6 +103,12 @@ pub enum Msg {
     Import { file: ImportFile, reply: oneshot::Sender<Vec<Imported>> },
     /// The director answered a room's call: on the way, or dealt with.
     AnswerCall { room: RoomId, coming: bool, reply: oneshot::Sender<Answer> },
+    /// Tell one room something, or every room.
+    Tell { text: String, room: Option<RoomId>, reply: oneshot::Sender<Answer> },
+    TakeBack { at: i64, reply: oneshot::Sender<Answer> },
+    /// Also keep copies there, or stop.
+    Elsewhere { place: Option<elsewhere::Place>, reply: oneshot::Sender<Answer> },
+    Copied(Copied),
     /// Where rooms should send files when they cannot connect.
     SendTo { to: SendTo, reply: oneshot::Sender<Answer> },
     /// The whole tournament as one file, to keep somewhere else.
@@ -168,6 +182,19 @@ struct Page {
     status: LiveStatus,
 }
 
+/// The second place for copies. See [`crate::elsewhere`].
+struct Second {
+    copier: Copier,
+    /// The tournament's folder there.
+    folder: String,
+    place: Option<elsewhere::Place>,
+    /// Something here is newer than the copy there.
+    due: bool,
+    tried_at: i64,
+    copied_at: Option<i64>,
+    trouble: Option<String>,
+}
+
 /// What became of entries a device offered.
 #[derive(Clone, Copy)]
 pub(crate) enum By {
@@ -218,6 +245,11 @@ pub struct Core {
     asks: Asks,
     /// Rooms that asked for the director. Kept in the file, because the rooms do not ask again.
     calls: Vec<LiveCall>,
+    messages: Messages,
+    second: Option<Second>,
+    /// Rooms whose Scorer cannot work with this Director, when they last tried, and whether Director is the
+    /// one that is out of date.
+    misfits: BTreeMap<RoomId, (i64, bool)>,
     /// Devices waiting to be let in that left scores in the mailbox. They may be switched off.
     left_behind: HashSet<String>,
     awake: Awake,
@@ -265,6 +297,7 @@ impl Core {
         let codes = store.fact("codes")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let links = store.fact("links")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let calls = store.fact("calls")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let messages = store.fact("messages")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let devices = store.devices()?;
         let mut core = Core {
             store,
@@ -292,6 +325,9 @@ impl Core {
             links,
             asks: Asks::default(),
             calls,
+            messages,
+            second: None,
+            misfits: BTreeMap::new(),
             left_behind: HashSet::new(),
             awake: Awake::default(),
             connected: Arc::default(),
@@ -342,6 +378,15 @@ impl Core {
         Ok(self)
     }
 
+    /// Be able to keep copies in a second place, and start now if the director has chosen one.
+    pub fn with_second(mut self, copier: Copier, folder: String, place: Option<elsewhere::Place>) -> Core {
+        // What is there may be from before this computer last changed anything.
+        let due = place.is_some();
+        self.changed |= due;
+        self.second = Some(Second { copier, folder, place, due, tried_at: 0, copied_at: None, trouble: None });
+        self
+    }
+
     pub fn run(mut self, mut inbox: UnboundedReceiver<Msg>) {
         while let Some(first) = inbox.blocking_recv() {
             // Handle everything that is waiting before redrawing, so a burst costs one update.
@@ -350,7 +395,12 @@ impl Core {
             while let Some(msg) = next {
                 if matches!(msg, Msg::Stop) {
                     self.tried_at = 0;
-                    return self.back_up();
+                    self.back_up();
+                    self.copy_elsewhere(true);
+                    if let Some(s) = self.second.take() {
+                        s.copier.finish(Duration::from_secs(5));
+                    }
+                    return;
                 }
                 self.handle(msg);
                 handled += 1;
@@ -363,6 +413,7 @@ impl Core {
             self.feed_live();
             self.tell_watchers();
             self.back_up();
+            self.copy_elsewhere(false);
         }
     }
 
@@ -472,6 +523,34 @@ impl Core {
                 }
                 let _ = reply.send(self.keep_calls(calls));
             }
+            Msg::Tell { text, room, reply } => {
+                let _ = reply.send(self.tell(&text, room));
+            }
+            Msg::TakeBack { at, reply } => {
+                let mut left = self.messages.clone();
+                let _ = reply.send(if left.take_back(at) { self.keep_messages(left) } else { Ok(()) });
+            }
+            Msg::Elsewhere { place, reply } => {
+                let _ = reply.send(match &mut self.second {
+                    Some(s) => {
+                        (s.due, s.tried_at, s.copied_at, s.trouble) = (place.is_some(), 0, None, None);
+                        s.place = place;
+                        // Make a fresh copy to send there, rather than wait for the next change.
+                        (self.changed, self.tried_at) = (true, 0);
+                        Ok(())
+                    }
+                    None => Err(Refusal::new("Director could not start making copies. Close it and open it again.")),
+                });
+            }
+            Msg::Copied(Copied { to, at, result }) => {
+                // The director may have chosen somewhere else since.
+                if let Some(s) = self.second.as_mut().filter(|s| s.place.as_ref() == Some(&to)) {
+                    match result {
+                        Ok(()) => (s.copied_at, s.trouble) = (s.copied_at.max(Some(at)), None),
+                        Err(why) => (s.due, s.trouble) = (true, Some(why)),
+                    }
+                }
+            }
             Msg::SendTo { to, reply } => {
                 let saved = self.store.set_fact("send-to", &serde_json::to_vec(&to).unwrap_or_default());
                 if saved.is_ok() {
@@ -564,7 +643,7 @@ impl Core {
                 self.welcome(c, vec![]);
             } else if let Some(t) = self.talking.get_mut(&c) {
                 (t.device, t.allowed) = (None, false);
-                say(&t.conn, &FromDirector::No { why: Refused::NotAllowed });
+                say(&t.conn, &FromDirector::No { why: Refused::NotAllowed, v: None });
             }
         }
         Ok(())
@@ -644,9 +723,15 @@ impl Core {
         }
         match serde_json::from_str(text) {
             Ok(FromScorer::Ping) => say(&t.conn, &FromDirector::Pong),
-            Ok(FromScorer::Hello { v, device, name, room, secret, key, logs }) => {
-                if v != VERSION {
-                    return say(&t.conn, &FromDirector::No { why: Refused::Version });
+            Ok(FromScorer::Hello { v, oldest, device, name, room, secret, key, logs }) => {
+                if !fits(v, oldest) {
+                    say(&t.conn, &FromDirector::No { why: Refused::Version, v: Some(VERSION) });
+                    // Only a device that belongs here is worth telling the director about.
+                    let ours = self.devices.iter().any(|d| d.id == device && key.as_deref() == Some(&d.key));
+                    if ours || self.has_card(room, secret.as_deref()) {
+                        self.misfits.insert(room, (now(), v > VERSION));
+                    }
+                    return;
                 }
                 self.hello(id, device, name, room, secret, key, logs);
             }
@@ -691,8 +776,38 @@ impl Core {
                 let calls = self.calls.iter().filter(|c| c.room != room).cloned().collect();
                 let _ = self.keep_calls(calls);
             }
+            Ok(FromScorer::Seen { at }) => {
+                let Some(room) = self.caller(id) else { return };
+                let mut read = self.messages.clone();
+                if read.seen(at, room) {
+                    let _ = self.keep_messages(read);
+                }
+            }
+            Ok(FromScorer::Unknown) => {}
             Err(_) => t.conn.close(),
         }
+    }
+
+    /// Whether this is what one of a room's two cards says.
+    fn has_card(&self, room: RoomId, secret: Option<&str>) -> bool {
+        self.history.state().room(room).is_some()
+            && ["card", "typed"].iter().any(|kind| secret == Some(&qb_link::join::hex(&self.room_secret(room, kind))))
+    }
+
+    fn tell(&mut self, text: &str, room: Option<RoomId>) -> Answer {
+        let text = messages::tidy(text).map_err(Refusal::new)?;
+        if room.is_some_and(|r| self.history.state().room(r).is_none()) {
+            return Err(Refusal::new("That room is gone."));
+        }
+        let mut all = self.messages.clone();
+        all.send(&text, room, now());
+        self.keep_messages(all)
+    }
+    fn keep_messages(&mut self, messages: Messages) -> Answer {
+        self.store.set_fact("messages", &serde_json::to_vec(&messages).unwrap_or_default()).map_err(broken)?;
+        self.messages = messages;
+        self.changed = true;
+        Ok(())
     }
 
     /// The room a device that was let in is in.
@@ -743,7 +858,7 @@ impl Core {
             _ => None,
         };
         let Some(t) = self.talking.get_mut(&id) else { return };
-        let Some(entry) = entry else { return say(&t.conn, &FromDirector::No { why: Refused::NotAllowed }) };
+        let Some(entry) = entry else { return say(&t.conn, &FromDirector::No { why: Refused::NotAllowed, v: None }) };
         if self.store.save_device(&entry).is_err() {
             return t.conn.close();
         }
@@ -760,6 +875,7 @@ impl Core {
             }
         }
         let allowed = entry.allowed;
+        self.misfits.remove(&entry.room);
         self.devices.retain(|d| d.id != entry.id);
         self.devices.push(entry);
         if allowed {
@@ -871,15 +987,16 @@ impl Core {
                             _ => continue,
                         }
                     }
-                    Op::Final { points, tossups, protest, qbj } => {
+                    Op::Final { points, tossups, protest, protests, qbj } => {
+                        let protests = rooms::engine_protests(protests);
                         let (game, log, qbj) = (log.game, log.id.clone(), Some(qbj));
                         let state = self.history.state();
                         let same_teams = state.game(game).and_then(|g| state.sides(g)).is_some_and(|s| teams.is_none_or(|t| t == s));
                         // A game off the schedule already waits for the director, as an extra score.
                         if outside && same_teams {
-                            Command::RecordImport { game, log, points, tossups, protest, qbj, why: HoldReason::OtherRoom }
+                            Command::RecordImport { game, log, points, tossups, protest, protests, qbj, why: HoldReason::OtherRoom }
                         } else {
-                            Command::RecordFinal { game, log, teams, points, tossups, protest, qbj }
+                            Command::RecordFinal { game, log, teams, points, tossups, protest, protests, qbj }
                         }
                     }
                     _ => continue,
@@ -941,8 +1058,36 @@ impl Core {
                 })
                 .chain(self.asks.devices())
                 .collect(),
-            notices: self.notices.iter().cloned().chain(self.old_links()).chain(self.awake.trouble()).collect(),
+            messages: self.messages.fresh(now()),
+            notices: (self.notices.iter().cloned())
+                .chain(self.misfit(true))
+                .chain(self.misfit(false))
+                .chain(self.old_links())
+                .chain(self.awake.trouble())
+                .chain(self.second_trouble())
+                .collect(),
         }
+    }
+
+    /// Rooms that were turned away because one of the two programs is out of date.
+    fn misfit(&self, director_is_old: bool) -> Option<String> {
+        let lately = |(at, old): &(i64, bool)| *old == director_is_old && now() - at < MISFIT_MS;
+        let state = self.history.state();
+        let rooms: Vec<&str> =
+            self.misfits.iter().filter(|(_, m)| lately(m)).filter_map(|(r, _)| state.room(*r)).map(|r| r.name.as_str()).collect();
+        let (last, rest) = rooms.split_last()?;
+        let (who, are) = if rest.is_empty() { (last.to_string(), "is") } else { (format!("{} and {last}", rest.join(", ")), "are") };
+        Some(if director_is_old {
+            format!("{who} cannot connect, because this Director is out of date. Install the newest version, then open this tournament again. Until then, use Scan a result after each game.")
+        } else {
+            format!("{who} {are} using an old version of QBSheet and cannot connect. Reload the page there.")
+        })
+    }
+
+    /// Before the first round a missing stick can wait. The line at the bottom of Run says it either way.
+    fn second_trouble(&self) -> Option<String> {
+        let trouble = self.second.as_ref().filter(|s| s.place.is_some())?.trouble.clone()?;
+        (!self.history.state().started.is_empty()).then_some(trouble)
     }
 
     /// Rooms that only have an old link to go by. One with a device connected hears about changes itself.
@@ -1102,6 +1247,9 @@ impl Core {
         let live = self.live();
         let undo = self.history.undoable().map(|r| r.label.clone());
         let copied = (self.copied_at > 0).then_some(self.copied_at);
+        let second = self.second.as_ref().and_then(|s| {
+            Some(SecondPlace { name: s.place.as_ref()?.name.clone(), at: s.copied_at, trouble: s.trouble.clone() })
+        });
         let t = self.history.state();
         let mut made: Vec<(Watch, String)> = vec![];
         for w in self.watching.values() {
@@ -1115,7 +1263,7 @@ impl Core {
                 Screen::Reports => serde_json::to_value(view::reports(t)),
                 Screen::Rooms => serde_json::to_value(self.rooms_view(&live)),
             };
-            let frame = serde_json::json!({ "screen": w.watch.screen, "undo": undo, "copied": copied, "view": view.unwrap_or_default() });
+            let frame = serde_json::json!({ "screen": w.watch.screen, "undo": undo, "copied": copied, "second": second, "view": view.unwrap_or_default() });
             made.push((w.watch.clone(), frame.to_string()));
         }
         for w in self.watching.values_mut() {
@@ -1192,13 +1340,39 @@ impl Core {
         let done: Vec<u32> = finished_rounds(&self.history).difference(&self.backed_up).copied().collect();
         for round in done {
             self.backed_up.insert(round);
-            self.keep(&dir, &format!("After round {round}.qbst"));
+            let name = format!("After round {round}.qbst");
+            if self.keep(&dir, &name) {
+                self.send_elsewhere(dir.join(name), now());
+            }
         }
         if self.changed && now() - self.tried_at >= BACK_UP_MS {
             self.tried_at = now();
             if self.keep(&dir, "Latest.qbst") {
                 (self.changed, self.copied_at) = (false, self.tried_at);
+                if let Some(s) = &mut self.second {
+                    s.due = true;
+                }
             }
+        }
+    }
+
+    /// Send the latest copy to the second place when it is due. After trouble it is tried again each minute.
+    fn copy_elsewhere(&mut self, closing: bool) {
+        let Some(dir) = self.backups.clone() else { return };
+        let Some(s) = &mut self.second else { return };
+        let wait = if s.trouble.is_some() { BACK_UP_MS } else { ELSEWHERE_MS };
+        if self.copied_at == 0 || !s.due || !closing && now() - s.tried_at < wait {
+            return;
+        }
+        (s.due, s.tried_at) = (false, now());
+        let at = self.copied_at;
+        self.send_elsewhere(dir.join("Latest.qbst"), at);
+    }
+
+    fn send_elsewhere(&self, from: PathBuf, at: i64) {
+        let Some(s) = &self.second else { return };
+        if let Some(to) = s.place.clone() {
+            s.copier.copy(Job { from, to, folder: s.folder.clone(), at });
         }
     }
 
