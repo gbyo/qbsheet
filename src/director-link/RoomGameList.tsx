@@ -17,8 +17,9 @@ export interface GameRow {
   actions: { label: string; icon: ControlIconName; primary?: boolean; onPress: () => void }[];
 }
 
+/** A score stays on the same line as the end of its team's name. */
 const words = ({ teams: [a, b], points }: GameRow) =>
-  points ? `${a} ${points[0]}, ${b} ${points[1]}` : `${a} and ${b}`;
+  points ? `${a}\u00a0${points[0]}, ${b}\u00a0${points[1]}` : `${a} and ${b}`;
 
 export default function RoomGameList(props: {
   title: string;
