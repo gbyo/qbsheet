@@ -456,7 +456,7 @@ describe('a manual game is an ordinary game', () => {
 
     expect(await screen.findByText('Unfinished game')).toBeInTheDocument();
     expect(screen.getByText('Ninety Six vs Greenwood')).toBeInTheDocument();
-    expect(screen.getByText('Q1')).toBeInTheDocument();
+    expect(screen.getByText('After tossup 1')).toBeInTheDocument();
 
     await press('Resume');
     await waitFor(() => expect(screen.getByLabelText('Ninety Six score')).toHaveTextContent('30'));
@@ -620,7 +620,7 @@ describe('the QBJ a practice produces', () => {
     await bonus('20');
 
     await pressControl('Save a copy…');
-    await pressControl('Download current QBJ');
+    await pressControl('Download for another app (QBJ)');
 
     const document = JSON.parse(downloads.files[0].contents);
     expect(document.version).toBe('2.1.1');

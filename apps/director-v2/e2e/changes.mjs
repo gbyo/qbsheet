@@ -30,7 +30,7 @@ const setTossups = async (n) => {
 const connect = async (page, link) => {
   await page.goto('about:blank');
   await page.goto(link);
-  await page.getByText('Connected to Director').waitFor({ timeout: 40_000 });
+  await page.getByText('Connected', { exact: true }).waitFor({ timeout: 40_000 });
 };
 
 let failed = false;

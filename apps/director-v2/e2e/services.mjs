@@ -37,7 +37,7 @@ const proxy = createServer((request, response) => {
 const service = (name) => director.locator(`[data-service=${name}]`);
 const status = (name, value, timeout = 40_000) =>
   director.locator(`[data-service=${name}][data-status=${value}]`).waitFor({ timeout });
-const connected = (page) => page.getByText('Connected to Director').waitFor({ timeout: 40_000 });
+const connected = (page) => page.getByText('Connected', { exact: true }).waitFor({ timeout: 40_000 });
 async function toRooms() {
   await director
     .getByRole('button', { name: 'Setup' })

@@ -15,6 +15,7 @@ import {
   setTextSize,
   textSizeLabels,
 } from './displayPreference';
+import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
 import useDisplayPreferences from './useDisplayPreferences';
 import { buildLabel } from '../pwa/BuildVersion';
 import NativeDialog from './NativeDialog';
@@ -105,12 +106,13 @@ function recoverySummary(
  * both the label and the answer without a live region or a title attribute.
  */
 function SettingsNavigationRow(props: {
+  icon: ControlIconName;
   label: string;
   value?: string;
   autofocus?: boolean;
   onClick: () => void;
 }) {
-  const { label, value, autofocus = false, onClick } = props;
+  const { icon, label, value, autofocus = false, onClick } = props;
   return (
     <button
       type="button"
@@ -118,6 +120,7 @@ function SettingsNavigationRow(props: {
       {...(autofocus ? { 'data-dialog-autofocus': true, 'data-settings-view-autofocus': true } : {})}
       onClick={onClick}
     >
+      <ControlIcon name={icon} />
       <span className="settings-navigation-label">{label}</span>
       {value !== undefined && <span className="settings-navigation-value">{value}</span>}
       <span className="settings-navigation-chevron" aria-hidden="true">
@@ -333,12 +336,14 @@ export default function SettingsDialog(props: {
 
             <SettingsSection id="settings-general-heading" title="General">
               <SettingsNavigationRow
+                icon="pencil"
                 label="Your name"
                 value={operatorName.trim() === '' ? 'Not set' : operatorName}
                 autofocus
                 onClick={openScorekeeper}
               />
               <SettingsNavigationRow
+                icon="display"
                 label="Appearance"
                 value={`${appearanceLabels[appearance]} · ${textSizeLabels[textSize]}`}
                 onClick={() => setView('appearance')}
@@ -349,6 +354,7 @@ export default function SettingsDialog(props: {
               {/* Not a navigation row: it holds a switch, and a button that contains a control is a
                   target that does two different things depending on where it was pressed. */}
               <div className="settings-row">
+                <ControlIcon name="keyboard" />
                 <div>
                   <span className="settings-row-label">Keyboard scoring</span>
                   <span className="settings-row-detail">Score with keys instead of tapping</span>
@@ -365,13 +371,18 @@ export default function SettingsDialog(props: {
                 </label>
               </div>
               {keyboardEnabled && (
-                <SettingsNavigationRow label="Keyboard shortcuts" onClick={() => setView('shortcuts')} />
+                <SettingsNavigationRow
+                  icon="keyboard"
+                  label="Keyboard shortcuts"
+                  onClick={() => setView('shortcuts')}
+                />
               )}
             </SettingsSection>
 
             {connection && (
               <SettingsSection id="settings-tournament-heading" title="Tournament">
                 <SettingsNavigationRow
+                  icon="wifi"
                   label="Tournament connection"
                   value={connection.roomName}
                   onClick={() => setView('connection')}
@@ -381,18 +392,20 @@ export default function SettingsDialog(props: {
 
             <SettingsSection id="settings-data-heading" title="This device">
               <SettingsNavigationRow
+                icon="replace"
                 label="Recovery"
                 value={recoverySummary(localCheckpoints, externalBackup)}
                 onClick={openRecoveryView}
               />
               <SettingsNavigationRow
+                icon="review"
                 label="Check this device"
                 onClick={() => {
                   onClose();
                   onReadiness();
                 }}
               />
-              <SettingsNavigationRow label="Advanced" onClick={() => setView('advanced')} />
+              <SettingsNavigationRow icon="adjust" label="Advanced" onClick={() => setView('advanced')} />
             </SettingsSection>
 
             <footer className="settings-build">QBSheet {buildLabel()}</footer>

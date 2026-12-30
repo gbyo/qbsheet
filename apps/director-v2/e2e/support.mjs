@@ -76,17 +76,25 @@ export const shot = async (page, name) => {
   await page.screenshot({ path: path.join(shots, `${name}.png`) });
 };
 
+/** Past the screen after a game, when there is one. */
+export async function moveOn(page) {
+  const go = page.getByRole('button', { name: /^Start (round|anyway)/ });
+  const next = page.getByRole('button', { name: /^Go to round/ });
+  await go.or(next).first().waitFor();
+  if (await next.isVisible()) await next.click();
+}
 /** Start whatever game this room offers, typing players only where Director has none. */
 export async function begin(page) {
   const go = page.getByRole('button', { name: /^Start round/ });
+  await moveOn(page);
   await go.waitFor();
-  const teams = await page.locator('.director-room-teams strong').allTextContents();
-  const boxes = page.locator('.director-room-teams textarea');
+  const teams = await page.locator('.director-room-teams h3').allTextContents();
   let typed = 0;
   for (const i of [0, 1]) {
-    if ((await boxes.nth(i).inputValue()) === '') {
+    const box = page.locator('.director-room-teams > div').nth(i).locator('textarea');
+    if (await box.count()) {
       typed += 1;
-      await boxes.nth(i).fill([1, 2].map((n) => player(teams[i], n)).join('\n'));
+      await box.fill([1, 2].map((n) => player(teams[i], n)).join('\n'));
     }
   }
   await go.click();

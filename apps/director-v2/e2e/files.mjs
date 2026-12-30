@@ -27,12 +27,12 @@ async function drop(files) {
       document.body.dispatchEvent(new DragEvent(kind, { dataTransfer, bubbles: true, cancelable: true }));
   }, files);
 }
-async function sendFile(page, name) {
-  await button(page, name).click();
+async function sendFile(page, way) {
   const dialog = page.getByRole('dialog', { name: 'Send file' });
+  await dialog.getByRole('button', { name: way }).click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Download', exact: true }).click(),
+    dialog.getByRole('button', { name: /^Download/ }).click(),
   ]);
   await dialog.getByText('Downloaded as').waitFor();
   return { name: download.suggestedFilename(), text: readFileSync(await download.path(), 'utf8') };
@@ -50,14 +50,14 @@ async function tidy(page, inside) {
       return { name: b.textContent, left, right, top, width, height, off };
     }),
   );
-  assert(boxes.length > 1);
+  assert(boxes.length > 0);
   const end = Math.max(...boxes.map((b) => b.right));
   const start = Math.min(...boxes.map((b) => b.left));
   const said = JSON.stringify(boxes, null, 1);
   // One in the middle of three.
   const alike = (b) => boxes.filter((x) => x.top === b.top).every((x) => Math.abs(x.width - b.width) < 1);
   assert(
-    boxes.every((b) => Math.abs(b.height - 48) < 1 && b.off < 3),
+    boxes.every((b) => Math.abs(b.height - 52) < 1 && b.off < 3),
     said,
   );
   assert(
@@ -144,7 +144,7 @@ try {
         .grantPermissions(['clipboard-read', 'clipboard-write'])
         .catch(() => {});
       await page.goto(links[i]);
-      await page.getByText('Connected to Director').waitFor();
+      await page.getByText('Connected', { exact: true }).waitFor();
       return page;
     }),
   );
@@ -159,18 +159,23 @@ try {
   await button(two, 'Game menu').or(button(two, 'Game')).first().click();
   await two.getByText('Save a copy…').click();
   await shot(two, 'files-save-a-copy');
-  const half = await sendFile(two, 'Send file to the director');
+  await button(two, 'Send file to the director').click();
+  const ways = two.getByRole('dialog', { name: 'Send file' });
+  await ways.getByText('Saved after tossup 1').waitFor();
+  assert.match(await ways.innerText(), /Lakeside\s+25/);
+  await shot(two, 'files-send-ways');
+  const half = await sendFile(two, /^Email/);
   await shot(two, 'files-send-half');
   await close(two);
   await Promise.all([finish(one), finish(two)]);
   await one.getByRole('heading', { name: 'Round 1 is finished' }).waitFor();
-  await one.getByText('Saved here. It will be sent').waitFor();
+  await one.getByText('Saved on this device. Sends').waitFor();
   await shot(one, 'files-room-offline');
   // The director wants every result in the form too, so Scorer copies it and opens the form.
   const [form] = await Promise.all([one.waitForEvent('popup'), button(one, 'Copy and open form').click()]);
   await form.waitForURL(FORM);
   await form.close();
-  await one.getByText('Result copied. Paste it into the form').waitFor();
+  await one.getByText('The result is copied. Paste it in').waitFor();
   const pasted = await one.evaluate(() => navigator.clipboard.readText().catch(() => null));
   await shot(one, 'files-room-copied');
   await tidy(one, '.after-game');
@@ -180,18 +185,25 @@ try {
   await one.setViewportSize({ width: 820, height: 1100 });
   await button(one, 'Go to round 2').click();
   await one.getByRole('heading', { name: 'Round 2' }).waitFor();
-  const first = await sendFile(one, 'Send file for round 1');
+  await shot(one, 'files-next');
+  await button(one, /^Round 1/).click();
+  await shot(one, 'files-round');
+  await tidy(one, '.room-dialog');
+  await button(one, 'Send file').click();
+  const first = await sendFile(one, 'Shared folder');
+  await one.emulateMedia({ colorScheme: 'dark' });
   await shot(one, 'files-send');
-  await tidy(one, '.send-file .scorer-dialog-body');
   await close(one);
-  await one.getByText('You downloaded its file. Director has not confirmed it yet.').waitFor();
-  const second = await sendFile(two, 'Send file another way');
+  await shot(one, 'files-next-dark');
+  await one.getByText('You downloaded its file. The director has not confirmed it yet').waitFor();
+  await button(two, /^Send it now by/).click();
+  const second = await sendFile(two, /^Email/);
   await two.setViewportSize({ width: 390, height: 844 });
   await shot(two, 'files-send-phone');
-  await tidy(two, '.send-file .scorer-dialog-body');
   await close(two);
   assert.match(first.name, /^R01_Room-1_.*\.qbj$/);
   assert.match(half.name, /_not-finished\.qbj$/);
+  assert.match(half.text, /"bonus_points":\s*10\b/, 'the ordinary QBJ is as far along as the scoresheet');
   for (const f of [first, half])
     assert(!/:\s*null/.test(f.text.replace(/"(\\.|[^"\\])*"/g, '""')), 'no nulls');
   say('two rooms finished with no connection and saved their files');

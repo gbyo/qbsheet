@@ -14,6 +14,7 @@ import { editableQuestionFromEvents, IEditableQuestion } from '../scoring/questi
 import { exceptionFacts, procedureExceptionLine } from '../scoring/ProcedureExceptions';
 import { overtimeQuestionNumbers } from '../scoring/overtimeCorrection';
 import { bonusScoreProblem, lightningTotalProblem } from './bonusOptions';
+import ControlIcon, { type ControlIconName } from './ControlIcon';
 import QuestionEditor from './QuestionEditor';
 import ScorerDialog from './ScorerDialog';
 import PlayingBenchEditor from './PlayingBenchEditor';
@@ -37,6 +38,14 @@ const issueCategories: HelpRequestCategory[] = [
   'scoring-problem',
   'other',
 ];
+
+const issueIcons: Partial<Record<HelpRequestCategory, ControlIconName>> = {
+  'question-packet': 'file',
+  'roster-change': 'players',
+  'equipment-technical': 'device',
+  'rules-question': 'review',
+  'scoring-problem': 'adjust',
+};
 
 export function formatControlRequestTime(value: string, source: 'server' | 'device'): string {
   const date = new Date(value);
@@ -286,10 +295,12 @@ export function FlagDialog(props: {
       </p>
       <div className="scorer-flag-options">
         <button type="button" className="scorer-choice" onClick={onProtest}>
+          <ControlIcon name="flag" />
           Protest a ruling
         </button>
         {issueCategories.map((category) => (
           <button key={category} type="button" className="scorer-choice" onClick={() => onIssue(category)}>
+            <ControlIcon name={issueIcons[category] ?? 'message'} />
             {helpRequestCategoryLabels[category]}
           </button>
         ))}
@@ -329,32 +340,35 @@ export function ExportDialog(props: {
 
   return (
     <ScorerDialog title="Save a copy" onClose={onClose}>
-      <p className="scorer-dialog-note">
-        Save a portable copy of this game. Keep the QBJ backup until the result has been received and checked.
-      </p>
+      <p className="scorer-dialog-note">Keep the file until the director has the result.</p>
       <div className="scorer-export-options">
         {onSendFile && (
           <button type="button" className="shell-button is-primary" onClick={() => choose(onSendFile)}>
+            <ControlIcon name="upload" />
             Send file to the director
           </button>
         )}
         {onDownloadQbsheetBackup && (
           <button type="button" className="scorer-choice" onClick={() => choose(onDownloadQbsheetBackup)}>
-            Download QBSheet backup
+            <ControlIcon name="download" />
+            Download a copy for QBSheet
           </button>
         )}
         <button type="button" className="scorer-choice" onClick={() => choose(onDownloadQbjBackup)}>
+          <ControlIcon name="download" />
           Download a backup
         </button>
         {/* The director's file already holds both of these. */}
         {onDownloadPartialQbj && !onSendFile && (
           <button type="button" className="scorer-choice" onClick={() => choose(onDownloadPartialQbj)}>
-            Download current QBJ
+            <ControlIcon name="download" />
+            Download for another app (QBJ)
           </button>
         )}
         {onDownloadLegacyQbj && !onSendFile && (
           <button type="button" className="scorer-choice" onClick={() => choose(onDownloadLegacyQbj)}>
-            Download legacy match-only QBJ
+            <ControlIcon name="download" />
+            Download for older apps (match-only QBJ)
           </button>
         )}
       </div>

@@ -209,16 +209,13 @@ export default function QrScannerDialog(props: {
       className="qr-dialog"
       bodyClassName="qr-dialog-body"
     >
-      <p className="scorer-dialog-note">
-        Point the camera at the QR code tournament control is showing. QBSheet will not connect to anything
-        until you confirm.
-      </p>
+      <p className="scorer-dialog-note">Point the camera at the code for your room.</p>
       {/*
         No alternative text and no label. The preview carries no information a person who cannot see
         it could use — it is the camera pointed at a piece of paper — and naming it would put a
         meaningless announcement between the instruction above and the status below.
       */}
-      <div className="qr-preview">
+      <div className="qr-preview" hidden={failure !== '' && !scanning}>
         <video ref={video} className="qr-preview-video" muted playsInline autoPlay />
       </div>
       {/*

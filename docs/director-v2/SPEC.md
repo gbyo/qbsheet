@@ -363,10 +363,11 @@ Google Form, an email address and a shared folder. Each is for after every game,
 arrived. They can also write a message to scorekeepers, up to 300 characters. Connected rooms keep all of this,
 so it works with the connection down. Room links will carry it too (6.9). It shows in two places:
 
-- **After a game**, Scorer has a screen of its own: the score, whether Director has the result, one row for
-  each thing the director asked for after every game, and a button to the next round. "Only if a result hasn't
-  arrived" shows when Director does not have the result and is out of reach. If the director added nothing,
-  there is no such screen. Anything skipped is listed beside the game as "Still to do".
+- **After a game**, Scorer always shows one screen: the score with where the result is, then one block for each
+  thing the director asked for after every game, one at a time, then the director's message and a button to the
+  next round. "Only if a result hasn't arrived" shows as a link under the score when Director does not have the
+  result and is out of reach. Anything skipped is listed beside the game as "Still to do". A game the director
+  needs scored again is listed first on every screen.
 - **On the printed desk card**, under "After each game" and "If QBSheet can't reach the director".
 
 **The form.** Director gives short instructions for making it: Room, Round, a paragraph question for pasting, and
@@ -410,7 +411,7 @@ it. If the rest of a file was edited, the director is offered the score Scorer r
 anywhere on Director's window. "Use all" covers only results that replace nothing and were not edited.
 
 Director cannot tell an offline device that its result arrived. Scorer says "Copied" or "Shared", never
-"Director has it", until it reconnects and Director confirms. The game stays on the device either way.
+"The director has this result", until it reconnects and Director confirms. The game stays on the device either way.
 
 **The test that decides it.** Director makes a room link. A device that has never paired opens it and scores
 a whole game with Director and the mailbox unreachable, then copies the result into a real Google Form. The
@@ -420,12 +421,17 @@ long names and unfinished games, and long links in real browsers and messaging a
 
 ### 6.8 What the scorekeeper sees
 
-| Status                      | Means                                          |
-| --------------------------- | ---------------------------------------------- |
-| **Saved here**              | On this device. Director does not have it yet. |
-| **Director has it**         | On Director's disk. Safe to close the tab.     |
-| **Accepted**                | Counted in the standings.                      |
-| **Director needs to check** | Received, and a person is looking at it.       |
+Rules for every Scorer screen between games: one column, one left and one right edge, one block for each kind of
+thing, one blue button, and three sizes of text with the score biggest. An icon goes before a heading, a button or
+a status. Scorekeepers may not know what Director is, so Scorer says "the director" for the person and "the
+director's computer" for the program.
+
+| Status                                   | Means                                          |
+| ---------------------------------------- | ---------------------------------------------- |
+| **Saved on this device**                 | On this device. Director does not have it yet. |
+| **The director has this result**         | On Director's disk. Safe to close the tab.     |
+| **Accepted**                             | Counted in the standings.                      |
+| **The director is checking this result** | Received, and a person is looking at it.       |
 
 Scorer never says "sent" or "still trying". Those are what let V1 mislead people.
 

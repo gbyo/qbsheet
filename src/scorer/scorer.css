@@ -51,7 +51,7 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  padding-right: 12px;
+  padding: 0 12px 0 0;
   border-right: 1px solid var(--room-border);
   line-height: 0;
 }
@@ -289,7 +289,6 @@ div.scorer-banner .scorer-banner-message {
 
 .scorer-detail-rows {
   margin: 12px 0;
-  border-top: 1px solid var(--room-border);
 }
 
 .scorer-detail-row {
@@ -1230,27 +1229,63 @@ div.scorer-banner .scorer-banner-message {
     min-height: 62px;
   }
 
+  /* The logo and the connection on one row, the game under them. Everything starts on the left edge or ends on the right one. */
   .scorer-header {
-    flex-wrap: wrap;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
   }
 
-  .scorer-header-side {
-    width: 100%;
-    align-items: stretch;
-  }
-
-  .scorer-header-status {
-    justify-content: space-between;
-    gap: 8px;
-  }
-
+  .scorer-header-side,
+  .scorer-header-status,
   .scorer-header-brand {
-    width: 100%;
+    display: contents;
+  }
+
+  .scorer-brand {
+    justify-self: start;
+    grid-area: 1 / 1;
+    padding: 0;
+    border: 0;
   }
 
   .scorer-brand-logo {
-    width: 92px;
+    width: 84px;
+  }
+
+  .scorer-conn {
+    grid-area: 1 / 2;
+    justify-self: end;
+    min-height: 28px;
+  }
+
+  .scorer-header-main {
+    grid-area: 2 / 1;
+    align-self: start;
+    margin-top: 4px;
+  }
+
+  .scorer-tournament {
+    overflow-wrap: anywhere;
+  }
+
+  .scorer-progress {
+    grid-area: 2 / 2;
+    align-self: start;
+    justify-self: end;
+    margin-top: 4px;
+  }
+
+  .scorer-header-status > :not(.scorer-conn, .scorer-progress) {
+    grid-area: 3 / 2;
+    justify-self: end;
+  }
+
+  .scorer-operator {
+    grid-area: 3 / 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* Four rulings beside a readable name, inside a phone's width. */

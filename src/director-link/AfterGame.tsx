@@ -1,16 +1,27 @@
-/** The screen after a game: its score, whether Director has it, and what else the director asked for. */
+/** The screen after a game: the score, whether Director has it, then one thing to do at a time. */
+import { useState } from 'react';
 import type { SendTo } from '@qbsheet/hub-types';
 import type { RoomLink } from '@qbsheet/link-client';
 import type { IFileSent, IStoredGameRecord } from '../game/GameStore';
+import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
 import FormWay from './FormWay';
+import RoomScore from './RoomScore';
+import Task, { Check } from './Task';
 import { useGameFile } from './useGameFile';
-import WayRow from './WayRow';
 import { everyGame, ifMissing, sentSince, stillToDo, type WayBack } from './ways';
+
+const TASKS: Record<WayBack, string> = {
+  form: 'Put the result in the Google Form',
+  email: 'Email the result to the director',
+  folder: 'Add the result to the shared folder',
+};
+export const WAY_ICONS: Record<WayBack, ControlIconName> = { form: 'form', email: 'mail', folder: 'folder' };
+const BY: Record<WayBack, string> = { form: 'Google Form', email: 'email', folder: 'shared folder' };
 
 export default function AfterGame(props: {
   link: RoomLink;
   record: IStoredGameRecord;
-  send: SendTo;
+  send?: SendTo;
   delivered: boolean;
   /** Director does not have the result and cannot be reached. */
   missing: boolean;
@@ -20,79 +31,112 @@ export default function AfterGame(props: {
   next?: number;
   onSent: (how: IFileSent['how'], to: WayBack) => void;
   onSend: (to?: WayBack) => void;
+  onFix: () => void;
   onNext: () => void;
 }) {
-  const { link, record, send, delivered, missing, status, next, onSent, onSend, onNext } = props;
+  const { link, record, send, delivered, missing, status, next, onSent, onSend, onFix, onNext } = props;
   const { file } = useGameFile(link, record);
-  const done = sentSince(record)?.to ?? [];
-  const [first] = stillToDo(send, record);
-  const { left, right, round } = record.package;
-  const score = record.finalScore;
-  const every = everyGame(send);
+  const [picked, setPicked] = useState<WayBack | null>(null);
+  const sent = sentSince(record);
+  const left = stillToDo(send, record);
+  const current = picked && left.includes(picked) ? picked : left[0];
   const others = missing ? ifMissing(send) : [];
-  const files = others.filter((w) => w !== 'form');
-  const form = [...every, ...others].includes('form') ? send.form : null;
-  const names = { form: '', email: 'email', folder: 'the shared folder' };
+  const { round } = record.package;
+  const score = record.finalScore;
+
+  const task = (way: WayBack) => {
+    if (way === 'form' && send?.form && (way === current || !left.includes(way))) {
+      return (
+        <FormWay
+          form={send.form}
+          file={file}
+          done={left.includes(way) ? undefined : sent?.how}
+          primary
+          onSent={(how) => onSent(how, way)}
+        />
+      );
+    }
+    if (way === current) {
+      const about =
+        way === 'email' ? `Send the file to ${send?.email?.to ?? ''}.` : 'Save the file, then add it there.';
+      return (
+        <Task
+          icon={WAY_ICONS[way]}
+          title={TASKS[way]}
+          about={about}
+          action="Send file"
+          actionIcon="upload"
+          primary
+          onPress={() => onSend(way)}
+        />
+      );
+    }
+    const done = !left.includes(way);
+    return (
+      <p className="room-line">
+        {done ? <Check /> : <ControlIcon name={WAY_ICONS[way]} />}
+        <span>
+          {TASKS[way]}
+          {done && <span className="visually-hidden">, done here</span>}
+        </span>
+        <button
+          type="button"
+          className="room-link"
+          aria-label={`${done ? 'Send again' : 'Do this first'}: ${TASKS[way]}`}
+          onClick={() => (done ? onSend(way) : setPicked(way))}
+        >
+          {done ? 'Send again' : 'Do this first'}
+        </button>
+      </p>
+    );
+  };
+
   return (
     <section className="after-game" aria-labelledby="after-title">
-      <h2 id="after-title">{round.name} is finished</h2>
-      {score && (
-        <dl>
-          <dt>{left.name}</dt>
-          <dd>{score.left}</dd>
-          <dt>{right.name}</dt>
-          <dd>{score.right}</dd>
-        </dl>
+      <RoomScore
+        title={<h2 id="after-title">{round.name} is finished</h2>}
+        teams={[record.package.left.name, record.package.right.name]}
+        points={score && [score.left, score.right]}
+        settled={delivered}
+      >
+        <p className="room-line" role="status">
+          {delivered ? <Check /> : <ControlIcon name={missing ? 'device' : 'upload'} />}
+          <span>{status}</span>
+          <button type="button" className="room-link" onClick={onFix}>
+            <ControlIcon name="pencil" />
+            Fix a mistake
+          </button>
+        </p>
+        {others.length > 0 && (
+          <p className="room-links">
+            <button type="button" onClick={() => onSend(others.length === 1 ? others[0] : undefined)}>
+              <ControlIcon name={others.length === 1 ? WAY_ICONS[others[0]] : 'upload'} />
+              Send it now by {others.map((w) => BY[w]).join(' or ')}
+            </button>
+          </p>
+        )}
+      </RoomScore>
+      {everyGame(send).map((way) => (
+        <div className="room-card room-task" key={way}>
+          {task(way)}
+        </div>
+      ))}
+      {send?.note && (
+        <div className="room-card room-note">
+          <h3 className="room-title">
+            <ControlIcon name="message" />
+            From the director
+          </h3>
+          <p>{send.note}</p>
+        </div>
       )}
-      <ul>
-        <WayRow name="Director" about={status} done={delivered} />
-        {form && (
-          <FormWay
-            form={form}
-            file={file}
-            done={done.includes('form')}
-            primary={first === 'form'}
-            onSent={(how) => onSent(how, 'form')}
-          />
-        )}
-        {every.includes('email') && (
-          <WayRow
-            name="Email"
-            about={`Send the file to ${send.email?.to ?? ''}.`}
-            done={done.includes('email')}
-            action="Send file"
-            label="Send file by email"
-            primary={first === 'email'}
-            onPress={() => onSend('email')}
-          />
-        )}
-        {every.includes('folder') && (
-          <WayRow
-            name="Shared folder"
-            about="Add the file to the director’s folder."
-            done={done.includes('folder')}
-            action="Send file"
-            label="Send file to the shared folder"
-            primary={first === 'folder'}
-            onPress={() => onSend('folder')}
-          />
-        )}
-        {files.length > 0 && (
-          <WayRow
-            name="Can’t wait for Director?"
-            about={`Send the file by ${files.map((w) => names[w]).join(' or ')}.`}
-            action="Send file"
-            label="Send file another way"
-            onPress={() => onSend(files.length === 1 ? files[0] : undefined)}
-          />
-        )}
-        {send.note && <WayRow name="From the director" about={send.note} />}
-      </ul>
+      {next === undefined && <p className="after-last">That was the last game in this room.</p>}
       <button
         type="button"
-        className={`shell-button after-next${first ? '' : ' is-primary'}`}
+        className={`shell-button room-button after-next${current ? '' : ' is-primary'}`}
         onClick={onNext}
       >
+        <ControlIcon name={next === undefined ? 'check' : 'next'} />
         {next === undefined ? 'Done' : `Go to round ${next}`}
       </button>
     </section>

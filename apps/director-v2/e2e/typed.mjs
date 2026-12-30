@@ -47,7 +47,7 @@ async function compared(page) {
   await director.locator('.needs .join-number', { hasText: number }).waitFor();
   return director.locator('.needs li').filter({ hasText: number });
 }
-const connected = (page) => page.getByText('Connected to Director').waitFor({ timeout: 40_000 });
+const connected = (page) => page.getByText('Connected', { exact: true }).waitFor({ timeout: 40_000 });
 /** The codes shown for each room, in order. */
 async function codes() {
   const all = [];

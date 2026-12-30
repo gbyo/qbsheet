@@ -22,7 +22,7 @@ import { IUnreadableRecord } from '../game/GameRecordUpgrade';
 import { IPairedRoom } from './ConnectedSession';
 import { ControlOpenResult } from './ControlPairing';
 import UpdateNotice from '../pwa/UpdateNotice';
-import ControlIcon from '../scorer/ControlIcon';
+import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
 import GameFileOpen from './GameFileOpen';
 import { IQbsheetBackup } from '../scorer/QBSheetBackup';
 import RecentGames from './RecentGames';
@@ -41,7 +41,7 @@ export function progressLabel(record: IStoredGameRecord): string {
   try {
     const game = deriveGame(record.package.scorekeeperFormat, record.setup, record.events);
     if (game.tossupsRead === 0) return 'Not started';
-    return `Q${game.tossupsRead}`;
+    return `After tossup ${game.tossupsRead}`;
   } catch {
     // A record the engine cannot read still deserves a resume button; the scorer will say more.
     return 'In progress';
@@ -254,6 +254,7 @@ export default function WelcomeScreen(
               className="shell-button shell-button-quiet"
               onClick={() => setSettingsView('scorekeeper')}
             >
+              <ControlIcon name="pencil" />
               Add your name
             </button>
           )}
@@ -319,6 +320,7 @@ export default function WelcomeScreen(
                   className="shell-button is-primary"
                   onClick={() => void onOpenRecord(record)}
                 >
+                  <ControlIcon name="play" />
                   Resume
                 </button>
               </div>
@@ -336,6 +338,7 @@ export default function WelcomeScreen(
             </p>
           </div>
           <button type="button" className="shell-button is-primary" onClick={onOpenRoom}>
+            <ControlIcon name="next" />
             Return to {pairedRoom.roomName}
           </button>
         </section>
@@ -343,12 +346,13 @@ export default function WelcomeScreen(
 
       <section className="shell-section welcome-start" aria-labelledby="welcome-start-heading">
         <h2 id="welcome-start-heading" className="shell-heading">
-          {pairedRoom ? 'Score something else' : 'Start scoring'}
+          {pairedRoom ? 'Score a different game' : 'Start scoring'}
         </h2>
         <ul className="welcome-choices">
           {!pairedRoom && (
             <Choice
               title="Join your tournament"
+              icon="qr"
               action={
                 <button
                   type="button"
@@ -364,6 +368,7 @@ export default function WelcomeScreen(
                 <>
                   {onTypeCode && (
                     <button type="button" className="welcome-type" onClick={onTypeCode}>
+                      <ControlIcon name="keyboard" />
                       No camera? Type your room’s code
                     </button>
                   )}
@@ -411,6 +416,7 @@ export default function WelcomeScreen(
           )}
           <Choice
             title="Start a new game"
+            icon="pencil"
             action={
               <button type="button" className="shell-button" onClick={onCreateGame}>
                 New game
@@ -421,11 +427,13 @@ export default function WelcomeScreen(
           </Choice>
           <Choice
             title="Open a game file"
+            icon="folder"
             action={<GameFileOpen onOpen={openPackage} onOpenBackup={onOpenBackup} />}
           >
             If the tournament gave you a file, or you saved one from another device.
           </Choice>
           <Choice
+            icon="play"
             title={practiceInProgress ? 'Practice game in progress' : 'Learn how to score'}
             action={
               <button type="button" className="shell-button" onClick={onPractice}>
@@ -555,9 +563,18 @@ export default function WelcomeScreen(
 }
 
 /** One way to start: what it is, when it is the right one, and the button that does it. */
-function Choice(props: { title: string; children: ReactNode; action: ReactNode; more?: ReactNode }) {
+function Choice(props: {
+  title: string;
+  icon: ControlIconName;
+  children: ReactNode;
+  action: ReactNode;
+  more?: ReactNode;
+}) {
   return (
     <li className="welcome-choice">
+      <span className="welcome-choice-icon">
+        <ControlIcon name={props.icon} />
+      </span>
       <div className="welcome-choice-text">
         <h3>{props.title}</h3>
         <p>{props.children}</p>

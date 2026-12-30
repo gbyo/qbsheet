@@ -154,6 +154,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+body:has(.director-room, .completion-result) {
+  min-height: 100vh;
+  background: var(--room-page);
+}
+
 /*
  * An update changes the atmosphere of the homepage, not the shape of its notice. The rendered hero
  * is the source of truth: dismissing it replaces that element with the quiet treatment, so this
@@ -489,20 +494,39 @@ body:has(.welcome-shell .update-notice-hero) {
 }
 
 /* The ways to start, one per row: what it is on the left, the button that does it on the right. */
+/* Each way to start is a block of its own, joining a tournament first. */
 .welcome-choices {
-  margin: 0;
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
   padding: 0;
-  border-top: 1px solid var(--room-border);
   list-style: none;
 }
 
 .welcome-choice {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px 24px;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--room-border);
+  gap: 8px 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--room-border);
+  border-radius: 8px;
+}
+
+.welcome-choice-icon {
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--room-surface-sunken);
+  color: var(--room-accent);
+}
+
+.welcome-choice-icon .scorer-control-icon {
+  width: 22px;
+  height: 22px;
 }
 
 .welcome-choice h3 {
@@ -531,16 +555,19 @@ body:has(.welcome-shell .update-notice-hero) {
 }
 
 /* A file can come back with a question or a complaint, which needs the whole row to be read in. */
-.welcome-choice:has(.file-open > :not(button, input)) {
-  grid-template-columns: minmax(0, 1fr);
+.welcome-choice:has(.file-open > :not(button, input)) .welcome-choice-action {
+  grid-column: 1 / -1;
 }
 
 .welcome-address {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
 }
 
 .welcome-type {
-  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  grid-column: 2 / -1;
   justify-self: start;
   padding: 4px 0;
   border: 0;
@@ -623,7 +650,13 @@ body:has(.welcome-shell .update-notice-hero) {
 
 @media (max-width: 560px) {
   .welcome-choice {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .welcome-choice-action,
+  .welcome-type,
+  .welcome-address {
+    grid-column: 1 / -1;
   }
 
   .welcome-choice-action .shell-button {
@@ -859,9 +892,9 @@ body:has(.welcome-shell .update-notice-hero) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px;
+  padding: 16px 20px;
   border: 1px solid var(--room-border-strong);
-  border-radius: 3px;
+  border-radius: 8px;
   background: var(--room-surface-sunken);
 }
 
@@ -998,6 +1031,81 @@ body:has(.welcome-shell .update-notice-hero) {
  */
 .welcome-shell .shell-header {
   margin-bottom: 0;
+  border-bottom: 0;
+}
+
+/* The choices are blocks, so nothing needs a rule between them. */
+.welcome-shell > .shell-section {
+  border: 0;
+}
+
+.welcome-shell .shell-header-actions {
+  margin-right: -10px;
+}
+
+.shell-button-quiet:has(> .scorer-control-icon),
+.resume-card .shell-button:has(> .scorer-control-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.shell-button-quiet .shell-button-label {
+  margin-left: 0;
+}
+
+/* On a phone: the logo on the left edge, the two buttons on the right one, the greeting on one line under them. */
+@media (max-width: 720px) {
+  .welcome-shell .shell-header-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0;
+  }
+
+  .welcome-shell .shell-header-row > div:first-child {
+    display: contents;
+  }
+
+  .welcome-shell .shell-header-actions {
+    grid-area: 1 / 2;
+  }
+
+  .welcome-shell .shell-brand-logo {
+    width: 132px;
+  }
+
+  .welcome-greeting {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .welcome-greeting-link {
+    margin-top: 0;
+  }
+
+  .resume-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .resume-actions > .shell-button {
+    flex: 1;
+  }
+
+  .resume-actions > .shell-button-quiet {
+    border-color: var(--room-border-strong);
+    color: var(--room-text);
+  }
+
+  .resume-card > .shell-button {
+    width: 100%;
+  }
 }
 
 .welcome-greeting-line {
@@ -1053,8 +1161,7 @@ body:has(.welcome-shell .update-notice-hero) {
 }
 
 .settings-section {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--room-border);
+  padding: 12px 0;
 }
 
 .settings-section:first-of-type {
@@ -1076,13 +1183,6 @@ body:has(.welcome-shell .update-notice-hero) {
   gap: 12px;
   min-height: 42px;
   padding: 6px 0;
-}
-
-.settings-row + .settings-row,
-.settings-row + .settings-navigation-row,
-.settings-navigation-row + .settings-row,
-.settings-navigation-row + .settings-navigation-row {
-  border-top: 1px solid var(--room-surface-sunken);
 }
 
 .settings-row-label,
@@ -1242,7 +1342,18 @@ body:has(.welcome-shell .update-notice-hero) {
   text-align: left;
 }
 
+:is(.settings-row, .settings-navigation-row) > .scorer-control-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--room-muted);
+}
+
+.settings-row > .scorer-control-icon + div {
+  flex: 1;
+}
+
 .settings-navigation-label {
+  margin-right: auto;
   flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1632,23 +1743,73 @@ body:has(.welcome-shell .update-notice-hero) {
  * and the only coloured text is a status that earned it. Everything else — the player lines, the
  * exports, the correction, the rematch — is in the dialog and styled as flat sections in it.
  */
-.completion-result {
-  padding-bottom: 0;
+/* The same column, blocks and buttons as the room screens: the score with what happened to it attached. */
+.shell:has(> .completion-result) {
+  max-width: 592px;
+}
+
+.completion-result,
+.shell-section.completion-result:last-of-type {
+  padding: 20px;
+  border: 1px solid var(--room-border);
+  border-radius: 8px;
+  background: var(--room-block);
+}
+
+.completion-result .shell-title {
+  font-size: 1.125rem;
+}
+
+.completion-result .final-score {
+  margin-top: 12px;
   border-bottom: none;
 }
 
-/* The final score is the visual anchor: given room above it and a rule under it, nothing else. */
-.completion-result .final-score {
-  margin-top: 16px;
-  border-bottom: none;
+.completion-result .final-row {
+  padding: 0;
+}
+
+.completion-result .final-team {
+  min-width: 0;
+  font-size: 1.25rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .completion-result .final-points {
+  font-weight: 400;
   font-size: 2.25rem;
+  line-height: 1.25;
+}
+
+.completion-result .final-row.is-ahead > span {
+  font-weight: 600;
+}
+
+.completion-primary > .shell-button {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 6px;
+}
+
+:is(.completion-primary, .completion-secondary, .completion-details) .shell-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+:is(.completion-primary, .completion-secondary) .scorer-control-icon {
+  width: 20px;
+  height: 20px;
 }
 
 .completion-status {
-  margin-top: 16px;
+  margin: 16px -20px -20px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--room-border);
+  border-radius: 0 0 7px 7px;
+  background: var(--room-block-foot);
 }
 
 .completion-status .shell-hint {
@@ -1682,7 +1843,8 @@ body:has(.welcome-shell .update-notice-hero) {
 }
 
 .completion-handoff {
-  margin-top: 16px;
+  margin-top: 24px;
+  padding-inline: 20px;
 }
 
 .completion-handoff > * + * {
@@ -1695,10 +1857,6 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .completion-primary {
   margin-top: 20px;
-}
-
-.completion-primary > .shell-button.is-primary {
-  min-width: min(100%, 300px);
 }
 
 /*
@@ -1922,6 +2080,10 @@ body:has(.welcome-shell .update-notice-hero) {
  */
 .qr-dialog {
   max-width: 420px;
+}
+
+.qr-preview[hidden] {
+  display: none;
 }
 
 .qr-preview {
