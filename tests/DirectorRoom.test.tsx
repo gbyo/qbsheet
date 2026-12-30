@@ -1,8 +1,8 @@
 /** Every state a scoring device can rest in says what is happening and offers a way on. */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { LinkState, LinkStatus, RoomLink } from '@qbsheet/link-client';
 import type { Op, RoomGame, RoomState } from '@qbsheet/hub-types';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import DirectorRoom, { type DirectorRoomProps } from '../src/director-link/DirectorRoom';
 import { carriedGame } from '../src/director-link/carryOn';
 import { directorDefinition } from '../src/director-link/directorGame';
@@ -47,6 +47,7 @@ function show(
         ...rest,
       },
       leave: async () => {},
+      join: async () => null,
     },
     records: [],
     notice: '',
@@ -54,14 +55,17 @@ function show(
     onOpen: vi.fn(async () => {}),
     onCarryOn: vi.fn(async () => true),
     onFix: vi.fn(async () => {}),
-    onDownload: vi.fn(),
+    onSend: vi.fn(),
+    onSent: vi.fn(),
     onOther: vi.fn(),
+    onTypeCode: vi.fn(),
     onLeave: vi.fn(),
     ...props,
   };
   render(<DirectorRoom {...all} />);
   return all;
 }
+afterEach(() => localStorage.clear());
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 
 describe('which game is next', () => {
@@ -106,7 +110,7 @@ describe('which game is next', () => {
 
 describe('the room screen', () => {
   it.each<[LinkStatus, RegExp, string]>([
-    ['refused', /turned this device away/, 'Scan code'],
+    ['refused', /can no longer use this room/, 'Scan code'],
     ['version', /different versions/, 'Reload'],
     ['elsewhere', /open in another tab/, 'Use this tab'],
     ['none', /not in a room/, 'Scan code'],
@@ -117,7 +121,7 @@ describe('the room screen', () => {
   });
   it('does not say to keep scoring before the room has ever been reached', () => {
     show({ status: 'offline', room: null });
-    expect(screen.getByText(/cannot reach Director/)).toBeInTheDocument();
+    expect(screen.getByText(/cannot reach the director’s computer/)).toBeInTheDocument();
     expect(screen.queryByText(/Keep scoring/)).toBeNull();
     expect(button('Scan code')).toBeEnabled();
   });
@@ -151,21 +155,40 @@ describe('the room screen', () => {
     show({ games: [at(1, { teams: [left, { ...right, players: [] }] })] });
     expect(screen.getByText('Type at least one player for Riverton.')).toBeInTheDocument();
   });
+  it('shows the players Director has, and boxes only for a team without any', () => {
+    const [left, right] = game.teams;
+    const { onStart } = show({ games: [at(1, { teams: [left, { ...right, players: [] }] })] });
+    expect(screen.getByText(left.players[0])).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Bo\nBo\n Cy ' } });
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    fireEvent.click(button('Change players'));
+    expect(screen.getAllByRole('textbox')).toHaveLength(2);
+    fireEvent.click(button('Start round 1'));
+    expect(onStart).toHaveBeenCalledWith(expect.anything(), [left.players, ['Bo', 'Cy']]);
+  });
+  it('lets another round be scored first', () => {
+    show({ games: [at(1), at(2)] });
+    fireEvent.click(button(/^Round 2/));
+    fireEvent.click(button('Score this round now'));
+    expect(screen.getByRole('heading', { name: 'Round 2' })).toBeInTheDocument();
+  });
   it('says when a fixed game was not submitted again', () => {
     const g = at(1, { state: 'accepted' });
     const props = show({ games: [g] }, { records: [recordOf(g, { ...finished, unsubmittedChange: true })] });
-    expect(screen.getByText(/changed this game but did not submit it/)).toBeInTheDocument();
-    fireEvent.click(button('Fix round 1'));
+    expect(screen.getByText(/changed this game but did not submit it/)).toBeVisible();
+    fireEvent.click(button(/^Round 1/));
+    fireEvent.click(button('Finish fixing it'));
     expect(props.onFix).toHaveBeenCalled();
   });
   it('asks for another score when the director turned one down', () => {
     const g = at(1, { state: 'again' });
     const props = show({ games: [g, at(2)] }, { records: [recordOf(g, finished)] });
     expect(screen.getByRole('heading', { name: 'Needs a new score' })).toBeInTheDocument();
-    expect(screen.getByText(/needs a new score\. Press Fix/)).toBeInTheDocument();
-    expect(screen.queryByText('Director has this result')).toBeNull();
+    expect(screen.getByText(/needs a new score\. Fix this game/)).toBeInTheDocument();
+    expect(screen.queryByText('The director has this result')).toBeNull();
     expect(button('Start round 2')).toBeEnabled();
-    fireEvent.click(button('Fix round 1'));
+    fireEvent.click(button(/^Round 1/));
+    fireEvent.click(button('Fix a mistake'));
     expect(props.onFix).toHaveBeenCalled();
   });
   it('carries on a game another device began, and says when Director cannot send it', async () => {
@@ -206,5 +229,95 @@ describe('carrying on from another device', () => {
       // The device carrying on begins its own attempt later than this.
       began: 77,
     });
+  });
+});
+
+describe('after a game', () => {
+  const send = {
+    form: { to: 'https://forms.example/1', always: true, paste: true, upload: true },
+    email: { to: 'td@example.org', always: false },
+    folder: null,
+    note: 'Bring the packet back.',
+  };
+  const pack = async () => null;
+  const games = [at(1), at(2)];
+  const done = recordOf(at(1), finished);
+  const inRoom = (more: Partial<RoomState>) => ({ ...room, games, ...more }) as RoomState;
+
+  const panel = () => screen.queryByRole('region', { name: 'Round 1 is finished' });
+
+  it('asks only for what the director wants every time, then goes on to the next round', () => {
+    show({ room: inRoom({ send }) }, { records: [done] }, { pack });
+    expect(panel()).toHaveTextContent('The director has this result');
+    expect(panel()).toHaveTextContent('Google Form');
+    expect(panel()).toHaveTextContent('Bring the packet back.');
+    expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Round 2' })).toBeNull();
+    fireEvent.click(button('Go to round 2'));
+    expect(panel()).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Round 2' })).toBeInTheDocument();
+    expect(screen.getByText(/Still to do: Google Form/)).toBeVisible();
+  });
+  it('asks for one thing at a time, and any of them first', () => {
+    const both = { ...send, email: { to: 'td@example.org', always: true } };
+    const { onSend } = show({ room: inRoom({ send: both }) }, { records: [done] }, { pack });
+    const main = () => document.querySelectorAll('.is-primary');
+    expect(main()).toHaveLength(1);
+    expect(main()[0]).toHaveTextContent('Copy and open form');
+    fireEvent.click(button('Do this first: Email the result to the director'));
+    expect(main()).toHaveLength(1);
+    fireEvent.click(button('Send result'));
+    expect(onSend).toHaveBeenCalledWith(done, 'email');
+  });
+  it('adds the other ways when Director is out of reach', () => {
+    const state = { status: 'offline' as const, room: inRoom({ send }) };
+    const { onSend } = show(state, { records: [done] }, { pack, delivered: () => false });
+    fireEvent.click(button('Send it now by email'));
+    expect(onSend).toHaveBeenCalledWith(done, 'email');
+  });
+  it('remembers what was done until the result is fixed', () => {
+    const sent = { how: 'copied' as const, at: '2026-01-06', to: ['form' as const] };
+    show({ room: inRoom({ send }) }, { records: [{ ...done, fileSent: sent }] }, { pack });
+    fireEvent.click(button('Go to round 2'));
+    expect(screen.queryByText(/Still to do/)).toBeNull();
+    // Nor after a reload.
+    cleanup();
+    show({ room: inRoom({ send }) }, { records: [{ ...done, fileSent: sent }] }, { pack });
+    expect(panel()).toBeNull();
+    cleanup();
+    const fixed = { ...done, completedAt: '2026-01-07', fileSent: sent };
+    show({ room: inRoom({ send }) }, { records: [fixed] }, { pack });
+    fireEvent.click(button('Go to round 2'));
+    expect(screen.getByText(/Still to do: Google Form/)).toBeInTheDocument();
+  });
+  it('gets back to the finished games after the last one', () => {
+    show({ room: inRoom({ send, games: [at(1)] }) }, { records: [done] }, { pack });
+    expect(screen.queryByText('Finished rounds')).toBeNull();
+    fireEvent.click(button('Done'));
+    expect(panel()).toBeNull();
+    expect(screen.getByText('Finished rounds')).toBeInTheDocument();
+    expect(button(/^Round 1/)).toBeInTheDocument();
+  });
+  it('does not ask for an upload the form cannot take', async () => {
+    // A result only this device can pack has nothing to paste.
+    const form = { ...send.form, upload: false };
+    const side = (name: string) => ({ name, players: [] });
+    const played = { ...done, setup: { left: side('Greenwood'), right: side('Riverton') } };
+    const { onSent } = show({ room: inRoom({ send: { ...send, form } }) }, { records: [played] }, { pack });
+    await waitFor(() => expect(panel()).toHaveTextContent('too long to paste'));
+    expect(screen.queryByRole('button', { name: /open form/ })).toBeNull();
+    expect(button('Download file')).toBeInTheDocument();
+    expect(onSent).not.toHaveBeenCalled();
+  });
+  it('shows the score and one way on when the director asked for nothing', () => {
+    const { onFix } = show({}, { records: [done] });
+    expect(panel()).toHaveTextContent('200');
+    expect(document.querySelectorAll('.is-primary')).toHaveLength(1);
+    fireEvent.click(button('Fix a mistake'));
+    expect(onFix).toHaveBeenCalledWith(done);
+    fireEvent.click(button('Done'));
+    expect(screen.getByText('No more games in this room.')).toBeInTheDocument();
+    fireEvent.click(button(/^Round 1/));
+    expect(within(screen.getByRole('dialog')).getByText('The director has this result')).toBeInTheDocument();
   });
 });

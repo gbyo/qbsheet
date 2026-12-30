@@ -14,7 +14,7 @@ import { watchForErrors } from './app/ErrorLog';
 import { startDisplayPreferences } from './app/displayPreference';
 import { capturePairingLaunch } from './app/PairingLaunch';
 import { watchForScannedLinks } from './app/ScannedQbsheetCode';
-import { captureRoomCard } from './director-link/useRoomLink';
+import { captureJoinPage, captureRoomCard } from './director-link/useRoomLink';
 // This is the only stylesheet loaded before the bootstrap chooses a mode. It contains the standalone
 // Recovery Mode and crash fallback rules; the normal shell/scorer styles are loaded only below.
 import './app/recovery.css';
@@ -69,6 +69,7 @@ async function loadNormalApplication() {
 capturePairingLaunch();
 // A Director room card is a secret in the same place and leaves the address for the same reason.
 captureRoomCard();
+captureJoinPage();
 watchForScannedLinks();
 
 // Installed before the application renders, so an error thrown on the way up is still recorded.

@@ -22,7 +22,7 @@ import { IUnreadableRecord } from '../game/GameRecordUpgrade';
 import { IPairedRoom } from './ConnectedSession';
 import { ControlOpenResult } from './ControlPairing';
 import UpdateNotice from '../pwa/UpdateNotice';
-import ControlIcon from '../scorer/ControlIcon';
+import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
 import GameFileOpen from './GameFileOpen';
 import { IQbsheetBackup } from '../scorer/QBSheetBackup';
 import RecentGames from './RecentGames';
@@ -41,7 +41,7 @@ export function progressLabel(record: IStoredGameRecord): string {
   try {
     const game = deriveGame(record.package.scorekeeperFormat, record.setup, record.events);
     if (game.tossupsRead === 0) return 'Not started';
-    return `Q${game.tossupsRead}`;
+    return `After tossup ${game.tossupsRead}`;
   } catch {
     // A record the engine cannot read still deserves a resume button; the scorer will say more.
     return 'In progress';
@@ -108,6 +108,8 @@ export default function WelcomeScreen(
     onPractice: () => void;
     /** Into the hand-entered setup form. Creates nothing until that form is submitted. */
     onCreateGame: () => void;
+    /** Type the code on a room's desk card, on a device that cannot scan. */
+    onTypeCode?: () => void;
     /** Back into the room this device is already paired with. No address, no code. */
     onOpenRoom: () => void;
     onConnect: (baseUrl: string) => Promise<ControlOpenResult>;
@@ -122,6 +124,8 @@ export default function WelcomeScreen(
     onOpenBackup: (backup: IQbsheetBackup) => void | Promise<void>;
     onOpenRecord: (record: IStoredGameRecord) => void | Promise<void>;
     /** Remove an unfinished game nobody wants, such as one started by mistake. */
+    /** Save a finished game some other way than as a plain download. */
+    onDownload?: (record: IStoredGameRecord) => boolean;
     onDeleteGame?: (record: IStoredGameRecord) => Promise<void>;
     onRetryResult: (recordId: string) => void | Promise<void>;
     canRetryResult: (record: IStoredGameRecord) => boolean;
@@ -145,6 +149,7 @@ export default function WelcomeScreen(
     practiceInProgress,
     onReadiness,
     recovery,
+    onTypeCode,
     onPractice,
     onCreateGame,
     onOpenRoom,
@@ -153,6 +158,7 @@ export default function WelcomeScreen(
     onOpenPackage,
     onOpenBackup,
     onOpenRecord,
+    onDownload,
     onDeleteGame,
     onRetryResult,
     canRetryResult,
@@ -248,6 +254,7 @@ export default function WelcomeScreen(
               className="shell-button shell-button-quiet"
               onClick={() => setSettingsView('scorekeeper')}
             >
+              <ControlIcon name="pencil" />
               Add your name
             </button>
           )}
@@ -313,6 +320,7 @@ export default function WelcomeScreen(
                   className="shell-button is-primary"
                   onClick={() => void onOpenRecord(record)}
                 >
+                  <ControlIcon name="play" />
                   Resume
                 </button>
               </div>
@@ -330,6 +338,7 @@ export default function WelcomeScreen(
             </p>
           </div>
           <button type="button" className="shell-button is-primary" onClick={onOpenRoom}>
+            <ControlIcon name="next" />
             Return to {pairedRoom.roomName}
           </button>
         </section>
@@ -337,12 +346,13 @@ export default function WelcomeScreen(
 
       <section className="shell-section welcome-start" aria-labelledby="welcome-start-heading">
         <h2 id="welcome-start-heading" className="shell-heading">
-          {pairedRoom ? 'Score something else' : 'Start scoring'}
+          {pairedRoom ? 'Score a different game' : 'Start scoring'}
         </h2>
         <ul className="welcome-choices">
           {!pairedRoom && (
             <Choice
               title="Join your tournament"
+              icon="qr"
               action={
                 <button
                   type="button"
@@ -355,49 +365,58 @@ export default function WelcomeScreen(
                 </button>
               }
               more={
-                <details className="welcome-address" open={addressError !== '' || undefined}>
-                  <summary>Type an address instead</summary>
-                  <form className="connect-form" onSubmit={submitAddress}>
-                    <label className="shell-label" htmlFor="control-address">
-                      Address from the tournament director
-                    </label>
-                    <div className="welcome-connect-fields">
-                      <input
-                        id="control-address"
-                        className="shell-input"
-                        type="text"
-                        inputMode="url"
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder="192.168.1.50:8787"
-                        value={address}
-                        required
-                        disabled={addressBusy}
-                        onChange={(event) => {
-                          setAddress(event.target.value);
-                          if (event.target.value.trim() !== '') setAddressError('');
-                          setAddressUnreachable(false);
-                        }}
-                      />
-                      <button type="submit" className="shell-button" disabled={addressBusy || addressEmpty}>
-                        {addressBusy ? 'Connecting…' : 'Connect'}
-                      </button>
-                    </div>
-                    {addressError !== '' && (
-                      <div className="shell-errors" role="alert">
-                        <p>{addressError}</p>
-                        {addressUnreachable && <p>You can still score with a game file.</p>}
+                <>
+                  {onTypeCode && (
+                    <button type="button" className="welcome-type" onClick={onTypeCode}>
+                      <ControlIcon name="keyboard" />
+                      No camera? Type your room’s code
+                    </button>
+                  )}
+                  <details className="welcome-address" open={addressError !== '' || undefined}>
+                    <summary>Type an address instead</summary>
+                    <form className="connect-form" onSubmit={submitAddress}>
+                      <label className="shell-label" htmlFor="control-address">
+                        Address from the tournament director
+                      </label>
+                      <div className="welcome-connect-fields">
+                        <input
+                          id="control-address"
+                          className="shell-input"
+                          type="text"
+                          inputMode="url"
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="192.168.1.50:8787"
+                          value={address}
+                          required
+                          disabled={addressBusy}
+                          onChange={(event) => {
+                            setAddress(event.target.value);
+                            if (event.target.value.trim() !== '') setAddressError('');
+                            setAddressUnreachable(false);
+                          }}
+                        />
+                        <button type="submit" className="shell-button" disabled={addressBusy || addressEmpty}>
+                          {addressBusy ? 'Connecting…' : 'Connect'}
+                        </button>
                       </div>
-                    )}
-                  </form>
-                </details>
+                      {addressError !== '' && (
+                        <div className="shell-errors" role="alert">
+                          <p>{addressError}</p>
+                          {addressUnreachable && <p>You can still score with a game file.</p>}
+                        </div>
+                      )}
+                    </form>
+                  </details>
+                </>
               }
             >
-              Scan the code for your room. Its games appear by themselves, and the scores are sent back.
+              Scan the code for your room. It gets the room’s games and sends the scores back.
             </Choice>
           )}
           <Choice
             title="Start a new game"
+            icon="pencil"
             action={
               <button type="button" className="shell-button" onClick={onCreateGame}>
                 New game
@@ -408,11 +427,13 @@ export default function WelcomeScreen(
           </Choice>
           <Choice
             title="Open a game file"
+            icon="folder"
             action={<GameFileOpen onOpen={openPackage} onOpenBackup={onOpenBackup} />}
           >
             If the tournament gave you a file, or you saved one from another device.
           </Choice>
           <Choice
+            icon="play"
             title={practiceInProgress ? 'Practice game in progress' : 'Learn how to score'}
             action={
               <button type="button" className="shell-button" onClick={onPractice}>
@@ -422,7 +443,7 @@ export default function WelcomeScreen(
           >
             {practiceInProgress
               ? 'Carry on where you left off.'
-              : 'A short guided game on the real scoresheet. Nothing is sent anywhere.'}
+              : 'A short guided game on the real scoresheet.'}
           </Choice>
         </ul>
       </section>
@@ -430,7 +451,7 @@ export default function WelcomeScreen(
       <RecentGames
         records={completed}
         onOpen={(record) => void onOpenRecord(record)}
-        onDownload={(record) => downloadStoredGameQbj(record)}
+        onDownload={onDownload ?? downloadStoredGameQbj}
         onRetry={(record) => onRetryResult(record.id)}
         canRetry={canRetryResult}
       />
@@ -490,6 +511,7 @@ export default function WelcomeScreen(
       {scanning && (
         <QrScannerDialog
           onClose={() => setScanning(false)}
+          onType={onTypeCode}
           onDecoded={(text) => readScannedQbsheetCode(text, setScanning, onPairingLaunch, setPortableInput)}
         />
       )}
@@ -541,9 +563,18 @@ export default function WelcomeScreen(
 }
 
 /** One way to start: what it is, when it is the right one, and the button that does it. */
-function Choice(props: { title: string; children: ReactNode; action: ReactNode; more?: ReactNode }) {
+function Choice(props: {
+  title: string;
+  icon: ControlIconName;
+  children: ReactNode;
+  action: ReactNode;
+  more?: ReactNode;
+}) {
   return (
     <li className="welcome-choice">
+      <span className="welcome-choice-icon">
+        <ControlIcon name={props.icon} />
+      </span>
       <div className="welcome-choice-text">
         <h3>{props.title}</h3>
         <p>{props.children}</p>

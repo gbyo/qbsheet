@@ -1,6 +1,18 @@
 /** Everything this window knows comes from the hub, and everything it does is a request to it. */
 import { useEffect, useRef, useState } from 'react';
-import type { Command, Home, Refusal, RoomsView, RunView, SetupView, ReportView } from '@qbsheet/hub-types';
+import type {
+  Command,
+  Home,
+  Imported,
+  ImportFile,
+  Refusal,
+  ReportView,
+  RoomsView,
+  RunView,
+  SendTo,
+  SetupView,
+  Way,
+} from '@qbsheet/hub-types';
 
 interface Views {
   setup: SetupView;
@@ -56,6 +68,18 @@ export const hub = {
   /** The whole tournament as a QBJ document. */
   qbj: () => request('/qbj'),
   device: (device: string, allow: boolean) => request('/devices', { device, allow }),
+  /** Whether rooms may also connect over the internet. On also takes the connection from another computer. */
+  mailbox: (on: boolean) => request('/mailbox', { on }),
+  /** Also use a copy the director deployed, or stop using it. */
+  ownMailbox: (own: { address: string; secret: string } | null) => request('/mailbox/own', own),
+  /** How one room keeps score, or every room if `room` is null. */
+  keepScore: (room: number | null, way: Way) => request('/ways', { room, way }),
+  setUpLive: (at: { address: string; secret: string }) => request('/live/setup', at),
+  live: (on: boolean) => request('/live', { on }),
+  /** Where rooms are told to send files. */
+  sendTo: (to: SendTo) => request('/send-to', to),
+  /** Read one file of results, and say what became of each game in it. */
+  import: (file: ImportFile) => request('/import', file) as Promise<Imported[]>,
   /** The id makes a repeated request harmless. */
   do: (command: Command) => request('/commands', { id: crypto.randomUUID(), command }),
 };

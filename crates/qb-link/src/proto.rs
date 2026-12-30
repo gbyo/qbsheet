@@ -71,6 +71,8 @@ pub enum FromScorer {
     Push { log: String, game: u32, entries: Vec<WireEntry> },
     /// The device that was scoring this game is gone, and this one carries on. Ask for what it recorded.
     Copy { game: u32 },
+    /// Another device's result, read from the codes on its screen. The text is as that device would copy it.
+    Hand { text: String },
     Ping,
 }
 
@@ -89,8 +91,19 @@ pub enum Refused {
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum FromDirector {
     /// `key` replaces the card's secret from now on. `addresses` and `certificate` are how to find
-    /// Director next time, which may differ from the card.
-    Welcome { key: String, logs: Vec<Head>, addresses: Vec<String>, certificate: String, room: RoomState },
+    /// Director next time, which may differ from the card. `at` is as for [`Left`]. `host` is the
+    /// director's own copy of the mailbox, to try before the one QBSheet hosts.
+    Welcome {
+        key: String,
+        logs: Vec<Head>,
+        addresses: Vec<String>,
+        certificate: String,
+        room: RoomState,
+        at: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "types", ts(optional))]
+        host: Option<String>,
+    },
     /// This room already has a device, so the director is being asked.
     Wait,
     No { why: Refused },
@@ -98,10 +111,28 @@ pub enum FromDirector {
     Ack { log: String, seq: u64, hash: String },
     /// Director holds something different at `seq`. Continue in a new log; both are kept.
     Fork { log: String, seq: u64 },
-    Room { room: RoomState },
+    Room {
+        room: RoomState,
+        at: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "types", ts(optional))]
+        host: Option<String>,
+    },
     /// The bodies of the log Director last heard from for a game, in order. Empty if there is none.
     Copy { game: u32, entries: Vec<String> },
+    /// What became of a result this device handed over, in words for the person holding it. `kept` is false
+    /// if Director could not use it.
+    Handed { title: String, score: Option<String>, text: String, kept: bool },
     Pong,
+}
+
+/// A room's state as Director leaves it in the mailbox. `at` is when Director wrote it, by Director's own
+/// clock, so a device can tell an old copy from a new one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Left {
+    pub at: i64,
+    pub room: RoomState,
 }
 
 /// Everything a room needs, including its later games, so it can carry on alone.
@@ -112,6 +143,42 @@ pub struct RoomState {
     pub room: String,
     pub rules: RoomRules,
     pub games: Vec<RoomGame>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub send: Option<SendTo>,
+}
+
+/// What the director asks scorekeepers to do with a result, besides leaving QBSheet to send it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct SendTo {
+    pub form: Option<SendForm>,
+    pub email: Option<SendWay>,
+    /// A shared folder.
+    pub folder: Option<SendWay>,
+    /// Shown after every game, in the director's own words.
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct SendWay {
+    /// The address to send to.
+    pub to: String,
+    /// After every game, rather than only when Director has not confirmed the result.
+    pub always: bool,
+}
+
+/// A web form. At least one of `paste` and `upload` is true.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct SendForm {
+    pub to: String,
+    pub always: bool,
+    /// It has a question to paste the copied result into.
+    pub paste: bool,
+    /// It has a question that takes the file.
+    pub upload: bool,
 }
 
 /// The same fields as the engine's `Rules`. This crate does not know about tournaments.

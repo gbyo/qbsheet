@@ -493,6 +493,11 @@
   .practice-coach-content {
     padding-inline: 14px;
   }
+
+  /* The guide floats above the control bar, where Start game would be. This leaves it room. */
+  body:has(.practice-coach-collapsed) .scorer-starters-footer {
+    padding-bottom: 88px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

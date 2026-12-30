@@ -1,5 +1,5 @@
 /**
- * Copy the QBLive protocol source into this Worker.
+ * Copy the QBLive protocol and the shared Cloudflare helpers into this Worker.
  *
  * # Why a copy rather than a dependency
  *
@@ -18,13 +18,15 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const source = resolve(here, '..', '..', '..', 'packages', 'qblive-protocol', 'src');
-const target = resolve(here, '..', 'src', 'protocol');
-const files = ['types.ts', 'validate.ts', 'management.ts'];
+const packages = resolve(here, '..', '..', '..', 'packages');
+const copies = [
+  { from: 'qblive-protocol', to: 'protocol', files: ['types.ts', 'validate.ts', 'management.ts'] },
+  { from: 'cloudflare-runtime-core', to: 'runtime', files: ['credentials.ts', 'replay.ts'] },
+];
 
-const header = `// GENERATED FILE — do not edit.
+const header = (from) => `// GENERATED FILE — do not edit.
 //
-// Copied from packages/qblive-protocol/src by scripts/sync-protocol.mjs so that this Worker is
+// Copied from packages/${from}/src by scripts/sync-protocol.mjs so that this Worker is
 // self-contained and deployable straight from the repository by "Deploy to Cloudflare", which
 // cannot resolve monorepo workspace packages. Edit the original and re-run:
 //
@@ -33,25 +35,29 @@ const header = `// GENERATED FILE — do not edit.
 `;
 
 const check = process.argv.includes('--check');
-mkdirSync(target, { recursive: true });
 
 let stale = [];
-for (const file of files) {
-  const contents = header + readFileSync(resolve(source, file), 'utf8');
-  const destination = resolve(target, file);
-  if (check) {
-    if (!existsSync(destination) || readFileSync(destination, 'utf8') !== contents) stale.push(file);
-  } else {
-    writeFileSync(destination, contents);
-    console.log(`synced src/protocol/${file}`);
+for (const { from, to, files } of copies) {
+  const target = resolve(here, '..', 'src', to);
+  mkdirSync(target, { recursive: true });
+  for (const file of files) {
+    const contents = header(from) + readFileSync(resolve(packages, from, 'src', file), 'utf8');
+    const destination = resolve(target, file);
+    if (check) {
+      if (!existsSync(destination) || readFileSync(destination, 'utf8') !== contents)
+        stale.push(`${to}/${file}`);
+    } else {
+      writeFileSync(destination, contents);
+      console.log(`synced src/${to}/${file}`);
+    }
   }
 }
 
 if (check && stale.length > 0) {
   console.error(
-    `The vendored QBLive protocol is out of date: ${stale.join(', ')}.\n` +
+    `The vendored copies are out of date: ${stale.join(', ')}.\n` +
       'Run: npm run sync-protocol --workspace=@qbsheet/qblive-backend-cloudflare',
   );
   process.exit(1);
 }
-if (check) console.log('vendored QBLive protocol is up to date');
+if (check) console.log('vendored copies are up to date');

@@ -197,6 +197,11 @@
   .room-paper .empty td {
     color: #666;
   }
+  .desk-card .typed-code {
+    font: 600 15pt var(--qbs-font-mono, monospace);
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
   .desk-card .room-paper {
     font-size: 10pt;
   }
@@ -218,5 +223,108 @@
   .door-sign footer {
     margin-top: 8mm;
     font-size: 13pt;
+  }
+
+  /* What the director asked for, across the desk card in two columns. The code gives it some room. */
+  .desk-card:has(.after-each) .desk-code {
+    grid-template-columns: 56mm 1fr;
+    margin: 4mm 0;
+  }
+  .desk-card:has(.after-each) .code svg {
+    width: 56mm;
+  }
+  .desk-card:has(.after-each) .room-paper :is(th, td) {
+    padding-block: 0.8mm;
+  }
+  .after-each {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3mm 8mm;
+    margin: 0 0 6mm;
+    break-inside: avoid;
+  }
+  .after-each h2 {
+    margin-bottom: 1.5mm;
+    font: 600 13pt / 1.2 var(--qbs-font-sans);
+  }
+  .after-each :is(ol, ul) {
+    padding-left: 5mm;
+  }
+  .after-each ol {
+    list-style: decimal;
+  }
+  .after-each ul {
+    list-style: disc;
+  }
+  .after-each li {
+    margin-bottom: 1mm;
+    overflow-wrap: anywhere;
+  }
+  .after-each .note {
+    grid-column: 1 / -1;
+    padding: 2.5mm 3mm;
+    border: 0.8pt solid #000;
+    font-weight: 600;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  /* One game to a page, on Letter and A4. */
+  .score-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 3mm;
+    break-after: page;
+    font-size: 11px;
+  }
+  .score-sheet:last-child {
+    break-after: auto;
+  }
+  .score-sheet header,
+  .score-sheet footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 6mm;
+    font-size: 13px;
+  }
+  .score-sheet p {
+    margin: 0;
+  }
+  .score-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .score-sheet th,
+  .score-sheet td {
+    height: 6.6mm;
+    padding: 0;
+    border: 1px solid #777;
+    font-weight: 400;
+    text-align: center;
+  }
+  .score-sheet .end {
+    border-left: 3px solid #000;
+  }
+  .score-sheet .paper-team {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .score-sheet .paper-players th {
+    height: 28mm;
+    vertical-align: bottom;
+  }
+  .score-sheet .paper-players span {
+    display: inline-block;
+    max-height: 27mm;
+    overflow: hidden;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+  .score-sheet tbody tr:nth-child(5n) > * {
+    border-bottom-width: 2px;
+  }
+  .score-sheet tfoot tr:first-child > * {
+    border-top: 3px solid #000;
   }
 }

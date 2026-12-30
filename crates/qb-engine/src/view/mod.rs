@@ -34,8 +34,10 @@ pub struct LiveDevice {
     pub connected: bool,
     /// Milliseconds since 1970.
     pub last_heard: Option<i64>,
-    /// Asking to join a room that already has a device.
+    /// Asking to join: the room already has a device, or this one was not let in by scanning its code.
     pub waiting: bool,
+    /// It typed the room's code, and shows this number. The director compares it before letting it in.
+    pub number: Option<String>,
 }
 
 /// What the hub knows about rooms right now. None of it is saved in the tournament.

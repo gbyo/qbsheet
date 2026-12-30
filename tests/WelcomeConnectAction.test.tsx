@@ -75,7 +75,8 @@ describe('the connect actions beside the address field', () => {
     const action = section.getByRole('button', { name: 'Scan code' });
     expect(action).toBeEnabled();
     expect(section.getByRole('button', { name: 'Connect' })).toBeDisabled();
-    expect(section.getAllByRole('button')).toHaveLength(2);
+    expect(section.getByRole('button', { name: /^No camera\?/ })).toBeEnabled();
+    expect(section.getAllByRole('button')).toHaveLength(3);
     // The glyph is decoration; the name is the word.
     expect(action.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
@@ -88,7 +89,8 @@ describe('the connect actions beside the address field', () => {
     const section = within(connectSection());
     expect(section.getByRole('button', { name: 'Connect' })).toBeEnabled();
     expect(section.getByRole('button', { name: 'Scan code' })).toBeEnabled();
-    expect(section.getAllByRole('button')).toHaveLength(2);
+    expect(section.getByRole('button', { name: /^No camera\?/ })).toBeEnabled();
+    expect(section.getAllByRole('button')).toHaveLength(3);
   });
 
   test('clearing the address turns it back', async () => {

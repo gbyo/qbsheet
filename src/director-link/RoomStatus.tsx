@@ -1,35 +1,42 @@
-/** One line about the connection, and the button that helps when there is one. */
+/** The connection: a quiet corner of the header, or a box when someone has to do something about it. */
 import type { LinkStatus } from '@qbsheet/link-client';
+import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
 import type { Room } from './useRoomLink';
 
 interface Said {
   text: string;
+  icon?: ControlIconName;
+  /** A second line, in the header only. */
+  more?: string;
+  /** Someone has to do something. */
+  ask?: boolean;
   action?: 'scan' | 'reload' | 'here';
 }
 
 /** Before the first answer there is nothing to score, so "keep scoring" would be wrong. */
 const JOINED: Record<LinkStatus, Said> = {
   none: { text: 'Opening your room…' },
-  connecting: { text: 'Connecting to Director…' },
-  connected: { text: 'Connected to Director' },
+  connecting: { text: 'Connecting…', icon: 'wifi' },
+  connected: { text: 'Connected', icon: 'wifi' },
   waiting: {
-    text: 'Another device already scores this room. Ask the director to let this one in. This page changes by itself.',
+    text: 'Another device already scores this room. Ask the director to let this one in.',
+    ask: true,
   },
-  offline: { text: 'Director is out of reach. Keep scoring. Everything is saved here and sent later.' },
-  refused: { text: 'Director turned this device away. Scan the code for your room again.', action: 'scan' },
+  offline: { text: 'Not connected', icon: 'wifi-off', more: 'You can keep scoring' },
+  refused: { text: 'This device can no longer use this room. Scan your room’s code again.', action: 'scan' },
   version: {
-    text: 'This page and Director are different versions. Reload the page. If that does not help, tell the director. You can keep scoring.',
+    text: 'This page and the director’s computer have different versions of QBSheet. Reload the page. If that does not help, tell the director. You can keep scoring.',
     action: 'reload',
   },
   elsewhere: { text: 'This room is open in another tab.', action: 'here' },
 };
 const JOINING: Partial<Record<LinkStatus, Said>> = {
   offline: {
-    text: 'This device cannot reach Director. Check that it is on the tournament’s Wi-Fi. It keeps trying by itself.',
+    text: 'This device cannot reach the director’s computer. Check that it is on the tournament’s Wi-Fi or has internet.',
     action: 'scan',
   },
   version: {
-    text: 'This page and Director are different versions. Reload the page. If that does not help, tell the director.',
+    text: 'This page and the director’s computer have different versions of QBSheet. Reload the page. If that does not help, tell the director.',
     action: 'reload',
   },
 };
@@ -44,21 +51,28 @@ export default function RoomStatus(props: { room: Room; onScan: () => void }) {
   }
   // Until Director answers, only say that it is being sent. The connection may just have dropped.
   else if (state.status === 'connected' && state.unsent > 0) {
-    said = { text: 'Sending what you scored to Director…' };
+    said = { text: 'Sending scores…', icon: 'upload' };
   }
   const tone = failed ? 'refused' : state.status;
+  const quiet = !said.ask && !said.action;
 
   return (
     <>
-      <div className={`director-room-status ${tone}`}>
-        <p role="status">{said.text}</p>
+      <div className={`director-room-status ${tone}${quiet ? ' is-quiet' : ''}`}>
+        <ControlIcon name={said.icon ?? (quiet || said.ask ? 'clock' : 'issue')} />
+        <p role="status">
+          {said.text}
+          {said.more && <small>{said.more}</small>}
+        </p>
         {said.action === 'scan' && (
           <button type="button" className="shell-button" onClick={onScan}>
+            <ControlIcon name="qr" />
             Scan code
           </button>
         )}
         {said.action === 'reload' && (
           <button type="button" className="shell-button" onClick={() => window.location.reload()}>
+            <ControlIcon name="reload" />
             Reload
           </button>
         )}
@@ -69,8 +83,8 @@ export default function RoomStatus(props: { room: Room; onScan: () => void }) {
         )}
       </div>
       {!state.durable && (
-        <p className="shell-warning" role="alert">
-          This browser is not saving anything. Keep this tab open until Director has your results.
+        <p className="room-problem director-room-unsaved" role="alert">
+          This browser is not saving anything. Keep this tab open until the director has your results.
         </p>
       )}
     </>

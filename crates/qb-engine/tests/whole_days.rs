@@ -360,6 +360,115 @@ fn a_second_different_score_waits_for_a_person() {
 }
 
 #[test]
+fn a_file_is_never_counted_or_lost_without_asking() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    let g = day.t().games[0].id;
+    let file = |log: &str, points, qbj: Option<&str>| Command::RecordImport {
+        game: g,
+        log: log.into(),
+        points,
+        tossups: None,
+        protest: false,
+        qbj: qbj.map(Into::into),
+        why: HoldReason::Unknown,
+    };
+    let ask = |d: &Day| view::run(d.t(), &Live::default(), None).round.unwrap().games[0].ask.clone();
+    day.go(file("a", [200, 100], None));
+    assert!(day.t().results.is_empty());
+    let next = view::run(day.t(), &Live::default(), None).next;
+    assert!(matches!(next, Some(view::NextStep::StartRound { round: 1, .. })), "the other room still has to be told to start");
+    day.go(file("b", [200, 100], None));
+    assert_eq!(day.t().held.len(), 1, "the same score is one question");
+    day.go(file("c", [150, 100], None));
+    day.room_final(g, "room", [300, 100]);
+    assert_eq!(day.t().held.len(), 2, "the room's own score does not answer what the files say");
+
+    assert_eq!(labels(&ask(&day).unwrap()), ["Use 200–100", "Use 150–100", "Keep 300–100"]);
+    let late = Command::SettleHeld { game: g, take: Some("gone".into()) };
+    assert!(day.try_go(late).is_err(), "an answer to a question that is gone does nothing");
+    // Turning down one file leaves the other waiting.
+    day.go(Command::RefuseHeld { game: g, log: "a".into() });
+    assert_eq!(labels(&ask(&day).unwrap()), ["Use 150–100", "Keep 300–100"]);
+    day.go(ask(&day).unwrap().choices[0].command.clone());
+    assert_eq!((day.t().results[&g].points, ask(&day)), ([150, 100], None));
+
+    day.go(Command::EnterResult { game: g, points: [120, 100], outcome: Outcome::Played, force: false });
+    day.go(file("d", [120, 100], None));
+    assert_eq!(ask(&day), None, "it says nothing new");
+    day.go(file("d", [120, 100], Some("box score")));
+    assert_eq!(labels(&ask(&day).unwrap()), ["Add statistics", "Don’t use it"]);
+    assert!(day.try_go(file("e", [99_999, 0], None)).is_err());
+}
+
+#[test]
+fn turning_down_a_file_does_not_ask_the_room_to_score_again() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    let g = day.t().games[0].id;
+    day.go(Command::StartRound { round: 1 });
+    day.go(Command::RecordImport {
+        game: g,
+        log: "file".into(),
+        points: [200, 100],
+        tossups: None,
+        protest: false,
+        qbj: None,
+        why: HoldReason::Unknown,
+    });
+    day.go(Command::RefuseHeld { game: g, log: "file".into() });
+    assert!(day.t().held.is_empty() && day.t().again.is_empty() && day.t().results.is_empty());
+}
+
+#[test]
+fn a_rooms_score_turned_down_is_asked_for_again_while_a_file_waits() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    day.go(Command::StartRound { round: 1 });
+    let g = day.t().games[0].id;
+    let why = HoldReason::Unknown;
+    let file = Command::RecordImport { game: g, log: "file".into(), points: [150, 100], tossups: None, protest: false, qbj: None, why };
+    day.go(file);
+    let room = Command::RecordFinal { game: g, log: "room".into(), teams: None, points: [200, 100], tossups: None, protest: true, qbj: None };
+    let r = day.h.prepare(&room, Actor::Room, 0).unwrap().unwrap();
+    day.h.commit(r);
+    day.go(Command::RefuseHeld { game: g, log: "room".into() });
+    assert!(day.t().again.contains(&g) && day.t().held.len() == 1);
+    day.go(Command::RefuseHeld { game: g, log: "file".into() });
+    assert!(day.t().again.contains(&g) && day.t().held.is_empty());
+}
+
+#[test]
+fn a_file_that_only_corrects_players_is_asked_about() {
+    let mut day = Day::new(2, 1, 1);
+    day.go(ROUND_ROBIN);
+    let g = day.t().games[0].id;
+    let sheet = |scorer: &str| {
+        let player = serde_json::json!({ "player": { "name": scorer }, "tossups_heard": 20,
+            "answer_counts": [{ "number": 1, "answer_type": { "value": 10 } }] });
+        serde_json::json!({ "match_teams": [{ "match_players": [player] }, { "match_players": [] }] })
+    };
+    let file = |log: &str, scorer: &str| Command::RecordImport {
+        game: g,
+        log: log.into(),
+        points: [10, 0],
+        tossups: None,
+        protest: false,
+        qbj: Some(sheet(scorer)),
+        why: HoldReason::OtherApp,
+    };
+    day.go(file("first", "Ana"));
+    let ask = |d: &Day| view::run(d.t(), &Live::default(), None).round.unwrap().games[0].ask.clone();
+    day.go(ask(&day).unwrap().choices[0].command.clone());
+    day.go(file("same", "Ana"));
+    assert_eq!(ask(&day), None);
+    day.go(file("corrected", "Bo"));
+    assert_eq!(labels(&ask(&day).unwrap()), ["Use these statistics", "Don’t use it"]);
+    day.go(ask(&day).unwrap().choices[0].command.clone());
+    assert_eq!(view::reports(day.t()).players[0].name, "Bo");
+}
+
+#[test]
 fn undo_takes_back_the_latest_change_but_never_a_played_game() {
     let mut day = Day::new(4, 2, 3);
     day.go(Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
@@ -419,7 +528,7 @@ fn a_room_far_behind_the_others_is_pointed_out() {
     assert_eq!(behind(&live), [false; 4], "nobody is behind before anyone has begun");
     for (i, room) in day.t().rooms.iter().enumerate() {
         let id = format!("device{i}");
-        live.devices.push(LiveDevice { id, name: "iPad".into(), room: room.id, connected: true, last_heard: None, waiting: false });
+        live.devices.push(LiveDevice { id, name: "iPad".into(), room: room.id, connected: true, last_heard: None, waiting: false, number: None });
     }
     for (g, question) in games.iter().zip([12, 11, 6]) {
         live.games.insert(*g, LiveGame { points: [0, -5], question });

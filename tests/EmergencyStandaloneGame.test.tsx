@@ -370,7 +370,7 @@ describe('finishing without anywhere to send it', () => {
 
     expect(within(details).getByRole('button', { name: 'Copy stats' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Download a copy' })).toBeInTheDocument();
-    expect(within(details).getByRole('button', { name: 'Correct result' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'Fix a mistake' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Start a rematch' })).toBeInTheDocument();
   });
 

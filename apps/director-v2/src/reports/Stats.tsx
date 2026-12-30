@@ -29,9 +29,7 @@ export function Stats({ day }: { day: RunView }) {
   if (!shown) {
     return (
       <main className="stats">
-        <PageHead title="Stats">
-          Standings and statistics appear once there is a schedule, and update by themselves as games finish.
-        </PageHead>
+        <PageHead title="Stats">Standings and statistics appear once there is a schedule.</PageHead>
       </main>
     );
   }

@@ -763,7 +763,7 @@ export default function DeviceReadiness(props: {
                 : snapshot.externalBackup.state === 'not-configured'
                   ? `${externalBackupStateLabel(snapshot.externalBackup.state)}. This optional layer can be set up from Settings.`
                   : snapshot.externalBackup.state === 'needs-permission'
-                    ? `${externalBackupStateLabel(snapshot.externalBackup.state)}. The remembered folder needs permission again; QBSheet has not requested access automatically.`
+                    ? `${externalBackupStateLabel(snapshot.externalBackup.state)}. The remembered folder needs permission again.`
                     : snapshot.externalBackup.state === 'folder-unavailable'
                       ? `${externalBackupStateLabel(snapshot.externalBackup.state)}. Reconnect it from Settings; existing files are not deleted.`
                       : `${externalBackupStateLabel(snapshot.externalBackup.state)}. The last external write failed; scoring and local protection continue.`)),

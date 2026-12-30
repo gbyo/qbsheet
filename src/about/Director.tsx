@@ -157,7 +157,7 @@ function DesktopOnlySection() {
           </p>
           <p>
             The scorers are the other half, and they are the web application. Rooms open QBSheet in a browser
-            and connect to the Director machine; nothing is installed in a room.
+            and connect to the Director machine.
           </p>
         </div>
       </section>

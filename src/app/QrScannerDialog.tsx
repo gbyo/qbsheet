@@ -47,6 +47,24 @@ export const cameraFailedMessage =
 export const decoderMissingMessage =
   'This browser cannot read QR codes. Close this and type the address tournament control gave you.';
 
+/** The same, where there is a button for typing the room's code. */
+const orType: Record<string, string> = {
+  [cameraDeniedMessage]:
+    'This browser did not allow QBSheet to use the camera. Allow it in the browser’s site settings, or type the code instead.',
+  [cameraMissingMessage]: 'No camera is available on this device. Type the code instead.',
+  [cameraFailedMessage]: 'The camera could not be started. Type the code instead.',
+  [decoderMissingMessage]: 'This browser cannot read QR codes. Type the code instead.',
+};
+
+/** The same, where a camera is the only way. */
+const withoutOther: Record<string, string> = {
+  [cameraDeniedMessage]:
+    'This browser did not allow QBSheet to use the camera. Allow it in the browser’s site settings.',
+  [cameraMissingMessage]: 'No camera is available on this device.',
+  [cameraFailedMessage]: 'The camera could not be started. Close this and try again.',
+  [decoderMissingMessage]: 'This browser cannot read QR codes. Try another browser on this device.',
+};
+
 /** What went wrong with the camera, in words for the person holding the device. */
 export function cameraFailureMessage(thrown: unknown): string {
   const name = thrown instanceof Error ? thrown.name : '';
@@ -63,16 +81,30 @@ export default function QrScannerDialog(props: {
    * Offer the decoded text.
    *
    * Returns null when the payload was accepted — the caller is then responsible for what happens
-   * next, including closing this — or the sentence to show when it was not.
+   * next, including closing this — or the sentence to show when it was not. `so` is a sentence for
+   * a payload that was good but is not the last one: the camera stays on, and nothing is wrong.
    */
-  onDecoded: (text: string) => string | null;
+  onDecoded: (text: string) => string | { so: string } | null;
+  /** Go and type the code instead, where that is possible. */
+  onType?: () => void;
+  title?: string;
+  /** What to point the camera at. */
+  note?: string;
+  /** There is nothing to type instead. */
+  alone?: boolean;
+  /** How long to wait between frames, for codes that take turns. */
+  everyMs?: number;
+  /** How sharp a picture to read, for finer codes. */
+  edge?: number;
 }) {
-  const { onClose, onDecoded } = props;
+  const { onClose, onDecoded, onType, alone, everyMs = scanIntervalMs, edge } = props;
   const video = useRef<HTMLVideoElement>(null);
   /** Whether the camera is up. Drives the quiet status line, not an error. */
   const [scanning, setScanning] = useState(false);
   /** Anything the person has to act on: a denial, a missing camera, the wrong QR code. */
   const [failure, setFailure] = useState('');
+  /** How far a payload in several codes has got. */
+  const [so, setSo] = useState('');
 
   // The decode loop outlives any one render. Refresh the callback before a timer can run against
   // the newly committed scanner; a passive effect leaves one paint where a decoded code can still
@@ -141,7 +173,7 @@ export default function QrScannerDialog(props: {
 
       let decoder: IQrDecoder | null;
       try {
-        decoder = await loadQrDecoder();
+        decoder = await loadQrDecoder(edge);
       } catch {
         decoder = null;
       }
@@ -181,33 +213,31 @@ export default function QrScannerDialog(props: {
             release();
             return;
           }
-          setFailure(rejection);
+          setFailure(typeof rejection === 'string' ? rejection : '');
+          setSo(typeof rejection === 'string' ? '' : rejection.so);
         }
-        timer = setTimeout(() => void tick(), scanIntervalMs);
+        timer = setTimeout(() => void tick(), everyMs);
       };
-      timer = setTimeout(() => void tick(), scanIntervalMs);
+      timer = setTimeout(() => void tick(), everyMs);
     })();
 
     return release;
-  }, []);
+  }, [everyMs, edge]);
 
   return (
     <NativeDialog
-      title="Scan the code"
+      title={props.title ?? 'Scan the code'}
       onClose={onClose}
       className="qr-dialog"
       bodyClassName="qr-dialog-body"
     >
-      <p className="scorer-dialog-note">
-        Point the camera at the QR code tournament control is showing. QBSheet will not connect to anything
-        until you confirm.
-      </p>
+      <p className="scorer-dialog-note">{props.note ?? 'Point the camera at the code for your room.'}</p>
       {/*
         No alternative text and no label. The preview carries no information a person who cannot see
         it could use — it is the camera pointed at a piece of paper — and naming it would put a
         meaningless announcement between the instruction above and the status below.
       */}
-      <div className="qr-preview">
+      <div className="qr-preview" hidden={failure !== '' && !scanning}>
         <video ref={video} className="qr-preview-video" muted playsInline autoPlay />
       </div>
       {/*
@@ -215,14 +245,21 @@ export default function QrScannerDialog(props: {
         refused. A live region that reported every frame would be unusable.
       */}
       <p className="qr-status" role="status">
-        {failure === '' ? (scanning ? 'Camera ready. Looking for a QR code…' : 'Starting the camera…') : ''}
+        {failure === ''
+          ? so || (scanning ? 'Camera ready. Looking for a QR code…' : 'Starting the camera…')
+          : ''}
       </p>
       {failure !== '' && (
         <p className="shell-errors" role="alert">
-          {failure}
+          {(onType ? orType[failure] : alone && withoutOther[failure]) || failure}
         </p>
       )}
       <div className="shell-modal-actions">
+        {onType && (
+          <button type="button" className="shell-button" onClick={onType}>
+            Type the code
+          </button>
+        )}
         <button type="button" className="shell-button" data-dialog-autofocus onClick={onClose}>
           Cancel
         </button>

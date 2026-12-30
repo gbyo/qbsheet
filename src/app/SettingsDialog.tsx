@@ -15,6 +15,7 @@ import {
   setTextSize,
   textSizeLabels,
 } from './displayPreference';
+import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
 import useDisplayPreferences from './useDisplayPreferences';
 import { buildLabel } from '../pwa/BuildVersion';
 import NativeDialog from './NativeDialog';
@@ -105,12 +106,13 @@ function recoverySummary(
  * both the label and the answer without a live region or a title attribute.
  */
 function SettingsNavigationRow(props: {
+  icon: ControlIconName;
   label: string;
   value?: string;
   autofocus?: boolean;
   onClick: () => void;
 }) {
-  const { label, value, autofocus = false, onClick } = props;
+  const { icon, label, value, autofocus = false, onClick } = props;
   return (
     <button
       type="button"
@@ -118,6 +120,7 @@ function SettingsNavigationRow(props: {
       {...(autofocus ? { 'data-dialog-autofocus': true, 'data-settings-view-autofocus': true } : {})}
       onClick={onClick}
     >
+      <ControlIcon name={icon} />
       <span className="settings-navigation-label">{label}</span>
       {value !== undefined && <span className="settings-navigation-value">{value}</span>}
       <span className="settings-navigation-chevron" aria-hidden="true">
@@ -248,8 +251,7 @@ export default function SettingsDialog(props: {
   const externalBackup = effectiveExternalBackupStatus(supportsExternalBackup(), recovery?.externalBackup);
   const localCheckpoints = recovery?.localCheckpoints ?? {
     state: 'protected' as const,
-    message:
-      'QBSheet keeps the instant journal and durable game copy automatically. Rolling checkpoint details appear here when the recovery core reports them.',
+    message: 'Games are saved on this device.',
   };
 
   useEffect(() => {
@@ -334,12 +336,14 @@ export default function SettingsDialog(props: {
 
             <SettingsSection id="settings-general-heading" title="General">
               <SettingsNavigationRow
+                icon="pencil"
                 label="Your name"
                 value={operatorName.trim() === '' ? 'Not set' : operatorName}
                 autofocus
                 onClick={openScorekeeper}
               />
               <SettingsNavigationRow
+                icon="display"
                 label="Appearance"
                 value={`${appearanceLabels[appearance]} · ${textSizeLabels[textSize]}`}
                 onClick={() => setView('appearance')}
@@ -350,6 +354,7 @@ export default function SettingsDialog(props: {
               {/* Not a navigation row: it holds a switch, and a button that contains a control is a
                   target that does two different things depending on where it was pressed. */}
               <div className="settings-row">
+                <ControlIcon name="keyboard" />
                 <div>
                   <span className="settings-row-label">Keyboard scoring</span>
                   <span className="settings-row-detail">Score with keys instead of tapping</span>
@@ -366,13 +371,18 @@ export default function SettingsDialog(props: {
                 </label>
               </div>
               {keyboardEnabled && (
-                <SettingsNavigationRow label="Keyboard shortcuts" onClick={() => setView('shortcuts')} />
+                <SettingsNavigationRow
+                  icon="keyboard"
+                  label="Keyboard shortcuts"
+                  onClick={() => setView('shortcuts')}
+                />
               )}
             </SettingsSection>
 
             {connection && (
               <SettingsSection id="settings-tournament-heading" title="Tournament">
                 <SettingsNavigationRow
+                  icon="wifi"
                   label="Tournament connection"
                   value={connection.roomName}
                   onClick={() => setView('connection')}
@@ -382,18 +392,20 @@ export default function SettingsDialog(props: {
 
             <SettingsSection id="settings-data-heading" title="This device">
               <SettingsNavigationRow
+                icon="replace"
                 label="Recovery"
                 value={recoverySummary(localCheckpoints, externalBackup)}
                 onClick={openRecoveryView}
               />
               <SettingsNavigationRow
+                icon="review"
                 label="Check this device"
                 onClick={() => {
                   onClose();
                   onReadiness();
                 }}
               />
-              <SettingsNavigationRow label="Advanced" onClick={() => setView('advanced')} />
+              <SettingsNavigationRow icon="adjust" label="Advanced" onClick={() => setView('advanced')} />
             </SettingsSection>
 
             <footer className="settings-build">QBSheet {buildLabel()}</footer>
@@ -467,8 +479,8 @@ export default function SettingsDialog(props: {
         {view === 'recovery' && (
           <div className="settings-detail-view">
             <p className="settings-detail-intro">
-              QBSheet keeps local protection on automatically. An external backup is optional and stores a
-              normal, credential-free <code>.qbsheet</code> file outside browser storage.
+              Games are always saved in this browser. An external backup also stores a <code>.qbsheet</code>{' '}
+              file outside browser storage.
             </p>
 
             <dl className="settings-facts">
@@ -492,13 +504,13 @@ export default function SettingsDialog(props: {
             <p className="settings-detail-note">
               {externalBackup.message ??
                 (externalBackup.state === 'unsupported'
-                  ? 'This browser does not support external backup folders. Local QBSheet recovery still works.'
+                  ? 'This browser does not support external backup folders.'
                   : externalBackup.state === 'not-configured'
                     ? 'Choose a folder once to keep a live backup for each game. This is optional.'
                     : externalBackup.state === 'ready'
-                      ? 'The live file updates in the background after scoring changes. A write failure never blocks scoring.'
+                      ? 'The live file updates in the background after scoring changes.'
                       : externalBackup.state === 'needs-permission'
-                        ? 'The folder is remembered, but access needs to be allowed again. QBSheet has not requested permission automatically.'
+                        ? 'The folder is remembered, but access needs to be allowed again.'
                         : externalBackup.state === 'folder-unavailable'
                           ? 'Reconnect the folder to continue. Removing this configuration never deletes existing .qbsheet files.'
                           : 'The last external write failed. Local protection remains active while it is repaired.')}

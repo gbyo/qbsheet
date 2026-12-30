@@ -20,6 +20,7 @@ export function Run({ onSetup, onRoom, onStandings }: RunProps) {
   const [round, setRound] = useState<number | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const { view, copied } = useView('run', round);
+  const { view: rooms } = useView('rooms');
   if (!view) return null;
   if (view.day.length === 0) {
     return (
@@ -40,16 +41,26 @@ export function Run({ onSetup, onRoom, onStandings }: RunProps) {
     );
   }
   const now = view.round;
+  const byHand = new Map(
+    rooms?.rooms.flatMap(({ id, way }) => (way === 'qbsheet' ? [] : [[id, way] as const])),
+  );
   const game = now?.games.find((g) => g.id === open);
   return (
     <main className="run">
       <DayStrip day={view.day} shown={now?.round ?? null} onShow={setRound} />
-      <RunHead view={view} current={view.current} onShow={setRound} onStandings={onStandings} />
+      <RunHead
+        view={view}
+        byHand={byHand}
+        current={view.current}
+        onShow={setRound}
+        onStandings={onStandings}
+      />
       <NeedsYou view={view} />
       {view.next && <Decision step={view.next} />}
       {now && (
         <Games
           games={now.games}
+          byHand={byHand}
           byes={now.byes}
           started={now.state === 'playing' || now.state === 'done'}
           onOpen={setOpen}

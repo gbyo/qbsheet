@@ -188,13 +188,13 @@ async fn turn(p: &mut Peer, socket: &UdpSocket, tx: &UnboundedSender<(u64, Optio
             Ok(Output::Event(Event::ChannelOpen(..))) => {
                 if !p.open {
                     p.open = true;
-                    let _ = events.send(Incoming::Open(Conn { id: p.id, out: tx.clone() }));
+                    let _ = events.send(Incoming::Open(Conn { id: p.id, quiet: super::LOCAL_QUIET, out: tx.clone() }));
                 }
             }
             Ok(Output::Event(Event::ChannelData(d))) => {
                 if !p.open {
                     p.open = true;
-                    let _ = events.send(Incoming::Open(Conn { id: p.id, out: tx.clone() }));
+                    let _ = events.send(Incoming::Open(Conn { id: p.id, quiet: super::LOCAL_QUIET, out: tx.clone() }));
                 }
                 let whole = std::str::from_utf8(&d.data).map_err(|_| ()).and_then(|t| p.inbox.add(t));
                 match whole {

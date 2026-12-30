@@ -72,7 +72,14 @@ pub fn apply(t: &mut Tournament, event: &Event) {
         }
         Event::ResultSet { game, result } => {
             place(t, game, &result);
-            t.held.retain(|h| h.game != game);
+            // A file nobody vouches for that says something else is still a question. One the director typed answers it.
+            t.held.retain(|h| {
+                h.game != game
+                    || (h.reason.is_imported()
+                        && result.source != Source::Director
+                        && h.result.source != result.source
+                        && (!h.result.agrees_with(&result) || result.changes_stats(&h.result)))
+            });
             t.again.remove(&game);
             t.results.insert(game, result);
         }
@@ -85,13 +92,29 @@ pub fn apply(t: &mut Tournament, event: &Event) {
         Event::ResultHeld { held } => {
             // A room's correction replaces its own score. Another device's score waits beside it.
             t.held.retain(|h| h.game != held.game || h.result.source != held.result.source);
-            t.again.remove(&held.game);
-            place(t, held.game, &held.result);
+            // A file nobody vouches for says nothing about where a room's scoresheet belongs.
+            if !held.reason.is_imported() {
+                t.again.remove(&held.game);
+                place(t, held.game, &held.result);
+            }
             t.held.push(held);
         }
         Event::HeldDropped { game } => {
+            // Turning down a room's own score means the game needs another. Turning down a stray file does not.
+            let from_room = t.held.iter().any(|h| h.game == game && !h.reason.is_imported());
             t.held.retain(|h| h.game != game);
-            if !t.results.contains_key(&game) {
+            if from_room && !t.results.contains_key(&game) {
+                t.placed.retain(|_, g| *g != game);
+                t.again.insert(game);
+            }
+        }
+        Event::HeldRefused { game, log } => {
+            let source = Source::Room { log };
+            let ours = |h: &Held| h.game == game && !h.reason.is_imported();
+            // Turning down a room's own score means the game needs another, whatever files still wait.
+            let from_room = t.held.iter().any(|h| ours(h) && h.result.source == source);
+            t.held.retain(|h| h.game != game || h.result.source != source);
+            if from_room && !t.results.contains_key(&game) && !t.held.iter().any(ours) {
                 t.placed.retain(|_, g| *g != game);
                 t.again.insert(game);
             }

@@ -178,7 +178,7 @@ test('reviewing an already submitted result does not claim it is unsent', async 
   await page.getByRole('button', { name: 'Game details' }).click();
   await page
     .getByRole('dialog', { name: 'Game details' })
-    .getByRole('button', { name: 'Correct result' })
+    .getByRole('button', { name: 'Fix a mistake' })
     .click();
   await expect(page.locator('.scorer-completion')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit game' }).first()).toBeVisible();

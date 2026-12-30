@@ -1,5 +1,6 @@
 /** Ways to reach Director from a browser with nothing installed. Each carries text both ways. */
 import type { Card } from './card';
+import { openMailboxes, type WhileAway } from './mailbox';
 
 export interface Pipe {
   route: RouteName;
@@ -9,7 +10,13 @@ export interface Pipe {
   onText: (text: string) => void;
   onClose: () => void;
 }
-export type RouteName = 'webrtc' | 'webtransport';
+export type RouteName = 'webrtc' | 'webtransport' | 'mailbox';
+
+/** How long the local network has before the internet is tried as well. */
+const LOCAL_FIRST_MS = 2500;
+
+/** How long to wait in the mailbox for a Director that is away, before trying the local network again. */
+const WAIT_FOR_DIRECTOR_MS = 20_000;
 
 /** At most 16 KB once encoded, which every browser accepts. Must match PART in routes/mod.rs. */
 const PART = 4000;
@@ -161,12 +168,29 @@ export async function openWebTransport(card: Card, host: string, signal: AbortSi
 }
 
 /**
- * Try the likeliest route first and add the others if it is slow. WebTransport makes some browsers ask
- * the person for permission, so it is left until WebRTC has had a fair chance.
+ * Try the likeliest route first and add the others if it is slow. The local network always goes first:
+ * it is faster and needs no internet. WebTransport makes some browsers ask the person for permission, so
+ * it is left until WebRTC and the mailbox have had a fair chance.
+ *
+ * `away` is called if the mailbox answers but Director is not there. This keeps waiting for Director.
  */
-export async function openAny(card: Card, first: RouteName, ms = 12_000): Promise<Pipe> {
+export async function openAny(
+  card: Card,
+  first: RouteName,
+  away: WhileAway = () => Promise.resolve(null),
+  ms = 12_000,
+): Promise<Pipe> {
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), ms);
+  let timer = setTimeout(() => stop.abort(), ms);
+  let waiting = false;
+  const answered: WhileAway = (left, renew) => {
+    if (!waiting && !stop.signal.aborted) {
+      waiting = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => stop.abort(), WAIT_FOR_DIRECTOR_MS);
+    }
+    return away(left, renew);
+  };
   const wait = (t: number) => new Promise((ok) => setTimeout(ok, t));
   const hosts = [...card.addresses.filter(isAddress), card.name];
   let failed: Promise<unknown> = Promise.resolve();
@@ -181,12 +205,18 @@ export async function openAny(card: Card, first: RouteName, ms = 12_000): Promis
     return Promise.any(hosts.map((h) => openWebTransport(card, h, stop.signal)));
   };
   // The second route starts early if the first gives up.
-  const lead = first === 'webrtc' ? openWebRtc(card, stop.signal) : viaWt(0);
+  const lead = first === 'webtransport' ? viaWt(0) : openWebRtc(card, stop.signal);
   failed = lead.then(
     () => new Promise(() => {}),
     () => undefined,
   );
-  const tries = [lead, first === 'webrtc' ? viaWt(3000) : viaRtc(3000)];
+  const viaMailbox = async () => {
+    // Where only the mailbox worked last time, it probably will again.
+    await Promise.race([wait(first === 'mailbox' ? 800 : LOCAL_FIRST_MS), failed]);
+    if (stop.signal.aborted) throw new Error('Stopped.');
+    return openMailboxes(card, stop.signal, answered);
+  };
+  const tries = [lead, first === 'webtransport' ? viaRtc(3000) : viaWt(5000), viaMailbox()];
   try {
     const pipe = await Promise.any(tries);
     for (const t of tries) t.then((p) => p !== pipe && p.close()).catch(() => {});

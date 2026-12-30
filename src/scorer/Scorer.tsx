@@ -235,6 +235,8 @@ export interface IScorerProps {
   onSubmit: (qbj: object) => Promise<IScorerSubmitResult>;
   /** Writes the current game out as a file, at any point. */
   onDownload: (qbj: object) => void;
+  /** Send the game so far to the director as a file, when Director sent the game. */
+  onSendFile?: () => void;
   /** Writes QBSheet's exact, credential-free recovery envelope, when the host supports it. */
   onDownloadQbsheetBackup?: (backup: IQbsheetBackup) => void;
   /**
@@ -394,7 +396,7 @@ export const operationNoticeMs = 3000;
 /** How long the local recovery explanation stays before getting out of the way of the scoresheet. */
 export const recoveryNoticeMs = 15_000;
 
-const recoveredMessage = 'Your game is back, just as you left it.';
+const recoveredMessage = 'Your game was restored.';
 
 /**
  * One row of the snapshot of a totals panel: a team's choices and the one that was pressed.
@@ -697,6 +699,7 @@ export default function Scorer(props: IScorerProps) {
     saved,
     onSubmit,
     onDownload,
+    onSendFile,
     onDownloadQbsheetBackup,
     onDownloadForm,
     onCorrectGame,
@@ -2401,7 +2404,7 @@ export default function Scorer(props: IScorerProps) {
         id: 'durability-journal',
         fingerprint: 'event-journal-save-failed',
         tone: 'error',
-        title: 'Event journal save failed — do not reload or close this tab.',
+        title: 'This game is not being saved. Do not reload or close this tab.',
         body: 'The game currently exists only on this screen. Download a QBJ backup now and again when the game ends.',
         priority: 1,
         persistent: true,
@@ -3641,6 +3644,7 @@ export default function Scorer(props: IScorerProps) {
       {dialog === 'scoring-layout' && <ScoringLayoutDialog value={scoringLayout} onChoose={chooseLayout} />}
       {dialog === 'export' && (
         <ExportDialog
+          onSendFile={onSendFile}
           onDownloadQbjBackup={downloadQbj}
           onDownloadQbsheetBackup={onDownloadQbsheetBackup ? downloadQbsheetBackup : undefined}
           onDownloadPartialQbj={onDownloadForm ? () => onDownloadForm(game, 'partial') : undefined}

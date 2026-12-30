@@ -80,7 +80,7 @@ export default function ScoringRulesEditor(props: {
             </button>
             <p className="shell-hint rules-mode-hint">
               {canSimplify
-                ? 'These rules also fit the simple form. Nothing is lost either way.'
+                ? 'These rules also fit the simple form.'
                 : /* Not "would change what this game is worth": an extended regulation and a renamed
                      answer type are both things the simple form cannot hold and neither changes a
                      score. The sentence has to cover what the check actually refuses. */

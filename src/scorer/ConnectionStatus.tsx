@@ -152,7 +152,7 @@ export default function ScorerBanners(props: {
       )}
       {!recovery.localSaveOk && (
         <div className="scorer-banner is-error" role="alert">
-          <strong>Event journal save failed — do not reload or close this tab.</strong>
+          <strong>This game is not being saved. Do not reload or close this tab.</strong>
           <span>
             The game currently exists only on this screen. Download a QBJ backup now and again when the game
             ends.
@@ -211,10 +211,10 @@ function DetailRow(props: { label: string; value: string; problem?: boolean }) {
 /** How the finished result is travelling, said only where it is actually known. */
 function deliveryValue(recovery: IScorerRecoveryStatus): string {
   if (recovery.delivery === 'accepted') return 'Accepted';
-  if (recovery.delivery === 'sent') return 'Sent to tournament control';
-  if (recovery.delivery === 'waiting') return 'Waiting';
-  if (recovery.delivery === 'hand-over') return 'Hand the QBJ over';
-  return recovery.automaticDelivery === false ? 'Not automatic' : 'When the game ends';
+  if (recovery.delivery === 'sent') return 'Sent to the director';
+  if (recovery.delivery === 'waiting') return 'Waiting to send';
+  if (recovery.delivery === 'hand-over') return 'Give the file to the director';
+  return recovery.automaticDelivery === false ? 'Stays on this device' : 'Sends when the game ends';
 }
 
 /**
@@ -280,18 +280,18 @@ export function ConnectionDetailDialog(props: {
       </p>
       <div className="scorer-detail-rows">
         <DetailRow
-          label="Event journal"
-          value={recovery.localSaveOk ? describeAge(recovery.localSavedAt, now) : 'FAILED'}
+          label="Last saved here"
+          value={recovery.localSaveOk ? describeAge(recovery.localSavedAt, now) : 'Saving failed'}
           problem={!recovery.localSaveOk}
         />
         <DetailRow
-          label="Game record"
-          value={recordDurablyStored ? 'Durable' : 'Temporary'}
+          label="Kept if this page closes"
+          value={recordDurablyStored ? 'Yes' : 'No'}
           problem={!recordDurablyStored}
         />
         {tournamentControl ? (
           <DetailRow
-            label="Server snapshot"
+            label="Last sent to the director"
             value={
               recovery.serverSnapshotAt === null || recovery.serverSnapshotAt === undefined
                 ? 'Not yet sent'
@@ -300,9 +300,9 @@ export function ConnectionDetailDialog(props: {
             problem={recovery.serverSnapshotAt === null || recovery.serverSnapshotAt === undefined}
           />
         ) : (
-          <DetailRow label="Tournament control" value="None for this game" />
+          <DetailRow label="Tournament" value="None for this game" />
         )}
-        <DetailRow label="Automatic delivery" value={deliveryValue(recovery)} />
+        <DetailRow label="Result" value={deliveryValue(recovery)} />
         {scoringPath !== undefined && <DetailRow label="Scoring path" value={scoringPath} />}
         {/* Last, because it is the only row here that is not about this game — and present at all
             because the first question about a room that is misbehaving is whether it is running the

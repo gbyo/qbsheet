@@ -31,6 +31,7 @@ import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IDerivedGame } from '../scoring/deriveGame';
 import SpreadsheetCopyPanel from '../scorer/SpreadsheetCopyPanel';
 import TeamStatLines from '../scorer/TeamStatLines';
+import ControlIcon from '../scorer/ControlIcon';
 
 /** "4:31 PM", or nothing at all for a timestamp this build cannot read. */
 export function timeOfDay(iso: string | undefined): string {
@@ -78,7 +79,7 @@ export function deliverySubline(record: IStoredGameRecord): string | undefined {
     if (record.serverDeliveryLedger?.acceptedAsDuplicate) return undefined;
     return 'Tournament control has this result.';
   }
-  if (record.serverDelivery === 'pending') return 'QBSheet is still trying automatically.';
+  if (record.serverDelivery === 'pending') return 'Still trying to send it.';
   if (record.serverDelivery === 'rejected') return 'Your game is still saved on this device.';
   if (gameRequiresHandoff(record)) return 'Save the tournament result file before leaving.';
   return undefined;
@@ -218,21 +219,22 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
 
         <div className="completion-detail-action">
           <button type="button" className="shell-button" onClick={onCorrect}>
-            Correct result
+            <ControlIcon name="pencil" />
+            Fix a mistake
           </button>
           <p className="shell-hint">
-            Reopen the scoresheet to correct this result. If it was already sent, submit the corrected result
-            again.
+            Opens the scoresheet to fix a mistake. If the result was already sent, submit it again after.
           </p>
         </div>
 
         {onDownloadQbj && (
           <div className="completion-detail-action">
             <button type="button" className="shell-button" onClick={onDownloadQbj}>
+              <ControlIcon name="download" />
               {qbjLabel}
             </button>
             <p className="shell-hint">
-              The portable QBSheet result. Use it to hand the game over or to recover it on another device.
+              The whole game in one file. Give it to the director, or open it in QBSheet on another device.
             </p>
             {qbjRecovery}
           </div>
@@ -240,9 +242,10 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
 
         <div className="completion-detail-action">
           <button type="button" className="shell-button" onClick={onDownloadExcel}>
+            <ControlIcon name="download" />
             {excelDownloaded ? 'Download Excel again' : 'Download Excel scoresheet'}
           </button>
-          <p className="shell-hint">A human-readable scoresheet, for review rather than for handoff.</p>
+          <p className="shell-hint">A scoresheet to read or print. The director cannot import it.</p>
           {excelDownloaded && (
             <p className="final-ok" role="status">
               ✓ Excel downloaded
@@ -259,6 +262,7 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
         {onRematch && (
           <div className="completion-detail-action">
             <button type="button" className="shell-button" disabled={rematching} onClick={onRematch}>
+              <ControlIcon name="play" />
               {rematching ? 'Starting…' : 'Start a rematch'}
             </button>
             <p className="shell-hint">Another local game between the same two teams, with the same rules.</p>

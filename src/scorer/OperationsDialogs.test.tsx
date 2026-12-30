@@ -8,8 +8,10 @@ describe('ExportDialog', () => {
 
     expect(screen.getByRole('dialog', { name: 'Save a copy' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download a backup' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Download current QBJ' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Download legacy match-only QBJ' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download for another app (QBJ)' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Download for older apps (match-only QBJ)' }),
+    ).not.toBeInTheDocument();
   });
 
   test('runs the selected export and closes the ordinary dialog', () => {
@@ -25,8 +27,18 @@ describe('ExportDialog', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download current QBJ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download for another app (QBJ)' }));
     expect(partial).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('puts sending to the director first, without the forms its file already holds', () => {
+    const send = vi.fn();
+    const more = { onDownloadPartialQbj: vi.fn(), onDownloadLegacyQbj: vi.fn() };
+    render(<ExportDialog onSendFile={send} onDownloadQbjBackup={vi.fn()} {...more} onClose={vi.fn()} />);
+    const names = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(names.slice(-2)).toEqual(['Send this game to the director', 'Download a backup']);
+    fireEvent.click(screen.getByRole('button', { name: 'Send this game to the director' }));
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });

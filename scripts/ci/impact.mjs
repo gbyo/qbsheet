@@ -212,6 +212,11 @@ export const RULES = [
     why: 'consumed by src/director; the QBLive side is covered by qblive.yml',
   },
   {
+    glob: 'packages/link-client/**',
+    domains: SCORER,
+    why: 'bundled into the scorer; its own tests run in mailbox.yml',
+  },
+  {
     glob: 'packages/**',
     domains: ALL_JS,
     why: 'an unmapped workspace package; run every JavaScript domain until it has a rule',
@@ -221,6 +226,7 @@ export const RULES = [
   // Director. The desktop application's user interface and the shell that hosts it. There is no
   // `director.html` rule any more: the root website no longer has a Director entry to build.
   // ---------------------------------------------------------------------------------------------
+  { glob: 'apps/mailbox/**', domains: [], why: 'the internet mailbox, tested by mailbox.yml' },
   {
     glob: 'apps/director-v2/**',
     domains: [],

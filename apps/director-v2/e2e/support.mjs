@@ -1,6 +1,7 @@
 /** What the end-to-end tests share: starting the hub, opening browsers, and playing a game in Scorer. */
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,22 +17,40 @@ export const say = (text) => console.log(`${((Date.now() - t0) / 1000).toFixed(1
 export const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 let hub;
-/** `at` stands in for another computer: a folder with none of this one's tournaments. */
-export const startHub = (file, at = dir) =>
+/**
+ * `extra` comes last, so it can replace any of these. Tests stay off the internet unless they say so.
+ * `at` stands in for another computer: a folder with none of this one's tournaments.
+ */
+export const startHub = (file, extra = [], at = dir) =>
   new Promise((ok, no) => {
     const args = ['--dir', at, '--token', 'test', '--port', PORT, '--link-port', PORT + 1];
     args.push('--ui', path.join(root, 'apps/director-v2/dist'), '--scorer', path.join(root, 'dist'));
     args.push('--scorer-url', `http://localhost:${PORT + 1}/scorer/`, ...(file ? ['--file', file] : []));
+    args.push('--mailbox', 'none', ...extra);
     hub = spawn(path.join(root, 'crates/target/debug/qbsheet-hub'), args, {
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     hub.stdout.once('data', ok);
     hub.once('exit', (code) => no(new Error(`the hub stopped: ${code}`)));
   });
+/** Resolves once it is gone, and its ports are free. */
 export const killHub = () => {
   hub.removeAllListeners('exit');
+  const gone = new Promise((ok) => hub.once('exit', ok));
   hub.kill('SIGKILL');
+  return gone.then(portIsFree);
 };
+/** A Mac can take a moment to give a dead program's port back. */
+async function portIsFree() {
+  for (let i = 0; i < 100; i++) {
+    const free = await new Promise((ok) => {
+      const probe = createServer().once('error', () => ok(false));
+      probe.listen(PORT, '127.0.0.1', () => probe.close(() => ok(true)));
+    });
+    if (free) return;
+    await wait(50);
+  }
+}
 process.on('exit', () => hub?.kill('SIGKILL'));
 
 export const player = (team, n) => `${team.replace(/[^\w]/g, '')} ${n}`;
@@ -57,17 +76,25 @@ export const shot = async (page, name) => {
   await page.screenshot({ path: path.join(shots, `${name}.png`) });
 };
 
+/** Past the screen after a game, when there is one. */
+export async function moveOn(page) {
+  const go = page.getByRole('button', { name: /^Start (round|anyway)/ });
+  const next = page.getByRole('button', { name: /^Go to round/ });
+  await go.or(next).first().waitFor();
+  if (await next.isVisible()) await next.click();
+}
 /** Start whatever game this room offers, typing players only where Director has none. */
 export async function begin(page) {
-  const go = page.getByRole('button', { name: /^Start round/ });
+  const go = page.getByRole('button', { name: /^Start (round|anyway)/ });
+  await moveOn(page);
   await go.waitFor();
-  const teams = await page.locator('.director-room-teams strong').allTextContents();
-  const boxes = page.locator('.director-room-teams textarea');
+  const teams = await page.locator('.director-room-teams h3').allTextContents();
   let typed = 0;
   for (const i of [0, 1]) {
-    if ((await boxes.nth(i).inputValue()) === '') {
+    const box = page.locator('.director-room-teams > div').nth(i).locator('textarea');
+    if (await box.count()) {
       typed += 1;
-      await boxes.nth(i).fill([1, 2].map((n) => player(teams[i], n)).join('\n'));
+      await box.fill([1, 2].map((n) => player(teams[i], n)).join('\n'));
     }
   }
   await go.click();

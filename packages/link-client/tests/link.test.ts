@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto';
 import { createHash } from 'node:crypto';
-import type { FromDirector, FromScorer, Op, RoomState } from '@qbsheet/hub-types';
+import type { FromDirector, FromScorer, Left, Op, RoomState } from '@qbsheet/hub-types';
 import { describe, expect, it } from 'vitest';
-import { entryHash, Outbox, RoomLink, sha256, type Card, type Pipe } from '../src';
+import { entryHash, Outbox, RoomLink, sha256, type Card, type Pipe, type WhileAway } from '../src';
 
 const card: Card = {
   identity: 'aa'.repeat(32),
@@ -72,13 +72,14 @@ class FakeDirector {
   }
   hear(m: FromScorer, say: (m: FromDirector) => void) {
     if (m.t === 'ping') say({ t: 'pong' });
+    if (m.t === 'hand') say({ t: 'handed', title: m.text, score: null, text: 'Counted.', kept: true });
     if (m.t === 'copy') {
       const all = [...this.logs.values()].sort((a, b) => b.length - a.length);
       say({ t: 'copy', game: m.game, entries: (all[0] ?? []).map((e) => e.body) });
     }
     if (m.t === 'hello') {
       const logs = m.logs.map((h) => this.head(h.log));
-      say({ t: 'welcome', key: 'k', logs, addresses: [], certificate: card.certificate, room });
+      say({ t: 'welcome', key: 'k', logs, addresses: [], certificate: card.certificate, room, at: 10 });
     }
     if (m.t === 'push') {
       const l = this.logs.get(m.log) ?? [];
@@ -234,6 +235,108 @@ describe('RoomLink', () => {
     director.pipes.at(-1)?.onClose();
     expect(await second.copy(7)).toBeNull();
     second.close();
+  });
+
+  it('hands over another device’s result, and says when Director is out of reach', async () => {
+    const director = new FakeDirector();
+    const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    expect(await link.hand('one')).toBeNull();
+    await link.join(card);
+    await settle(link);
+    expect(await link.hand('one')).toEqual({ title: 'one', score: null, text: 'Counted.', kept: true });
+    director.up = false;
+    director.pipes.at(-1)?.onClose();
+    expect(await link.hand('two')).toBeNull();
+    link.close();
+  });
+
+  describe('while only the internet mailbox answers', () => {
+    const later = (name: string) => ({ ...room, room: name });
+    /** What each parcel held, and a mailbox with `left` in it. */
+    function mailbox(left: Left | null) {
+      const parcels: FromScorer[][] = [];
+      const open = async (_: Card, __: string, away: WhileAway): Promise<Pipe> => {
+        const leave = async () => {
+          const parcel = await away(left, () => void leave());
+          if (parcel) parcels.push(parcel.texts.map((t) => JSON.parse(t) as FromScorer));
+        };
+        await leave();
+        return new Promise(() => {});
+      };
+      return { parcels, open };
+    }
+    const until = async (done: () => boolean) => {
+      for (let i = 0; i < 400 && !done(); i++) await wait(5);
+    };
+
+    it('gives a new device its games and lets it score', async () => {
+      const { open, parcels } = mailbox({ at: 5, room });
+      const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open });
+      await link.join(card);
+      await until(() => link.getState().room !== null);
+      expect(link.getState()).toMatchObject({ room, status: 'offline' });
+      await link.record(7, op(1));
+      await until(() => parcels.length > 0);
+      const [hello, push] = parcels[0];
+      // It has no key yet, so Director will need the card's secret to let it in.
+      expect(hello).toMatchObject({ t: 'hello', secret: card.secret, key: null });
+      expect(push).toMatchObject({ t: 'push', game: 7, entries: [{ seq: 1, body: JSON.stringify(op(1)) }] });
+      expect(link.getState().unsent, 'a copy in the mailbox is not delivery').toBe(1);
+      // The rest of the game follows without waiting for another attempt.
+      await link.record(7, op(2));
+      await until(() => parcels.length > 1);
+      expect(parcels.at(-1)?.[1]).toMatchObject({ entries: [{ seq: 1 }, { seq: 2 }] });
+      link.close();
+    });
+
+    it('leaves only what Director has not confirmed, and does not mention the card', async () => {
+      const director = new FakeDirector();
+      const { open, parcels } = mailbox(null);
+      let away = false;
+      let giveUp = () => {};
+      const link = await RoomLink.start({
+        outbox: await Outbox.open(fresh()),
+        open: (...a) =>
+          away
+            ? Promise.race([open(...a), new Promise<Pipe>((_, no) => (giveUp = () => no(new Error('away'))))])
+            : director.open(),
+      });
+      await link.join(card);
+      await link.record(7, op(1));
+      await settle(link);
+      away = true;
+      director.pipes.at(-1)?.close();
+      director.pipes.at(-1)?.onClose();
+      await link.record(7, op(2));
+      await until(() => parcels.length > 0);
+      expect(parcels[0][0]).toMatchObject({ t: 'hello', secret: null, key: 'k' });
+      // Director has the first entry, but may come back from a copy that does not.
+      expect(parcels[0][1]).toMatchObject({ t: 'push', entries: [{ seq: 1 }, { seq: 2 }] });
+      away = false;
+      giveUp();
+      await settle(link);
+      expect([...director.logs.values()].map((l) => l.length)).toEqual([2]);
+      link.close();
+    });
+
+    it('keeps the newer state, whichever way it came', async () => {
+      const director = new FakeDirector();
+      const name = fresh();
+      const first = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+      await first.join(card);
+      await settle(first);
+      first.close();
+      for (const [at, shown] of [
+        [9, 'Room 1'],
+        [11, 'Moved'],
+      ] as const) {
+        const box = mailbox({ at, room: later('Moved') });
+        const link = await RoomLink.start({ outbox: await Outbox.open(name), open: box.open });
+        await wait(60);
+        expect(link.getState().room?.room).toBe(shown);
+        link.close();
+      }
+    });
   });
 
   it('moves the room to the tab that asks for it', async () => {

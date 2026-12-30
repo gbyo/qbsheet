@@ -219,7 +219,7 @@ export default function QbLive() {
             <p>
               A tournament is reached through the link it published — a URL or a printed QR code from
               tournament control. Open it, choose a team to follow, and optionally a player whose statistics
-              you want highlighted. There is nothing to install and no account to create.
+              you want highlighted.
             </p>
             <p>
               The tournament&apos;s data comes from the server the tournament runs, not from us.{' '}

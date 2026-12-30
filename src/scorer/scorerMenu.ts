@@ -282,8 +282,12 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
   if (canDownloadForms && !openExport) {
     // The mid-game portable copy. Not a substitute for local recovery, which keeps the event
     // history this cannot represent; see `docs/QBJ_ASSIGNMENT_PROFILE.md`.
-    file.push({ label: 'Download current QBJ', icon: 'download', onSelect: downloadPartialQbj });
-    file.push({ label: 'Download legacy match-only QBJ', icon: 'download', onSelect: downloadLegacyQbj });
+    file.push({ label: 'Download for another app (QBJ)', icon: 'download', onSelect: downloadPartialQbj });
+    file.push({
+      label: 'Download for older apps (match-only QBJ)',
+      icon: 'download',
+      onSelect: downloadLegacyQbj,
+    });
   }
   file.push({
     label: 'Restore from a saved file',

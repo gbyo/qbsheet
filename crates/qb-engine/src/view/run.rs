@@ -164,6 +164,8 @@ pub struct Joining {
     pub device: String,
     pub name: String,
     pub room_name: String,
+    /// See [`super::LiveDevice::number`].
+    pub number: Option<String>,
 }
 
 fn round_state(t: &Tournament, live: &Live, round: u32) -> DayState {
@@ -241,9 +243,10 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
                 device: d.id.clone(),
                 name: d.name.clone(),
                 room_name: t.room(d.room).map_or(String::new(), |r| r.name.clone()),
+                number: d.number.clone(),
             })
             .collect(),
-        strays: t.strays.iter().map(|s| stray(t, s)).collect(),
+        strays: t.strays.iter().map(|s| ask_stray(t, s)).collect(),
         notices: live.notices.clone(),
         finished,
     }
@@ -354,12 +357,74 @@ fn score(points: [i32; 2]) -> String {
     format!("{}{between}{}", points[0], points[1]).replace('-', "−")
 }
 
-fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask {
-    let written = |r: &GameResult| match r.outcome {
+/// The question one waiting score puts to the director. `no` is what turning it down does.
+fn one_ask(held: &Held, current: Option<&GameResult>, names: &[String; 2], no: Command) -> Ask {
+    let new = written(&held.result, names);
+    let old = current.map_or(String::new(), |r| written(r, names));
+    let mut accept = format!("Use {new}");
+    let mut keep = current.map_or("Wait for a new score".into(), |_| format!("Keep {old}"));
+    let question = match held.reason {
+        HoldReason::Conflict => format!("Two different scores arrived: {old} and {new}."),
+        HoldReason::Tied => {
+            accept = "Accept the tie".into();
+            format!("The room sent a tie, {new}.")
+        }
+        HoldReason::LateChange => {
+            format!("The room corrected its score from {old} to {new}, but the brackets already used it.")
+        }
+        HoldReason::Protest => format!("The room sent {new} with a protest that is not settled."),
+        HoldReason::Unknown | HoldReason::Altered | HoldReason::OtherApp => {
+            let mut what = match held.reason {
+                HoldReason::Unknown => format!("An imported result says {new}. Director cannot tell which device made it."),
+                HoldReason::Altered => format!("A file was edited after Scorer saved it. Scorer’s score was {new}."),
+                _ => format!("A file from another app says {new}."),
+            };
+            if held.protest {
+                what.push_str(" It has a protest that is not settled.");
+            }
+            match current {
+                Some(r) if !r.agrees_with(&held.result) => format!("{what} The score here is {old}."),
+                Some(r) if r.changes_stats(&held.result) => {
+                    accept = "Use these statistics".into();
+                    keep = "Don’t use it".into();
+                    format!("{what} It has the same score, but different player statistics.")
+                }
+                Some(_) => {
+                    accept = "Add statistics".into();
+                    keep = "Don’t use it".into();
+                    format!("{what} It has the same score and adds player statistics.")
+                }
+                None => {
+                    keep = "Don’t use it".into();
+                    what
+                }
+            }
+        }
+    };
+    let log = match &held.result.source {
+        Source::Room { log } => Some(log.clone()),
+        Source::Director => None,
+    };
+    let yes = Choice { label: accept, command: Command::SettleHeld { game: held.game, take: log } };
+    Ask { question, choices: vec![yes, Choice { label: keep, command: no }] }
+}
+
+/// The same question about one file, where turning it down leaves any other scores waiting.
+pub fn ask_about(held: &Held, current: Option<&GameResult>, names: &[String; 2]) -> Option<Ask> {
+    let Source::Room { log } = &held.result.source else { return None };
+    Some(one_ask(held, current, names, Command::RefuseHeld { game: held.game, log: log.clone() }))
+}
+
+fn written(r: &GameResult, names: &[String; 2]) -> String {
+    match r.outcome {
         Outcome::Played => score(r.points),
         Outcome::FirstForfeits => format!("a forfeit by {}", names[0]),
         Outcome::SecondForfeits => format!("a forfeit by {}", names[1]),
-    };
+    }
+}
+
+fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask {
+    let written = |r: &GameResult| written(r, names);
     let game = held[0].game;
     let take = |h: &Held, label: String| {
         let log = match &h.result.source {
@@ -368,21 +433,8 @@ fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask
         };
         Choice { label, command: Command::SettleHeld { game, take: log } }
     };
-    let none = |label: String| Choice { label, command: Command::SettleHeld { game, take: None } };
-    let keep = || none(current.map_or("Wait for a new score".into(), |r| format!("Keep {}", written(r))));
     if let [one] = held {
-        let new = written(&one.result);
-        let old = current.map_or(String::new(), written);
-        let question = match one.reason {
-            HoldReason::Conflict => format!("Two different scores arrived: {old} and {new}."),
-            HoldReason::Tied => format!("The room sent a tie, {new}."),
-            HoldReason::LateChange => {
-                format!("The room corrected its score from {old} to {new}, but the brackets already used it.")
-            }
-            HoldReason::Protest => format!("The room sent {new} with a protest that is not settled."),
-        };
-        let accept = if one.reason == HoldReason::Tied { "Accept the tie".into() } else { format!("Use {new}") };
-        return Ask { question, choices: vec![take(one, accept), keep()] };
+        return one_ask(one, current, names, Command::SettleHeld { game, take: None });
     }
     // Two scoresheets can have come to the same score. It is offered once, from the latest.
     let mut offered: Vec<&Held> = vec![];
@@ -393,8 +445,9 @@ fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask
         }
     }
     let mut choices: Vec<Choice> = offered.iter().map(|h| take(h, format!("Use {}", written(&h.result)))).collect();
-    choices.push(keep());
-    let protest = if held.iter().any(|h| h.reason == HoldReason::Protest) { " One has a protest that is not settled." } else { "" };
+    let keep = current.map_or("Wait for a new score".into(), |r| format!("Keep {}", written(r)));
+    choices.push(Choice { label: keep, command: Command::SettleHeld { game, take: None } });
+    let protest = if held.iter().any(|h| h.protest) { " One has a protest that is not settled." } else { "" };
     let mut scores: Vec<String> = current.into_iter().map(written).collect();
     scores.extend(offered.iter().map(|h| written(&h.result)));
     let last = scores.pop().unwrap_or_default();
@@ -406,7 +459,8 @@ fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask
     Ask { question, choices }
 }
 
-fn stray(t: &Tournament, s: &Stray) -> Ask {
+/// The question a game that fits nowhere puts to the director.
+pub fn ask_stray(t: &Tournament, s: &Stray) -> Ask {
     let [a, b] = &s.names;
     let [x, y] = s.result.points.map(|p| p.to_string().replace('-', "−"));
     let protest = if s.protest { " It has a protest that is not settled." } else { "" };
@@ -424,9 +478,11 @@ fn next_step(t: &Tournament, live: &Live) -> Option<NextStep> {
     if let Some(stage) = undecided {
         return brackets(t, stage);
     }
+    // One early result does not start a round for everyone else. Only stop offering when nobody is waiting.
+    let begun = |g: &Game| t.is_settled(g) || live.games.contains_key(&g.id) || t.held.iter().any(|h| h.game == g.id);
     // In a card system, who plays depends on the round before.
     let known = t.games.iter().filter(|g| g.round == round).all(|g| t.sides(g).is_some());
-    if round_state(t, live, round) == DayState::Playing || !known {
+    if !known || t.games.iter().filter(|g| g.round == round).all(begun) {
         return None;
     }
     let open = t

@@ -65,6 +65,7 @@ import { downloadExcelScoresheet } from '../integrations/file/ExcelDownload';
 import { downloadFile, qbjFileContents, qbjFileName } from '../integrations/file/QbjDownload';
 import deriveGame from '../scoring/deriveGame';
 import { serializeDerivedStats } from '../scoring/statsSheet';
+import ControlIcon from '../scorer/ControlIcon';
 import CompletionDetails, { deliveryHeadline, deliverySubline, timeOfDay } from './CompletionDetails';
 
 /**
@@ -378,6 +379,7 @@ export default function CompletionScreen(props: {
   const primaryAction = !canLeave ? (
     !downloaded ? (
       <button type="button" className="shell-button is-primary" onClick={download}>
+        <ControlIcon name="download" />
         Download game file
       </button>
     ) : (
@@ -387,11 +389,13 @@ export default function CompletionScreen(props: {
         disabled={handoffPending}
         onClick={() => void acknowledgeHandoff()}
       >
+        <ControlIcon name="check" />
         {handoffPending ? 'Saving…' : 'I handed off the result'}
       </button>
     )
   ) : (
     <button type="button" className="shell-button is-primary" onClick={() => void onHome()}>
+      <ControlIcon name="check" />
       {continueLabel}
     </button>
   );
@@ -408,11 +412,11 @@ export default function CompletionScreen(props: {
         <h1 className="shell-title">Final</h1>
         <p className="shell-subtitle">{gamePackageLabel(record.package)}</p>
         <div className="final-score">
-          <div className="final-row">
+          <div className={`final-row${score && score.left > score.right ? ' is-ahead' : ''}`}>
             <span className="final-team">{record.package.left.name}</span>
             <span className="final-points">{score ? showPoints(score.left) : '—'}</span>
           </div>
-          <div className="final-row">
+          <div className={`final-row${score && score.right > score.left ? ' is-ahead' : ''}`}>
             <span className="final-team">{record.package.right.name}</span>
             <span className="final-points">{score ? showPoints(score.right) : '—'}</span>
           </div>
@@ -437,6 +441,7 @@ export default function CompletionScreen(props: {
               className="shell-button is-primary"
               onClick={() => void onBackToScorekeeper()}
             >
+              <ControlIcon name="pencil" />
               Finish the changed game
             </button>
             <button type="button" className="shell-button" onClick={() => void onHome()}>
@@ -456,6 +461,7 @@ export default function CompletionScreen(props: {
           aria-expanded={detailsOpen}
           onClick={() => setDetailsOpen(true)}
         >
+          <ControlIcon name="details" />
           Game details
         </button>
       </div>

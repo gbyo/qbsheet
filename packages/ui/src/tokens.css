@@ -42,6 +42,10 @@
   --qbs-surface: #ffffff;
   --qbs-surface-soft: #f6f7f8;
   --qbs-surface-sunken: #f6f7f8;
+  /* Blocks on a page. The block is always the lighter of the two. */
+  --qbs-page: var(--qbs-surface-sunken);
+  --qbs-block: var(--qbs-surface);
+  --qbs-block-foot: var(--qbs-surface-sunken);
   --qbs-surface-raised: #ffffff;
   --qbs-surface-selected: #eaf3fb;
   --qbs-surface-hover: #f6f7f8;
@@ -146,6 +150,9 @@
     --qbs-surface: #16171a;
     --qbs-surface-soft: #1f2125;
     --qbs-surface-sunken: #1f2125;
+    --qbs-page: var(--qbs-surface);
+    --qbs-block: var(--qbs-surface-sunken);
+    --qbs-block-foot: var(--qbs-surface);
     --qbs-surface-raised: #16171a;
     --qbs-surface-selected: #13202d;
     --qbs-surface-hover: #1f2125;
@@ -198,6 +205,9 @@
   --qbs-surface: #16171a;
   --qbs-surface-soft: #1f2125;
   --qbs-surface-sunken: #1f2125;
+  --qbs-page: var(--qbs-surface);
+  --qbs-block: var(--qbs-surface-sunken);
+  --qbs-block-foot: var(--qbs-surface);
   --qbs-surface-raised: #16171a;
   --qbs-surface-selected: #13202d;
   --qbs-surface-hover: #1f2125;

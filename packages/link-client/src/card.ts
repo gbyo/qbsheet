@@ -10,8 +10,15 @@ export interface Card {
   name: string;
   room: number;
   secret: string;
+  /** Where to find Director over the internet. Missing on devices that joined before there was one. */
+  mailbox?: string;
+  /** The director's own copy of the mailbox, to try before the usual one. */
+  host?: string;
   addresses: string[];
 }
+
+/** Bytes before the host. The last of them is the host's length. */
+const FIXED = 122;
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 
@@ -23,7 +30,9 @@ export function readCard(text: string): Card | null {
   } catch {
     return null;
   }
-  if (b[0] !== 1 || b.length < 105 || (b.length - 105) % 4 !== 0) return null;
+  if (b[0] !== 2 || b.length < FIXED) return null;
+  const rest = FIXED + b[FIXED - 1];
+  if (b.length < rest || (b.length - rest) % 4 !== 0) return null;
   const n = hex(b.subarray(69, 85));
   const view = new DataView(b.buffer);
   return {
@@ -34,8 +43,10 @@ export function readCard(text: string): Card | null {
     name: `${n.slice(0, 8)}-${n.slice(8, 12)}-${n.slice(12, 16)}-${n.slice(16, 20)}-${n.slice(20)}.local`,
     room: view.getUint32(85),
     secret: hex(b.subarray(89, 105)),
-    addresses: Array.from({ length: (b.length - 105) / 4 }, (_, i) =>
-      b.subarray(105 + i * 4, 109 + i * 4).join('.'),
+    mailbox: hex(b.subarray(105, 121)),
+    ...(rest > FIXED ? { host: new TextDecoder().decode(b.subarray(FIXED, rest)) } : {}),
+    addresses: Array.from({ length: (b.length - rest) / 4 }, (_, i) =>
+      b.subarray(rest + i * 4, rest + 4 + i * 4).join('.'),
     ),
   };
 }

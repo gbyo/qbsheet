@@ -184,18 +184,16 @@ describe('what the room screen says about checking', () => {
 
   test('a healthy room says it checks on its own, and when it last did', () => {
     expect(checkStatusLine({ forbidden: '', lastSuccessfulCheckAt: 1000, now: 3000, failing: false })).toBe(
-      'QBSheet checks automatically · checked just now',
+      'Checked just now',
     );
     expect(
       checkStatusLine({ forbidden: '', lastSuccessfulCheckAt: 0, now: 5 * 60_000, failing: false }),
-    ).toBe('QBSheet checks automatically · checked 5 minutes ago');
+    ).toBe('Checked 5 minutes ago');
   });
 
   test('a failed poll does not let it claim it is currently in touch', () => {
     const line = checkStatusLine({ forbidden: '', lastSuccessfulCheckAt: 1000, now: 20_000, failing: true });
-    expect(line).toBe(
-      'QBSheet will keep trying automatically · last successful check less than a minute ago',
-    );
+    expect(line).toBe('Trying again · last successful check less than a minute ago');
     expect(line).not.toContain('just now');
   });
 
@@ -207,7 +205,7 @@ describe('what the room screen says about checking', () => {
       failing: false,
     });
     expect(line).toBe('Automatic checks paused · try tournament control again.');
-    expect(line).not.toContain('checks automatically');
+    expect(line).not.toContain('Checked');
   });
 
   test('ages are said the way somebody would say them', () => {

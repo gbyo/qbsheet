@@ -13,12 +13,17 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use qb_engine::{Command, Refusal};
+use qb_link::proto::SendTo;
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::sync::{oneshot, Mutex, Notify};
 
-use crate::core::{Answer, Msg, Watch};
+use crate::core::{Answer, Msg, Own, Watch};
+use crate::import::{ImportFile, Imported};
+use crate::live;
+use crate::rooms::Way;
 use crate::session::{Options, Session};
+use crate::web::{ask, host, origin};
 
 pub struct Hub {
     /// Where tournaments are kept.
@@ -48,10 +53,20 @@ impl Hub {
     }
 
     async fn ask(&self, make: impl FnOnce(oneshot::Sender<Answer>) -> Msg) -> Answer {
+        let open = self.open_now().await;
+        Self::ask_that(open, make).await
+    }
+
+    /// The tournament that is open now. Ask it later and another one can never answer for it.
+    async fn open_now(&self) -> Option<UnboundedSender<Msg>> {
+        self.session.lock().await.as_ref().map(|s| s.core.clone())
+    }
+
+    async fn ask_that(open: Option<UnboundedSender<Msg>>, make: impl FnOnce(oneshot::Sender<Answer>) -> Msg) -> Answer {
         let (reply, answer) = oneshot::channel();
-        match self.session.lock().await.as_ref() {
-            Some(s) => {
-                let _ = s.core.send(make(reply));
+        match open {
+            Some(core) => {
+                let _ = core.send(make(reply));
             }
             None => return Err(Refusal::new("No tournament is open.")),
         }
@@ -69,6 +84,14 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/undo", post(undo))
         .route("/qbj", get(qbj))
         .route("/devices", post(device))
+        .route("/mailbox", post(mailbox))
+        .route("/mailbox/own", post(own_mailbox))
+        .route("/live", post(show_live))
+        .route("/ways", post(keep_score))
+        .route("/live/setup", post(set_up_live))
+        .route("/send-to", post(send_to))
+        // The largest file any known app writes is a whole tournament, at a few megabytes.
+        .route("/import", post(import).layer(DefaultBodyLimit::max(32 * 1024 * 1024)))
         .route("/copy", get(copy).post(open_copy).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
         .route("/watch", get(watch))
         .route("/quit", post(quit))
@@ -230,7 +253,10 @@ struct Asked {
 }
 
 async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command }): Json<Asked>) -> Response {
-    if matches!(command, Command::RecordBegun { .. } | Command::RecordFinal { .. } | Command::RecordPlayers { .. }) {
+    if matches!(
+        command,
+        Command::RecordBegun { .. } | Command::RecordFinal { .. } | Command::RecordImport { .. } | Command::RecordPlayers { .. }
+    ) {
         return answer(Err(Refusal::new("Only a room can send that.")));
     }
     if matches!(command, Command::SkipNumbers) {
@@ -265,6 +291,127 @@ struct DeviceChoice {
 
 async fn device(State(hub): State<Arc<Hub>>, Json(c): Json<DeviceChoice>) -> Response {
     answer(hub.ask(|reply| Msg::Device { id: c.device, allow: c.allow, reply }).await)
+}
+
+#[derive(Deserialize)]
+struct Switch {
+    on: bool,
+}
+
+async fn mailbox(State(hub): State<Arc<Hub>>, Json(Switch { on }): Json<Switch>) -> Response {
+    answer(hub.ask(|reply| Msg::UseMailbox { on, reply }).await)
+}
+
+/// A service in the director's own Cloudflare account.
+#[derive(Deserialize)]
+struct Deployed {
+    address: String,
+    secret: String,
+}
+
+async fn own_mailbox(State(hub): State<Arc<Hub>>, Json(asked): Json<Option<Deployed>>) -> Response {
+    let Some(Deployed { address, secret }) = asked else {
+        return answer(hub.ask(|reply| Msg::OwnMailbox { own: None, reply }).await);
+    };
+    // The check takes a while, and the answer belongs to the tournament that asked.
+    let open = hub.open_now().await;
+    let own = match check(&address, secret.trim()).await {
+        Ok(origin) => Own { origin, secret: secret.trim().into() },
+        Err(why) => return answer(Err(Refusal::new(why))),
+    };
+    answer(Hub::ask_that(open, |reply| Msg::OwnMailbox { own: Some(own), reply }).await)
+}
+
+const NOT_AN_ADDRESS: &str = "That is not a web address. Copy the one Cloudflare shows after it deploys. It usually ends in workers.dev.";
+
+/// Try a mailbox before anything relies on it.
+async fn check(address: &str, secret: &str) -> Result<String, String> {
+    let origin = origin(address).ok_or(NOT_AN_ADDRESS)?;
+    match ask("GET", &format!("{origin}/check"), &[("x-setup-secret", secret)], String::new()).await {
+        Some((200, text)) if text.starts_with("QBSheet mailbox") => Ok(origin),
+        Some((403, text)) if text == "Wrong secret" => Err("That is not the setup secret you gave Cloudflare.".into()),
+        Some((429, _)) => Err("That Cloudflare account has used up its allowance for today.".into()),
+        Some(_) => Err("There is no backup connection at that address. Copy the one Cloudflare shows after it deploys.".into()),
+        None => Err(format!("Director could not reach {}. Check the address and your internet.", host(&origin))),
+    }
+}
+
+#[derive(Deserialize)]
+struct KeepScore {
+    /// `None` for every room.
+    room: Option<u32>,
+    way: Way,
+}
+
+async fn keep_score(State(hub): State<Arc<Hub>>, Json(KeepScore { room, way }): Json<KeepScore>) -> Response {
+    answer(hub.ask(|reply| Msg::KeepScore { room, way, reply }).await)
+}
+
+/// Send one file at a time, so a large one does not hold up the rest.
+async fn import(State(hub): State<Arc<Hub>>, Json(file): Json<ImportFile>) -> Response {
+    let (reply, answer) = oneshot::channel::<Vec<Imported>>();
+    let sent = hub.session.lock().await.as_ref().is_some_and(|s| s.core.send(Msg::Import { file, reply }).is_ok());
+    match answer.await {
+        Ok(found) if sent => Json(found).into_response(),
+        _ => self::answer(Err(Refusal::new("No tournament is open."))),
+    }
+}
+
+async fn send_to(State(hub): State<Arc<Hub>>, Json(asked): Json<SendTo>) -> Response {
+    match checked(asked) {
+        Ok(to) => answer(hub.ask(|reply| Msg::SendTo { to, reply }).await),
+        Err(why) => answer(Err(Refusal::new(why))),
+    }
+}
+
+/// Catch the wrong link now, rather than when a room full of people is trying to use it.
+fn checked(mut to: SendTo) -> Result<SendTo, &'static str> {
+    let real_email = |e: &str| {
+        let (name, host) = e.split_once('@').unwrap_or_default();
+        !name.is_empty() && host.contains('.') && !host.contains('@') && !e.contains(char::is_whitespace)
+    };
+    let real_link = |l: &str| l.starts_with("https://") && l.len() > 12 && !l.contains(char::is_whitespace);
+    if let Some(form) = &mut to.form {
+        form.to = form.to.trim().into();
+        if !real_link(&form.to) {
+            return Err("Copy the form’s whole link. It starts with https://.");
+        }
+        let page = form.to.split(['?', '#']).next().unwrap_or_default().trim_end_matches('/');
+        if page.contains("docs.google.com/forms") && page.ends_with("/edit") {
+            return Err("That link is for editing the form. In Google Forms, copy the link for people who fill it in.");
+        }
+        if !form.paste && !form.upload {
+            return Err("Choose whether scorekeepers paste the result into the form or upload the file.");
+        }
+    }
+    if let Some(email) = &mut to.email {
+        email.to = email.to.trim().into();
+        if !real_email(&email.to) {
+            return Err("That is not a full email address.");
+        }
+    }
+    if let Some(folder) = &mut to.folder {
+        folder.to = folder.to.trim().into();
+        if !real_link(&folder.to) {
+            return Err("Copy the folder’s whole link. It starts with https://.");
+        }
+    }
+    to.note = to.note.map(|n| n.trim().chars().take(300).collect::<String>()).filter(|n| !n.is_empty());
+    Ok(to)
+}
+
+async fn show_live(State(hub): State<Arc<Hub>>, Json(Switch { on }): Json<Switch>) -> Response {
+    answer(hub.ask(|reply| Msg::ShowLive { on, reply }).await)
+}
+
+async fn set_up_live(State(hub): State<Arc<Hub>>, Json(Deployed { address, secret }): Json<Deployed>) -> Response {
+    let Some(origin) = origin(&address) else { return answer(Err(Refusal::new(NOT_AN_ADDRESS))) };
+    // Asked from here, so that the tournament never waits for it.
+    let open = hub.open_now().await;
+    match live::claim(&origin, secret.trim()).await {
+        Ok(saved) => answer(Hub::ask_that(open, |reply| Msg::UseLive { saved, reply }).await),
+        Err(why) => answer(Err(Refusal::new(why))),
+    }
 }
 
 #[derive(Deserialize)]

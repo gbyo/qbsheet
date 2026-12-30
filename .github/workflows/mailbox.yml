@@ -1,0 +1,65 @@
+name: Internet mailbox
+
+# Both ends of the mailbox that JavaScript owns: the service, in the real Workers runtime, and Scorer's
+# side of it. Director's side is in the Rust job in ci.yml. Nothing here deploys.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mailbox/**'
+      - 'packages/link-client/**'
+      - 'packages/hub-types/**'
+      - '.github/workflows/mailbox.yml'
+  pull_request:
+    paths:
+      - 'apps/mailbox/**'
+      - 'packages/link-client/**'
+      - 'packages/hub-types/**'
+      - '.github/workflows/mailbox.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mailbox-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  service:
+    name: Mailbox service
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/mailbox
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Both ways of deploying it, without deploying it.
+      - run: npx wrangler deploy --dry-run
+      - run: npx wrangler deploy --dry-run -c wrangler.hosted.jsonc
+
+  link-client:
+    name: Scorer link client
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run typecheck --workspace=@qbsheet/link-client
+      - run: npm test --workspace=@qbsheet/link-client

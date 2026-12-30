@@ -54,10 +54,23 @@ pub enum Command {
         protest: bool,
         qbj: Option<serde_json::Value>,
     },
+    /// A finished game from a file that cannot be counted without asking. `why` says what is wrong with it.
+    RecordImport {
+        game: GameId,
+        log: String,
+        points: [i32; 2],
+        tossups: Option<u32>,
+        #[serde(default)]
+        protest: bool,
+        qbj: Option<serde_json::Value>,
+        why: HoldReason,
+    },
     /// Names typed in a room. They are added to the team, so the next room already has them.
     RecordPlayers { team: TeamId, players: Vec<String> },
     /// Decide a game with scores waiting: take the one from this log, or none of them.
     SettleHeld { game: GameId, take: Option<String> },
+    /// Turn down one waiting score and leave any others waiting.
+    RefuseHeld { game: GameId, log: String },
     /// Count a stray for this game, or leave it out.
     PlaceStray { log: String, game: Option<GameId> },
     /// This file came from a copy, which may be older than what rooms are still scoring. Leave the
@@ -102,6 +115,8 @@ pub enum Event {
     ResultCleared { game: GameId },
     ResultHeld { held: Held },
     HeldDropped { game: GameId },
+    /// One waiting score is turned down. Any others go on waiting.
+    HeldRefused { game: GameId, log: String },
     /// A room's later score no longer needs a person, so its earlier one stops waiting.
     HeldWithdrawn { game: GameId, log: String },
     NumbersSkipped { to: u32 },

@@ -196,7 +196,7 @@ describe('a connected result tournament control accepted', () => {
     // Nothing exportable, nothing corrective, nothing celebratory: one door, and it is closed.
     expect(screen.queryByRole('button', { name: /Download game file/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Excel/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Correct result/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Fix a mistake/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /rematch/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Copy stats/ })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -255,7 +255,7 @@ describe('a submission that has not arrived yet', () => {
     show(pending(), { continueLabel: 'Back to Room 204' });
 
     expect(screen.getByText('Sending result…')).toBeInTheDocument();
-    expect(screen.getByText('QBSheet is still trying automatically.')).toBeInTheDocument();
+    expect(screen.getByText('Still trying to send it.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
     expect(screen.queryByRole('button', { name: 'Back to Room 204' })).toBeNull();
   });
@@ -447,7 +447,7 @@ describe('Game details, the one place everything optional lives', () => {
     expect(within(details).getByRole('button', { name: 'Copy stats' })).toBeInTheDocument();
 
     // Actions & files.
-    expect(within(details).getByRole('button', { name: 'Correct result' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'Fix a mistake' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Download a copy' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Download Excel scoresheet' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Start a rematch' })).toBeInTheDocument();
@@ -469,11 +469,11 @@ describe('Game details, the one place everything optional lives', () => {
     expect(within(openDetails()).queryByRole('button', { name: 'Start a rematch' })).toBeNull();
   });
 
-  test('Correct result reopens the saved game rather than starting anything new', () => {
+  test('Fix a mistake reopens the saved game rather than starting anything new', () => {
     const onBackToScorekeeper = vi.fn();
     show(record({ connected: true, serverDelivery: 'sent' }), { onBackToScorekeeper });
 
-    fireEvent.click(within(openDetails()).getByRole('button', { name: 'Correct result' }));
+    fireEvent.click(within(openDetails()).getByRole('button', { name: 'Fix a mistake' }));
 
     expect(onBackToScorekeeper).toHaveBeenCalledOnce();
   });

@@ -13,3 +13,4 @@ test-results-director/
 # Generated build/runtime state.
 **/.build/
 **/.wrangler/
+dist-internet/
