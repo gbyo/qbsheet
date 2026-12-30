@@ -1135,6 +1135,11 @@
   position: fixed;
 }
 
+/* Anchored menus sit against their wrapper. Without this their `top` and `bottom` do nothing. */
+.director-menu:not([data-floating='true']) {
+  position: absolute;
+}
+
 .director-menu:not([data-floating='true'])[data-align='end'] {
   right: 0;
 }
