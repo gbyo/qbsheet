@@ -1,4 +1,5 @@
 export type ControlIconName =
+  | 'link'
   | 'undo'
   | 'redo'
   | 'players'
@@ -40,6 +41,9 @@ export type ControlIconName =
   | 'display';
 
 const paths: Record<ControlIconName, React.ReactNode> = {
+  link: (
+    <path d="M10 14a4 4 0 0 0 5.7 0l3.6-3.6a4 4 0 0 0-5.7-5.7l-1.4 1.4M14 10a4 4 0 0 0-5.7 0l-3.6 3.6a4 4 0 0 0 5.7 5.7l1.4-1.4" />
+  ),
   check: <path d="m4.5 12.5 5 5 10-11" />,
   pencil: <path d="m4 20 1-4.5L16 4.5 19.5 8l-11 11zM13.5 7l3.5 3.5" />,
   next: <path d="M4.5 12h15M13.5 6l6 6-6 6" />,

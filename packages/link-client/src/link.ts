@@ -1,4 +1,4 @@
-import type { FromDirector, FromScorer, Left, Op, RoomState } from '@qbsheet/hub-types';
+import type { FromDirector, FromScorer, Left, Op, RoomCopy, RoomState } from '@qbsheet/hub-types';
 import type { Card } from './card';
 import type { WhileAway } from './mailbox';
 import { newId, Outbox, type Membership } from './outbox';
@@ -14,6 +14,8 @@ export type LinkStatus =
   | 'waiting'
   /** Keep scoring. Everything is saved here and sent when the connection returns. */
   | 'offline'
+  /** This device only has a room link, so it hears nothing from Director and sends nothing. */
+  | 'link'
   /** Director turned this device away. Scan the room's code again. */
   | 'refused'
   /** This page is too old or too new for this Director. */
@@ -26,6 +28,8 @@ export interface LinkState {
   room: RoomState | null;
   /** Actions Director has not confirmed yet. */
   unsent: number;
+  /** The version of the room link that what is shown came from. Null if Director sent it. */
+  version: number | null;
   /** False when this browser is not saving anything. */
   durable: boolean;
 }
@@ -34,6 +38,21 @@ export interface LinkOptions {
   outbox?: Outbox;
   open?: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>;
 }
+
+/** What became of a room link that was opened here. */
+export type LinkOpened =
+  | 'opened'
+  /** This device already knows something newer, so it kept that. */
+  | 'older'
+  /** This device is in another room. Nothing changed. */
+  | 'another-room';
+
+/** The room a device is in. */
+const roomOf = (m: Membership) => m.roomId ?? m.card?.room;
+/** The same games, whatever has happened in them. */
+const sameGames = (a: RoomState | null, b: RoomState) =>
+  JSON.stringify(a?.games.map((g) => [g.id, g.round, g.teams, g.packet])) ===
+  JSON.stringify(b.games.map((g) => [g.id, g.round, g.teams, g.packet]));
 
 /** What Director did with another device's result, in words for whoever is holding this one. */
 export type Handed = Omit<Extract<FromDirector, { t: 'handed' }>, 't'>;
@@ -110,7 +129,7 @@ export class RoomLink {
     private outbox: Outbox,
     private open: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>,
   ) {
-    this.snapshot = { status: 'none', room: null, unsent: 0, durable: outbox.durable };
+    this.snapshot = { status: 'none', room: null, unsent: 0, version: null, durable: outbox.durable };
   }
 
   static async start(options: LinkOptions = {}): Promise<RoomLink> {
@@ -145,14 +164,16 @@ export class RoomLink {
    */
   async join(card: Card, device?: string): Promise<void> {
     const before = this.outbox.member(card.identity);
-    const moved = before?.card.room !== card.room;
+    const moved = !before || roomOf(before) !== card.room;
     this.member = {
       identity: card.identity,
       device: before?.device ?? device ?? newId(),
       card,
       key: before?.key ?? null,
-      room: moved ? null : (before?.room ?? null),
-      roomAt: moved ? 0 : (before?.roomAt ?? 0),
+      roomId: card.room,
+      ...(moved ? {} : { link: before.link }),
+      room: moved ? null : before.room,
+      roomAt: moved ? 0 : (before.roomAt ?? 0),
       joined: Date.now(),
     };
     await this.outbox.saveMember(this.member);
@@ -161,6 +182,35 @@ export class RoomLink {
     this.drop();
     this.attempt = 0;
     this.connect();
+  }
+
+  /**
+   * Take a room's games from a link. It works without Director, and a device that already joined this room
+   * stays joined. `move` once the person has said they mean to change rooms.
+   */
+  async openLink(copy: RoomCopy, move = false): Promise<LinkOpened> {
+    const before = this.outbox.member(copy.tournament);
+    const moved = before !== null && roomOf(before) !== copy.room_id;
+    if (moved && !move) return 'another-room';
+    const kept = !moved && before?.room && (before.roomAt ?? 0) > copy.at ? before.room : null;
+    this.member = {
+      identity: copy.tournament,
+      device: before?.device ?? newId(),
+      // With another room's card, Director would send that room's games again.
+      card: moved ? null : (before?.card ?? null),
+      key: before?.key ?? null,
+      roomId: copy.room_id,
+      ...(kept ? { link: before?.link } : { link: copy.version }),
+      room: kept ?? copy.room,
+      roomAt: kept ? before?.roomAt : copy.at,
+      joined: Date.now(),
+    };
+    await this.outbox.saveMember(this.member);
+    void navigator.storage?.persist?.().catch(() => false);
+    this.drop();
+    this.attempt = 0;
+    this.connect();
+    return kept && !sameGames(kept, copy.room) ? 'older' : 'opened';
   }
 
   /** Stop taking part. Anything unsent stays on the device. */
@@ -296,10 +346,11 @@ export class RoomLink {
       status: this.status,
       room: this.member?.room ?? null,
       unsent: logs.reduce((n, l) => n + l.seq - l.acked, 0),
+      version: this.member?.link ?? null,
       durable: this.outbox.durable,
     };
     const now = this.snapshot;
-    if (next.status === now.status && next.room === now.room && next.unsent === now.unsent) return;
+    if ((Object.keys(next) as (keyof LinkState)[]).every((k) => next[k] === now[k])) return;
     this.snapshot = next;
     this.listeners.forEach((f) => f());
   }
@@ -333,13 +384,15 @@ export class RoomLink {
     clearTimeout(this.retry);
     const member = this.member;
     if (this.trying || this.closed || this.pipe || !member) return;
-    this.trying = true;
     this.renew = null;
     this.tabs?.postMessage(this.tab);
+    const { card } = member;
+    if (!card) return this.set('link');
+    this.trying = true;
     this.set(this.attempt === 0 ? 'connecting' : 'offline');
     // The room's state may arrive from the mailbox meanwhile, which leaves the card as it was.
-    const same = () => this.member?.card === member.card;
-    this.open(member.card, this.route, (left, renew) => {
+    const same = () => this.member?.card === card;
+    this.open(card, this.route, (left, renew) => {
       this.renew = renew;
       return this.whileAway(member, left);
     })
@@ -352,7 +405,7 @@ export class RoomLink {
             if (this.status !== 'elsewhere') this.connect();
             return;
           }
-          this.opened(pipe, this.member);
+          this.opened(pipe, this.member, card);
         },
         () => {
           this.trying = false;
@@ -380,7 +433,7 @@ export class RoomLink {
     this.later();
   }
 
-  private opened(pipe: Pipe, member: Membership) {
+  private opened(pipe: Pipe, member: Membership, card: Card) {
     this.pipe = pipe;
     this.route = pipe.route;
     this.heard = Date.now();
@@ -394,17 +447,17 @@ export class RoomLink {
       this.heard = Date.now();
       void this.hear(JSON.parse(text) as FromDirector).catch(() => this.pipe === pipe && this.lost());
     };
-    this.say(this.hello(member));
+    this.say(this.hello(member, card));
   }
 
-  private hello(member: Membership): FromScorer {
+  private hello(member: Membership, card: Card): FromScorer {
     return {
       t: 'hello',
       v: VERSION,
       device: member.device,
       name: deviceName(),
-      room: member.card.room,
-      secret: member.card.secret,
+      room: card.room,
+      secret: card.secret,
       key: member.key,
       // Every log, not only unsent ones: Director may have come back from an older copy of its file.
       logs: this.outbox.logsOf(member.identity).map((l) => ({ log: l.id, seq: l.seq, hash: l.hash })),
@@ -417,7 +470,7 @@ export class RoomLink {
    * it has it.
    */
   private async whileAway(asked: Membership, left: Left | null) {
-    if (this.member?.card !== asked.card || this.pipe) return null;
+    if (!asked.card || this.member?.card !== asked.card || this.pipe) return null;
     this.route = 'mailbox';
     // It is known now, so do not leave the page saying it is connecting.
     this.status = 'offline';
@@ -431,7 +484,10 @@ export class RoomLink {
     if (!logs.length) return null;
     // A device with a key says nothing about its card, so that a parcel opened late cannot move it back
     // to a room it has left.
-    const hello = { ...this.hello(member), ...(member.key ? { secret: null } : {}) } as FromScorer;
+    const hello = {
+      ...this.hello(member, asked.card),
+      ...(member.key ? { secret: null } : {}),
+    } as FromScorer;
     const parcel = async (from: (log: (typeof logs)[number]) => number) => {
       const messages: FromScorer[] = [hello];
       for (const log of logs) {
@@ -453,7 +509,7 @@ export class RoomLink {
   private async use(room: RoomState, at: number) {
     const member = this.member;
     if (member && (!member.room || at >= (member.roomAt ?? 0)))
-      await this.remember({ ...member, room, roomAt: at });
+      await this.remember({ ...member, room, roomAt: at, link: undefined });
   }
 
   private say(m: FromScorer) {
@@ -466,13 +522,13 @@ export class RoomLink {
 
   private async hear(m: FromDirector) {
     const member = this.member;
-    if (!member) return;
+    if (!member?.card) return;
     switch (m.t) {
       case 'welcome': {
         this.attempt = 0;
         const card = { ...member.card, certificate: m.certificate, host: m.host };
         if (m.addresses.length) card.addresses = m.addresses;
-        await this.remember({ ...member, key: m.key, card, room: m.room, roomAt: m.at });
+        await this.remember({ ...member, key: m.key, card, room: m.room, roomAt: m.at, link: undefined });
         for (const h of m.logs) await this.resume(h.log, h.seq, h.hash);
         this.set('connected');
         void this.pump();
@@ -481,6 +537,11 @@ export class RoomLink {
       case 'wait':
         return this.set('waiting');
       case 'no':
+        if (m.why !== 'version' && member.link !== undefined) {
+          // The director removed this device, and then someone gave it a link. The games in that still count.
+          await this.remember({ ...member, card: null });
+          return this.stop('link');
+        }
         return this.stop(m.why === 'version' ? 'version' : 'refused');
       case 'ack':
         this.asked = 0;

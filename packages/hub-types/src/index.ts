@@ -186,14 +186,40 @@ link: string,
  */
 code: string | null, devices: Array<RoomDevice>, way: Way, 
 /**
+ * Its games in a link, for a room that cannot connect at all.
+ */
+copy: RoomCopyLink | null, 
+/**
  * What to print on its scoresheets, for a room that uses paper.
  */
 paper: RoomState | null, };
+export type RoomCopyLink = { link: string, version: number, 
+/**
+ * When that version was made. Milliseconds since 1970.
+ */
+at: number, 
+/**
+ * The version the director last copied. An older one than `version` is out of date.
+ */
+given: number | null, };
 export type RoomDevice = { id: string, name: string, connected: boolean, last_heard: number | null, waiting: boolean, 
 /**
  * See [`qb_engine::view::LiveDevice::number`].
  */
 number: string | null, };
+export type RoomCopy = { v: number, 
+/**
+ * Director's identity, which is what a tournament is called on the wire.
+ */
+tournament: string, room_id: number, 
+/**
+ * Counts up each time what the link says has changed. People compare these, so it is short.
+ */
+version: number, 
+/**
+ * When it last changed, as for [`crate::proto::Left`].
+ */
+at: number, room: RoomState, };
 export type Screen = "setup" | "run" | "reports" | "rooms";
 export type Watch = { screen: Screen, 
 /**

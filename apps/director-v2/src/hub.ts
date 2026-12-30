@@ -78,6 +78,8 @@ export const hub = {
   live: (on: boolean) => request('/live', { on }),
   /** Where rooms are told to send files. */
   sendTo: (to: SendTo) => request('/send-to', to),
+  /** The director copied these rooms' links. Each is the room and the link's `at`. */
+  gaveLinks: (rooms: [number, number][]) => request('/links', { rooms }),
   /** Read one file of results, and say what became of each game in it. */
   import: (file: ImportFile) => request('/import', file) as Promise<Imported[]>,
   /** The id makes a repeated request harmless. */

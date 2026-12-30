@@ -9,6 +9,7 @@ use qb_engine::view::{self, Live, LiveDevice, LiveGame};
 use qb_engine::{Command, History, Refusal, RoomId, Rules};
 use qb_link::join::Card;
 use qb_link::proto::{FromDirector, FromScorer, Head, Left, Op, Refused, RoomRules, RoomState, SendTo, WireEntry, VERSION};
+use qb_link::room_link::{self, RoomCopy};
 use qb_link::routes::mailbox::{MailboxStatus, Place, Slot, Slots};
 use qb_link::routes::{Conn, Incoming};
 use qb_link::seal::Seal;
@@ -20,8 +21,9 @@ use tokio::sync::{oneshot, watch};
 
 use crate::asks::{Asks, Codes, LetIn};
 use crate::import::{ImportFile, Imported};
+use crate::links::Links;
 use crate::live::{self, Feed, LiveStatus, LiveView};
-use crate::rooms::{self, OwnMailbox, RoomCard, RoomDevice, RoomsView, Way, Ways};
+use crate::rooms::{self, OwnMailbox, RoomCard, RoomCopyLink, RoomDevice, RoomsView, Way, Ways};
 use crate::web::host;
 use crate::{now, random};
 
@@ -71,6 +73,9 @@ pub enum Msg {
     Live(LiveStatus),
     /// How one room keeps score, or every room.
     KeepScore { room: Option<RoomId>, way: Way, reply: oneshot::Sender<Answer> },
+    /// The director copied these rooms' links, so somebody has them.
+    /// Each comes with the time the link says it last changed.
+    GaveLinks { rooms: Vec<(RoomId, i64)>, reply: oneshot::Sender<Answer> },
     /// Read one file of results. The answer says what became of each game in it.
     Import { file: ImportFile, reply: oneshot::Sender<Vec<Imported>> },
     /// Where rooms should send files when they cannot connect.
@@ -182,6 +187,7 @@ pub struct Core {
     ways: Ways,
     send: SendTo,
     codes: Codes,
+    links: Links,
     asks: Asks,
     /// Devices waiting to be let in that left scores in the mailbox. They may be switched off.
     left_behind: HashSet<String>,
@@ -219,6 +225,7 @@ impl Core {
         let ways = store.fact("ways")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let send = store.fact("send-to")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let codes = store.fact("codes")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let links = store.fact("links")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let devices = store.devices()?;
         Ok(Core {
             store,
@@ -243,6 +250,7 @@ impl Core {
             ways,
             send,
             codes,
+            links,
             asks: Asks::default(),
             left_behind: HashSet::new(),
         })
@@ -281,6 +289,7 @@ impl Core {
                 next = if handled < 200 { inbox.try_recv().ok() } else { None };
             }
             self.tell_rooms();
+            self.check_links();
             self.leave_state();
             self.feed_live();
             self.tell_watchers();
@@ -365,6 +374,12 @@ impl Core {
                     self.changed = true;
                 }
                 let _ = reply.send(saved.map_err(broken));
+            }
+            Msg::GaveLinks { rooms, reply } => {
+                for (room, at) in rooms {
+                    self.links.give(room, at);
+                }
+                let _ = reply.send(self.keep_links());
             }
             Msg::Import { file, reply } => {
                 let _ = reply.send(self.import(file));
@@ -778,8 +793,21 @@ impl Core {
                 })
                 .chain(self.asks.devices())
                 .collect(),
-            notices: self.notices.clone(),
+            notices: self.notices.iter().cloned().chain(self.old_links()).collect(),
         }
+    }
+
+    /// Rooms that only have an old link to go by. One with a device connected hears about changes itself.
+    fn old_links(&self) -> Option<String> {
+        let hears = |room| self.talking.values().any(|t| t.allowed && self.devices.iter().any(|d| d.room == room && Some(&d.id) == t.device.as_ref()));
+        let old: Vec<&str> =
+            self.history.state().rooms.iter().filter(|r| self.links.stale(r.id) && !hears(r.id)).map(|r| r.name.as_str()).collect();
+        let (last, rest) = old.split_last()?;
+        Some(if rest.is_empty() {
+            format!("{last} needs a new link. Its games changed after you copied the last one. Copy it under Setup, Rooms.")
+        } else {
+            format!("{} and {last} need new links. Their games changed after you copied the last ones. Copy them under Setup, Rooms.", rest.join(", "))
+        })
     }
 
     fn tell_rooms(&mut self) {
@@ -793,6 +821,49 @@ impl Core {
                 t.told = Some(news);
             }
         }
+    }
+
+    /// See whether what the links say has changed. Only looks at rooms somebody has a link for, or could copy
+    /// one for now.
+    fn check_links(&mut self) {
+        let rooms = if self.watching.values().any(|w| w.watch.screen == Screen::Rooms) {
+            self.history.state().rooms.iter().map(|r| r.id).collect()
+        } else {
+            self.links.out()
+        };
+        if rooms.is_empty() {
+            return;
+        }
+        let (live, before) = (self.live(), self.links.clone());
+        for room in rooms {
+            let state = rooms::state(self.history.state(), &live, &self.send, room);
+            self.links.see(room, room_link::digest(&state), now());
+        }
+        if self.links != before {
+            let _ = self.keep_links();
+        }
+    }
+    fn keep_links(&mut self) -> Answer {
+        self.store.set_fact("links", &serde_json::to_vec(&self.links).unwrap_or_default()).map_err(broken)?;
+        self.changed = true;
+        Ok(())
+    }
+    fn copy_link(&self, live: &Live, room: RoomId) -> Option<RoomCopyLink> {
+        let v = self.links.now(room)?;
+        let copy = RoomCopy {
+            v: room_link::VERSION,
+            tournament: qb_link::join::hex(&self.reach.card.identity),
+            room_id: room,
+            version: v.number,
+            at: v.at,
+            room: room_link::for_link(rooms::state(self.history.state(), live, &self.send, room)),
+        };
+        Some(RoomCopyLink {
+            link: format!("{}#r={}", self.reach.scorer_url, room_link::encode(&copy)),
+            version: v.number,
+            at: v.at,
+            given: self.links.given(room),
+        })
     }
 
     /// Leave each room's state in the mailbox, for a device that connects while Director is away.
@@ -934,6 +1005,7 @@ impl Core {
                     way: self.ways.of(r.id),
                     paper: (self.ways.of(r.id) == Way::Paper).then(|| rooms::state(t, live, &self.send, r.id)),
                     code: self.codes.of(r.id).filter(|_| self.post.as_ref().is_some_and(|p| p.on)),
+                    copy: if self.ways.of(r.id) == Way::Qbsheet { self.copy_link(live, r.id) } else { None },
                     link: format!("{}#j={}", self.reach.scorer_url, self.card(r.id, "card").encode()),
                     devices: live
                         .devices

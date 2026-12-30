@@ -12,8 +12,13 @@ import { entryHash } from './hash';
 export interface Membership {
   identity: string;
   device: string;
-  card: Card;
+  /** Null on a device that only opened a room link, which does not lead to Director. */
+  card: Card | null;
   key: string | null;
+  /** The room this device is in. Missing on devices that joined before there were room links. */
+  roomId?: number;
+  /** The version of the room link `room` came from. Missing once Director itself has said more. */
+  link?: number;
   room: RoomState | null;
   /** When Director wrote `room`, by Director's clock. */
   roomAt?: number;

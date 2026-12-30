@@ -708,6 +708,87 @@ fn a_result_handed_over_by_another_room_counts_once() {
     hub.close();
 }
 
+impl Hub {
+    fn link(&self, room: usize) -> (qb_link::room_link::RoomCopy, serde_json::Value) {
+        let shown = self.view("rooms")["rooms"][room]["copy"].clone();
+        let link = shown["link"].as_str().unwrap();
+        (qb_link::room_link::decode(link.split("#r=").nth(1).unwrap()).unwrap(), shown)
+    }
+    fn copied(&self, room: u32, at: i64) {
+        let (reply, answer) = oneshot::channel();
+        self.core.send(Msg::GaveLinks { rooms: vec![(room, at)], reply }).ok().unwrap();
+        answer.blocking_recv().unwrap().unwrap();
+    }
+    fn notices(&self) -> String {
+        self.view("run")["notices"].to_string()
+    }
+}
+
+#[test]
+fn a_room_link_is_a_copy_and_director_says_when_it_is_old() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let hub = day(&path);
+    let (first, shown) = hub.link(0);
+    assert_eq!((first.version, shown["given"].clone()), (1, serde_json::Value::Null));
+    let secret = hub.secret(0).1;
+    let text = serde_json::to_string(&first).unwrap();
+    assert!(!text.contains(&secret) && !text.contains(&secret[..12]), "a link lets nobody in");
+    assert!(first.room.games.iter().all(|g| g.state == RoomGameState::Ready && !g.begun));
+
+    // Nobody has it yet, so a change is not a new version. After it was copied, a change is.
+    let player = |name: &str| {
+        let team = &first.room.games[0].teams[0];
+        Command::SetTeam { team: team.id, name: name.into(), players: vec![], tags: vec![] }
+    };
+    hub.go(player("Early"));
+    let (early, _) = hub.link(0);
+    assert_eq!(early.version, 1);
+    hub.copied(early.room_id, early.at);
+    assert!(!hub.notices().contains("new link"));
+    hub.go(player("Late"));
+    let (late, shown) = hub.link(0);
+    assert_eq!((late.version, shown["given"].clone()), (2, serde_json::json!(1)));
+    assert!(late.at >= early.at);
+    assert!(hub.notices().contains("Room 1 needs a new link"), "{}", hub.notices());
+    hub.close();
+
+    // It is remembered, and goes away while a device in the room is connected, or once it is copied again.
+    let hub = Hub::open(&path);
+    assert!(hub.notices().contains("Room 1 needs a new link"));
+    let mut phone = Phone::new(&hub, 1);
+    phone.hello(hub.secret(0), None, vec![]);
+    assert!(matches!(phone.hear(), Some(FromDirector::Welcome { .. })));
+    assert!(!hub.notices().contains("new link"));
+    hub.core.send(Msg::Link(Incoming::Closed(1))).ok().unwrap();
+    assert!(hub.notices().contains("new link"));
+    let (late, _) = hub.link(0);
+    hub.copied(late.room_id, late.at);
+    assert!(!hub.notices().contains("new link"));
+}
+
+/// Scored from a room link, imported, and then the same device joins after all.
+#[test]
+fn a_result_from_a_room_link_waits_and_joining_later_settles_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (link, _) = hub.link(0);
+    let game = &link.room.games[0];
+    let all = finished([210, 100]);
+    let waiting = hub.import_one("form.csv", &game_file("device-1", None, "log-one-1", game, &all));
+    assert_eq!(waiting.became, ImportedAs::Review);
+    assert_eq!(hub.view("run")["day"][0]["finals"], 0, "it waits for the director");
+    let mut phone = Phone::new(&hub, 1);
+    phone.hello(hub.secret(0), None, vec![Head { log: "log-one-1".into(), seq: 2, hash: String::new() }]);
+    assert!(matches!(phone.hear(), Some(FromDirector::Welcome { .. })));
+    phone.say(&FromScorer::Push { log: "log-one-1".into(), game: game.id, entries: log("log-one-1", &all) });
+    phone.hear_until(|m| matches!(m, FromDirector::Ack { seq: 2, .. }));
+    assert_eq!(hub.first_points(), serde_json::json!([210, 100]));
+    let ask = &hub.view("run")["round"]["games"][0]["ask"];
+    assert!(ask.is_null(), "nothing is left to ask: {ask}");
+    hub.close();
+}
+
 /// Files made by Scorer's own code. See tests/DirectorFiles.test.tsx.
 #[test]
 fn a_long_game_and_half_a_game_arrive_whole() {

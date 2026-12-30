@@ -90,6 +90,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/ways", post(keep_score))
         .route("/live/setup", post(set_up_live))
         .route("/send-to", post(send_to))
+        .route("/links", post(gave_links))
         // The largest file any known app writes is a whole tournament, at a few megabytes.
         .route("/import", post(import).layer(DefaultBodyLimit::max(32 * 1024 * 1024)))
         .route("/copy", get(copy).post(open_copy).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
@@ -355,6 +356,16 @@ async fn import(State(hub): State<Arc<Hub>>, Json(file): Json<ImportFile>) -> Re
         Ok(found) if sent => Json(found).into_response(),
         _ => self::answer(Err(Refusal::new("No tournament is open."))),
     }
+}
+
+#[derive(Deserialize)]
+struct Gave {
+    /// Each room, and the `at` of the link that was copied.
+    rooms: Vec<(u32, i64)>,
+}
+
+async fn gave_links(State(hub): State<Arc<Hub>>, Json(Gave { rooms }): Json<Gave>) -> Response {
+    answer(hub.ask(|reply| Msg::GaveLinks { rooms, reply }).await)
 }
 
 async fn send_to(State(hub): State<Arc<Hub>>, Json(asked): Json<SendTo>) -> Response {

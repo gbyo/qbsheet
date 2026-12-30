@@ -144,8 +144,21 @@ pub struct RoomCard {
     pub code: Option<String>,
     pub devices: Vec<RoomDevice>,
     pub way: Way,
+    /// Its games in a link, for a room that cannot connect at all.
+    pub copy: Option<RoomCopyLink>,
     /// What to print on its scoresheets, for a room that uses paper.
     pub paper: Option<RoomState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoomCopyLink {
+    pub link: String,
+    pub version: u32,
+    /// When that version was made. Milliseconds since 1970.
+    pub at: i64,
+    /// The version the director last copied. An older one than `version` is out of date.
+    pub given: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

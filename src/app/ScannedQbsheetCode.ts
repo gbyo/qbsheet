@@ -6,6 +6,8 @@ export type ScannedQbsheetCode =
   | { kind: 'pairing'; intent: IPairingLaunchIntent }
   | { kind: 'game-setup'; input: IManualGameInput }
   | { kind: 'room-card'; card: string }
+  /** A room's games, copied into a link. */
+  | { kind: 'room-link'; link: string }
   | { kind: 'problem'; message: string }
   | { kind: 'other' };
 
@@ -19,6 +21,8 @@ export function parseScannedQbsheetCode(text: string): ScannedQbsheetCode {
   // The code on a door, printed by Director. See `captureRoomCard`.
   const card = /^https?:\/\/\S+#j=([\w-]+)$/.exec(text.trim());
   if (card) return { kind: 'room-card', card: card[1] };
+  const link = /^https?:\/\/\S+#r=(\w+)/.exec(text.trim());
+  if (link) return { kind: 'room-link', link: link[1] };
   const pairing = parsePairingLaunchUrl(text);
   return pairing.kind === 'intent'
     ? { kind: 'pairing', intent: pairing.intent }
@@ -28,8 +32,8 @@ export function parseScannedQbsheetCode(text: string): ScannedQbsheetCode {
 }
 
 /** Joining a room starts the page again with the card in its address, the way a scanned link opens it. */
-function openRoomCard(card: string): void {
-  window.location.hash = `j=${card}`;
+function openRoom(hash: string): void {
+  window.location.hash = hash;
   window.location.reload();
 }
 
@@ -44,7 +48,8 @@ export function readScannedQbsheetCode(
   if (result.kind === 'other')
     return 'That is not a QBSheet code. Look for the code on your room’s door, or ask the tournament director.';
   setScanning(false);
-  if (result.kind === 'room-card') openRoomCard(result.card);
+  if (result.kind === 'room-card') openRoom(`j=${result.card}`);
+  else if (result.kind === 'room-link') openRoom(`r=${result.link}`);
   else if (result.kind === 'pairing') onPairing(result.intent);
   else onSetup(result.input);
   return null;
@@ -58,7 +63,12 @@ export function readScannedQbsheetCode(
 export function watchForScannedLinks(target: Window = window): void {
   target.addEventListener('hashchange', () => {
     const { kind } = parseScannedQbsheetCode(target.location.href);
-    if (kind === 'room-card' || kind === 'pairing' || target.location.hash === '#join')
+    if (
+      kind === 'room-card' ||
+      kind === 'room-link' ||
+      kind === 'pairing' ||
+      target.location.hash === '#join'
+    )
       target.location.reload();
   });
 }

@@ -5,6 +5,7 @@
 use qb_engine::{formats::Tier, plan::*, view::*, *};
 use qb_hub::{api::*, core::*, import::*, live::{LiveStatus, LiveView}, rooms::*};
 use qb_link::proto::*;
+use qb_link::room_link::RoomCopy;
 use qb_link::routes::mailbox::MailboxStatus;
 use ts_rs::TS;
 
@@ -17,7 +18,7 @@ fn typescript_types_are_up_to_date() {
     let decls = all![
         OfferStage, Rules, RoomRules, Team, Room, Outcome, HoldReason, Command, Refusal, Shape, Offer, SetupView, SetupTeam, ScheduleRound, ScheduleGame,
         RunView, DayState, DayItem, RoundView, GameState, RunGame, Ask, Choice, NextStep, TiedTeam, BracketGroup, BracketSeat,
-        Elsewhere, Joining, RoomsView, OwnMailbox, Way, RoomCard, RoomDevice,
+        Elsewhere, Joining, RoomsView, OwnMailbox, Way, RoomCard, RoomCopyLink, RoomDevice, RoomCopy,
         Screen, Watch, Home, Saved, Head, WireEntry, Op, FromScorer, Refused, FromDirector, RoomState, RoomGameState,
         RoomGame, RoomTeam, Left, MailboxStatus, LiveStatus, LiveView,
         SendTo, SendForm, SendWay, ImportFile, ImportChoice, ImportedAs, Imported,

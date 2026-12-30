@@ -360,7 +360,7 @@ from it.
 **The director chooses.** Results always send themselves. Under "How results reach you" the director can add a
 Google Form, an email address and a shared folder. Each is for after every game, or only if a result hasn't
 arrived. They can also write a message to scorekeepers, up to 300 characters. Connected rooms keep all of this,
-so it works with the connection down. Room links will carry it too (6.9). It shows in two places:
+so it works with the connection down. Room links carry it too (6.12). It shows in two places:
 
 - **After a game**, Scorer always shows one screen: the score with where the result is, then one block for each
   thing the director asked for after every game, one at a time, then the director's message and a button to the
@@ -534,8 +534,8 @@ it. Directors are not asked for a second account. Instead:
 
 ### 6.12 Getting assignments into Scorer when the room code is not enough
 
-_Steps 3 and 5 of the plan of 2026-12-27. Typed codes are built. Room links are not._ This is one direction only. Results going back are
-in 6.7, and the two never share a code or a link.
+_Steps 3 and 5 of the plan of 2026-12-27. Both are built._ This is one direction only. Results going back are in
+6.7, and the two never share a code or a link.
 
 | Way            | Carries                     | Needs                                     | Stays up to date        |
 | -------------- | --------------------------- | ----------------------------------------- | ----------------------- |
@@ -589,6 +589,23 @@ and Director's screen then leave it out. A director's own copy of the mailbox do
    mailbox. The page needs internet to open unless Scorer is already saved on that device.
 4. Scorer shows the version, and an older link never replaces newer assignments. Director says when a room
    needs a new link, after rebracketing or a room change.
+
+`crates/qb-link/src/room_link.rs` writes the link and `packages/link-client/src/room-link.ts` reads it. It is the
+room's state as compressed JSON, in letters and digits only, so that nothing in a message ends it early. A
+checksum catches a link that was cut short.
+
+- **Versions.** Director remembers the version it last copied for each room (`crates/qb-hub/src/links.rs`). The
+  number goes up only when something in the link changed after somebody was given it. Scores do not count as a
+  change. Undoing goes back to the old number. A room with a device connected needs no new link.
+- **A device already in the room** takes a newer link's games and stays joined, so its results are still signed.
+- **A link for another room** asks before changing rooms.
+- **After a game,** Scorer asks for one of the ways the director set up, or shows Send result if there is none.
+- **Results** from a device that never joined are unsigned, so they go to "Needs you" (6.7). If it joins later
+  with the room's code, its own log arrives and settles that.
+
+**Length.** A room with 8 rounds and 5 players on each team needs under 1,900 letters. Discord allows 2,000 in a
+message and GroupMe is reported to cut at 1,000, so Director suggests email for a link over 1,000. Tested in
+Chromium and WebKit with `apps/director-v2/e2e/links.mjs`, not in real messaging apps.
 
 ## 7. The app
 

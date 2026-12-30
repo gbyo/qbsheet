@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { createHash } from 'node:crypto';
-import type { FromDirector, FromScorer, Left, Op, RoomState } from '@qbsheet/hub-types';
+import type { FromDirector, FromScorer, Left, Op, RoomCopy, RoomState } from '@qbsheet/hub-types';
 import { describe, expect, it } from 'vitest';
 import { entryHash, Outbox, RoomLink, sha256, type Card, type Pipe, type WhileAway } from '../src';
 
@@ -248,6 +248,111 @@ describe('RoomLink', () => {
     director.pipes.at(-1)?.onClose();
     expect(await link.hand('two')).toBeNull();
     link.close();
+  });
+
+  describe('with a room link', () => {
+    const team = (id: number, name: string) => ({ id, name, players: [] });
+    const copy = (version: number, at: number, names = ['A', 'B'], room_id = 1): RoomCopy => ({
+      v: 1,
+      tournament: card.identity,
+      room_id,
+      version,
+      at,
+      room: {
+        ...room,
+        room: `Room ${room_id}`,
+        games: [
+          {
+            id: 7,
+            round: 1,
+            teams: [team(1, names[0]), team(2, names[1])],
+            state: 'ready',
+            packet: null,
+            points: null,
+            begun: false,
+            rules: null,
+          },
+        ],
+      },
+    });
+    const start = async (name: string, director: FakeDirector) =>
+      RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+
+    it('scores without ever trying to reach Director, and gives everything over after joining', async () => {
+      const director = new FakeDirector();
+      const name = fresh();
+      let link = await start(name, director);
+      expect(await link.openLink(copy(1, 5))).toBe('opened');
+      await link.record(7, op(1));
+      link.close();
+      link = await start(name, director);
+      expect(link.getState()).toMatchObject({ status: 'link', unsent: 1, version: 1, room: copy(1, 5).room });
+      const packed = await link.pack(7, {
+        tournamentName: 'Day',
+        room: 'Room 1',
+        round: 1,
+        teams: ['A', 'B'],
+      });
+      expect(packed?.entries).toHaveLength(1);
+      expect(packed, 'nobody has let this device in').not.toHaveProperty('sign');
+      await wait(20);
+      expect(director.pipes).toHaveLength(0);
+
+      await link.join(card);
+      expect(link.getState().room, 'the games stay on screen while it joins').toEqual(copy(1, 5).room);
+      await settle(link);
+      expect(link.getState()).toMatchObject({ status: 'connected', unsent: 0, version: null });
+      expect(director.logs.size).toBe(1);
+      link.close();
+    });
+
+    it('takes a newer link and never an older one', async () => {
+      const link = await start(fresh(), new FakeDirector());
+      await link.openLink(copy(1, 5));
+      expect(await link.openLink(copy(2, 9, ['A', 'C']))).toBe('opened');
+      expect(await link.openLink(copy(1, 5))).toBe('older');
+      expect(link.getState()).toMatchObject({ version: 2, room: copy(2, 9, ['A', 'C']).room });
+      expect(await link.openLink(copy(2, 9, ['A', 'C'])), 'the same one again').toBe('opened');
+      link.close();
+    });
+
+    it('leaves a device that already joined as it was, and brings it news when it is cut off', async () => {
+      const director = new FakeDirector();
+      const link = await start(fresh(), director);
+      await link.join(card);
+      await settle(link);
+      // Director last wrote at 10.
+      expect(await link.openLink(copy(1, 5))).toBe('older');
+      await settle(link);
+      expect(link.getState()).toMatchObject({ status: 'connected', room, version: null });
+      director.up = false;
+      director.pipes.at(-1)?.onClose();
+      expect(await link.openLink(copy(2, 20))).toBe('opened');
+      await wait(20);
+      expect(link.getState()).toMatchObject({ status: 'offline', room: copy(2, 20).room, version: 2 });
+      await link.record(7, op(1));
+      const labels = {
+        tournamentName: 'Day',
+        room: 'Room 1',
+        round: 1,
+        teams: ['A', 'B'] as [string, string],
+      };
+      expect(await link.pack(7, labels), 'it is still let in').toHaveProperty('sign');
+      link.close();
+    });
+
+    it('asks before changing rooms, and then stays there', async () => {
+      const director = new FakeDirector();
+      const link = await start(fresh(), director);
+      await link.join(card);
+      await settle(link);
+      expect(await link.openLink(copy(1, 5, ['A', 'B'], 2))).toBe('another-room');
+      expect(link.getState()).toMatchObject({ status: 'connected', room });
+      expect(await link.openLink(copy(1, 5, ['A', 'B'], 2), true)).toBe('opened');
+      await wait(20);
+      expect(link.getState()).toMatchObject({ status: 'link', room: { room: 'Room 2' }, version: 1 });
+      link.close();
+    });
   });
 
   describe('while only the internet mailbox answers', () => {

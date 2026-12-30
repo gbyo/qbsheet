@@ -172,6 +172,11 @@ export default function Privacy() {
               held by the service that runs it, and includes player names and the score. QBSheet does not see
               where it goes.
             </p>
+            <p>
+              A director can also copy a room&apos;s games into a link. It holds the teams, players and rules,
+              so anyone who has the link can see them. They are in the part after the #, which browsers do not
+              send to this website. Whatever app the link is sent with has a copy.
+            </p>
             <p>A room that is not connected transmits none of this.</p>
           </div>
         </section>

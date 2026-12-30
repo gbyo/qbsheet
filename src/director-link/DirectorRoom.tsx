@@ -18,6 +18,7 @@ import AfterGame from './AfterGame';
 import LeaveRoomDialog from './LeaveRoomDialog';
 import NextGame from './NextGame';
 import { directorGameOf } from './directorGame';
+import LinkNotice from './LinkNotice';
 import RoomGameList, { type GameRow } from './RoomGameList';
 import RoomStatus from './RoomStatus';
 import { roomGames } from './roomGames';
@@ -78,6 +79,10 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   const none = !now && !later.length && !again.length && !done.length;
 
   const send = state.room?.send;
+  const alone = state.status === 'link';
+  const unsent = alone
+    ? [...mine.values(), ...moved].some((r) => !isActive(r) && !sentSince(r))
+    : state.unsent > 0;
 
   const has = (record: IStoredGameRecord) =>
     link?.delivered(directorGameOf(record.package)?.game ?? 0) ?? false;
@@ -95,7 +100,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
     const sent = sentSince(record);
     if (!sent) return false;
     const { how, to = [] } = sent;
-    return how === 'scanned' || !to.length || to.some((way) => !everyGame(send).includes(way));
+    return how === 'scanned' || !to.length || to.some((way) => !everyGame(send, alone).includes(way));
   };
 
   const actions = (record: IStoredGameRecord): GameRow['actions'] => {
@@ -152,7 +157,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
     const record = mine.get(g.id);
     const score = record?.finalScore;
     const words = delivery(g, record, link?.delivered(g.id) ?? false, state.status);
-    const todo = record && !isActive(record) ? stillToDo(send, record) : [];
+    const todo = record && !isActive(record) ? stillToDo(send, record, alone) : [];
     return {
       key: String(g.id),
       round: `Round ${g.round}`,
@@ -178,7 +183,9 @@ export default function DirectorRoom(props: DirectorRoomProps) {
       <header className="director-room-head">
         <BrandLogo className="shell-brand-logo" />
         <div>
-          <h1>{state.room?.room ?? 'Joining your room'}</h1>
+          <h1>
+            {state.room?.room ?? (link && state.status === 'none' ? 'No room yet' : 'Joining your room')}
+          </h1>
           <p>{state.room?.tournament}</p>
         </div>
         <RoomStatus room={room} onScan={() => setScanning(true)} />
@@ -189,6 +196,8 @@ export default function DirectorRoom(props: DirectorRoomProps) {
         </p>
       )}
 
+      {room.news && <LinkNotice news={room.news} state={state} onSettle={room.settle} />}
+
       <RoomGameList title="Needs a new score" icon="issue" rows={againRows} />
       {after && link ? (
         <AfterGame
@@ -198,6 +207,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           send={send}
           delivered={has(after)}
           missing={missing(after)}
+          alone={alone}
           status={
             has(after)
               ? HAS
@@ -259,17 +269,24 @@ export default function DirectorRoom(props: DirectorRoomProps) {
               Scan a result
             </button>
           )}
-          <button type="button" className="shell-button shell-button-quiet" onClick={() => setLeaving(true)}>
-            <ControlIcon name="leave" />
-            Leave this room
-          </button>
+          {(state.room || state.status !== 'none') && (
+            <button
+              type="button"
+              className="shell-button shell-button-quiet"
+              onClick={() => setLeaving(true)}
+            >
+              <ControlIcon name="leave" />
+              Leave this room
+            </button>
+          )}
         </footer>
       )}
 
       {leaving && (
         <LeaveRoomDialog
           roomName={state.room?.room}
-          unsent={state.unsent > 0}
+          unsent={unsent}
+          alone={alone}
           unfinished={unfinished}
           onScan={() => {
             setLeaving(false);
@@ -327,6 +344,7 @@ const SENT_WORDS: Record<IFileSent['how'], string> = {
 
 function waitingWords(status: LinkStatus) {
   if (status === 'connected') return 'Sending to the director…';
+  if (status === 'link') return 'Saved on this device. The director does not have it yet.';
   return status === 'refused' || status === 'waiting'
     ? 'Saved on this device. Sends when the director lets you in.'
     : 'Saved on this device. Sends when you reconnect.';
