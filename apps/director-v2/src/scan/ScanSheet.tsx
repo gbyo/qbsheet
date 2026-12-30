@@ -53,6 +53,9 @@ function Top({ sheet }: { sheet: SheetToPrint }) {
   const room = PAGE.width / 2 - 11 - 5 - EDGE;
   const said = sheet.round ? `Round ${sheet.round}  ${sheet.room}` : `Round ____  ${sheet.room}`;
   const size = Math.min(7, room / (said.length * 0.53));
+  // Against the clock, an empty row can be a tossup nobody got or one that was never read.
+  const lines = ['Moderator', 'Scorekeeper', ...(sheet.rules.timed ? ['Tossups read'] : [])];
+  const [first, apart] = lines.length > 2 ? [5, 7.8] : [7.5, 9.5];
   return (
     <>
       <text x={EDGE} y={5} className="small" {...squeeze(sheet.tournament, room, 1.35)}>
@@ -65,12 +68,16 @@ function Top({ sheet }: { sheet: SheetToPrint }) {
       {!sheet.round && (
         <path d={`M${EDGE + size * 3.05} 15.8h${size * 1.9}`} stroke={INK} strokeWidth={0.25} />
       )}
-      {['Moderator', 'Scorekeeper'].map((who, i) => (
+      {lines.map((who, i) => (
         <g key={who}>
-          <text x={114} y={7.5 + i * 9.5} className="label">
+          <text x={114} y={first + i * apart} className="label">
             {who}
           </text>
-          <path d={`M134 ${8 + i * 9.5}H${right}`} stroke={INK} strokeWidth={0.25} />
+          <path
+            d={`M134 ${first + 0.5 + i * apart}H${who === 'Tossups read' ? 150 : right}`}
+            stroke={INK}
+            strokeWidth={0.25}
+          />
         </g>
       ))}
     </>
@@ -199,7 +206,7 @@ function Team({ layout, side, name }: { layout: Layout; side: Side; name: string
           )}
         </g>
       ))}
-      {heading(side.players, 'Who answered')}
+      {heading(side.players, 'Player')}
       {heading(side.points, 'Points')}
       {side.bonus && heading(side.bonus, 'Bonus')}
       {heading(side.score.x + side.score.width / 2, 'Score')}
@@ -244,8 +251,8 @@ function Help({ layout, rules }: { layout: Layout; rules: RoomRules }) {
     {
       title: 'Every tossup',
       lines: [
-        'Fill in who answered, the points',
-        rules.bonuses ? 'and the bonus. Fill the whole circle.' : 'and nothing else. Fill the whole circle.',
+        rules.bonuses ? 'Fill in the player, points and bonus.' : 'Fill in the player and points.',
+        'Fill the whole circle.',
         ...(rules.bouncebacks ? ['Bouncebacks go in your own bonus circles.'] : []),
         'If nobody got it, leave the row empty.',
         'Wrong one? Cross it out and fill another.',

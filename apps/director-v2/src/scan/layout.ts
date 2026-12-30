@@ -102,7 +102,6 @@ export function bonusValues(rules: RoomRules): number[] {
 export function layOut({ rules, teams }: Printed): Layout | null {
   const values = answerValues(rules);
   const bonuses = rules.bonuses ? bonusValues(rules) : [];
-  const overtime = Math.max(4, rules.overtime + 1);
 
   const width = (PAGE.width - 2 * EDGE - MIDDLE) / 2;
   const gaps = bonuses.length ? 3 : 2;
@@ -123,8 +122,11 @@ export function layOut({ rules, teams }: Printed): Layout | null {
   // With a clock, nobody knows beforehand which tossup starts the second half.
   const half = rules.timed || rules.tossups < 4 ? null : Math.floor(rules.tossups / 2);
   const among = half === null ? 1 : 2;
+  // The first overtime, then sudden death for as long as there is room: at least one more tossup.
+  const room = Math.floor((foot - top - 3) / SHORTEST_ROW) - rules.tossups - among;
+  const overtime = Math.min(rules.overtime + 3, room);
+  if (overtime < rules.overtime + 1) return null;
   const rowHeight = Math.min(8, (foot - top - 3) / (rules.tossups + overtime + among));
-  if (rowHeight < SHORTEST_ROW) return null;
   const radius = Math.min(2.2, pitch / 2 - 0.35, rowHeight / 2 - 0.45);
 
   const rows: Row[] = Array.from({ length: rules.tossups + overtime }, (_, i) => {
