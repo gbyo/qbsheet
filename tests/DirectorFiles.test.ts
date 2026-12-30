@@ -5,6 +5,7 @@ import type { ReportView, SideReport, TeamLine } from '@qbsheet/hub-types';
 import { parseSqbsTournamentFile } from '@qbsheet/tournament-formats';
 import { sqbs, webPages } from '../apps/director-v2/src/reports/files';
 import { readFile } from '../apps/director-v2/src/setup/readFile';
+import { isOld, readOld } from '../apps/director-v2/src/setup/readOld';
 
 const fixture = (name: string) => readFileSync(`packages/tournament-formats/tests/fixtures/${name}`, 'utf8');
 
@@ -24,6 +25,131 @@ describe('teams from another program', () => {
     expect(found.teams[0].players[0].grade).toMatch(/\d+th/);
     expect(found.rules).toMatchObject({ tossup: 10, power: 15, neg: -5, bonuses: true, bonus_parts: 3 });
     expect(found.games).toBeGreaterThan(0);
+  });
+
+  it('reads a YellowFruit file’s schedule and scores', () => {
+    const { day, teams, name } = readFile('sample.yft', fixture('yft-sample.yft.json'));
+    if (!day) throw new Error('no schedule');
+    expect(name).toBe('2025 MEQBA Season Opener - Revised');
+    expect(day.stages.map((s) => [s.name, s.rounds])).toEqual([
+      ['Prelims', [1, 5]],
+      ['Playoffs', [6, 8]],
+    ]);
+    const [a] = day.stages[0].groups;
+    expect(a).toMatchObject({ name: 'Prelim A', tier: 0, legs: 1, carry: false, size: 6 });
+    expect(a.advance).toEqual([
+      [0, [1, 2, 3]],
+      [1, [4, 5, 6]],
+    ]);
+    expect(day.stages[1].groups.map((g) => [g.tier, g.carry, g.teams.length])).toEqual([
+      [0, true, 6],
+      [1, true, 6],
+    ]);
+    expect(day.games).toHaveLength(48);
+    const first = day.games[0];
+    expect(first.teams.map((i) => teams[i].name)).toEqual(['Hebron Academy', 'Plymouth B']);
+    expect(first.points).toEqual([360, 0]);
+    // Every sheet adds up once its players and answers are written out in full.
+    for (const g of day.games.filter((x) => x.outcome === 'played')) {
+      const { match_teams } = g.qbj as {
+        match_teams: {
+          bonus_points: number;
+          bonuses_heard: number;
+          match_players: {
+            player: { name: string };
+            answer_counts: { number: number; answer: { value: number } }[];
+          }[];
+        }[];
+      };
+      match_teams.forEach((side, i) => {
+        const counts = side.match_players.flatMap((p) => p.answer_counts);
+        const tossups = counts.reduce((n, c) => n + c.number * c.answer.value, 0);
+        expect(tossups + side.bonus_points).toBe(g.points?.[i]);
+        expect(side.bonuses_heard * 30).toBeGreaterThanOrEqual(side.bonus_points);
+        expect(side.match_players.every((p) => p.player.name)).toBe(true);
+      });
+    }
+  });
+
+  it('puts a YellowFruit tiebreaker with the round before it, and finals in groups of their own', () => {
+    const file = JSON.parse(fixture('yft-sample.yft.json'));
+    const [prelims, playoffs] = file.objects[0].phases;
+    const game = prelims.rounds[0].matches[0];
+    const phase = (kind: string, name: string, number: number, matches: unknown[]) => ({
+      name,
+      id: `Phase_${name}`,
+      YfData: { phaseType: kind },
+      rounds: [{ name, YfData: { number }, matches }],
+    });
+    file.objects[0].phases = [
+      prelims,
+      phase('Tiebreaker', 'Tiebreaker', 5, [game]),
+      playoffs,
+      phase('Finals', 'Finals', 9, [game]),
+    ];
+    const { day } = readFile('sample.yft', JSON.stringify(file));
+    expect(day?.stages.map((s) => [s.name, s.rounds])).toEqual([
+      ['Prelims', [1, 5]],
+      ['Playoffs', [6, 8]],
+      ['Finals', [9, 9]],
+    ]);
+    expect(day?.games.filter((g) => g.tiebreaker)).toMatchObject([{ stage: 0, round: 5 }]);
+    expect(day?.stages[2].groups).toMatchObject([{ name: 'Everyone', carry: false, legs: 0 }]);
+  });
+
+  it('opens a tournament from the first Director as the same teams, games and box scores', async () => {
+    const bytes = new Uint8Array(readFileSync('packages/tournament-formats/tests/fixtures/director-v1.qbst'));
+    expect(isOld(bytes)).toBe(true);
+    const old = await readOld(bytes);
+    // It was made from this file, and then the last round was taken back and one team left.
+    const from = readFile('sample.yft', fixture('yft-sample.yft.json'));
+    const plain = (x: string[]) => [...x].sort();
+    expect(old.name).toBe(from.name);
+    expect(plain(old.teams.map((t) => t.name))).toEqual(plain(from.teams.map((t) => t.name)));
+    expect(old.teams[0].players.map((p) => p.name)).toEqual(from.teams[0].players.map((p) => p.name));
+    expect(old.rules).toEqual(from.rules);
+    expect(old.details).toEqual(from.details);
+    expect(old.games).toBe(42);
+    expect(old.day?.left.map((i) => old.teams[i].name)).toEqual(['Wells']);
+    expect(old.day?.stages.map((s) => [s.name, s.rounds, s.groups.map((g) => [g.name, g.carry])])).toEqual(
+      from.day?.stages.map((s) => [s.name, s.rounds, s.groups.map((g) => [g.name, g.carry])]),
+    );
+    const games = ({ day, teams }: typeof old) =>
+      (day?.games ?? [])
+        .filter((g) => g.points && g.round < 8)
+        .map((g) => {
+          const box = g.qbj as {
+            tossups_read: number;
+            match_teams: {
+              bonuses_heard: number;
+              bonus_points: number;
+              match_players: {
+                player: { name: string };
+                tossups_heard?: number;
+                answer_counts: { number: number; answer: { value: number } }[];
+              }[];
+            }[];
+          };
+          return JSON.stringify([
+            g.round,
+            g.teams.map((i) => teams[i].name),
+            g.points,
+            box.tossups_read,
+            box.match_teams.map((side) => [
+              // The first Director did not keep which answers came in overtime.
+              box.tossups_read === 20 && side.bonuses_heard,
+              side.bonus_points,
+              side.match_players
+                .filter((p) => p.tossups_heard)
+                .map((p) => [
+                  p.player.name,
+                  p.tossups_heard,
+                  p.answer_counts.filter((c) => c.number).map((c) => [c.answer.value, c.number]),
+                ]),
+            ]),
+          ]);
+        });
+    expect(plain(games(old))).toEqual(plain(games(from)));
   });
 
   it('reads a QBJ file, following its references', () => {
@@ -98,11 +224,13 @@ const view: ReportView = {
     tossup: 10,
     power: 15,
     super_power: null,
+    more: [],
     neg: -5,
     bonuses: true,
     bouncebacks: false,
     bonus_parts: 3,
     bonus_part: 10,
+    bonus_total: null,
     overtime: 1,
     overtime_bonuses: false,
     lightning: false,
@@ -159,6 +287,7 @@ const view: ReportView = {
     {
       id: 1,
       round: 1,
+      tiebreaker: false,
       stage: 'Prelims',
       group: '',
       room: 'Room 1',
@@ -169,6 +298,8 @@ const view: ReportView = {
       tossups: 20,
       overtime: false,
       notes: '',
+      moderator: '',
+      scorekeeper: '',
       detailed: true,
     },
   ],
@@ -176,6 +307,7 @@ const view: ReportView = {
   overall: null,
   packets: [],
   bests: [],
+  swaps: [],
   typed: 0,
   finished: true,
 };

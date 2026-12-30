@@ -1,10 +1,12 @@
 //! Who is ahead, and why.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
 use crate::model::*;
+use crate::swaps::Style;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Row {
@@ -52,7 +54,15 @@ fn ledger(t: &Tournament, stage: &Stage, members: &[TeamId], group: usize) -> Ve
 
 /// Whether a game counts in a group's standings: one of its own, or an earlier one carried over.
 pub fn counts_in(stage: &Stage, group: usize, game: &Game, sides: &[TeamId; 2], members: &[TeamId]) -> bool {
-    let here = game.stage == stage.id && game.group == group;
+    if game.tiebreaker {
+        return false;
+    }
+    if stage.groups[group].style == Style::Done {
+        return game.round < stage.rounds.0 && sides.iter().any(|s| members.contains(s));
+    }
+    // A game between two groups counts for the team that is in this one.
+    let here = game.stage == stage.id
+        && (game.group == group || game.teams.is_some() && sides.iter().any(|s| members.contains(s)));
     let carried = stage.ledger == Ledger::CarryOver
         && !stage.groups[group].fresh
         && game.round < stage.rounds.0
@@ -73,7 +83,7 @@ pub fn wild_cards(t: &Tournament, stage: StageId, groups: &[usize], place: usize
     for g in groups {
         let row = table(t, stage, *g)?.get(place.checked_sub(1)?)?.clone();
         let (mut heard, mut points) = (0, 0);
-        for game in t.games.iter().filter(|x| x.stage == stage && x.group == *g) {
+        for game in t.games.iter().filter(|x| x.stage == stage && !x.tiebreaker) {
             let sides = t.sides(game)?;
             let Some(me) = sides.iter().position(|x| *x == row.team) else { continue };
             if let Some(sheet) = t.results.get(&game.id).and_then(crate::boxes::read) {
@@ -97,10 +107,12 @@ pub fn wild_cards(t: &Tournament, stage: StageId, groups: &[usize], place: usize
         let same = rows[i..].iter().take_while(|r| compare(r, &rows[i]).is_eq()).count();
         let level: Vec<Row> = rows[i..i + same].iter().map(|r| r.0.clone()).collect();
         if let Err(level) = by_decision(level, &decided, i + 1, &mut out) {
+            let from = out.len();
             for mut row in level {
                 (row.rank, row.level) = (i + 1, same > 1);
                 out.push(row);
             }
+            play_off(t, stage, &mut out[from..], i + 1);
         }
         i += same;
     }
@@ -114,12 +126,17 @@ pub fn table(t: &Tournament, stage: StageId, group: usize) -> Option<Vec<Row>> {
     let games = ledger(t, stage, &members, group);
     let decided: Vec<&TieDecision> = t.ties.iter().filter(|d| d.stage == stage.id && d.group == group).collect();
 
+    if stage.groups[group].style.is_bracket() {
+        return Some(bracket(t, stage, group, &games, &decided));
+    }
     let mut rows: Vec<Row> = members.iter().map(|m| tally(*m, &games)).collect();
     rows.sort_by(|a, b| record(b).total_cmp(&record(a)));
 
     let mut out: Vec<Row> = vec![];
     for cluster in split(rows, |a, b| record(a) == record(b)) {
+        let from = out.len();
         separate(cluster, &games, &decided, &mut out);
+        play_off(t, stage.id, &mut out[from..], 1_000 + from);
     }
     // `separate` leaves equal markers on rows it could not split; turn the markers into places.
     let markers: Vec<usize> = out.iter().map(|r| r.rank).collect();
@@ -127,6 +144,23 @@ pub fn table(t: &Tournament, stage: StageId, group: usize) -> Option<Vec<Row>> {
         out[i].rank = if i > 0 && markers[i] == markers[i - 1] { out[i - 1].rank } else { i + 1 };
     }
     Some(out)
+}
+
+/// Places in an elimination bracket: how far each team got.
+fn bracket(t: &Tournament, stage: &Stage, group: usize, games: &[Met], decided: &[&TieDecision]) -> Vec<Row> {
+    let places = crate::swaps::standing(t, stage, group);
+    let done = t.stage_done(stage.id);
+    let mut out: Vec<Row> = vec![];
+    for same in places.chunk_by(|a, b| a.1 == b.1) {
+        let rows: Vec<Row> = same.iter().map(|(id, _)| tally(*id, games)).collect();
+        if let Err(rows) = by_decision(rows, decided, out.len() + 1, &mut out) {
+            let rank = out.len() + 1;
+            let from = out.len();
+            out.extend(rows.into_iter().map(|r| Row { rank, level: done && same.len() > 1, ..r }));
+            play_off(t, stage.id, &mut out[from..], rank);
+        }
+    }
+    out
 }
 
 fn tally(team: TeamId, games: &[Met]) -> Row {
@@ -171,6 +205,83 @@ fn split(rows: Vec<Row>, same: impl Fn(&Row, &Row) -> bool) -> Vec<Vec<Row>> {
         }
     }
     out
+}
+
+/// Let tiebreaker games put teams in order, unless the director already did. `marker` is the rank of the
+/// first of these rows.
+fn play_off(t: &Tournament, stage: StageId, rows: &mut [Row], marker: usize) {
+    let mut games: Vec<&Game> = t.games.iter().filter(|g| g.tiebreaker && g.stage == stage).collect();
+    games.sort_by_key(|g| (g.round, g.id));
+    let free = |id| rows.iter().any(|r| r.team == id && r.because.as_deref() != Some("Director's decision"));
+    // Winner, then loser. A second game between two teams replaces the first.
+    let mut wins: Vec<(TeamId, TeamId)> = vec![];
+    for g in games {
+        let (Some(sides), Some(winner)) = (t.sides(g), t.results.get(&g.id).and_then(GameResult::winner)) else { continue };
+        let (won, lost) = (sides[winner], sides[1 - winner]);
+        if free(won) && free(lost) {
+            wins.retain(|w| *w != (won, lost) && *w != (lost, won));
+            wins.push((won, lost));
+        }
+    }
+    if wins.is_empty() {
+        return;
+    }
+    // Until the end, a row's rank only says which rows it is level with.
+    let mut apart = wins.clone();
+    let mut from = 0;
+    while from < rows.len() {
+        let same = rows[from..].iter().take_while(|r| r.rank == rows[from].rank).count();
+        let level = &mut rows[from..from + same];
+        let among = |w: &(TeamId, TeamId)| [w.0, w.1].iter().all(|id| level.iter().any(|r| r.team == *id));
+        let (within, rest): (Vec<_>, Vec<_>) = apart.into_iter().partition(among);
+        apart = rest;
+        order_level(level, &within);
+        from += same;
+    }
+    // Teams the standings had already separated: the winner goes straight above the team it beat.
+    for (won, lost) in apart {
+        let at = |id| rows.iter().position(|r| r.team == id);
+        let (Some(a), Some(b)) = (at(won), at(lost)) else { continue };
+        if a > b {
+            rows[b..=a].rotate_right(1);
+        }
+        for r in rows.iter_mut().filter(|r| r.team == won || r.team == lost) {
+            r.because = Some("Tiebreaker".into());
+        }
+    }
+    let keys: Vec<usize> = rows.iter().map(|r| r.rank).collect();
+    for i in 0..rows.len() {
+        rows[i].rank = if i > 0 && keys[i] == keys[i - 1] { rows[i - 1].rank } else { marker + i };
+    }
+    for i in 0..rows.len() {
+        rows[i].level &= rows.iter().filter(|r| r.rank == rows[i].rank).count() > 1;
+    }
+}
+
+/// Order level teams by the tiebreakers among them, each as `(winner, loser)`. They stop being level only
+/// once every one of them has played one, so that no team is placed without playing.
+fn order_level(rows: &mut [Row], wins: &[(TeamId, TeamId)]) {
+    // The longest run of teams that beat one another down to this one.
+    let mut under: HashMap<TeamId, usize> = rows.iter().map(|r| (r.team, 0)).collect();
+    for _ in 0..rows.len() {
+        for (won, lost) in wins {
+            let below = under[won] + 1;
+            under.entry(*lost).and_modify(|n| *n = (*n).max(below));
+        }
+    }
+    // Teams that beat each other in a circle are still level.
+    if wins.iter().any(|(won, lost)| under[lost] <= under[won]) {
+        return;
+    }
+    rows.sort_by_key(|r| under[&r.team]);
+    if rows.iter().any(|r| !wins.iter().any(|w| r.team == w.0 || r.team == w.1)) {
+        return;
+    }
+    let first = rows[0].rank;
+    for i in 0..rows.len() {
+        rows[i].rank = first + rows.iter().take_while(|r| under[&r.team] < under[&rows[i].team]).count();
+        rows[i].because = Some("Tiebreaker".into());
+    }
 }
 
 /// Order teams with the same record: the director's decision, then head to head, then points per game.

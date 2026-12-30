@@ -98,15 +98,18 @@ export async function sqbs(view: ReportView): Promise<string> {
     trackLightning: rules.lightning,
     divisions: [],
     teams: teams.map(({ name, players, divisionIndex }) => ({ name, players, divisionIndex })),
-    games: view.games.map((g) => ({
-      id: g.id,
-      round: g.round,
-      left: side(g.sides[0], g.tossups, g.overtime),
-      right: side(g.sides[1], g.tossups, g.overtime),
-      tossupsHeard: g.tossups,
-      overtime: g.overtime,
-      forfeitWinner: g.forfeit ? (g.winner === 0 ? 'left' : 'right') : null,
-    })),
+    // SQBS totals every game it is given, and a tiebreaker counts toward no statistics.
+    games: view.games
+      .filter((g) => !g.tiebreaker)
+      .map((g) => ({
+        id: g.id,
+        round: g.round,
+        left: side(g.sides[0], g.tossups, g.overtime),
+        right: side(g.sides[1], g.tossups, g.overtime),
+        tossupsHeard: g.tossups,
+        overtime: g.overtime,
+        forfeitWinner: g.forfeit ? (g.winner === 0 ? 'left' : 'right') : null,
+      })),
     packetNames: view.rounds.map((r) => r.packet),
   });
   if (!made.ok) throw new Error(made.errors[0]?.message ?? 'The SQBS file could not be made.');

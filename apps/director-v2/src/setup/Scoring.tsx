@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { Rules } from '@qbsheet/hub-types';
+import type { RoomRules, Rules } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Sheet } from '../ui/Sheet';
@@ -11,11 +11,13 @@ const BASE: Rules = {
   tossup: 10,
   power: 15,
   super_power: null,
+  more: [],
   neg: -5,
   bonuses: true,
   bouncebacks: false,
   bonus_parts: 3,
   bonus_part: 10,
+  bonus_total: null,
   overtime: 3,
   overtime_bonuses: false,
   lightning: false,
@@ -31,15 +33,22 @@ const KNOWN: [string, Rules][] = [
   ['PACE', { ...BASE, power: 20, neg: null, bouncebacks: true, overtime: 1 }],
 ];
 const FIELDS = Object.keys(BASE) as (keyof Rules)[];
-const known = (r: Rules) => KNOWN.find(([, k]) => FIELDS.every((f) => k[f] === r[f]))?.[0];
+const known = (r: Rules) => KNOWN.find(([, k]) => FIELDS.every((f) => String(k[f]) === String(r[f])))?.[0];
+
+/** Every value a tossup answer can have, highest first. */
+export const answerValues = (r: Rules | RoomRules) =>
+  [r.super_power, r.power, r.tossup, r.neg, ...(r.more ?? [])]
+    .filter((v) => v !== null)
+    .sort((a, b) => b - a);
+const bonusMost = (r: Rules) => r.bonus_total ?? r.bonus_parts * r.bonus_part;
 
 /** "20 tossups, 15/10/−5, with bonuses" */
 export function summary(r: Rules) {
-  const values = [r.super_power, r.power, r.tossup, r.neg].filter((v) => v !== null).map(minus);
+  const values = answerValues(r).map(minus);
   const extras = [
     r.bouncebacks && 'bouncebacks',
     r.lightning && 'lightning rounds',
-    r.bonuses && r.bonus_parts * r.bonus_part !== 30 && `bonuses worth ${r.bonus_parts * r.bonus_part}`,
+    r.bonuses && bonusMost(r) !== 30 && `bonuses worth ${r.bonus_total ? 'up to ' : ''}${bonusMost(r)}`,
   ].filter(Boolean);
   return [
     `${r.tossups} tossups${r.timed ? ' against the clock' : ''}`,
@@ -67,10 +76,16 @@ export function Scoring({ rules }: { rules: Rules }) {
 function ScoringSheet({ rules, onClose }: { rules: Rules; onClose: () => void }) {
   const { go } = useGo();
   const [r, setRules] = useState(rules);
+  const [more, setMore] = useState(rules.more.map(minus).join(', '));
   const set = (change: Partial<Rules>) => setRules({ ...r, ...change });
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (await go({ do: 'set-rules', rules: r, force: false })) onClose();
+    const others = more
+      .replaceAll('−', '-')
+      .split(/[\s,/]+/)
+      .filter(Boolean)
+      .map(Number);
+    if (await go({ do: 'set-rules', rules: { ...r, more: others }, force: false })) onClose();
   };
   const number = (label: string, value: number, on: (n: number) => void) => (
     <label>
@@ -115,7 +130,9 @@ function ScoringSheet({ rules, onClose }: { rules: Rules; onClose: () => void })
             value={known(r) ?? ''}
             onChange={(e) => {
               const [, chosen] = KNOWN.find(([name]) => name === e.target.value) ?? [];
-              if (chosen) setRules(chosen);
+              if (!chosen) return;
+              setRules(chosen);
+              setMore('');
             }}
           >
             {!known(r) && <option value="">Your own</option>}
@@ -139,6 +156,16 @@ function ScoringSheet({ rules, onClose }: { rules: Rules; onClose: () => void })
             ),
           )}
           {worth('Neg', r.neg, -5, (neg) => set({ neg: neg === null ? null : -Math.abs(neg) }))}
+          <label>
+            Other point values
+            <input
+              className="input"
+              placeholder="5, −10"
+              pattern="[\d\s,/\-−]*"
+              value={more}
+              onChange={(e) => setMore(e.target.value)}
+            />
+          </label>
         </div>
         {check('Bonuses', r.bonuses, (bonuses) =>
           set(bonuses ? { bonuses } : { bonuses, bouncebacks: false, overtime_bonuses: false }),
@@ -146,7 +173,16 @@ function ScoringSheet({ rules, onClose }: { rules: Rules; onClose: () => void })
         {r.bonuses && (
           <div className="rule-grid">
             {number('Bonus parts', r.bonus_parts, (bonus_parts) => set({ bonus_parts }))}
-            {number('Points per part', r.bonus_part, (bonus_part) => set({ bonus_part }))}
+            {number(
+              r.bonus_total === null ? 'Points per part' : 'Points go up by',
+              r.bonus_part,
+              (bonus_part) => set({ bonus_part }),
+            )}
+            {check('Parts worth different amounts', r.bonus_total !== null, (uneven) =>
+              set({ bonus_total: uneven ? r.bonus_parts * r.bonus_part : null }),
+            )}
+            {r.bonus_total !== null &&
+              number('Most a bonus is worth', r.bonus_total, (bonus_total) => set({ bonus_total }))}
           </div>
         )}
         <div className="rule-grid">

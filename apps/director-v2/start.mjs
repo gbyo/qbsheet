@@ -1,4 +1,4 @@
-/** Build everything, start Director and open it. Until there is an installed app, this is how to run it. */
+/** Build everything, start Director and open it. Without the installed app, this is how to run it. */
 import { execSync, spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -5,6 +5,9 @@ use std::collections::{HashMap, HashSet};
 use qb_engine::history::Actor;
 use qb_engine::formats::Tier;
 use qb_engine::plan::{offers, Shape};
+use qb_engine::day::{NewDay, NewGame, NewGroup, NewStage};
+use qb_engine::swaps::Style;
+use qb_engine::sheet::{Scoresheet, SheetPlayer, SheetTeam};
 use qb_engine::view::{self, Live, LiveDevice, LiveGame, NextStep};
 use qb_engine::*;
 
@@ -91,7 +94,7 @@ impl Day {
             match v.next.expect("a day that is not over always has a next step") {
                 NextStep::StartRound { round, .. } => {
                     self.go(Command::StartRound { round });
-                    let games: Vec<GameId> = self.t().games.iter().filter(|g| g.round == round).map(|g| g.id).collect();
+                    let games: Vec<GameId> = self.t().games.iter().filter(|g| g.round == round && !self.t().is_off(g)).map(|g| g.id).collect();
                     for g in games {
                         let a = dice.roll(40) as i32 * 10;
                         let mut b = dice.roll(40) as i32 * 10;
@@ -119,7 +122,7 @@ impl Day {
         let mut met: HashMap<(TeamId, TeamId), u32> = HashMap::new();
         for round in 1..=t.last_round() {
             let (mut busy, mut rooms) = (HashSet::new(), HashSet::new());
-            for g in t.games.iter().filter(|g| g.round == round) {
+            for g in t.games.iter().filter(|g| g.round == round && !t.is_off(g)) {
                 let [a, b] = t.sides(g).unwrap_or_else(|| panic!("{about}: game without teams"));
                 assert_ne!(a, b, "{about}: a team plays itself");
                 assert!(busy.insert(a) && busy.insert(b), "{about}: a team plays twice in round {round}");
@@ -131,8 +134,14 @@ impl Day {
             Shape::RoundRobin { legs, last_game } => legs + *last_game as u32,
             // A stage that starts again may repeat a game, but only as often as that stage says.
             Shape::Stages { first, then, last_game, .. } => {
-                let most = |tiers: &Vec<Tier>| tiers.iter().filter(|t| !t.carry).map(|t| t.legs).max().unwrap_or(0);
-                first.legs + then.iter().map(most).sum::<u32>() + *last_game as u32
+                let often = |t: &Tier| match t.style {
+                    // Two teams can meet once before either has lost, once after, and in both finals.
+                    Style::DoubleElimination => 4,
+                    Style::RoundRobin => t.legs,
+                    _ => 1,
+                };
+                let most = |tiers: &Vec<Tier>| tiers.iter().filter(|t| !t.carry).map(often).max().unwrap_or(0);
+                often(first) + then.iter().map(most).sum::<u32>() + *last_game as u32
             }
             _ => 1,
         };
@@ -182,7 +191,7 @@ fn every_offered_plan_can_be_played_to_the_end() {
 fn every_known_format_can_be_played_to_the_end() {
     let mut dice = Dice(5);
     for teams in (4..=36).chain([41, 48, 54, 64]) {
-        for shape in qb_engine::formats::known(teams) {
+        for shape in qb_engine::formats::known(teams).into_iter().chain(qb_engine::formats::brackets(teams, 6)) {
             let about = format!("{teams} teams, {shape:?}");
             let mut day = Day::new(teams, teams as u32 / 2, 20);
             day.go(Command::ChoosePlan { shape, force: false });
@@ -214,13 +223,13 @@ fn a_card_system_pairs_equal_records_and_keeps_rounds_that_began() {
     };
     let first = day.t().games[0].clone();
     let before = sides(&day, 2);
-    day.go(Command::EnterResult { game: first.id, points: [0, 10], outcome: Outcome::Played, force: false });
+    day.go(Command::EnterResult { game: first.id, points: [0, 10], outcome: Outcome::Played, sheet: None, force: false });
     assert_ne!(sides(&day, 2), before, "a correction before round 2 changes who plays");
     day.go(Command::StartRound { round: 2 });
     let before = sides(&day, 2);
-    let late = Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, force: false };
+    let late = Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, sheet: None, force: false };
     assert!(day.try_go(late).unwrap_err().can_force);
-    day.go(Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, force: true });
+    day.go(Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, sheet: None, force: true });
     assert_eq!(sides(&day, 2), before, "a round that began keeps its teams");
 }
 
@@ -286,7 +295,7 @@ fn a_file_adds_teams_and_fills_in_rosters() {
     let (a, name) = (day.t().teams[0].id, day.t().teams[0].name.clone());
     day.go(Command::SetTeam { team: a, name: name.clone(), players: vec![named("Ana Ruiz", "")], tags: vec![] });
     let file = vec![team(&name, vec![named("ana ruiz", "11"), named("Bo Chen", "9")]), team("New School", vec![])];
-    let import = Command::ImportTeams { teams: file, rules: None, details: None, force: false };
+    let import = Command::ImportTeams { day: None, teams: file, rules: None, details: None, force: false };
     day.go(import.clone());
     assert_eq!(day.t().teams.len(), 5);
     assert_eq!(day.t().teams[0].players, [named("Ana Ruiz", "11"), named("Bo Chen", "9")]);
@@ -397,7 +406,7 @@ fn a_file_is_never_counted_or_lost_without_asking() {
     day.go(ask(&day).unwrap().choices[0].command.clone());
     assert_eq!((day.t().results[&g].points, ask(&day)), ([150, 100], None));
 
-    day.go(Command::EnterResult { game: g, points: [120, 100], outcome: Outcome::Played, force: false });
+    day.go(Command::EnterResult { game: g, points: [120, 100], outcome: Outcome::Played, sheet: None, force: false });
     day.go(file("d", [120, 100], None));
     assert_eq!(ask(&day), None, "it says nothing new");
     day.go(file("d", [120, 100], Some("box score")));
@@ -478,7 +487,7 @@ fn undo_takes_back_the_latest_change_but_never_a_played_game() {
     day.go(Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
     let g = day.t().games[0].id;
     day.go(Command::StartRound { round: 1 });
-    day.go(Command::EnterResult { game: g, points: [10, 20], outcome: Outcome::Played, force: false });
+    day.go(Command::EnterResult { game: g, points: [10, 20], outcome: Outcome::Played, sheet: None, force: false });
     let undo = |d: &mut Day| d.h.prepare_undo(0).map(|r| d.h.commit(r));
     undo(&mut day).unwrap();
     assert!(day.t().results.is_empty());
@@ -499,7 +508,7 @@ fn a_team_that_leaves_keeps_its_games_and_frees_the_rest() {
         day.room_final(g, "x", [100, 50]);
     }
     let gone = day.t().teams[2].id;
-    day.go(Command::RemoveTeam { team: gone });
+    day.go(Command::RemoveTeam { team: gone, force: false });
     let off = day.t().games.iter().filter(|g| day.t().is_off(g)).count();
     assert_eq!(off, 4);
     assert_eq!(day.t().results.len(), 3);
@@ -511,7 +520,7 @@ fn changing_the_field_before_play_keeps_a_working_schedule() {
     let mut day = Day::new(8, 4, 7);
     day.go(Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
     let first = day.t().teams[0].id;
-    day.go(Command::RemoveTeam { team: first });
+    day.go(Command::RemoveTeam { team: first, force: false });
     assert_eq!(day.t().games.len(), 21);
     day.go(Command::AddTeams { text: "Late Arrival".into(), force: false });
     assert_eq!(day.t().games.len(), 28);
@@ -750,9 +759,580 @@ fn an_edited_score_still_follows_its_scoresheet() {
     let ask = view::run(day.t(), &Live::default(), None).strays[0].clone();
     day.go(ask.choices[0].command.clone());
     let placed = *day.t().results.keys().next().unwrap();
-    day.go(Command::EnterResult { game: placed, points: [300, 0], outcome: Outcome::Played, force: true });
+    day.go(Command::EnterResult { game: placed, points: [300, 0], outcome: Outcome::Played, sheet: None, force: true });
     day.final_between(Some(teams), g, "one", [210, 100]);
     assert!(day.t().strays.is_empty(), "it is not offered for another game");
     assert_eq!(day.t().held.iter().map(|h| h.game).collect::<Vec<_>>(), [placed]);
     assert_eq!(day.t().results.len(), 1);
+}
+
+fn typed(tossups: u32, sides: [(&[(&str, u32, u32, u32)], i32); 2]) -> Scoresheet {
+    let team = |(players, bonus_points): (&[(&str, u32, u32, u32)], i32)| SheetTeam {
+        players: players
+            .iter()
+            .map(|(name, heard, tens, negs)| SheetPlayer { name: name.to_string(), heard: *heard, counts: vec![(10, *tens), (-5, *negs)] })
+            .collect(),
+        bonus_points,
+        ..SheetTeam::default()
+    };
+    Scoresheet { tossups, teams: sides.map(team), ..Scoresheet::default() }
+}
+
+#[test]
+fn a_paper_scoresheet_can_be_typed_in_and_changed() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    let g = day.t().games[0].clone();
+    let enter = |points, sheet: &Scoresheet, force| {
+        Command::EnterResult { game: g.id, points, outcome: Outcome::Played, sheet: Some(sheet.clone()), force }
+    };
+    let mut paper = typed(20, [(&[("Ana", 20, 3, 1), ("Bo", 10, 2, 0)], 90), (&[("Cy", 20, 4, 0)], 60)]);
+    let mut nameless = paper.clone();
+    nameless.teams[0].players[1].name = String::new();
+    let no = day.try_go(enter([135, 100], &nameless, true)).unwrap_err();
+    assert!(!no.can_force && no.message.ends_with("has numbers but no name. Type the name, or clear the line."), "{}", no.message);
+    let no = day.try_go(enter([140, 100], &paper, false)).unwrap_err();
+    assert!(no.can_force);
+    assert!(no.message.ends_with("adds up to 135, not 140."), "{}", no.message);
+    paper.teams[1].players[0].heard = 3;
+    let no = day.try_go(enter([135, 100], &paper, false)).unwrap_err();
+    assert!(no.message.contains("Cy answered 4 tossups but heard 3."), "{}", no.message);
+    paper.teams[1].players[0].heard = 20;
+    (paper.moderator, paper.notes) = ("Mrs. Bell".into(), "Protest on 4".into());
+    day.go(enter([135, 100], &paper, false));
+
+    let r = view::reports(day.t());
+    assert_eq!((r.typed, r.players.len()), (0, 3));
+    let ana = r.players.iter().find(|p| p.name == "Ana").unwrap();
+    assert_eq!((ana.points, ana.heard, ana.games), (25, 20, 1.0));
+    let game = &r.games[0];
+    assert_eq!((game.sides[0].bonuses_heard, game.sides[0].bonus_points), (5, 90));
+    assert_eq!((game.moderator.as_str(), game.notes.as_str()), ("Mrs. Bell", "Protest on 4"));
+    let first = day.t().sides(&g).unwrap()[0];
+    assert_eq!(day.t().team(first).unwrap().players.len(), 2, "the next room has the names");
+
+    // Opened again it is the same, and saving it unchanged does nothing.
+    let shown = qb_engine::sheet::sheet(day.t(), g.id).unwrap();
+    assert!(shown.filled && !shown.questions);
+    assert_eq!(shown.sheet.teams[0].players[1], SheetPlayer { name: "Bo".into(), heard: 10, counts: vec![(10, 2)] });
+    assert!(day.h.prepare(&enter([135, 100], &shown.sheet, false), Actor::Director, 0).unwrap().is_none());
+}
+
+/// A game a room scored keeps its question record while the answers match it.
+#[test]
+fn changing_a_rooms_box_score_keeps_what_still_fits() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    let g = day.t().games[0].id;
+    let player = |name: &str, n: u32| serde_json::json!({ "player": { "name": name }, "tossups_heard": 20, "answer_counts": [{ "number": n, "answer": { "value": 10 } }] });
+    let qbj = serde_json::json!({
+        "tossups_read": 20,
+        "serial": "A1",
+        "match_teams": [{ "match_players": [player("Ana", 2)], "bonus_points": 30 }, { "match_players": [player("Cy", 1)], "bonus_points": 0 }],
+        "match_questions": [{ "question_number": 1 }],
+    });
+    let c = Command::RecordFinal { game: g, log: "a".into(), teams: None, points: [50, 10], tossups: Some(20), protest: false, qbj: Some(qbj) };
+    day.go(c);
+    let mut now = qb_engine::sheet::sheet(day.t(), g).unwrap();
+    assert!(now.questions);
+    now.sheet.scorekeeper = "Sam".into();
+    let save = |s: &Scoresheet, a| Command::EnterResult { game: g, points: [a, 10], outcome: Outcome::Played, sheet: Some(s.clone()), force: false };
+    day.go(save(&now.sheet, 50));
+    let kept = day.t().results[&g].qbj.clone().unwrap();
+    assert!(kept["match_questions"].is_array() && kept["serial"] == "A1" && kept["scorekeeper"] == "Sam");
+    now.sheet.teams[0].players[0].counts = vec![(10, 3)];
+    day.go(save(&now.sheet, 60));
+    assert!(day.t().results[&g].qbj.as_ref().unwrap().get("match_questions").is_none());
+}
+
+#[test]
+fn rules_can_have_any_values_and_uneven_bonuses() {
+    let mut day = Day::new(4, 2, 3);
+    let rules = Rules { super_power: Some(20), more: vec![5, -10], bonus_total: Some(50), ..Rules::default() };
+    let twice = Rules { more: vec![10], ..rules.clone() };
+    assert!(day.try_go(Command::SetRules { rules: twice, force: false }).is_err());
+    day.go(Command::SetRules { rules: rules.clone(), force: false });
+    assert_eq!(rules.values(), [20, 15, 10, 5, -5, -10]);
+    day.go(ROUND_ROBIN);
+    let g = day.t().games[0].id;
+    let mut paper = typed(20, [(&[("Ana", 20, 1, 0)], 50), (&[("Cy", 20, 0, 0)], 0)]);
+    paper.teams[1].players[0].counts = vec![(5, 2), (-10, 1)];
+    day.go(Command::EnterResult { game: g, points: [60, 0], outcome: Outcome::Played, sheet: Some(paper), force: false });
+    assert_eq!(view::reports(day.t()).values, rules.values());
+    let file = view::qbj(day.t());
+    let out = file["objects"].as_array().unwrap().iter().find(|o| o["type"] == "ScoringRules").unwrap();
+    assert_eq!((out["maximum_bonus_score"].as_i64(), out.get("points_per_bonus_part")), (Some(50), None));
+    assert_eq!(out["answer_types"].as_array().unwrap().len(), 6);
+}
+
+fn new_team(name: &str) -> NewTeam {
+    NewTeam { name: name.into(), school: String::new(), players: vec![Player::named(format!("{name} One"))], tags: vec![] }
+}
+fn new_group(name: &str, tier: u32, teams: &[usize], legs: u32) -> NewGroup {
+    NewGroup { name: name.into(), tier, teams: teams.to_vec(), size: teams.len() as u32, legs, ..NewGroup::default() }
+}
+fn new_game(stage: usize, round: u32, teams: [usize; 2], points: [i32; 2]) -> NewGame {
+    NewGame { stage, round, teams, tiebreaker: false, room: String::new(), points: Some(points), outcome: Outcome::Played, qbj: None }
+}
+
+/// Two pools of four, and brackets of four that keep the games already played.
+fn eight(games: Vec<NewGame>) -> Command {
+    let advance = vec![(0, vec![1, 2]), (1, vec![3, 4])];
+    let pool = |name: &str, teams: &[usize]| NewGroup { advance: advance.clone(), ..new_group(name, 0, teams, 1) };
+    let bracket = |name: &str, tier| NewGroup { size: 4, carry: true, ..new_group(name, tier, &[], 1) };
+    let day = NewDay {
+        stages: vec![
+            NewStage { name: "Prelims".into(), rounds: (1, 3), groups: vec![pool("Red", &[0, 1, 2, 3]), pool("Blue", &[4, 5, 6, 7])], wild: vec![] },
+            NewStage { name: "Playoffs".into(), rounds: (4, 5), groups: vec![bracket("Top", 0), bracket("Bottom", 1)], wild: vec![] },
+        ],
+        games,
+        ..NewDay::default()
+    };
+    let teams = "ABCDEFGH".chars().map(|c| new_team(&format!("Team {c}"))).collect();
+    Command::ImportTeams { teams, rules: None, details: None, day: Some(day), force: false }
+}
+
+#[test]
+fn a_day_begun_in_another_program_is_finished_here() {
+    let mut day = Day { h: History::default() };
+    day.go(eight(vec![
+        new_game(0, 1, [0, 1], [200, 100]),
+        new_game(0, 1, [2, 3], [200, 100]),
+        new_game(0, 1, [4, 5], [200, 100]),
+        new_game(0, 1, [6, 7], [200, 100]),
+        new_game(0, 2, [0, 2], [200, 100]),
+    ]));
+    let t = day.t();
+    assert_eq!((t.games.len(), t.results.len(), t.rooms.len()), (12 + 8, 5, 4));
+    assert_eq!(t.started, [1, 2]);
+    for round in 1..=5 {
+        let sides: Vec<_> = t.games.iter().filter(|g| g.round == round).map(|g| (g.group, g.seats)).collect();
+        assert_eq!(sides.len(), 4, "round {round}: {sides:?}");
+    }
+    // Every pair in a pool meets once.
+    let met: HashSet<_> = t.games.iter().filter(|g| g.round < 4).map(|g| (g.group, g.seats[0].min(g.seats[1]), g.seats[0].max(g.seats[1]))).collect();
+    assert_eq!(met.len(), 12);
+
+    // The rest of the day runs as any other.
+    let left: Vec<Game> = t.games.iter().filter(|g| g.round < 4 && !t.results.contains_key(&g.id)).cloned().collect();
+    for g in left {
+        let [a, b] = day.t().sides(&g).unwrap();
+        let better = |x: TeamId| 400 - x as i32 * 10;
+        day.go(Command::EnterResult { game: g.id, points: [better(a), better(b)], outcome: Outcome::Played, sheet: None, force: false });
+    }
+    let Some(NextStep::ConfirmBrackets { stage, groups, .. }) = view::run(day.t(), &Live::default(), None).next else { panic!("no brackets") };
+    assert_eq!(groups[0].seats.iter().map(|s| s.name.as_str()).collect::<HashSet<_>>(), HashSet::from(["Team A", "Team B", "Team E", "Team F"]));
+    day.go(Command::ConfirmBrackets { stage, groups: groups.iter().map(|g| g.seats.iter().map(|s| s.team).collect()).collect() });
+    // Nobody plays a team from their own pool again.
+    for g in day.t().games.iter().filter(|g| g.round > 3) {
+        let [a, b] = day.t().sides(g).unwrap().map(|x| day.t().teams.iter().position(|t| t.id == x).unwrap() / 4);
+        assert_ne!(a, b);
+    }
+    let again = day.try_go(eight(vec![])).unwrap_err();
+    assert!(!again.can_force && again.message.starts_with("Make a new tournament first"));
+    // One undo takes the file back out.
+    let mut other = Day { h: History::default() };
+    other.go(eight(vec![new_game(0, 1, [0, 1], [200, 100])]));
+    other.undo().unwrap();
+    assert!(other.t().teams.is_empty() && other.t().games.is_empty());
+}
+
+#[test]
+fn a_file_that_contradicts_itself_is_turned_away() {
+    let mut day = Day { h: History::default() };
+    for wrong in [new_game(0, 5, [0, 1], [1, 2]), new_game(0, 1, [0, 0], [1, 2]), new_game(0, 1, [0, 90], [1, 2]), new_game(7, 1, [0, 1], [1, 2])] {
+        assert!(day.try_go(eight(vec![wrong])).is_err());
+    }
+    assert!(day.t().teams.is_empty());
+}
+
+#[test]
+fn a_tiebreaker_settles_a_tie_and_counts_for_nothing_else() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    // Everyone ends up level: each team beats the one after it, and the rest are ties.
+    for g in day.t().games.clone() {
+        day.go(Command::EnterResult { game: g.id, points: [100, 100], outcome: Outcome::Played, sheet: None, force: false });
+    }
+    let stage = day.t().stages[0].id;
+    let ids: Vec<TeamId> = day.t().teams.iter().map(|x| x.id).collect();
+    let rows = |day: &Day| standings::table(day.t(), stage, 0).unwrap();
+    assert!(rows(&day).iter().all(|r| r.rank == 1 && r.level));
+    day.go(Command::AddGame { round: 3, teams: [ids[3], ids[2]], room: None, tiebreaker: true, force: false });
+    let g = day.t().games.last().unwrap().clone();
+    assert!(!day.t().stage_done(stage), "the next stage waits for it");
+    assert!(day.t().started.contains(&3));
+    day.go(Command::EnterResult { game: g.id, points: [50, 90], outcome: Outcome::Played, sheet: None, force: false });
+    // The other two have not played one, so nobody is placed yet. The winner is listed first.
+    let after = rows(&day);
+    assert!(after.iter().all(|r| r.rank == 1 && r.level));
+    let listed = |id| after.iter().position(|r| r.team == id).unwrap();
+    assert!(listed(ids[2]) < listed(ids[3]));
+
+    day.go(Command::AddGame { round: 3, teams: [ids[1], ids[0]], room: None, tiebreaker: true, force: false });
+    let g = day.t().games.last().unwrap().id;
+    day.go(Command::EnterResult { game: g, points: [50, 90], outcome: Outcome::Played, sheet: None, force: false });
+    let after = rows(&day);
+    let at = |id| after.iter().find(|r| r.team == id).unwrap();
+    assert_eq!([0, 1, 2, 3].map(|i| at(ids[i]).rank), [1, 3, 1, 3]);
+    assert!(after.iter().all(|r| r.level && r.because.as_deref() == Some("Tiebreaker")));
+    assert_eq!((at(ids[2]).played(), at(ids[2]).points_for), (3, 300));
+
+    // Listed with the games, and counted in no total.
+    let r = view::reports(day.t());
+    assert_eq!(r.games.iter().filter(|g| g.tiebreaker).count(), 2);
+    assert_eq!(r.rounds[2].games, 2, "round 3 is still its own two games");
+    assert_eq!(r.overall.unwrap().games, 6);
+    for team in &r.teams {
+        let line = &team.line;
+        assert_eq!((line.wins + line.losses + line.ties, line.points_for), (3, 300), "{}", line.name);
+    }
+    assert_eq!(r.typed, 6);
+}
+
+/// Three level teams, and the games between them that `winners` won, each as `(winner, loser)`.
+fn play_offs(winners: &[(usize, usize)]) -> Vec<(usize, usize, bool)> {
+    let mut day = Day::new(3, 1, 3);
+    day.go(ROUND_ROBIN);
+    for g in day.t().games.clone() {
+        day.go(Command::EnterResult { game: g.id, points: [100, 100], outcome: Outcome::Played, sheet: None, force: false });
+    }
+    let stage = day.t().stages[0].id;
+    let ids: Vec<TeamId> = day.t().teams.iter().map(|x| x.id).collect();
+    for (won, lost) in winners {
+        day.go(Command::AddGame { round: 3, teams: [ids[*won], ids[*lost]], room: None, tiebreaker: true, force: false });
+        let g = day.t().games.last().unwrap().id;
+        day.go(Command::EnterResult { game: g, points: [90, 50], outcome: Outcome::Played, sheet: None, force: false });
+    }
+    let rows = standings::table(day.t(), stage, 0).unwrap();
+    let team = |id| ids.iter().position(|x| *x == id).unwrap();
+    let mut out: Vec<_> = rows.iter().map(|r| (team(r.team), r.rank, r.level)).collect();
+    out.sort_unstable();
+    out
+}
+
+#[test]
+fn a_tiebreaker_never_places_a_team_that_has_not_played_one() {
+    let level = vec![(0, 1, true), (1, 1, true), (2, 1, true)];
+    assert_eq!(play_offs(&[(0, 1)]), level);
+    assert_eq!(play_offs(&[(0, 1), (2, 1)]), vec![(0, 1, true), (1, 3, false), (2, 1, true)]);
+    assert_eq!(play_offs(&[(0, 1), (2, 0)]), vec![(0, 2, false), (1, 3, false), (2, 1, false)]);
+    assert_eq!(play_offs(&[(0, 1), (1, 2), (2, 0)]), level, "a circle settles nothing");
+}
+
+#[test]
+fn a_game_is_changed_all_at_once_or_not_at_all() {
+    let mut day = Day::new(6, 4, 5);
+    day.go(ROUND_ROBIN);
+    let first: Vec<Game> = day.t().games.iter().filter(|g| g.round == 1).cloned().collect();
+    let [a, b] = day.t().sides(&first[0]).unwrap();
+    let [c, _] = day.t().sides(&first[1]).unwrap();
+    let change = |teams, round, force| Command::ChangeGame { game: first[0].id, teams, round, room: None, force };
+
+    // One question for both changes, and saying no to it leaves the trade undone too.
+    let ask = day.try_go(change(Some([a, c]), 2, false)).unwrap_err();
+    assert!(ask.can_force && ask.message.contains("already has a game in round 2"), "{}", ask.message);
+    assert_eq!(day.t().sides(day.t().game(first[0].id).unwrap()), Some([a, b]));
+
+    // Nothing is kept when the last step cannot be done.
+    let no = day.try_go(Command::ChangeGame { game: first[0].id, teams: Some([a, c]), round: 1, room: Some(9999), force: true });
+    assert!(!no.unwrap_err().can_force);
+    assert_eq!(day.t().sides(day.t().game(first[0].id).unwrap()), Some([a, b]));
+
+    day.go(change(Some([a, c]), 2, true));
+    let moved = day.t().game(first[0].id).unwrap();
+    assert_eq!((moved.round, day.t().sides(moved)), (2, Some([a, c])));
+    assert!(day.t().sides(day.t().game(first[1].id).unwrap()).unwrap().contains(&b));
+}
+
+#[test]
+fn removing_a_team_asks_before_it_replaces_a_schedule_changed_by_hand() {
+    let mut day = Day::new(6, 4, 5);
+    day.go(ROUND_ROBIN);
+    day.go(Command::RemoveGame { game: day.t().games[0].id, force: false });
+    let team = day.t().teams[0].id;
+    let ask = day.try_go(Command::RemoveTeam { team, force: false }).unwrap_err();
+    assert!(ask.can_force && ask.message.contains("by hand"), "{}", ask.message);
+    assert_eq!(day.t().teams.len(), 6);
+    day.go(Command::RemoveTeam { team, force: true });
+    assert_eq!(day.t().teams.len(), 5);
+}
+
+#[test]
+fn a_swiss_group_promises_its_own_rounds() {
+    let tier = |groups: Vec<u32>, legs, style| Tier { groups, legs, carry: false, style };
+    let shape = Shape::Stages {
+        first: tier(vec![5, 5], 1, Style::RoundRobin),
+        cards: 0,
+        then: vec![vec![tier(vec![4], 3, Style::Swiss), tier(vec![6], 1, Style::RoundRobin)]],
+        last_game: false,
+        advantage: false,
+    };
+    assert_eq!(qb_engine::plan::check(&shape, 10, 5, 10).unwrap().games, (7, 9));
+}
+
+#[test]
+fn games_can_be_added_moved_and_traded() {
+    let mut day = Day::new(6, 4, 5);
+    day.go(ROUND_ROBIN);
+    let sides = |day: &Day, round: u32| -> Vec<[TeamId; 2]> {
+        day.t().games.iter().filter(|g| g.round == round).map(|g| day.t().sides(g).unwrap()).collect()
+    };
+    let [[a, b], [c, d], _] = sides(&day, 1)[..] else { panic!() };
+    let ask = day.try_go(Command::TradeTeams { round: 1, teams: [b, c], force: false }).unwrap_err();
+    assert!(ask.can_force && ask.message.contains("also play each other"), "{}", ask.message);
+    day.go(Command::TradeTeams { round: 1, teams: [b, c], force: true });
+    assert_eq!(sides(&day, 1)[..2], [[a, c], [b, d]]);
+    let g = day.t().games.iter().find(|g| g.round == 1).unwrap().id;
+    let ask = day.try_go(Command::MoveRound { game: g, round: 2, force: false }).unwrap_err();
+    assert!(ask.message.contains("already has a game in round 2"));
+    day.go(Command::MoveRound { game: g, round: 6, force: true });
+    assert_eq!((day.t().last_round(), day.t().stages[0].rounds.1), (6, 6));
+    // Changing the schedule by hand is not lost by adding a room, and is asked about before it is made again.
+    day.go(Command::SetRoomCount { count: 5 });
+    assert_eq!(day.t().last_round(), 6);
+    let order: Vec<TeamId> = day.t().teams.iter().rev().map(|x| x.id).collect();
+    assert!(day.try_go(Command::OrderTeams { order, force: false }).unwrap_err().message.contains("by hand"));
+    day.go(Command::RemoveGame { game: g, force: false });
+    assert!(day.t().game(g).is_none());
+    day.go(Command::AddGame { round: 1, teams: [a, c], room: None, tiebreaker: false, force: true });
+    let added = day.t().games.last().unwrap().id;
+    day.go(Command::EnterResult { game: added, points: [100, 50], outcome: Outcome::Played, sheet: None, force: false });
+    assert!(day.try_go(Command::RemoveGame { game: added, force: true }).is_err());
+    let rows = standings::table(day.t(), day.t().stages[0].id, 0).unwrap();
+    assert_eq!(rows.iter().find(|r| r.team == a).unwrap().wins, 1);
+}
+
+#[test]
+fn two_final_places_can_be_traded_with_a_reason() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    for g in day.t().games.clone() {
+        let [a, b] = day.t().sides(&g).unwrap();
+        day.go(Command::EnterResult { game: g.id, points: [500 - a as i32, 500 - b as i32], outcome: Outcome::Played, sheet: None, force: false });
+    }
+    let first = view::reports(day.t()).teams.iter().map(|x| x.line.team).collect::<Vec<_>>();
+    let swap = |reason: &str| Command::SetSwaps { swaps: vec![PlaceSwap { teams: [first[0], first[1]], reason: reason.into() }] };
+    assert!(day.try_go(swap(" ")).is_err());
+    day.go(swap("Ineligible player"));
+    let r = view::reports(day.t());
+    assert_eq!([r.teams[0].line.team, r.teams[1].line.team], [first[1], first[0]]);
+    assert_eq!(r.swaps[0].reason, "Ineligible player");
+    day.go(Command::SetSwaps { swaps: vec![] });
+    assert_eq!(view::reports(day.t()).teams[0].line.team, first[0]);
+}
+
+fn best_wins(day: &mut Day, round: u32) {
+    let off = |day: &Day, g: &Game| day.t().is_off(g);
+    let games: Vec<Game> = day.t().games.iter().filter(|g| g.round == round && !off(day, g)).cloned().collect();
+    for g in games {
+        let [a, b] = day.t().sides(&g).unwrap();
+        day.go(Command::EnterResult { game: g.id, points: [500 - a as i32, 500 - b as i32], outcome: Outcome::Played, sheet: None, force: false });
+    }
+}
+
+#[test]
+fn an_elimination_bracket_ranks_teams_by_how_far_they_got() {
+    let mut day = Day::new(6, 3, 5);
+    day.go(Command::ChoosePlan { shape: formats::read("6e").unwrap(), force: false });
+    let ids: Vec<TeamId> = day.t().teams.iter().map(|x| x.id).collect();
+    let first = view::run(day.t(), &Live::default(), Some(1)).round.unwrap();
+    assert_eq!((first.games.len(), first.byes.len()), (2, 2), "the top two sit out the first round");
+    let semis = view::run(day.t(), &Live::default(), Some(2)).round.unwrap();
+    assert!(semis.games[0].names[1].starts_with("Winner of "), "{:?}", semis.games[0].names);
+    for round in 1..=3 {
+        day.go(Command::StartRound { round });
+        best_wins(&mut day, round);
+        let left = view::run(day.t(), &Live::default(), Some(round)).round.unwrap().byes;
+        assert!(round == 1 || left.is_empty(), "a team that is out has no bye");
+    }
+    let v = view::reports(day.t());
+    assert!(v.finished);
+    let places: Vec<(usize, TeamId)> = v.teams.iter().map(|x| (x.rank, x.line.team)).collect();
+    assert_eq!(places, [(1, ids[0]), (2, ids[1]), (3, ids[2]), (4, ids[3]), (5, ids[4]), (5, ids[5])]);
+}
+
+#[test]
+fn a_second_final_is_played_only_if_it_is_needed() {
+    let mut day = Day::new(4, 2, 9);
+    day.go(Command::ChoosePlan { shape: formats::read("4d").unwrap(), force: false });
+    let last = day.t().last_round();
+    for round in 1..last {
+        day.go(Command::StartRound { round });
+        best_wins(&mut day, round);
+    }
+    assert!(view::reports(day.t()).finished, "the unbeaten team won, so it is over");
+    let before = day.t().games.iter().find(|g| g.round == last - 1).unwrap().clone();
+    let sides = day.t().sides(&before).unwrap();
+    // The other team wins the first final instead.
+    let points = if sides[0] < sides[1] { [10, 20] } else { [20, 10] };
+    day.go(Command::EnterResult { game: before.id, points, outcome: Outcome::Played, sheet: None, force: true });
+    assert!(!view::reports(day.t()).finished);
+    day.go(Command::StartRound { round: last });
+    best_wins(&mut day, last);
+    let v = view::reports(day.t());
+    assert!(v.finished);
+    assert_eq!(v.teams[0].line.team, sides[0].min(sides[1]));
+}
+
+#[test]
+fn first_place_has_an_advantage_in_the_final_only_if_it_is_ahead() {
+    // Six teams, everyone once. How many games second place is behind decides the final.
+    for (upsets, finals) in [(0u32, 1), (1, 1), (2, 0)] {
+        let mut day = Day::new(6, 3, 9);
+        day.go(Command::ChoosePlan { shape: formats::read("6 > F2").unwrap(), force: false });
+        let ids: Vec<TeamId> = day.t().teams.iter().map(|x| x.id).collect();
+        for g in day.t().games.iter().filter(|g| g.round <= 5).cloned().collect::<Vec<_>>() {
+            let [a, b] = day.t().sides(&g).unwrap();
+            // Second place loses one game more to a lower team, or first place loses one.
+            let seed = |x: TeamId| ids.iter().position(|i| *i == x).unwrap() as i32;
+            let mut won = seed(a) < seed(b);
+            let pair = [seed(a).min(seed(b)), seed(a).max(seed(b))];
+            if upsets == 0 && pair == [0, 5] || upsets == 2 && pair == [1, 5] {
+                won = !won;
+            }
+            let points = if won { [300, 100] } else { [100, 300] };
+            day.go(Command::EnterResult { game: g.id, points, outcome: Outcome::Played, sheet: None, force: false });
+        }
+        let Some(NextStep::ConfirmBrackets { stage, groups, .. }) = view::run(day.t(), &Live::default(), None).next else {
+            panic!("no final")
+        };
+        day.go(Command::ConfirmBrackets { stage, groups: groups.iter().map(|g| g.seats.iter().map(|s| s.team).collect()).collect() });
+        let on = |day: &Day| day.t().games.iter().filter(|g| g.round > 5 && !day.t().is_off(g)).count();
+        if finals == 0 {
+            assert_eq!(on(&day), 0, "two games ahead, so there is no final");
+            assert!(view::reports(day.t()).finished);
+            assert_eq!(view::reports(day.t()).teams[0].line.team, groups[0].seats[0].team);
+            continue;
+        }
+        assert_eq!(on(&day), 1 + upsets as usize);
+        // Second place wins the first final.
+        let g = day.t().games.iter().find(|g| g.round == 6).unwrap().clone();
+        day.go(Command::EnterResult { game: g.id, points: [100, 200], outcome: Outcome::Played, sheet: None, force: false });
+        assert_eq!(view::reports(day.t()).finished, upsets == 0);
+        if upsets == 1 {
+            day.go(Command::StartRound { round: 7 });
+            let g = day.t().games.iter().find(|g| g.round == 7).unwrap().clone();
+            assert_eq!(day.t().sides(&g).unwrap()[0], groups[0].seats[1].team);
+            day.go(Command::EnterResult { game: g.id, points: [200, 100], outcome: Outcome::Played, sheet: None, force: false });
+        }
+        let v = view::reports(day.t());
+        assert!(v.finished);
+        assert_eq!(v.teams[0].line.team, groups[0].seats[1].team);
+    }
+}
+
+#[test]
+fn swiss_rounds_pair_equal_records_and_never_repeat_a_game() {
+    let mut dice = Dice(11);
+    for teams in [8, 9, 14, 23, 32] {
+        let mut day = Day::new(teams, teams as u32 / 2, 9);
+        day.go(Command::ChoosePlan { shape: formats::read(&format!("{teams}s5")).unwrap(), force: false });
+        assert!(day.try_go(Command::StartRound { round: 2 }).unwrap_err().message.contains("Finish the round"));
+        day.play(&mut dice);
+        day.check(&format!("{teams} teams, Swiss"));
+        // Nobody sits out twice.
+        let games = |id: TeamId| day.t().games.iter().filter(|g| day.t().sides(g).unwrap().contains(&id)).count();
+        assert!(day.t().teams.iter().all(|x| games(x.id) >= 5 - teams % 2));
+    }
+}
+
+#[test]
+fn teams_that_do_not_play_on_are_ranked_by_all_their_games() {
+    let mut day = Day::new(12, 6, 9);
+    let shape = formats::read("6+6 > 4e / 8o").unwrap();
+    let offer = plan::check(&shape, 12, 6, 9).unwrap();
+    assert_eq!((offer.title.as_str(), offer.rounds, offer.games), ("2 pools of 6, top 4 play on, single elimination", 7, (5, 7)));
+    day.go(Command::ChoosePlan { shape, force: false });
+    day.play(&mut Dice(3));
+    let t = day.t();
+    let round = view::run(t, &Live::default(), Some(6)).round.unwrap();
+    assert_eq!((round.games.len(), round.byes.len()), (2, 0), "a finished team has no bye");
+    let v = view::reports(t);
+    assert!(v.finished);
+    let last = &v.stages[0].groups[1];
+    assert_eq!((last.name.as_str(), last.rows.len()), ("Places 5–12", 8));
+    assert!(last.rows.iter().all(|r| r.line.wins + r.line.losses + r.line.ties == 5), "all five pool games");
+    let rates: Vec<f64> = last.rows.iter().map(|r| r.line.win_rate.unwrap()).collect();
+    assert!(rates.windows(2).all(|w| w[0] >= w[1]), "{rates:?}");
+    assert!(v.teams[4..].iter().all(|x| last.rows.iter().any(|r| r.line.team == x.line.team)));
+
+    // Thirteen teams: the odd one out is finished as well.
+    let mut day = Day::new(13, 6, 9);
+    day.go(Command::ChoosePlan { shape: formats::read("6+7 > 6c / 6c / 1o").unwrap(), force: false });
+    day.play(&mut Dice(4));
+    assert_eq!(view::reports(day.t()).teams.len(), 13);
+}
+
+/// The shapes of tournaments that are too big for the ready-made list.
+#[test]
+fn the_largest_national_tournaments_can_be_played_to_the_end() {
+    for (teams, text) in [
+        // Pools, two regroupings and an advantaged final, as PACE has used for 72 teams.
+        (72, "6+6+6+6+6+6+6+6+6+6+6+6 > 6+6+6+6 / 6+6+6+6 / 6+6+6+6 > 6+6 / 6+6 / 6+6 / 6+6 / 6+6 / 6+6 > F2"),
+        // Cards for the first rounds, then the best records play double elimination and the rest are finished.
+        (128, "128k7 > 48d / 80o"),
+        (64, "64s8 > 16d / 48o"),
+        (16, "16d"),
+        (21, "7+7+7 > 6c+6c+6c / 3"),
+    ] {
+        let mut day = Day::new(teams, teams as u32 / 2, 40);
+        let shape = formats::read(text).unwrap_or_else(|| panic!("{text}"));
+        if let Err(why) = plan::check(&shape, teams, teams as u32 / 2, 40) {
+            panic!("{text}: {why}");
+        }
+        day.go(Command::ChoosePlan { shape, force: false });
+        day.play(&mut Dice(teams as u64));
+        day.check(text);
+        let v = view::reports(day.t());
+        assert!(v.finished && v.teams.len() == teams, "{text}");
+    }
+}
+
+#[test]
+fn a_format_that_cannot_work_says_why() {
+    let why = |text: &str, teams: usize| plan::check(&formats::read(text).unwrap(), teams, 20, 20).unwrap_err();
+    assert_eq!(why("6+6 > 6 / 6", 13), "The pools hold 12 teams, and you have 13.");
+    assert_eq!(why("6+6 > 6 / 4", 12), "The brackets hold 10 teams, and you have 12.");
+    assert!(why("12k3", 12).contains("divides by 8"));
+    assert!(why("6+6 > 4+4+4 > F", 12).contains("A final needs one or two brackets"));
+    assert!(why("6+6 > 5c / 7c", 12).starts_with("Championship cannot keep earlier results"));
+    assert!(why("6+6 > 6 / 1 / 5", 12).contains("at least 2 teams"));
+    let o = plan::check(&formats::read("6+6 > 8e / 4").unwrap(), 12, 3, 7).unwrap();
+    assert_eq!((o.fits, o.rounds, o.problem.as_deref()), (false, 8, Some("Needs 8 rounds and 6 rooms")));
+}
+
+#[test]
+fn every_offer_can_be_taken_apart_and_put_back_together() {
+    for teams in [5, 8, 12, 21, 24] {
+        for o in offers(teams, 20, 20) {
+            let again = plan::check(&o.parts, teams, 20, 20).unwrap_or_else(|e| panic!("{}: {e}", o.title));
+            assert!(matches!(o.shape, Shape::SomeRounds { .. }) || again.stages == o.stages, "{}", o.title);
+        }
+    }
+}
+
+#[test]
+fn a_yellowfruit_file_has_what_that_program_needs() {
+    let mut day = Day::new(6, 3, 12);
+    day.go(Command::ChoosePlan { shape: formats::read("3+3 > 4c / 2 > F").unwrap(), force: false });
+    day.play(&mut Dice(5));
+    let t = day.t();
+    let file = view::yft(t);
+    let all = &file["objects"][0];
+    let kinds: Vec<&str> = all["phases"].as_array().unwrap().iter().map(|p| p["YfData"]["phaseType"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["Prelim", "Playoff", "Finals"]);
+    // It finds seeds by the team's name, and will not open a team without players.
+    assert_eq!(all["YfData"]["seeds"][0]["$ref"], format!("Team_{}", t.teams[0].name));
+    let teams: Vec<&serde_json::Value> = all["registrations"].as_array().unwrap().iter().flat_map(|r| r["teams"].as_array().unwrap()).collect();
+    assert!(teams.iter().all(|x| x["players"].as_array().unwrap().len() == 1 && x["ranks"][0]["position"].is_u64()));
+    let prelims = &all["phases"][0];
+    assert_eq!(prelims["pools"][0]["YfData"]["autoAdvanceRules"][0]["ranksThatAdvance"], serde_json::json!([1, 2]));
+    // A game that counts again says where.
+    let again = |p: &serde_json::Value| {
+        let games = p["rounds"].as_array().unwrap().iter().flat_map(|r| r["matches"].as_array().unwrap());
+        games.filter(|m| !m["carryover_phases"].as_array().unwrap().is_empty()).count()
+    };
+    assert_eq!((again(prelims), again(&all["phases"][1])), (2, 0));
+    assert_eq!(all["phases"][1]["pools"][0]["YfData"]["hasCarryover"], true);
 }

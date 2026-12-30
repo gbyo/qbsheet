@@ -45,12 +45,10 @@ async fn start() -> Result<(), String> {
 
     let listener =
         tokio::net::TcpListener::bind(("127.0.0.1", number("port", 0)?)).await.map_err(|e| format!("Could not start: {e}"))?;
-    let address = listener.local_addr().map_err(|e| e.to_string())?;
-    let ready = serde_json::json!({ "url": format!("http://{address}/"), "token": token, "pid": std::process::id() }).to_string();
-    // Lets a window that was closed or crashed find the hub that is still running.
-    let card = dir.join(".hub.json");
-    write_private(&card, &ready).map_err(|e| format!("Could not write to {}: {e}", dir.display()))?;
-    println!("{ready}");
+    let url = format!("http://{}/", listener.local_addr().map_err(|e| e.to_string())?);
+    let _ = hub.url.set(url.clone());
+    hub.leave_card(hub.session.lock().await.as_ref());
+    println!("{}", serde_json::json!({ "url": url, "token": token, "pid": std::process::id() }));
 
     let app = router(hub.clone(), args.get("ui").map(PathBuf::from));
     let stop = {
@@ -69,20 +67,11 @@ async fn start() -> Result<(), String> {
         r = async { axum::serve(listener, app).await } => r.map_err(|e| e.to_string())?,
         () = stop => {}
     }
-    let _ = std::fs::remove_file(card);
+    let _ = std::fs::remove_file(hub.card());
     Ok(())
 }
 
 fn documents() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
     Some(Path::new(&home).join("Documents").join("QBSheet"))
-}
-
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut open = std::fs::OpenOptions::new();
-    open.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-    open.open(path)?.write_all(text.as_bytes())
 }

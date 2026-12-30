@@ -5,9 +5,11 @@
 
 pub mod api;
 pub mod asks;
+mod awake;
 pub mod core;
 pub mod import;
 pub mod lan;
+mod links;
 pub mod live;
 pub mod rooms;
 pub mod session;

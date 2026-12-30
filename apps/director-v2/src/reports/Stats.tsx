@@ -10,6 +10,7 @@ import { Sheet } from '../ui/Sheet';
 import { list, longDate } from '../ui/words';
 import { download, sqbs, webPages } from './files';
 import { PAGES } from './pages';
+import { Places } from './Places';
 import { Going, type PageId } from './parts';
 import './report.css';
 
@@ -18,6 +19,7 @@ export function Stats({ day }: { day: RunView }) {
   const { view } = useView('reports');
   const [at, setAt] = useState<{ page: PageId; id?: string }>({ page: 'standings' });
   const [saving, setSaving] = useState(false);
+  const [places, setPlaces] = useState(false);
   useEffect(() => {
     if (at.id) document.getElementById(at.id)?.scrollIntoView();
     else window.scrollTo(0, 0);
@@ -40,6 +42,11 @@ export function Stats({ day }: { day: RunView }) {
         title={shown.title}
         actions={
           <>
+            {day.finished && shown.id === 'standings' && (
+              <Button onPress={() => setPlaces(true)}>
+                <Icon name="edit" /> Change places
+              </Button>
+            )}
             <Button onPress={() => window.print()}>
               <Icon name="print" /> Print
             </Button>
@@ -76,6 +83,7 @@ export function Stats({ day }: { day: RunView }) {
           <shown.Page view={view} />
         </div>
       </Paper>
+      {places && <Places view={view} onClose={() => setPlaces(false)} />}
       {saving && <Export view={view} onClose={() => setSaving(false)} />}
     </main>
   );
@@ -108,7 +116,13 @@ function Export({ view, onClose }: { view: ReportView; onClose: () => void }) {
     {
       title: 'QBJ file',
       about: 'The open quiz bowl format. It has the most detail, including every buzz the rooms recorded.',
-      make: async () => download(`${name}.qbj`, JSON.stringify(await hub.qbj(), null, 1), 'application/json'),
+      make: async () => download(`${name}.qbj`, JSON.stringify(await hub.file('qbj')), 'application/json'),
+    },
+    {
+      title: 'YellowFruit file',
+      about:
+        'To carry on in YellowFruit. It holds finished games only, because YellowFruit keeps no schedule.',
+      make: async () => download(`${name}.yft`, JSON.stringify(await hub.file('yft')), 'application/json'),
     },
   ];
   return (

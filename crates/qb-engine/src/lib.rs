@@ -8,6 +8,7 @@
 mod apply;
 mod command;
 pub mod boxes;
+pub mod day;
 mod decide;
 pub mod formats;
 pub mod history;
@@ -15,7 +16,9 @@ mod model;
 pub mod names;
 pub mod plan;
 pub mod schedule;
+pub mod sheet;
 pub mod standings;
+pub mod swaps;
 pub mod view;
 
 pub use apply::apply;

@@ -124,7 +124,7 @@ pub struct Choice {
 pub enum NextStep {
     /// `open` lists rooms still playing an earlier round, which is fine but worth knowing.
     StartRound { round: u32, after: Option<String>, open: Vec<String> },
-    SettleTie { stage: StageId, group: usize, group_name: String, teams: Vec<TiedTeam>, why: String },
+    SettleTie { stage: StageId, group: usize, group_name: String, teams: Vec<TiedTeam>, why: String, last_round: u32 },
     ConfirmBrackets { stage: StageId, name: String, first_round: u32, groups: Vec<BracketGroup> },
 }
 
@@ -326,6 +326,8 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
         room: g.room,
         room_name: g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),
         group: match stage {
+            _ if g.tiebreaker => "Tiebreaker".into(),
+            _ if g.if_needed => "If needed".into(),
             Some(s) if s.groups.len() > 1 => s.groups[g.group].name.clone(),
             _ => String::new(),
         },
@@ -404,7 +406,7 @@ fn one_ask(held: &Held, current: Option<&GameResult>, names: &[String; 2], no: C
     };
     let log = match &held.result.source {
         Source::Room { log } => Some(log.clone()),
-        Source::Director => None,
+        Source::Director | Source::File => None,
     };
     let yes = Choice { label: accept, command: Command::SettleHeld { game: held.game, take: log } };
     Ask { question, choices: vec![yes, Choice { label: keep, command: no }] }
@@ -430,7 +432,7 @@ fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask
     let take = |h: &Held, label: String| {
         let log = match &h.result.source {
             Source::Room { log } => Some(log.clone()),
-            Source::Director => None,
+            Source::Director | Source::File => None,
         };
         Choice { label, command: Command::SettleHeld { game, take: log } }
     };
@@ -544,6 +546,7 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
                         ordinal(i + 1)
                     ),
                     group_name: name,
+                    last_round: t.stage(s)?.rounds.1,
                     teams: level.iter().map(|r| TiedTeam { team: r.team, name: team_name(t, r.team) }).collect(),
                 });
             }
@@ -567,6 +570,7 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
                     group: wild_group(t.stage(*s)?, *place),
                     group_name: format!("{}-place teams", ordinal(*place)),
                     teams: level.iter().map(|k| TiedTeam { team: rows[*k].team, name: team_name(t, rows[*k].team) }).collect(),
+                    last_round: t.stage(*s)?.rounds.1,
                     why: "These teams are competing for a wild card, and their numbers are exactly the same.".into(),
                 });
             }

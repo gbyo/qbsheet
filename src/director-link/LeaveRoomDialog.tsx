@@ -6,18 +6,21 @@ export default function LeaveRoomDialog(props: {
   roomName: string | undefined;
   /** Director has not confirmed everything scored here. */
   unsent: boolean;
+  /** It came from a link, so nothing is sent by itself. */
+  alone: boolean;
   unfinished: number;
   onScan: () => void;
   onLeave: () => void;
   onClose: () => void;
 }) {
-  const { roomName, unsent, unfinished, onScan, onLeave, onClose } = props;
+  const { roomName, unsent, alone, unfinished, onScan, onLeave, onClose } = props;
   return (
     <NativeDialog title={`Leave ${roomName ?? 'this room'}?`} onClose={onClose} className="room-dialog">
       {unsent && (
         <p className="room-problem">
-          The director does not have everything scored here yet. If you leave now, it will not be sent. Wait
-          until this page says Connected, or send each game as a file first.
+          {alone
+            ? 'You have not sent every game to the director yet. Send each one before you leave.'
+            : 'The director does not have everything scored here yet. If you leave now, it will not be sent. Wait until this page says Connected, or send each game first.'}
         </p>
       )}
       {unfinished > 0 && (
@@ -28,7 +31,11 @@ export default function LeaveRoomDialog(props: {
           on this device, on the home page.
         </p>
       )}
-      <p>This device will stop getting this room’s games. To come back, scan the room’s code again.</p>
+      <p>
+        {alone
+          ? 'To come back, open the room’s link again.'
+          : 'This device will stop getting this room’s games. To come back, scan the room’s code again.'}
+      </p>
       <div className="room-buttons">
         <button type="button" className="shell-button room-button" data-dialog-autofocus onClick={onClose}>
           <ControlIcon name="undo" />

@@ -11,7 +11,10 @@ import type {
   RunView,
   SendTo,
   SetupView,
+  SheetView,
   Way,
+  Offer,
+  Shape,
 } from '@qbsheet/hub-types';
 
 interface Views {
@@ -66,7 +69,12 @@ export const hub = {
   openCopy: (file: File) => request(`/copy?name=${encodeURIComponent(file.name)}`, file),
   undo: () => request('/undo', {}),
   /** The whole tournament as a QBJ document. */
-  qbj: () => request('/qbj'),
+  /** The whole tournament, for another program. */
+  file: (kind: 'qbj' | 'yft') => request(`/export/${kind}`),
+  /** One game's scoresheet, to type into. */
+  sheet: (game: number) => request(`/sheet/${game}`) as Promise<SheetView>,
+  /** What a format would be like here. Refused, with the reason, if it cannot work. */
+  tryFormat: (shape: Shape) => request('/format', shape) as Promise<Offer>,
   device: (device: string, allow: boolean) => request('/devices', { device, allow }),
   /** Whether rooms may also connect over the internet. On also takes the connection from another computer. */
   mailbox: (on: boolean) => request('/mailbox', { on }),
@@ -78,6 +86,8 @@ export const hub = {
   live: (on: boolean) => request('/live', { on }),
   /** Where rooms are told to send files. */
   sendTo: (to: SendTo) => request('/send-to', to),
+  /** The director copied these rooms' links. Each is the room and the link's `at`. */
+  gaveLinks: (rooms: [number, number][]) => request('/links', { rooms }),
   /** Read one file of results, and say what became of each game in it. */
   import: (file: ImportFile) => request('/import', file) as Promise<Imported[]>,
   /** The id makes a repeated request harmless. */

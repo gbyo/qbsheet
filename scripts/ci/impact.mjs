@@ -230,7 +230,7 @@ export const RULES = [
   {
     glob: 'apps/director-v2/**',
     domains: [],
-    why: 'the Director V2 interface; its end-to-end days in e2e/ run by hand, not in CI yet',
+    why: 'the Director V2 interface and app, tested by director-v2.yml',
   },
   { glob: 'apps/director/README.md', domains: [], why: 'prose' },
   {

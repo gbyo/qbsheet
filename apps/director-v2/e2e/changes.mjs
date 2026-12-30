@@ -123,7 +123,7 @@ try {
   await director.goto('about:blank');
   await director.goto(`http://127.0.0.1:${PORT}/#token=test`);
   await shot(director, 'changes-new-computer');
-  await director.getByLabel('Open a saved copy').setInputFiles(copy);
+  await director.getByLabel('Open a file').setInputFiles(copy);
   await button(director, /Run/).first().waitFor();
   const again = await roomLinks();
   assert.deepEqual(again, links.concat(again.slice(2)), 'the printed codes still work');

@@ -1,3 +1,4 @@
+import { answerValues } from './Scoring';
 import type { RoomCard, RoomGame, RoomTeam } from '@qbsheet/hub-types';
 import { points } from '../ui/words';
 
@@ -28,7 +29,7 @@ function ScoreSheet({
 }) {
   // A game that began under earlier rules is finished under them, on paper too.
   const rules = game?.rules ?? current;
-  const values = [rules.super_power, rules.power, rules.tossup, rules.neg].filter((v) => v !== null);
+  const values = answerValues(rules);
   const teams: (RoomTeam | null)[] = game ? game.teams : [null, null];
   const each = (row: string, cell: (key: string, end: boolean) => React.ReactNode) =>
     teams.flatMap((_, t) =>

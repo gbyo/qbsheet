@@ -82,9 +82,9 @@ export function TeamPanel({
     panel.current?.querySelectorAll<HTMLInputElement>('.player-name').item(at) ?? null;
   useEffect(() => {
     if (focus) field(players.findIndex((p) => !p.name))?.focus();
-    // Only when the team opens.
+    // Only when it is asked for, which can be just after the team opens. Not as players are typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [focus]);
 
   const change = (at: number, to: Partial<Player>) => {
     setChanged(true);
@@ -211,7 +211,7 @@ export function TeamPanel({
       )}
       <footer>
         {!team.dropped && (
-          <Button variant="quiet" onPress={() => void go({ do: 'remove-team', team: team.id })}>
+          <Button variant="quiet" onPress={() => void go({ do: 'remove-team', team: team.id, force: false })}>
             {locked ? 'This team has left' : 'Remove team'}
           </Button>
         )}

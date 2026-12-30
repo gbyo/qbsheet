@@ -19,11 +19,18 @@ export function sentSince(record: IStoredGameRecord): IFileSent | undefined {
 }
 
 /** What has to be done after every game, and has not been for this one. */
-export function stillToDo(send: SendTo | undefined, record: IStoredGameRecord) {
+export function stillToDo(send: SendTo | undefined, record: IStoredGameRecord, alone = false) {
   const done = sentSince(record)?.to ?? [];
-  return everyGame(send).filter((w) => !done.includes(w));
+  return everyGame(send, alone).filter((w) => !done.includes(w));
 }
-export const everyGame = (send?: SendTo) => WAYS.filter((w) => send?.[w]?.always === true);
+/**
+ * `alone` is a device that only has a room link. Nothing sends itself from there, so one of the ways that are
+ * usually spare has to be used.
+ */
+export const everyGame = (send?: SendTo, alone = false) => {
+  const always = WAYS.filter((w) => send?.[w]?.always === true);
+  return alone && !always.length ? ifMissing(send).slice(0, 1) : always;
+};
 /** Any one of these will do, and only while Director does not have the result. */
 export const ifMissing = (send?: SendTo) => WAYS.filter((w) => send?.[w]?.always === false);
 

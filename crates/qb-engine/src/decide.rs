@@ -3,11 +3,13 @@
 use std::collections::HashSet;
 
 use crate::apply::apply;
+use crate::day::{self, NewDay};
 use crate::command::{Command, Event, NewTeam, Refusal};
 use crate::model::*;
 use crate::names::{parse_teams, school_of};
-use crate::plan::{give_rooms, lay_out, offers, Shape};
-use crate::view::suggested_rounds;
+use crate::sheet::Scoresheet;
+use crate::plan::{check, give_rooms, lay_out, offers, Shape};
+use crate::view::{finishing_order, side_names, suggested_rounds};
 
 type Decision = Result<Vec<Event>, Refusal>;
 
@@ -22,7 +24,8 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
         }
         Command::AddTeams { text, force } => add_teams(t, text, *force),
         Command::SetTeam { team, name, players, tags } => set_team(t, *team, name, players, tags),
-        Command::ImportTeams { teams, rules, details, force } => {
+        Command::ImportTeams { teams, rules, details, day: Some(day), .. } => open_day(t, teams, rules.as_ref(), details.as_ref(), day),
+        Command::ImportTeams { teams, rules, details, day: None, force } => {
             import_teams(t, teams, rules.as_ref(), details.as_ref(), *force)
         }
         Command::SetDetails { details } => ok(Event::DetailsSet { details: details.clone() }),
@@ -46,7 +49,8 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             new_schedule(t, *force)?;
             replan(t, Event::TeamsOrdered { order: order.clone() })
         }
-        Command::RemoveTeam { team } => remove_team(t, *team),
+        Command::RemoveTeam { team, force } => remove_team(t, *team, *force),
+        Command::ChangeGame { game, teams, round, room, force } => change_game(t, *game, *teams, *round, *room, *force),
         Command::SetRoomCount { count } => set_rooms(t, *count),
         Command::RenameRoom { room, name } => {
             let name = name.trim();
@@ -76,9 +80,12 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
                 && rules.neg.is_none_or(|n| n < 0)
                 && (1..=10).contains(&rules.bonus_parts)
                 && rules.bonus_part > 0
+                && rules.bonus_total.is_none_or(|b| b > 0 && b % rules.bonus_part == 0)
+                && rules.values().windows(2).all(|two| two[0] != two[1])
+                && (1..=10).contains(&rules.values().len())
                 && (1..=20).contains(&rules.overtime);
             if !sensible {
-                return no("Those rules do not add up. A power is worth more than a tossup, and a neg takes points away.");
+                return no("Those rules do not add up. A power is worth more than a tossup, a neg takes points away, and no two answers are worth the same.");
             }
             if t.in_play() && !force && t.rules != *rules {
                 return Err(Refusal::ask_first(
@@ -115,7 +122,9 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             ok(Event::BreakSet { after_round: *after_round, name })
         }
         Command::StartRound { round } => start_round(t, *round),
-        Command::EnterResult { game, points, outcome, force } => enter_result(t, *game, *points, *outcome, *force),
+        Command::EnterResult { game, points, outcome, sheet, force } => {
+            enter_result(t, *game, *points, *outcome, sheet.as_ref(), *force)
+        }
         Command::ClearResult { game, force } => {
             let g = find(t, *game)?;
             if t.relied_on(g) && !force {
@@ -188,6 +197,24 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             ok(Event::TieBroken { tie: TieDecision { stage: *stage, group: *group, order: order.clone() } })
         }
         Command::MoveGame { game, room } => move_game(t, *game, *room),
+        Command::AddGame { round, teams, room, tiebreaker, force } => add_game(t, *round, *teams, *room, *tiebreaker, *force),
+        Command::RemoveGame { game, force } => {
+            let g = not_played(t, *game, *force)?;
+            ok(Event::GameRemoved { game: g.id })
+        }
+        Command::MoveRound { game, round, force } => move_round(t, *game, *round, *force),
+        Command::TradeTeams { round, teams, force } => trade_teams(t, *round, *teams, *force),
+        Command::SetSwaps { swaps } => {
+            if swaps.iter().any(|s| s.teams[0] == s.teams[1] || s.teams.iter().any(|x| t.team(*x).is_none())) {
+                return no("Choose two different teams.");
+            }
+            let tidy = |s: &PlaceSwap| PlaceSwap { reason: s.reason.trim().to_string(), ..s.clone() };
+            let swaps: Vec<PlaceSwap> = swaps.iter().map(tidy).collect();
+            if swaps.iter().any(|s| s.reason.is_empty()) {
+                return no("Say why, so the reports can show it.");
+            }
+            Ok(if swaps == t.swaps { vec![] } else { vec![Event::SwapsSet { swaps }] })
+        }
     }
 }
 
@@ -209,12 +236,13 @@ fn plan_event(t: &Tournament, shape: &Shape) -> Result<Event, Refusal> {
     let ids: Vec<TeamId> = teams.iter().map(|x| x.id).collect();
     let schools: Vec<String> = teams.iter().map(|x| x.school.clone()).collect();
     let Some(mut built) = lay_out(shape, &ids, &schools, t.next_id) else {
-        return no("That plan does not work with this many teams.");
+        let why = check(shape, teams.len(), 0, 0).err();
+        return no(why.unwrap_or_else(|| "That format does not work with this many teams.".into()));
     };
     if give_rooms(&mut built.games, &t.rooms).is_none() {
         let last = built.games.iter().map(|g| g.round).max().unwrap_or(0);
         let need = (1..=last).map(|r| built.games.iter().filter(|g| g.round == r).count()).max().unwrap_or(0);
-        return no(format!("That plan needs {need} rooms and you have {}.", t.rooms.len()));
+        return no(format!("That format needs {need} rooms and you have {}.", t.rooms.len()));
     }
     Ok(Event::PlanSet { shape: shape.clone(), stages: built.stages, games: built.games })
 }
@@ -225,6 +253,13 @@ fn new_schedule(t: &Tournament, force: bool) -> Result<(), Refusal> {
         return Err(Refusal::ask_first(
             "Games have started. This makes a new schedule without them. Director will ask you what to do with their scores.",
         ));
+    }
+    if t.arranged && !t.has_scores() && !force {
+        return Err(Refusal::ask_first(if t.plan == Some(Shape::File) {
+            "This schedule came from a file. This makes a new one in its place."
+        } else {
+            "You changed the schedule by hand. This makes it again without those changes."
+        }));
     }
     Ok(())
 }
@@ -285,20 +320,84 @@ fn add_teams(t: &Tournament, text: &str, force: bool) -> Decision {
     join(t, teams, force)
 }
 
-/// Put new teams at the end of the list, with rooms for them if the director has not chosen a number.
-fn join(t: &Tournament, new: Vec<NewTeam>, force: bool) -> Decision {
-    if t.teams.len() + new.len() > MAX_TEAMS {
-        return no(format!("QBSheet can run up to {MAX_TEAMS} teams."));
-    }
-    let teams = new
-        .into_iter()
+fn enter(t: &Tournament, new: Vec<NewTeam>) -> Result<Vec<Team>, Refusal> {
+    new.into_iter()
         .enumerate()
         .map(|(i, x)| {
             let players = roster(&x.name, &x.players)?;
             let school = if x.school.trim().is_empty() { school_of(&x.name) } else { x.school.trim().into() };
             Ok(Team { id: t.next_id + i as u32, school, name: x.name, players, dropped: false, tags: x.tags })
         })
-        .collect::<Result<Vec<_>, Refusal>>()?;
+        .collect()
+}
+
+/// Everything a file from another program has, in a tournament with nothing in it yet.
+fn open_day(t: &Tournament, new: &[NewTeam], rules: Option<&Rules>, details: Option<&Details>, day: &NewDay) -> Decision {
+    if !t.teams.is_empty() || !t.games.is_empty() {
+        return no("Make a new tournament first, then open this file in it. This one already has teams.");
+    }
+    let mut after = t.clone();
+    let mut events = import_teams(t, new, rules, details, true)?;
+    // The rooms and the schedule come from the file.
+    events.retain(|e| !matches!(e, Event::RoomsSet { .. }));
+    events.iter().for_each(|e| apply(&mut after, e));
+    let ids: Vec<TeamId> = after.teams.iter().map(|x| x.id).collect();
+    let mut id = after.next_id;
+    let mut next = || {
+        id += 1;
+        id - 1
+    };
+    let Some(built) = day::build(day, &ids, &mut next) else {
+        return no("Director cannot follow the schedule in this file. You can still bring in its teams.");
+    };
+    if built.rooms.len() > MAX_ROOMS {
+        return no(format!("This file uses more than {MAX_ROOMS} rooms."));
+    }
+    if built.results.iter().any(|(_, r)| !real(r.points)) {
+        return no("A score in this file is outside anything a real game reaches.");
+    }
+    let round = |game: &GameId| built.games.iter().find(|g| g.id == *game).map_or(0, |g| g.round);
+    let mut started: Vec<u32> = built.results.iter().map(|(g, _)| round(g)).collect();
+    started.sort_unstable();
+    started.dedup();
+    let mut more = vec![
+        Event::RoomsSet { rooms: built.rooms },
+        Event::PlanSet { shape: Shape::File, stages: built.stages, games: built.games },
+    ];
+    if day.packets.iter().any(|p| !p.trim().is_empty()) {
+        more.extend(decide(t, &Command::SetPackets { names: day.packets.clone() })?);
+    }
+    more.extend(started.into_iter().map(|round| Event::RoundStarted { round }));
+    more.extend(built.results.into_iter().map(|(game, result)| Event::ResultSet { game, result }));
+    more.extend(day.left.iter().filter_map(|i| ids.get(*i)).map(|team| Event::TeamDropped { team: *team }));
+    more.iter().for_each(|e| apply(&mut after, e));
+    // Where the file's own final places differ from ours, its director had a reason.
+    if day.order.len() == ids.len() && day.order.iter().collect::<HashSet<_>>().len() == ids.len() && day.order.iter().all(|i| *i < ids.len()) {
+        let mut ours = finishing_order(&after);
+        let mut swaps = vec![];
+        for i in 0..ours.len() {
+            let want = ids[day.order[i]];
+            let Some(at) = ours.iter().position(|(_, x)| *x == want) else { continue };
+            if ours[at].0 != ours[i].0 {
+                swaps.push(PlaceSwap { teams: [want, ours[i].1], reason: "Final places in the imported file".into() });
+            }
+            let other = ours[i].1;
+            (ours[i].1, ours[at].1) = (want, other);
+        }
+        if !swaps.is_empty() {
+            more.push(Event::SwapsSet { swaps });
+        }
+    }
+    events.extend(more);
+    Ok(events)
+}
+
+/// Put new teams at the end of the list, with rooms for them if the director has not chosen a number.
+fn join(t: &Tournament, new: Vec<NewTeam>, force: bool) -> Decision {
+    if t.teams.len() + new.len() > MAX_TEAMS {
+        return no(format!("QBSheet can run up to {MAX_TEAMS} teams."));
+    }
+    let teams = enter(t, new)?;
     new_schedule(t, force)?;
     // Until a plan is chosen, assume a room for every game unless the director has said otherwise.
     let (before, after) = (t.teams.len() / 2, (t.teams.len() + teams.len()) / 2);
@@ -401,9 +500,10 @@ fn set_team(t: &Tournament, team: TeamId, name: &str, players: &[Player], tags: 
     ok(Event::TeamChanged { team, school, name, players, tags: tags.to_vec() })
 }
 
-fn remove_team(t: &Tournament, team: TeamId) -> Decision {
+fn remove_team(t: &Tournament, team: TeamId, force: bool) -> Decision {
     let Some(found) = t.team(team) else { return no("That team is gone.") };
     if !t.in_play() {
+        new_schedule(t, force)?;
         return replan(t, Event::TeamRemoved { team });
     }
     if found.dropped {
@@ -420,13 +520,13 @@ fn set_rooms(t: &Tournament, count: u32) -> Decision {
     let mut rooms = t.rooms.clone();
     if count < rooms.len() {
         let gone: Vec<RoomId> = rooms.split_off(count).iter().map(|r| r.id).collect();
-        if t.in_play() && t.games.iter().any(|g| g.room.is_some_and(|r| gone.contains(&r))) {
+        if (t.in_play() || t.arranged) && t.games.iter().any(|g| g.room.is_some_and(|r| gone.contains(&r))) {
             return no("Games are scheduled in those rooms. Move them first.");
         }
     }
     let change = Event::RoomsSet { rooms: numbered_rooms(t, rooms, count, t.next_id) };
     // Once games have started, a new room is only somewhere to move one to.
-    if t.in_play() { ok(change) } else { replan(t, change) }
+    if t.in_play() || t.arranged { ok(change) } else { replan(t, change) }
 }
 
 /// Bring back rooms that were taken away, then add "Room 1", "Room 2" and so on until there are `count`.
@@ -458,7 +558,7 @@ fn start_round(t: &Tournament, round: u32) -> Decision {
         return Ok(vec![]);
     }
     if games.iter().any(|g| t.sides(g).is_none()) {
-        return no(if t.stage(games[0].stage).is_some_and(|s| s.cards) {
+        return no(if games.iter().any(|g| t.stage(g.stage).is_some_and(|s| s.decides(g.group) && s.groups[g.group].teams.is_some())) {
             "Finish the round before this one first. Its results decide who plays."
         } else {
             "Confirm the brackets first, so this round knows who is playing."
@@ -480,26 +580,62 @@ fn later_games_depend(t: &Tournament, g: &Game) -> Decision {
     )))
 }
 
-fn enter_result(t: &Tournament, game: GameId, points: [i32; 2], outcome: Outcome, force: bool) -> Decision {
+fn enter_result(
+    t: &Tournament,
+    game: GameId,
+    points: [i32; 2],
+    outcome: Outcome,
+    sheet: Option<&Scoresheet>,
+    force: bool,
+) -> Decision {
     let g = find(t, game)?;
     if t.sides(g).is_none() {
         return no("This game does not have its teams yet.");
     }
-    if !real(points) {
+    if !real(points) || sheet.is_some_and(Scoresheet::is_nonsense) {
         return no("Check the score. It is outside anything a real game reaches.");
     }
-    let points = if outcome == Outcome::Played { points } else { [0, 0] };
-    let result = GameResult { points, outcome, source: Source::Director, tossups: None, qbj: None };
-    if let Some(old) = t.results.get(&game) {
-        if old.agrees_with(&result) {
+    let played = outcome == Outcome::Played;
+    let points = if played { points } else { [0, 0] };
+    let old = t.results.get(&game);
+    let sheet = sheet.filter(|_| played);
+    let names = side_names(t, g);
+    if let Some(i) = sheet.and_then(Scoresheet::unnamed) {
+        return no(format!("A line for {} has numbers but no name. Type the name, or clear the line.", names[i]));
+    }
+    let rules = t.begun.get(&game).map_or(&t.rules, |b| &b.rules);
+    let result = GameResult {
+        points,
+        outcome,
+        source: Source::Director,
+        tossups: sheet.map(|s| s.tossups),
+        qbj: sheet.map(|s| s.write(points, rules, &names, old)),
+    };
+    if let Some(old) = old {
+        if old.agrees_with(&result) && (sheet.is_none() || old.qbj == result.qbj) {
             let held = t.held.iter().any(|h| h.game == game);
             return Ok(if held { vec![Event::HeldDropped { game }] } else { vec![] });
         }
-        if t.relied_on(g) && !force {
-            return later_games_depend(t, g);
+    }
+    if !force {
+        // Saying yes covers everything, so everything is asked at once.
+        let mut ask = sheet.map_or(vec![], |s| s.problems(points, rules, &names));
+        if old.is_some_and(|o| !o.agrees_with(&result)) && t.relied_on(g) {
+            if let Err(r) = later_games_depend(t, g) {
+                ask.push(r.message);
+            }
+        }
+        if !ask.is_empty() {
+            return Err(Refusal::ask_first(ask.join(" ")));
         }
     }
-    ok(Event::ResultSet { game, result })
+    let mut events = vec![Event::ResultSet { game, result }];
+    // Somebody typed here has played, so the next room should have their name.
+    for (side, team) in t.sides(g).iter().flatten().zip(sheet.iter().flat_map(|s| &s.teams)) {
+        let new = team.players.iter().filter(|p| p.heard > 0 && !p.name.trim().is_empty()).map(|p| p.name.clone()).collect();
+        events.extend(decide(t, &Command::RecordPlayers { team: *side, players: new })?);
+    }
+    Ok(events)
 }
 
 fn real(points: [i32; 2]) -> bool {
@@ -653,7 +789,189 @@ fn move_game(t: &Tournament, game: GameId, room: RoomId) -> Decision {
             // That room is free again.
         } else if let Some(old) = g.room {
             moves.push((other.id, old));
+        } else {
+            return no("That room already has a game in this round.");
         }
     }
     ok(Event::GamesMoved { moves })
+}
+
+const BEGUN: &str = "A room has started this game. If it finishes, Director will ask you what to do with its score.";
+
+/// A game that can still be changed: on the schedule, not from a card system, and with no score.
+fn not_played(t: &Tournament, game: GameId, force: bool) -> Result<&Game, Refusal> {
+    let g = find(t, game)?;
+    if t.stage(g.stage).is_some_and(|s| s.decides(g.group)) && !g.tiebreaker {
+        return no("Results decide who plays whom here, so its games cannot be moved or removed.");
+    }
+    if t.results.contains_key(&game) || t.held.iter().any(|h| h.game == game) {
+        return no("This game already has a score. Erase it first.");
+    }
+    if t.begun.contains_key(&game) && !force {
+        return Err(Refusal::ask_first(BEGUN));
+    }
+    Ok(g)
+}
+
+/// Everything unusual about these two playing in this round, except in the games being changed.
+fn unusual(t: &Tournament, round: u32, teams: [TeamId; 2], changing: &[GameId]) -> Vec<String> {
+    let name = |id: TeamId| t.team(id).map_or(String::new(), |x| x.name.clone());
+    let others = || t.games.iter().filter(|g| !changing.contains(&g.id) && !g.tiebreaker);
+    let mut out: Vec<String> = teams
+        .iter()
+        .filter(|x| others().any(|g| g.round == round && t.sides(g).is_some_and(|s| s.contains(x))))
+        .map(|x| format!("{} already has a game in round {round}.", name(*x)))
+        .collect();
+    let meets = |g: &&Game| t.sides(g).is_some_and(|s| teams.iter().all(|x| s.contains(x)));
+    if let Some(g) = others().find(meets) {
+        out.push(format!("{} and {} also play each other in round {}.", name(teams[0]), name(teams[1]), g.round));
+    }
+    out
+}
+
+fn ask_about(what: Vec<String>, force: bool) -> Result<(), Refusal> {
+    if what.is_empty() || force { Ok(()) } else { Err(Refusal::ask_first(what.join(" "))) }
+}
+
+fn free_room(t: &Tournament, round: u32, wanted: Option<RoomId>) -> Result<RoomId, Refusal> {
+    let free = |r: &RoomId| t.is_free(*r, round);
+    let found = wanted.filter(free).or_else(|| t.rooms.iter().map(|r| r.id).find(free));
+    found.ok_or_else(|| Refusal::new(format!("Every room has a game in round {round}. Add a room, or choose another round.")))
+}
+
+fn add_game(
+    t: &Tournament,
+    round: u32,
+    teams: [TeamId; 2],
+    room: Option<RoomId>,
+    tiebreaker: bool,
+    force: bool,
+) -> Decision {
+    if teams[0] == teams[1] || teams.iter().any(|x| t.team(*x).is_none_or(|x| x.dropped)) {
+        return no("Choose two different teams that are still here.");
+    }
+    let last = t.last_round();
+    let Some(stage) = t.stages.iter().find(|s| (s.rounds.0..=s.rounds.1).contains(&round)).or(t.stages.last()) else {
+        return no("Choose a format first.");
+    };
+    if round == 0 || round > last + 1 || round > MAX_ROUNDS || round > last && tiebreaker {
+        return no(format!("There is no round {round}."));
+    }
+    if !tiebreaker && (0..stage.groups.len()).any(|g| stage.decides(g)) {
+        return no("Results decide who plays whom in this stage, so a game cannot be added.");
+    }
+    if stage.groups.iter().any(|g| g.teams.is_none()) {
+        return no("Confirm the brackets first, so this round knows who is playing.");
+    }
+    if t.built_on(stage.id) {
+        return no(format!("The next stage was already filled in, so it is too late to add a game to the {}.", stage.name.to_lowercase()));
+    }
+    if !tiebreaker {
+        ask_about(unusual(t, round, teams, &[]), force)?;
+    }
+    let inside = |x: TeamId| stage.groups.iter().position(|g| g.teams.as_ref().is_some_and(|m| m.contains(&x)));
+    let group = inside(teams[0]).or(inside(teams[1])).unwrap_or(0);
+    let room = Some(free_room(t, round, room)?);
+    let game = Game { id: t.next_id, stage: stage.id, group, round, room, seats: [0, 0], teams: Some(teams), tiebreaker, if_needed: false };
+    let mut events = vec![Event::GameAdded { game }];
+    // A round that is over would otherwise never be started for it.
+    if round <= last && t.round_done(round) && !t.started.contains(&round) {
+        events.push(Event::RoundStarted { round });
+    }
+    Ok(events)
+}
+
+fn move_round(t: &Tournament, game: GameId, round: u32, force: bool) -> Decision {
+    let g = not_played(t, game, force)?;
+    if g.round == round {
+        return Ok(vec![]);
+    }
+    let Some(s) = t.stage(g.stage) else { return no("That stage is gone.") };
+    let last = if t.stages.last().is_some_and(|x| x.id == s.id) { (t.last_round() + 1).min(MAX_ROUNDS) } else { s.rounds.1 };
+    if !(s.rounds.0..=last).contains(&round) {
+        return no(format!("This game is part of the {}, which is rounds {} to {}.", s.name.to_lowercase(), s.rounds.0, s.rounds.1));
+    }
+    if let Some(teams) = t.sides(g) {
+        ask_about(unusual(t, round, teams, &[game]), force)?;
+    }
+    ok(Event::RoundChanged { game, round, room: free_room(t, round, g.room)? })
+}
+
+fn change_game(
+    t: &Tournament,
+    game: GameId,
+    teams: Option<[TeamId; 2]>,
+    round: u32,
+    room: Option<RoomId>,
+    force: bool,
+) -> Decision {
+    let g = find(t, game)?;
+    let (mut after, mut events) = (t.clone(), vec![]);
+    let mut keep = |after: &mut Tournament, made: Vec<Event>| {
+        made.iter().for_each(|e| apply(after, e));
+        events.extend(made);
+    };
+    // Each step goes ahead here. What needs asking about is worked out from where they all end up.
+    if let (Some(new), Some(old)) = (teams, t.sides(g)) {
+        let left = old.iter().filter(|x| !new.contains(x));
+        for (a, b) in left.zip(new.iter().filter(|x| !old.contains(x))) {
+            let made = trade_teams(&after, g.round, [*a, *b], true)?;
+            keep(&mut after, made);
+        }
+    }
+    if round != g.round {
+        let made = move_round(&after, game, round, true)?;
+        keep(&mut after, made);
+    }
+    if let Some(room) = room {
+        let made = move_game(&after, game, room)?;
+        keep(&mut after, made);
+    }
+    let changed: Vec<(&Game, [TeamId; 2])> = after
+        .games
+        .iter()
+        .filter(|x| t.game(x.id).is_some_and(|was| was.round != x.round || t.sides(was) != after.sides(x)))
+        .filter_map(|x| Some((x, after.sides(x)?)))
+        .collect();
+    let mut odd = vec![];
+    if changed.iter().any(|(x, _)| t.begun.contains_key(&x.id)) {
+        odd.push(BEGUN.to_string());
+    }
+    for (x, sides) in &changed {
+        for what in unusual(&after, x.round, *sides, &[x.id]) {
+            if !odd.contains(&what) {
+                odd.push(what);
+            }
+        }
+    }
+    ask_about(odd, force)?;
+    Ok(events)
+}
+
+fn trade_teams(t: &Tournament, round: u32, [a, b]: [TeamId; 2], force: bool) -> Decision {
+    if a == b || [a, b].iter().any(|x| t.team(*x).is_none_or(|x| x.dropped)) {
+        return no("Choose two different teams that are still here.");
+    }
+    let plays = |x: TeamId| t.games.iter().find(|g| g.round == round && !g.tiebreaker && t.sides(g).is_some_and(|s| s.contains(&x)));
+    let games: Vec<&Game> = [plays(a), plays(b)].into_iter().flatten().collect();
+    if games.is_empty() {
+        return no(format!("Neither of them has a game in round {round}."));
+    }
+    if games.len() == 2 && games[0].id == games[1].id {
+        return no("They are playing each other.");
+    }
+    for g in &games {
+        not_played(t, g.id, force)?;
+    }
+    let changing: Vec<GameId> = games.iter().map(|g| g.id).collect();
+    let mut odd = vec![];
+    let mut traded = vec![];
+    for g in games {
+        let Some(sides) = t.sides(g) else { continue };
+        let sides = sides.map(|x| if x == a { b } else if x == b { a } else { x });
+        odd.extend(unusual(t, round, sides, &changing));
+        traded.push((g.id, sides));
+    }
+    ask_about(odd, force)?;
+    ok(Event::TeamsTraded { games: traded })
 }

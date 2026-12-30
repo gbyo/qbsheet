@@ -52,7 +52,11 @@ export async function serveScorer(port) {
         response
           .writeHead(200, { 'content-type': types[file.split('.').pop()] ?? 'application/octet-stream' })
           .end(body),
-      () => response.writeHead(404).end(),
+      // A folder without its slash is sent to the one with it, as on qbsheet.com.
+      (e) =>
+        e.code === 'EISDIR'
+          ? response.writeHead(301, { location: `${name}/` }).end()
+          : response.writeHead(404).end(),
     );
   });
   await new Promise((ok) => site.listen(port, ok));

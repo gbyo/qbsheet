@@ -1,0 +1,102 @@
+/** A room's games inside a link. Must match crates/qb-link/src/room_link.rs, which writes them. */
+import { unzlibSync } from 'fflate';
+import type {
+  RoomCopy,
+  RoomGame,
+  RoomRules,
+  RoomState,
+  RoomTeam,
+  SendForm,
+  SendTo,
+  SendWay,
+} from '@qbsheet/hub-types';
+
+const SIGNS: Record<string, string> = { Zz: 'Z', Za: '+', Zb: '/' };
+
+/** `damaged` when some of the link is missing, as when a message cut it short. */
+export function readRoomLink(text: string): RoomCopy | 'damaged' | 'newer' {
+  try {
+    const raw = atob(text.replace(/Z./g, (two) => SIGNS[two] ?? '!'));
+    const small = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+    const json = unzlibSync(small);
+    if (new DataView(small.buffer).getUint32(small.length - 4) !== adler32(json)) return 'damaged';
+    const copy = JSON.parse(new TextDecoder().decode(json)) as RoomCopy;
+    if (typeof copy.v === 'number' && copy.v !== 1) return 'newer';
+    // Anyone can write a link, and what it holds is saved and shown from then on.
+    return isCopy(copy) ? copy : 'damaged';
+  } catch {
+    return 'damaged';
+  }
+}
+
+/** The checksum at the end of the compressed bytes, which `unzlibSync` leaves to its caller. */
+function adler32(bytes: Uint8Array): number {
+  let [a, b] = [1, 0];
+  for (const x of bytes) {
+    a = (a + x) % 65521;
+    b = (b + a) % 65521;
+  }
+  return b * 65536 + a;
+}
+
+type Check = (x: unknown) => boolean;
+const text: Check = (x) => typeof x === 'string';
+const num: Check = (x) => Number.isFinite(x);
+const flag: Check = (x) => typeof x === 'boolean';
+const maybe =
+  (check: Check): Check =>
+  (x) =>
+    x === null || x === undefined || check(x);
+const list =
+  (check: Check): Check =>
+  (x) =>
+    Array.isArray(x) && x.every(check);
+const two =
+  (check: Check): Check =>
+  (x) =>
+    list(check)(x) && (x as unknown[]).length === 2;
+/** The compiler asks for a check of every field, including ones added later. */
+const shape = <T>(fields: Record<keyof Required<T>, Check>): Check => {
+  const all = Object.entries<Check>(fields);
+  return (x) =>
+    typeof x === 'object' &&
+    x !== null &&
+    all.every(([k, check]) => check((x as Record<string, unknown>)[k]));
+};
+
+const team = shape<RoomTeam>({ id: num, name: text, players: list(text) });
+const rules = shape<RoomRules>({
+  tossups: num,
+  tossup: num,
+  power: maybe(num),
+  super_power: maybe(num),
+  neg: maybe(num),
+  more: maybe(list(num)),
+  bonuses: flag,
+  bouncebacks: flag,
+  bonus_parts: num,
+  bonus_part: num,
+  bonus_total: maybe(num),
+  overtime: num,
+  overtime_bonuses: flag,
+  lightning: flag,
+  players: num,
+  timed: flag,
+});
+const STATES: unknown[] = ['later', 'ready', 'accepted', 'checking', 'again', 'off'];
+const game = shape<RoomGame>({
+  id: num,
+  round: num,
+  packet: maybe(text),
+  tiebreaker: maybe(flag),
+  teams: two(team),
+  state: (x) => STATES.includes(x),
+  points: maybe(two(num)),
+  begun: flag,
+  rules: maybe(rules),
+});
+const way = shape<SendWay>({ to: text, always: flag });
+const form = shape<SendForm>({ to: text, always: flag, paste: flag, upload: flag });
+const send = shape<SendTo>({ form: maybe(form), email: maybe(way), folder: maybe(way), note: maybe(text) });
+const room = shape<RoomState>({ tournament: text, room: text, rules, games: list(game), send: maybe(send) });
+const isCopy = shape<RoomCopy>({ v: num, tournament: text, room_id: num, version: num, at: num, room });

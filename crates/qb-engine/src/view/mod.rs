@@ -4,17 +4,20 @@ mod qbj;
 mod reports;
 mod run;
 mod setup;
+mod yft;
 
 pub use qbj::qbj;
 pub use reports::*;
 pub use run::*;
 pub use setup::*;
+pub use yft::yft;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 use crate::model::*;
+use crate::swaps::Style;
 
 /// A game as the room's device reports it, before it is final.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -89,6 +92,32 @@ pub fn side_names(t: &Tournament, game: &Game) -> [String; 2] {
     }
     if t.stage(game.stage).is_some_and(|s| s.cards) {
         return game.seats.map(|seat| format!("Card {}", seat + 1));
+    }
+    let group = t.stage(game.stage).and_then(|s| s.groups.get(game.group));
+    let style = group.map(|g| g.style).unwrap_or_default();
+    if style == Style::Swiss {
+        return ["To be decided".into(), "To be decided".into()];
+    }
+    if style.is_bracket() {
+        return game.seats.map(|seat| {
+            let before = t
+                .games
+                .iter()
+                .filter(|x| x.stage == game.stage && x.group == game.group && x.round < game.round && x.seats.contains(&seat) && !x.tiebreaker)
+                .max_by_key(|x| x.round);
+            let Some(before) = before else {
+                return group.map_or(String::new(), |g| match g.teams.as_ref().and_then(|m| m.get(seat)) {
+                    Some(id) => team_name(t, *id),
+                    None => g.slots.get(seat).map_or(String::new(), |s| slot_label(t, s)),
+                });
+            };
+            let how = if seat == before.seats[0].min(before.seats[1]) { "Winner" } else { "Loser" };
+            let room = before.room.and_then(|r| t.room(r)).map_or(String::new(), |r| format!(", {}", r.name));
+            match t.sides(before) {
+                Some([a, b]) => format!("{how} of {} and {}", team_name(t, a), team_name(t, b)),
+                None => format!("{how} of round {}{room}", before.round),
+            }
+        });
     }
     let slot = |seat: usize| {
         t.stage(game.stage)

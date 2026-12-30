@@ -33,6 +33,7 @@ function show(
   props: Partial<DirectorRoomProps> = {},
   link: Partial<RoomLink> = {},
   failed = false,
+  roomProps?: Partial<DirectorRoomProps['room']>,
 ) {
   const { games = [at(1)], ...rest } = state;
   const all: DirectorRoomProps = {
@@ -43,9 +44,13 @@ function show(
         status: 'connected',
         room: { ...room, games } as RoomState,
         unsent: 0,
+        version: null,
         durable: true,
         ...rest,
       },
+      news: null,
+      settle: async () => {},
+      ...(roomProps ?? {}),
       leave: async () => {},
       join: async () => null,
     },
@@ -67,6 +72,64 @@ function show(
 }
 afterEach(() => localStorage.clear());
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+describe('a room that came from a link', () => {
+  const alone = { status: 'link' as const, version: 2 };
+  const never = { delivered: () => false };
+  it('says which link it is, and does not promise to send anything', () => {
+    show({ ...alone, unsent: 9 }, { records: [recordOf(at(1), finished)] }, never);
+    expect(screen.getByText('Link version 2')).toBeInTheDocument();
+    expect(screen.getByText(/The director does not have it yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/Sends when|reconnect/)).toBeNull();
+    expect(document.querySelectorAll('.is-primary')).toHaveLength(1);
+    expect(document.querySelector('.is-primary')).toHaveTextContent('Send result');
+  });
+  it('asks for one of the ways the director set up, even one that is usually spare', () => {
+    const send = {
+      form: null,
+      email: { to: 'td@example.org', always: false },
+      folder: { to: 'https://drive.example/x', always: false },
+      note: null,
+    };
+    const props = show(
+      { ...alone, room: { ...room, games: [at(1)], send } },
+      { records: [recordOf(at(1), finished)] },
+      never,
+    );
+    expect(screen.getByRole('heading', { name: 'Email the result to the director' })).toBeInTheDocument();
+    expect(button('Send it now by shared folder')).toBeEnabled();
+    fireEvent.click(button('Send result'));
+    expect(props.onSend).toHaveBeenCalledWith(expect.anything(), 'email');
+  });
+  it('can be left without a warning once every game was sent', () => {
+    const fileSent = { how: 'copied' as const, at: '2026-01-06', to: [] };
+    show({ ...alone, unsent: 9 }, { records: [recordOf(at(1), { ...finished, fileSent })] }, never);
+    fireEvent.click(button('Done'));
+    fireEvent.click(button('Leave this room'));
+    expect(button('Leave')).toBeEnabled();
+    expect(screen.getByText(/open the room’s link again/)).toBeInTheDocument();
+  });
+  it.each([
+    [{ kind: 'damaged' as const }, /Part of that room link is missing/],
+    [{ kind: 'newer' as const }, /newer version of QBSheet/],
+    [
+      { kind: 'older' as const, copy: { version: 1 } as never },
+      /That link is version 1.*already has version 2/,
+    ],
+  ])('says what became of a link that did not open: %j', (news, words) => {
+    show(alone, {}, {}, false, { news });
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+  it('asks before it changes rooms', () => {
+    const settle = vi.fn(async () => {});
+    const copy = { room: { ...room, room: 'Room 9' } } as never;
+    show(alone, {}, {}, false, { news: { kind: 'another-room', copy }, settle });
+    fireEvent.click(button(/^Stay in/));
+    expect(settle).toHaveBeenCalledWith(false);
+    fireEvent.click(button('Change to Room 9'));
+    expect(settle).toHaveBeenCalledWith(true);
+  });
+});
 
 describe('which game is next', () => {
   it('does not let a game the director called off stand in the way', () => {

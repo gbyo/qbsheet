@@ -75,7 +75,7 @@ export default tseslint.config(
   },
   {
     // Run by Node, with functions inside them that run in a page.
-    files: ['crates/*/browser-tests/**/*.mjs', 'apps/director-v2/e2e/**/*.mjs', 'apps/director-v2/start.mjs'],
+    files: ['crates/*/browser-tests/**/*.mjs', 'apps/director-v2/e2e/**/*.mjs', 'apps/director-v2/*.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {

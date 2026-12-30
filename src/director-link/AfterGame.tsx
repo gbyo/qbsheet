@@ -25,6 +25,8 @@ export default function AfterGame(props: {
   delivered: boolean;
   /** Director does not have the result and cannot be reached. */
   missing: boolean;
+  /** This device only has a room link, so the result has to be sent by hand. */
+  alone: boolean;
   /** Where the result is, in words. */
   status: string;
   /** The round after this one, if there is one. */
@@ -34,13 +36,17 @@ export default function AfterGame(props: {
   onFix: () => void;
   onNext: () => void;
 }) {
-  const { link, record, send, delivered, missing, status, next, onSent, onSend, onFix, onNext } = props;
+  const { link, record, send, delivered, missing, alone, status, next, onSent, onSend, onFix, onNext } =
+    props;
   const { file } = useGameFile(link, record);
   const [picked, setPicked] = useState<WayBack | null>(null);
   const sent = sentSince(record);
-  const left = stillToDo(send, record);
+  const every = everyGame(send, alone);
+  const left = stillToDo(send, record, alone);
+  /** The director named no way to send it. */
+  const byHand = alone && !every.length;
   const current = picked && left.includes(picked) ? picked : left[0];
-  const others = missing ? ifMissing(send) : [];
+  const others = missing ? ifMissing(send).filter((w) => !every.includes(w)) : [];
   const { round } = record.package;
   const score = record.finalScore;
 
@@ -107,7 +113,7 @@ export default function AfterGame(props: {
             Fix a mistake
           </button>
         </p>
-        {missing && (
+        {missing && !byHand && (
           <p className="room-links">
             {others.length > 0 && (
               <button type="button" onClick={() => onSend(others.length === 1 ? others[0] : undefined)}>
@@ -122,7 +128,24 @@ export default function AfterGame(props: {
           </p>
         )}
       </RoomScore>
-      {everyGame(send).map((way) => (
+      {byHand && (
+        <div className="room-card room-task">
+          <Task
+            icon="upload"
+            title={sent ? 'You sent this result' : 'Send the result to the director'}
+            about={
+              sent
+                ? undefined
+                : 'This device is not connected to the director. Show a code, or send a message.'
+            }
+            action={sent ? 'Send it again' : 'Send result'}
+            actionIcon="upload"
+            primary={!sent}
+            onPress={() => onSend()}
+          />
+        </div>
+      )}
+      {every.map((way) => (
         <div className="room-card room-task" key={way}>
           {task(way)}
         </div>
@@ -139,7 +162,7 @@ export default function AfterGame(props: {
       {next === undefined && <p className="after-last">That was the last game in this room.</p>}
       <button
         type="button"
-        className={`shell-button room-button after-next${current ? '' : ' is-primary'}`}
+        className={`shell-button room-button after-next${current || (byHand && !sent) ? '' : ' is-primary'}`}
         onClick={onNext}
       >
         <ControlIcon name={next === undefined ? 'check' : 'next'} />

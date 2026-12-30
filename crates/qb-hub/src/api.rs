@@ -2,11 +2,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Query, Request, State};
+use axum::extract::{self, DefaultBodyLimit, Query, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::{from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
@@ -32,12 +32,14 @@ pub struct Hub {
     pub options: Options,
     pub session: Mutex<Option<Session>>,
     pub quit: Notify,
+    /// This hub's address, once it has one.
+    pub url: OnceLock<String>,
     watchers: AtomicU64,
 }
 
 impl Hub {
     pub fn new(dir: PathBuf, token: String, options: Options) -> Arc<Hub> {
-        Arc::new(Hub { dir, token, options, session: Mutex::new(None), quit: Notify::new(), watchers: AtomicU64::new(1) })
+        Arc::new(Hub { dir, token, options, session: Mutex::new(None), quit: Notify::new(), url: OnceLock::new(), watchers: AtomicU64::new(1) })
     }
 
     pub async fn open(&self, path: PathBuf) -> Result<(), String> {
@@ -48,8 +50,24 @@ impl Hub {
         if let Some(old) = held.take() {
             old.close().await;
         }
-        *held = Some(Session::open(&path, &self.options).await?);
-        Ok(())
+        let opened = Session::open(&path, &self.options).await.map(|s| *held = Some(s));
+        self.leave_card(held.as_ref());
+        opened
+    }
+
+    pub fn card(&self) -> PathBuf {
+        self.dir.join(".hub.json")
+    }
+
+    /// Lets a window that was closed or crashed find the hub that is still running. If the hub itself
+    /// crashed, the card says which tournament to open again.
+    pub fn leave_card(&self, open: Option<&Session>) {
+        let Some(url) = self.url.get() else { return };
+        let file = open.and_then(|s| Some(s.path.file_stem()?.to_string_lossy().into_owned()));
+        let card = serde_json::json!({ "url": url, "token": self.token, "pid": std::process::id(), "file": file });
+        if let Err(e) = write_private(&self.card(), &card.to_string()) {
+            eprintln!("Could not write to {}: {e}", self.dir.display());
+        }
     }
 
     async fn ask(&self, make: impl FnOnce(oneshot::Sender<Answer>) -> Msg) -> Answer {
@@ -82,7 +100,9 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/close", post(close))
         .route("/commands", post(command))
         .route("/undo", post(undo))
-        .route("/qbj", get(qbj))
+        .route("/export/{kind}", get(export))
+        .route("/sheet/{game}", get(sheet))
+        .route("/format", post(try_format))
         .route("/devices", post(device))
         .route("/mailbox", post(mailbox))
         .route("/mailbox/own", post(own_mailbox))
@@ -90,6 +110,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/ways", post(keep_score))
         .route("/live/setup", post(set_up_live))
         .route("/send-to", post(send_to))
+        .route("/links", post(gave_links))
         // The largest file any known app writes is a whole tournament, at a few megabytes.
         .route("/import", post(import).layer(DefaultBodyLimit::max(32 * 1024 * 1024)))
         .route("/copy", get(copy).post(open_copy).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
@@ -102,6 +123,15 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         Some(dir) => app.fallback_service(tower_http::services::ServeDir::new(dir)),
         None => app,
     }
+}
+
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    open.open(path)?.write_all(text.as_bytes())
 }
 
 /// The token stops other programs; the host check stops web pages that point a name at this computer.
@@ -129,6 +159,8 @@ fn answer(a: Answer) -> Response {
 pub struct Home {
     /// The open tournament's file name, if there is one.
     pub open: Option<String>,
+    /// How many devices are connected to it.
+    pub connected: u32,
     pub tournaments: Vec<Saved>,
 }
 
@@ -155,8 +187,10 @@ async fn home(State(hub): State<Arc<Hub>>) -> Json<Home> {
         })
         .collect();
     tournaments.sort_by_key(|t| std::cmp::Reverse(t.changed));
-    let open = hub.session.lock().await.as_ref().and_then(|s| Some(s.path.file_stem()?.to_string_lossy().into()));
-    Json(Home { open, tournaments })
+    let held = hub.session.lock().await;
+    let open = held.as_ref().and_then(|s| Some(s.path.file_stem()?.to_string_lossy().into()));
+    let connected = held.as_ref().map_or(0, |s| s.connected.load(Ordering::Relaxed));
+    Json(Home { open, connected, tournaments })
 }
 
 #[derive(Deserialize)]
@@ -234,9 +268,12 @@ async fn create(State(hub): State<Arc<Hub>>, Json(Named { name }): Json<Named>) 
 }
 
 async fn close(State(hub): State<Arc<Hub>>) -> Response {
-    if let Some(s) = hub.session.lock().await.take() {
+    let mut held = hub.session.lock().await;
+    if let Some(s) = held.take() {
         s.close().await;
     }
+    hub.leave_card(None);
+    drop(held);
     answer(Ok(()))
 }
 
@@ -269,17 +306,40 @@ async fn undo(State(hub): State<Arc<Hub>>) -> Response {
     answer(hub.ask(|reply| Msg::Undo { reply }).await)
 }
 
-async fn qbj(State(hub): State<Arc<Hub>>) -> Response {
+async fn export(State(hub): State<Arc<Hub>>, extract::Path(kind): extract::Path<crate::core::Export>) -> Response {
     let (reply, file) = oneshot::channel();
     match hub.session.lock().await.as_ref() {
         Some(s) => {
-            let _ = s.core.send(Msg::Qbj { reply });
+            let _ = s.core.send(Msg::Export { kind, reply });
         }
         None => return answer(Err(Refusal::new("No tournament is open."))),
     }
     match file.await {
         Ok(file) => Json(file).into_response(),
         Err(_) => answer(Err(Refusal::new("The tournament closed before this finished."))),
+    }
+}
+
+async fn sheet(State(hub): State<Arc<Hub>>, extract::Path(game): extract::Path<u32>) -> Response {
+    let (reply, found) = oneshot::channel();
+    if let Some(s) = hub.session.lock().await.as_ref() {
+        let _ = s.core.send(Msg::Sheet { game, reply });
+    }
+    match found.await {
+        Ok(Some(sheet)) => Json(sheet).into_response(),
+        _ => answer(Err(Refusal::new("That game is no longer on the schedule."))),
+    }
+}
+
+async fn try_format(State(hub): State<Arc<Hub>>, Json(shape): Json<qb_engine::plan::Shape>) -> Response {
+    let (reply, found) = oneshot::channel();
+    if let Some(s) = hub.session.lock().await.as_ref() {
+        let _ = s.core.send(Msg::TryFormat { shape, reply });
+    }
+    match found.await {
+        Ok(Ok(offer)) => Json(offer).into_response(),
+        Ok(Err(why)) => answer(Err(Refusal::new(why))),
+        Err(_) => answer(Err(Refusal::new("No tournament is open."))),
     }
 }
 
@@ -355,6 +415,16 @@ async fn import(State(hub): State<Arc<Hub>>, Json(file): Json<ImportFile>) -> Re
         Ok(found) if sent => Json(found).into_response(),
         _ => self::answer(Err(Refusal::new("No tournament is open."))),
     }
+}
+
+#[derive(Deserialize)]
+struct Gave {
+    /// Each room, and the `at` of the link that was copied.
+    rooms: Vec<(u32, i64)>,
+}
+
+async fn gave_links(State(hub): State<Arc<Hub>>, Json(Gave { rooms }): Json<Gave>) -> Response {
+    answer(hub.ask(|reply| Msg::GaveLinks { rooms, reply }).await)
 }
 
 async fn send_to(State(hub): State<Arc<Hub>>, Json(asked): Json<SendTo>) -> Response {

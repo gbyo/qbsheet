@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import type { SetupView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
@@ -6,10 +6,12 @@ import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import { count } from '../ui/words';
 import { SchedulePaper } from '../print/SchedulePaper';
+import { AddGame, ChangeGame } from './ChangeGames';
 import { About, Packets } from './Packets';
 
 export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void }) {
   const { go } = useGo();
+  const [open, setOpen] = useState<number | 'new' | null>(null);
   const used = view.rooms.filter((r) => view.schedule.some((s) => s.games.some((g) => g.room === r.id)));
   const byes = view.schedule.some((s) => s.byes.length > 0);
   const lunch = view.schedule.find((s) => s.then)?.round ?? 0;
@@ -25,6 +27,9 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
         aside={`${count(view.schedule.length, 'round')} in ${count(used.length, 'room')}`}
         actions={
           <>
+            <Button onPress={() => setOpen('new')}>
+              <Icon name="add" /> Add a game
+            </Button>
             <Button onPress={() => window.print()}>
               <Icon name="print" /> Print
             </Button>
@@ -36,9 +41,9 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
           </>
         }
       >
-        {view.schedule.some((s) => s.stage !== view.schedule[0].stage)
-          ? 'Made from your format. The later rounds fill in as results arrive.'
-          : 'Made from your format. If the teams or the format change, it is made again.'}
+        {view.schedule.some((s) => s.games.some((g) => !g.teams)) &&
+          'The later rounds fill in as results arrive. '}
+        Select a game to change its teams, round or room.
       </PageHead>
       <div className="settings">
         <label className="setting">
@@ -86,12 +91,27 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
                     {s.packet && <small>{s.packet}</small>}
                   </th>
                   {used.map((r) => {
-                    const g = s.games.find((x) => x.room === r.id);
+                    const games = s.games.filter((x) => x.room === r.id);
                     return (
                       <td key={r.id} data-room={r.name}>
-                        {g?.names.map((n, k) => (
-                          <span key={k}>{n}</span>
-                        ))}
+                        {games.map((g) => {
+                          const inside = (
+                            <>
+                              {g.names.map((n, k) => (
+                                <span key={k}>{n}</span>
+                              ))}
+                              {g.tiebreaker && <small>Tiebreaker</small>}
+                              {g.if_needed && <small>If needed</small>}
+                            </>
+                          );
+                          return g.fixed ? (
+                            <div key={g.id}>{inside}</div>
+                          ) : (
+                            <button key={g.id} type="button" onClick={() => setOpen(g.id)}>
+                              {inside}
+                            </button>
+                          );
+                        })}
                       </td>
                     );
                   })}
@@ -113,6 +133,11 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
           </tbody>
         </table>
       </div>
+      {open === 'new' ? (
+        <AddGame onClose={() => setOpen(null)} />
+      ) : (
+        open !== null && <ChangeGame key={open} id={open} view={view} onClose={() => setOpen(null)} />
+      )}
     </>
   );
 }

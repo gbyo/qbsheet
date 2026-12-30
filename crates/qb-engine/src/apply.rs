@@ -11,6 +11,7 @@ pub fn next_id_after(event: &Event) -> u32 {
         Event::RoomsSet { rooms } => rooms.iter().map(|x| x.id).max(),
         Event::PlanSet { stages, games, .. } => stages.iter().map(|s| s.id).chain(games.iter().map(|g| g.id)).max(),
         // A room may send numbers this file has never made, if the file is an older copy.
+        Event::GameAdded { game } => Some(game.id),
         Event::GameBegun { game, begun } => begun.teams.into_iter().chain([*game]).max(),
         Event::ResultStray { stray } => stray.teams.and_then(|t| t.into_iter().max()),
         Event::NumbersSkipped { to } => return *to,
@@ -50,6 +51,8 @@ pub fn apply(t: &mut Tournament, event: &Event) {
         Event::RoundsSet { count } => t.rounds_wanted = Some(count),
         Event::PlanSet { shape, stages, games } => {
             forget_play(t);
+            // A file's schedule cannot be made again, so losing it is asked about too.
+            t.arranged = shape == crate::plan::Shape::File;
             (t.plan, t.stages, t.games) = (Some(shape), stages, games);
             let last = t.last_round();
             t.breaks.retain(|b| b.after_round < last);
@@ -138,6 +141,10 @@ pub fn apply(t: &mut Tournament, event: &Event) {
                     group.teams = Some(teams);
                 }
             }
+            // Teams traded into games that no longer have those teams. A game between two groups has no seats.
+            for g in t.games.iter_mut().filter(|g| g.stage == stage && g.seats[0] != g.seats[1] && !g.tiebreaker) {
+                g.teams = None;
+            }
         }
         Event::TieBroken { tie } => {
             // A group can have several separate ties, so only a decision about the same teams is replaced.
@@ -152,6 +159,36 @@ pub fn apply(t: &mut Tournament, event: &Event) {
                 }
             }
         }
+        Event::GameAdded { game } => {
+            t.arranged = true;
+            if let Some(s) = t.stages.iter_mut().find(|s| s.id == game.stage) {
+                s.rounds.1 = s.rounds.1.max(game.round);
+            }
+            t.games.push(game);
+        }
+        Event::GameRemoved { game } => {
+            t.arranged = true;
+            t.games.retain(|g| g.id != game);
+            t.again.remove(&game);
+        }
+        Event::RoundChanged { game, round, room } => {
+            t.arranged = true;
+            if let Some(g) = t.games.iter_mut().find(|g| g.id == game) {
+                (g.round, g.room) = (round, Some(room));
+                if let Some(s) = t.stages.iter_mut().find(|s| s.id == g.stage) {
+                    s.rounds.1 = s.rounds.1.max(round);
+                }
+            }
+        }
+        Event::TeamsTraded { games } => {
+            t.arranged = true;
+            for (game, teams) in games {
+                if let Some(g) = t.games.iter_mut().find(|g| g.id == game) {
+                    g.teams = Some(teams);
+                }
+            }
+        }
+        Event::SwapsSet { swaps } => t.swaps = swaps,
     }
     t.deal_cards();
 }
@@ -161,6 +198,8 @@ fn forget_play(t: &mut Tournament) {
     t.results.clear();
     t.held.clear();
     t.ties.clear();
+    t.swaps.clear();
+    t.arranged = false;
     t.again.clear();
     t.placed.clear();
 }

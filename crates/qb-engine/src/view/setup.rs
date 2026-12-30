@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::side_names;
 use crate::model::*;
 use crate::plan::{offers, title, Offer, Shape};
+use crate::swaps::Style;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -18,6 +19,8 @@ pub struct SetupView {
     /// "2 pools of 5, rebracketed playoffs"
     pub chosen_title: Option<String>,
     pub schedule: Vec<ScheduleRound>,
+    /// The director changed the schedule by hand, or it came from a file.
+    pub arranged: bool,
     pub details: Details,
     /// Games exist, so the plan can no longer change.
     pub locked: bool,
@@ -54,8 +57,15 @@ pub struct ScheduleGame {
     pub room: Option<RoomId>,
     pub room_name: String,
     pub names: [String; 2],
+    /// `None` until earlier results decide them.
+    pub teams: Option<[TeamId; 2]>,
     /// "Pool A", when more than one group plays at once.
     pub group: String,
+    pub tiebreaker: bool,
+    /// A second final, played only if the first does not settle it.
+    pub if_needed: bool,
+    /// It has a score, or results decide who plays it, so it stays as it is.
+    pub fixed: bool,
 }
 
 /// A first guess that suits a one-day event: enough rounds for a full round robin, up to ten.
@@ -64,6 +74,13 @@ pub fn suggested_rounds(teams: usize) -> u32 {
         0..=1 => 0,
         n => ((n - 1 + n % 2) as u32).clamp(5, 10),
     }
+}
+
+/// What a format the director is building would be like here, or why it cannot work.
+pub fn try_format(t: &Tournament, shape: &Shape) -> Result<Offer, String> {
+    let teams = t.teams.iter().filter(|x| !x.dropped).count();
+    let rounds = t.rounds_wanted.unwrap_or_else(|| suggested_rounds(teams));
+    crate::plan::check(shape, teams, t.rooms.len() as u32, rounds)
 }
 
 pub fn setup(t: &Tournament) -> SetupView {
@@ -99,6 +116,7 @@ pub fn setup(t: &Tournament) -> SetupView {
         chosen: t.plan.clone(),
         chosen_title,
         schedule: schedule(t),
+        arranged: t.arranged,
         details: t.details.clone(),
         locked: t.has_scores(),
     }
@@ -121,6 +139,12 @@ pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
                         room: g.room,
                         room_name: g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),
                         names: side_names(t, g),
+                        teams: t.sides(g),
+                        tiebreaker: g.tiebreaker,
+                        if_needed: g.if_needed,
+                        fixed: t.stage(g.stage).is_some_and(|s| s.decides(g.group)) && !g.tiebreaker
+                            || t.results.contains_key(&g.id)
+                            || t.held.iter().any(|h| h.game == g.id),
                         group: t
                             .stage(g.stage)
                             .filter(|s| s.groups.len() > 1)
@@ -135,9 +159,23 @@ pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
 /// Teams with nothing to play this round, while their stage is under way and its teams are known.
 pub fn byes(t: &Tournament, round: u32) -> Vec<String> {
     let games: Vec<&Game> = t.games.iter().filter(|g| g.round == round).collect();
-    if games.iter().any(|g| t.sides(g).is_none()) || t.plan.as_ref().is_some_and(Shape::has_final) && round == t.last_round() {
+    if games.iter().any(|g| t.sides(g).is_none()) {
         return vec![];
     }
+    // Most teams are not in the final, and that is not a bye.
+    let here = |id: &TeamId| {
+        t.stages.iter().filter(|s| games.iter().any(|g| g.stage == s.id)).any(|s| {
+            s.groups.iter().enumerate().any(|(n, g)| {
+                // A team that is out of a bracket has no bye either. One that plays on holds a seat in a later game.
+                let plays_on = || {
+                    let seat = g.hands.get((round - s.rounds.0) as usize).and_then(|h| h.iter().position(|x| x == &Some(*id)));
+                    let later = |x: &&Game| x.stage == s.id && x.group == n && x.round > round && !x.if_needed;
+                    seat.is_some_and(|seat| t.games.iter().filter(later).any(|x| x.seats.contains(&seat)))
+                };
+                g.teams.as_ref().is_some_and(|m| m.contains(id)) && (matches!(g.style, Style::RoundRobin | Style::Swiss) || plays_on())
+            })
+        })
+    };
     let busy: Vec<TeamId> = games.iter().filter_map(|g| t.sides(g)).flatten().collect();
-    t.teams.iter().filter(|x| !x.dropped && !busy.contains(&x.id)).map(|x| x.name.clone()).collect()
+    t.teams.iter().filter(|x| !x.dropped && !busy.contains(&x.id) && here(&x.id)).map(|x| x.name.clone()).collect()
 }

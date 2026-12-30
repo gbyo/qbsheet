@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::formats::{self, repeated, Tier};
 use crate::model::*;
 use crate::schedule::{fit, round_robin, Pair};
+use crate::swaps::{self, Style};
 
 /// A plan before any names are attached. Every shape is built from the same stages, groups and slots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,10 +22,20 @@ pub enum Shape {
     /// Teams that met in a pool keep that result and do not play again.
     Pools { pools: u32, per_tier: u32 },
     /// Anything else: a first stage, then any number of regroupings.
-    Stages { first: Tier, cards: u32, then: Vec<Vec<Tier>>, last_game: bool },
+    Stages { first: Tier, cards: u32, then: Vec<Vec<Tier>>, last_game: bool, #[serde(default)] advantage: bool },
+    /// Came with its schedule already made, so it cannot be laid out again.
+    File,
 }
 
 impl Shape {
+    /// Nobody plays more games because they win.
+    fn is_even(&self) -> bool {
+        match self {
+            Shape::Stages { first, then, .. } => !then.iter().flatten().chain([first]).any(|t| t.style.decides()),
+            _ => true,
+        }
+    }
+
     /// Ends with one game for the title, which most teams are not in.
     pub fn has_final(&self) -> bool {
         matches!(self, Shape::RoundRobin { last_game: true, .. } | Shape::Stages { last_game: true, .. })
@@ -35,6 +46,8 @@ impl Shape {
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct Offer {
     pub shape: Shape,
+    /// The same format as separate parts, to start from when building another.
+    pub parts: Shape,
     pub title: String,
     pub detail: String,
     pub rounds: u32,
@@ -87,7 +100,8 @@ pub fn offers(teams: usize, rooms: u32, rounds: u32) -> Vec<Offer> {
         }
     }
     shapes.extend(formats::known(teams));
-    let mut all: Vec<(i64, Offer)> = shapes.into_iter().filter_map(|s| offer(s, teams, rooms, rounds)).collect();
+    shapes.extend(formats::brackets(teams, rounds));
+    let mut all: Vec<(i64, Offer)> = shapes.into_iter().filter_map(|s| offer(s, teams, rooms, rounds, false)).collect();
     all.sort_by_key(|(score, o)| (!o.fits, -*score));
 
     // Two shapes can describe the same day. Keep the better-scoring one.
@@ -100,7 +114,7 @@ pub fn offers(teams: usize, rooms: u32, rounds: u32) -> Vec<Offer> {
     let (mut fitting, mut near) = (0, 0);
     for (_, o) in &mut all {
         let pools = o.stages[0].groups.len();
-        let room = if o.fits { fitting < 4 } else { near < 2 && o.rounds <= rounds + 4 };
+        let room = o.parts.is_even() && if o.fits { fitting < 4 } else { near < 2 && o.rounds <= rounds + 4 };
         if room && (pools == 1 || divided.insert(pools)) {
             if o.fits { fitting += 1 } else { near += 1 }
             o.best = true;
@@ -131,7 +145,43 @@ fn tell_apart(all: &mut Vec<(i64, Offer)>) {
     }
 }
 
-fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Offer)> {
+/// What a format the director is building would be like, or why it cannot work.
+pub fn check(shape: &Shape, teams: usize, rooms: u32, rounds: u32) -> Result<Offer, String> {
+    if let Shape::Stages { first, cards, then, last_game, advantage } = shape {
+        let ids: Vec<TeamId> = (0..teams as u32).collect();
+        let mut id = 0;
+        let mut next = || {
+            id += 1;
+            id - 1
+        };
+        formats::lay_out(first, *cards, then, (*last_game, *advantage), &ids, &vec![String::new(); teams], &mut next)?;
+    }
+    offer(shape.clone(), teams, rooms, rounds, true).map(|x| x.1).ok_or_else(|| "That format does not work with this many teams.".into())
+}
+
+/// The format as pools and brackets that can each be changed.
+fn parts(shape: &Shape, built: &Built) -> Shape {
+    let legs = match shape {
+        Shape::Stages { .. } | Shape::File => return shape.clone(),
+        Shape::RoundRobin { legs, .. } => *legs,
+        _ => 1,
+    };
+    let size = |g: &Group| g.slots.len() as u32;
+    let tier = |groups: Vec<u32>, carry| Tier { groups, legs, carry, style: Style::RoundRobin };
+    let last_game = shape.has_final();
+    let sure = built.stages.len() - last_game as usize;
+    let bracket = |g: &Group| tier(vec![size(g)], !g.fresh);
+    Shape::Stages {
+        first: tier(built.stages[0].groups.iter().map(size).collect(), false),
+        cards: 0,
+        then: built.stages[1..sure].iter().map(|s| s.groups.iter().map(bracket).collect()).collect(),
+        last_game,
+        advantage: false,
+    }
+}
+
+/// `asked` for one the director is building, which is described even when it is lopsided.
+fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32, asked: bool) -> Option<(i64, Offer)> {
     let ids: Vec<TeamId> = (0..teams as u32).collect();
     let schools = vec![String::new(); teams];
     let built = lay_out(&shape, &ids, &schools, 0)?;
@@ -140,6 +190,14 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
 
     // Count games per seat path: prelim games plus the games in whichever bracket a team lands in.
     let per_group = |stage: &Stage, g: usize| -> Vec<u32> {
+        let group = &stage.groups[g];
+        if group.style.decides() {
+            // The group's own rounds. A longer group beside it makes the stage longer, not this one.
+            let own: HashSet<u32> =
+                built.games.iter().filter(|x| x.stage == stage.id && x.group == g).map(|x| x.round).collect();
+            let (least, most) = swaps::games_each(group.style, group.slots.len(), own.len() as u32);
+            return vec![least, most];
+        }
         (0..stage.groups[g].slots.len())
             .map(|seat| {
                 built.games.iter().filter(|x| x.stage == stage.id && x.group == g && x.seats.contains(&seat)).count()
@@ -156,7 +214,8 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
         most += counts.iter().max()?;
     }
     let spread = if matches!(shape, Shape::Stages { .. }) { 5 } else { 2 };
-    if most > least + spread || least == 0 {
+    let uneven = built.stages.iter().flat_map(|s| &s.groups).any(|g| g.style != Style::RoundRobin);
+    if least == 0 || most > least + spread && !asked && !uneven {
         return None;
     }
     let slots_per_round = teams / 2;
@@ -174,6 +233,10 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
     }
     let (title, detail) = describe(&shape, &built.stages, (least, most));
     let mut score = least as i64 * 10 - (most - least) as i64 * 4 - if byes { 3 } else { 0 };
+    // Most quiz bowl tournaments promise everyone the same number of games. These are there for the ones that do not.
+    if uneven {
+        score -= 200;
+    }
     score += match &shape {
         Shape::SomeRounds { .. } => -45,
         Shape::RoundRobin { last_game: true, .. } => 1,
@@ -185,6 +248,7 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
             -(if thin_pools { 25 } else { 0 }) - if thin_top { 15 } else { 0 }
         }
         // Worth suggesting when it makes better use of the day than a simpler format does.
+        Shape::File => 0,
         Shape::Stages { cards, then, .. } => -(9 * then.len() as i64) - if *cards > 0 { 20 } else { 0 },
     };
     Some((
@@ -199,7 +263,7 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
                 .iter()
                 .map(|s| OfferStage {
                     rounds: s.rounds.1 + 1 - s.rounds.0,
-                    groups: s.groups.iter().map(|g| g.slots.len() as u32).collect(),
+                    groups: s.groups.iter().filter(|g| g.style != Style::Done).map(|g| g.slots.len() as u32).collect(),
                 })
                 .collect(),
             games: (least, most),
@@ -207,6 +271,7 @@ fn offer(shape: Shape, teams: usize, rooms: u32, rounds: u32) -> Option<(i64, Of
             fits: problems.is_empty(),
             best: false,
             problem: (!problems.is_empty()).then(|| format!("Needs {}", problems.join(" and "))),
+            parts: parts(&shape, &built),
             shape,
         },
     ))
@@ -228,6 +293,7 @@ fn describe(shape: &Shape, stages: &[Stage], (least, most): (u32, u32)) -> (Stri
         _ => format!("{least} to {most} games"),
     };
     match shape {
+        Shape::File => ("The schedule from your file".into(), String::new()),
         Shape::RoundRobin { legs: 1, last_game: false } => {
             ("Single round robin".into(), format!("Everyone plays everyone once, {games} each. The best record wins."))
         }
@@ -266,8 +332,8 @@ fn describe(shape: &Shape, stages: &[Stage], (least, most): (u32, u32)) -> (Stri
                 format!("Teams are split into {pools} pools, and everyone plays the others in their pool once. {then} Each team plays {games}."),
             )
         }
-        Shape::Stages { first, cards, then, last_game } => {
-            let (title, detail) = formats::describe(first, *cards, then, *last_game);
+        Shape::Stages { first, cards, then, last_game, advantage } => {
+            let (title, detail) = formats::describe(first, *cards, then, (*last_game, *advantage));
             (title, format!("{detail} Each team plays {games}."))
         }
     }
@@ -282,6 +348,7 @@ pub fn lay_out(shape: &Shape, teams: &[TeamId], schools: &[String], first_id: u3
     };
     let everyone = || Group::known("Everyone", teams.to_vec());
     match shape {
+        Shape::File => None,
         Shape::RoundRobin { legs, last_game } => {
             let stage = next();
             let rounds = repeated(teams.len(), *legs);
@@ -323,8 +390,8 @@ pub fn lay_out(shape: &Shape, teams: &[TeamId], schools: &[String], first_id: u3
             })
         }
         Shape::Pools { pools, per_tier } => pools_then_playoffs(*pools as usize, *per_tier as usize, teams, schools, &mut next),
-        Shape::Stages { first, cards, then, last_game } => {
-            formats::lay_out(first, *cards, then, *last_game, teams, schools, &mut next)
+        Shape::Stages { first, cards, then, last_game, advantage } => {
+            formats::lay_out(first, *cards, then, (*last_game, *advantage), teams, schools, &mut next).ok()
         }
     }
 }
@@ -334,7 +401,7 @@ pub(crate) fn place(rounds: &[Vec<Pair>], stage: StageId, group: usize, first: u
         .iter()
         .enumerate()
         .flat_map(|(r, pairs)| pairs.iter().map(move |&(a, b)| (first + r as u32, [a, b])))
-        .map(|(round, seats)| Game { id: next(), stage, group, round, room: None, seats })
+        .map(|(round, seats)| Game { id: next(), stage, group, round, room: None, seats, teams: None, tiebreaker: false, if_needed: false })
         .collect()
 }
 
@@ -395,10 +462,8 @@ fn pools_then_playoffs(
         groups.push(Group {
             name: formats::places(top, tier.len()),
             slots: tier.iter().map(|(pool, place)| Slot::Place { stage: prelims, group: *pool, place: place + 1 }).collect(),
-            teams: None,
             tier: g as u32,
-            fresh: false,
-            hands: vec![],
+            ..Group::default()
         });
         top += tier.len();
     }

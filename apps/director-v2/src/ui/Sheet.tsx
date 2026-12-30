@@ -12,7 +12,7 @@ export function Sheet({
   title: string;
   onClose: () => void;
   /** For a list, where a form would be narrower. */
-  wide?: boolean;
+  wide?: boolean | 'very';
   children: ReactNode;
 }) {
   return (
@@ -22,7 +22,7 @@ export function Sheet({
       onOpenChange={(open) => !open && onClose()}
       className="qbs-modal-overlay"
     >
-      <Modal className={`qbs-modal sheet${wide ? ' wide' : ''}`}>
+      <Modal className={`qbs-modal sheet${wide ? ' wide' : ''}${wide === 'very' ? ' very' : ''}`}>
         <Dialog className="sheet-body">
           <header>
             <Heading slot="title">{title}</Heading>

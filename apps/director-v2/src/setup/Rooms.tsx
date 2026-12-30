@@ -14,6 +14,7 @@ import { PageHead } from '../ui/PageHead';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
 import { count, joinPage } from '../ui/words';
+import { NeedNewLinks, RoomLinks } from './RoomLinks';
 import { ResultsIn } from './ResultsIn';
 import { ScoreSheets } from './ScoreSheets';
 import { BackupConnection, LivePage } from './Services';
@@ -25,7 +26,12 @@ const WAYS: { way: Way; name: string; icon: IconName; about: string }[] = [
     icon: 'device',
     about: 'Score on an iPad, phone or laptop. Results are sent here.',
   },
-  { way: 'paper', name: 'Paper', icon: 'paper', about: 'Print scoresheets, then type in each final score.' },
+  {
+    way: 'paper',
+    name: 'Paper',
+    icon: 'paper',
+    about: 'Print scoresheets, then type in scores and player stats.',
+  },
   { way: 'app', name: 'Another app', icon: 'app', about: 'Any app that exports QBJ.' },
 ];
 
@@ -79,6 +85,7 @@ export function Rooms({
           r.devices.filter((d) => d.waiting).map((d) => ({ ...d, device: d.id, room_name: r.name })),
         )}
       />
+      <NeedNewLinks rooms={view.rooms} />
       <RadioGroup
         className="ways"
         value={view.way}
@@ -209,6 +216,7 @@ function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
             result they copied.
           </li>
         </ol>
+        <RoomLinks room={room} rooms={view.rooms} />
         <h3>No device at all</h3>
         <p>Change this room to Paper above, and print its scoresheets.</p>
       </details>
@@ -221,11 +229,12 @@ function OnPaper({ room }: { room: RoomCard }) {
   return (
     <ol className="how">
       <li>
-        Press <b>Print scoresheets</b> above. {room.name} gets {count(games, 'game')} and one blank sheet.
+        Press <b>Scoresheets</b> above. {room.name} gets {count(games, 'game')} and one blank sheet.
       </li>
       <li>The scorekeeper writes down each tossup and bonus, then brings you the sheet.</li>
       <li>
-        On the <b>Run</b> screen, choose {room.name}’s game and type in the final score.
+        On the <b>Run</b> screen, choose {room.name}’s game and type in the final score. For player stats,
+        press <b>Add players and bonuses</b>.
       </li>
     </ol>
   );

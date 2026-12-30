@@ -23,6 +23,7 @@ const JOINED: Record<LinkStatus, Said> = {
     ask: true,
   },
   offline: { text: 'Not connected', icon: 'wifi-off', more: 'You can keep scoring' },
+  link: { text: 'Opened from a link', icon: 'link' },
   refused: { text: 'This device can no longer use this room. Scan your room’s code again.', action: 'scan' },
   version: {
     text: 'This page and the director’s computer have different versions of QBSheet. Reload the page. If that does not help, tell the director. You can keep scoring.',
@@ -53,6 +54,10 @@ export default function RoomStatus(props: { room: Room; onScan: () => void }) {
   else if (state.status === 'connected' && state.unsent > 0) {
     said = { text: 'Sending scores…', icon: 'upload' };
   }
+  // An old link looks like a new one, so say which this is.
+  const version =
+    state.version === null || state.status === 'connected' ? null : `Link version ${state.version}`;
+  const more = [version, said.more].filter(Boolean).join('. ');
   const tone = failed ? 'refused' : state.status;
   const quiet = !said.ask && !said.action;
 
@@ -62,7 +67,7 @@ export default function RoomStatus(props: { room: Room; onScan: () => void }) {
         <ControlIcon name={said.icon ?? (quiet || said.ask ? 'clock' : 'issue')} />
         <p role="status">
           {said.text}
-          {said.more && <small>{said.more}</small>}
+          {quiet && more && <small>{more}</small>}
         </p>
         {said.action === 'scan' && (
           <button type="button" className="shell-button" onClick={onScan}>

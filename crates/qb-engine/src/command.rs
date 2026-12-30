@@ -2,8 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::day::NewDay;
 use crate::model::*;
 use crate::plan::Shape;
+use crate::sheet::Scoresheet;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -20,6 +22,9 @@ pub enum Command {
         rules: Option<Rules>,
         #[serde(default)]
         details: Option<Details>,
+        /// The file's schedule and results too. Only a tournament with nothing in it can take them.
+        #[serde(default)]
+        day: Option<NewDay>,
         #[serde(default)]
         force: bool,
     },
@@ -29,7 +34,7 @@ pub enum Command {
     /// The whole list in its new seed order.
     OrderTeams { order: Vec<TeamId>, #[serde(default)] force: bool },
     /// Before play this deletes the team. Afterwards it leaves, and its remaining games are off.
-    RemoveTeam { team: TeamId },
+    RemoveTeam { team: TeamId, #[serde(default)] force: bool },
     SetRoomCount { count: u32 },
     RenameRoom { room: RoomId, name: String },
     SetRounds { count: u32 },
@@ -38,7 +43,16 @@ pub enum Command {
     /// `name: None` removes the break.
     SetBreak { after_round: u32, name: Option<String> },
     StartRound { round: u32 },
-    EnterResult { game: GameId, points: [i32; 2], outcome: Outcome, #[serde(default)] force: bool },
+    EnterResult {
+        game: GameId,
+        points: [i32; 2],
+        outcome: Outcome,
+        /// The players and bonuses too, if the director typed them.
+        #[serde(default)]
+        sheet: Option<Scoresheet>,
+        #[serde(default)]
+        force: bool,
+    },
     ClearResult { game: GameId, #[serde(default)] force: bool },
     /// A room opened the scoresheet for a game.
     RecordBegun { game: GameId, teams: [TeamId; 2], rules: Rules },
@@ -80,6 +94,36 @@ pub enum Command {
     BreakTie { stage: StageId, group: usize, order: Vec<TeamId> },
     /// Move a game. If the other room is busy that round, the two games swap.
     MoveGame { game: GameId, room: RoomId },
+    /// `round` can be one past the last. Without a room it gets one that is free.
+    AddGame {
+        round: u32,
+        teams: [TeamId; 2],
+        #[serde(default)]
+        room: Option<RoomId>,
+        #[serde(default)]
+        tiebreaker: bool,
+        #[serde(default)]
+        force: bool,
+    },
+    RemoveGame { game: GameId, #[serde(default)] force: bool },
+    /// Play a game in another round.
+    MoveRound { game: GameId, round: u32, #[serde(default)] force: bool },
+    /// These two trade games in one round. Either can have a bye.
+    TradeTeams { round: u32, teams: [TeamId; 2], #[serde(default)] force: bool },
+    /// Everything about one game at once, so that calling it off changes nothing. `teams` trades them in
+    /// from their own games in that round, and `room` is only for a room the director chose.
+    ChangeGame {
+        game: GameId,
+        #[serde(default)]
+        teams: Option<[TeamId; 2]>,
+        round: u32,
+        #[serde(default)]
+        room: Option<RoomId>,
+        #[serde(default)]
+        force: bool,
+    },
+    /// Every pair that trades final places. The whole list each time.
+    SetSwaps { swaps: Vec<PlaceSwap> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,6 +170,11 @@ pub enum Event {
     BracketsSet { stage: StageId, groups: Vec<Vec<TeamId>> },
     TieBroken { tie: TieDecision },
     GamesMoved { moves: Vec<(GameId, RoomId)> },
+    GameAdded { game: Game },
+    GameRemoved { game: GameId },
+    RoundChanged { game: GameId, round: u32, room: RoomId },
+    TeamsTraded { games: Vec<(GameId, [TeamId; 2])> },
+    SwapsSet { swaps: Vec<PlaceSwap> },
 }
 
 /// A "no" the director can act on.

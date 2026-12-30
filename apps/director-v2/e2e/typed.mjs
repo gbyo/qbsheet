@@ -31,7 +31,8 @@ async function device(name, size = { width: 820, height: 1000 }) {
     delete window.webkitRTCPeerConnection;
     delete window.WebTransport;
   });
-  await page.goto(`http://localhost:${SITE}/join/`);
+  // As printed on the card, with no slash at the end.
+  await page.goto(`http://localhost:${SITE}/join`);
   await page.getByLabel('Code on your desk card').waitFor();
   assert.equal(new URL(page.url()).pathname + new URL(page.url()).hash, '/');
   return page;

@@ -45,17 +45,19 @@ impl Ways {
 /// The room's whole day as far as it is known, so it can keep going if it loses contact.
 pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomState {
     let mut games: Vec<&Game> = t.games.iter().filter(|g| g.room == Some(room)).collect();
-    games.sort_by_key(|g| g.round);
+    games.sort_by_key(|g| (g.round, g.tiebreaker));
     let rules = |r: &Rules| RoomRules {
         tossups: r.tossups,
         tossup: r.tossup,
         power: r.power,
         super_power: r.super_power,
+        more: r.more.clone(),
         neg: r.neg,
         bonuses: r.bonuses,
         bouncebacks: r.bouncebacks,
         bonus_parts: r.bonus_parts,
         bonus_part: r.bonus_part,
+        bonus_total: r.bonus_total,
         overtime: r.overtime,
         overtime_bonuses: r.overtime_bonuses,
         lightning: r.lightning,
@@ -96,7 +98,8 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
                 Some(RoomGame {
                     id: g.id,
                     round: g.round,
-                    packet: t.packet(g.round).map(str::to_string),
+                    packet: t.packet(g.round).filter(|_| !g.tiebreaker).map(str::to_string),
+                    tiebreaker: g.tiebreaker,
                     teams: [team(0)?, team(1)?],
                     state,
                     points: result.map(|r| r.points),
@@ -145,8 +148,21 @@ pub struct RoomCard {
     pub code: Option<String>,
     pub devices: Vec<RoomDevice>,
     pub way: Way,
+    /// Its games in a link, for a room that cannot connect at all.
+    pub copy: Option<RoomCopyLink>,
     /// What to print on its scoresheets, for a room that uses paper.
     pub paper: Option<RoomState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoomCopyLink {
+    pub link: String,
+    pub version: u32,
+    /// When that version was made. Milliseconds since 1970.
+    pub at: i64,
+    /// The version the director last copied. An older one than `version` is out of date.
+    pub given: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

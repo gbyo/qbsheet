@@ -1,0 +1,156 @@
+name: Director V2
+
+# Whole tournaments through the real programs, then the installed app on each system. The Rust tests are
+# in ci.yml. Nothing here is released: run it by hand to get installers to try.
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'apps/director-v2/**'
+      - 'apps/mailbox/**'
+      - 'crates/qb-*/**'
+      - 'crates/Cargo.*'
+      - 'packages/hub-types/**'
+      - 'packages/link-client/**'
+      - 'packages/tournament-formats/**'
+      - 'packages/ui/**'
+      - 'src/**'
+      - '!src/director/**'
+      - 'package-lock.json'
+      - '.github/workflows/director-v2.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: director-v2-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  days:
+    name: Whole days in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crates/target
+          key: ${{ runner.os }}-cargo-hub-${{ hashFiles('crates/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-hub-
+      - run: npm ci
+      # Run on this computer only. Nothing is deployed.
+      - run: npm ci --prefix apps/mailbox
+      - run: npm ci --prefix apps/qblive-backend-cloudflare
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Build everything
+        run: |
+          npx vite build
+          VITE_MAILBOX_URL=ws://localhost:48950 npx vite build --outDir dist-internet
+          npm run build --workspace=@qbsheet/director-v2
+          cargo build --locked -p qb-hub --manifest-path crates/Cargo.toml
+      - name: Play every day
+        run: |
+          failed=''
+          for file in apps/director-v2/e2e/*.mjs; do
+            name=$(basename "$file" .mjs)
+            case $name in support|workers|app) continue ;; esac
+            echo "::group::$name"
+            node "$file" "shots/$name" || failed="$failed $name"
+            echo '::endgroup::'
+          done
+          [ -z "$failed" ] || { echo "::error::Failed:$failed"; exit 1; }
+      - name: Kill the hub while many rooms score
+        run: node crates/qb-hub/browser-tests/crash.mjs
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: director-v2-screenshots
+          path: shots/
+
+  app:
+    name: Installed app, ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Mac, runner: macos-latest, bundles: 'app,dmg' }
+          - { system: Windows, runner: windows-latest, bundles: nsis }
+          - { system: Linux, runner: ubuntu-22.04, bundles: deb }
+    env:
+      # Quick to build when only testing. By hand, the installers are the real thing.
+      MODE: ${{ github.event_name == 'workflow_dispatch' && 'release' || 'debug' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential dbus file \
+            libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev xvfb
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crates/target
+            apps/director-v2/src-tauri/target
+          key: ${{ runner.os }}-cargo-app-${{ hashFiles('crates/Cargo.lock', 'apps/director-v2/src-tauri/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-app-
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Build the installer
+        working-directory: apps/director-v2
+        run: npx tauri build --bundles ${{ matrix.bundles }} ${{ env.MODE == 'debug' && '--debug' || '' }}
+      - name: Build Scorer
+        run: npx vite build
+      - name: Install it and use it
+        run: |
+          bundle="apps/director-v2/src-tauri/target/$MODE/bundle"
+          case "$RUNNER_OS" in
+            macOS)
+              node apps/director-v2/e2e/app.mjs "$bundle/macos/QBSheet Director 2.app/Contents/MacOS/qbsheet-director-app"
+              ;;
+            Windows)
+              MSYS_NO_PATHCONV=1 "$(ls "$bundle"/nsis/*-setup.exe)" /S
+              node apps/director-v2/e2e/app.mjs "$LOCALAPPDATA/QBSheet Director 2/qbsheet-director-app.exe"
+              ;;
+            Linux)
+              sudo apt-get install -y "./$(ls "$bundle"/deb/*.deb)"
+              dbus-run-session -- xvfb-run node apps/director-v2/e2e/app.mjs /usr/bin/qbsheet-director-app
+              ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: director-v2-${{ matrix.system }}
+          path: |
+            apps/director-v2/src-tauri/target/${{ env.MODE }}/bundle/dmg/*.dmg
+            apps/director-v2/src-tauri/target/${{ env.MODE }}/bundle/nsis/*.exe
+            apps/director-v2/src-tauri/target/${{ env.MODE }}/bundle/deb/*.deb

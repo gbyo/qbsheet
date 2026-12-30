@@ -3,9 +3,26 @@ import type { Home as HomeView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
+import { isOld, readAny } from '../setup/readOld';
+import { Icon } from '../ui/Icon';
 import { useFocus } from '../ui/useFocus';
 
 const day = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+
+/** A copy of a tournament is opened as it is. Any other file starts a new one with everything it has. */
+async function openFile(file: File) {
+  const old = isOld(new Uint8Array(await file.slice(0, 2).arrayBuffer()));
+  if (/\.qbst$/i.test(file.name) && !old) return hub.openCopy(file);
+  const found = await readAny(file);
+  await hub.create(found.name || file.name.replace(/\.[^.]*$/, ''));
+  const { teams, rules, details, day } = found;
+  try {
+    await hub.do({ do: 'import-teams', teams, rules, details, day, force: false });
+  } catch (e) {
+    await hub.close();
+    throw e;
+  }
+}
 
 export function Home({ home, onOpen }: { home: HomeView; onOpen: () => void }) {
   const { run } = useGo();
@@ -43,20 +60,21 @@ export function Home({ home, onOpen }: { home: HomeView; onOpen: () => void }) {
         </label>
       </form>
       <p className="muted">
-        Moving from another computer?{' '}
+        <Icon name="open" />{' '}
         <label className="link">
-          Open a saved copy
+          Open a file
           <input
             className="qbs-visually-hidden"
             type="file"
-            accept=".qbst"
+            accept=".qbst,.yft,.qbj,.sqbs,.json,.txt"
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
-              if (file) void run(() => hub.openCopy(file)).then((ok) => ok && onOpen());
+              if (file) void run(() => openFile(file)).then((ok) => ok && onOpen());
             }}
           />
-        </label>
+        </label>{' '}
+        from another computer, or from YellowFruit or another program
       </p>
       {!first && (
         <section>

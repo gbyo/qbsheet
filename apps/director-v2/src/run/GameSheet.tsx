@@ -1,9 +1,13 @@
-import { useState, type FormEvent } from 'react';
-import type { Outcome, RoundView, RunGame } from '@qbsheet/hub-types';
+import { useEffect, useState, type FormEvent } from 'react';
+import type { Outcome, RoundView, RunGame, SheetView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
+import { hub } from '../hub';
+import { Icon } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
+import { BoxScore } from './BoxScore';
+import { readBox, startBox, total, type Box } from './box';
 
 /** Type or fix a result, or move the game to another room. */
 export function GameSheet({
@@ -27,11 +31,37 @@ export function GameSheet({
     !game.forfeit ? 'played' : game.winner === 0 ? 'second-forfeits' : 'first-forfeits',
   );
   const [room, setRoom] = useState(game.room);
+  const [paper, setPaper] = useState<SheetView | null>(null);
+  const [box, setBox] = useState<Box | null>(null);
+  /** What is there now, so that saving it unchanged sends nothing. */
+  const [before, setBefore] = useState<Box | null>(null);
+  useEffect(() => {
+    let over = false;
+    hub.sheet(game.id).then(
+      (view) => {
+        if (over) return;
+        setPaper(view);
+        if (view.filled) {
+          const start = startBox(view);
+          setBox(start);
+          setBefore(start);
+        }
+      },
+      // The score can still be typed.
+      () => {},
+    );
+    return () => {
+      over = true;
+    };
+  }, [game.id]);
   const played = outcome === 'played';
-  const typed = !played || points.some((p) => p.trim() !== '');
+  const typed = !played || box !== null || points.some((p) => p.trim() !== '');
   const moved = room !== game.room;
-  const numbers = points.map(Number) as [number, number];
-  const whole = !played || (points.every((p) => p.trim() !== '') && numbers.every(Number.isInteger));
+  const sums = paper && box && played ? ([total(paper, box, 0), total(paper, box, 1)] as const) : null;
+  /** With the players typed in, the score only has to be typed if it is something else. */
+  const shown = points.map((p, i) => (p.trim() === '' && sums ? String(sums[i]) : p));
+  const numbers = shown.map(Number) as [number, number];
+  const whole = !played || (shown.every((p) => p.trim() !== '') && numbers.every(Number.isInteger));
   // A move can be saved by itself, before there is a score.
   const valid = whole || (moved && !typed);
   const others = round.games.filter((g) => g.id !== game.id && g.room !== null);
@@ -47,13 +77,18 @@ export function GameSheet({
         game: game.id,
         points: played ? numbers : [0, 0],
         outcome,
+        sheet: paper && box && played ? readBox(paper, box) : null,
         force: false,
       }))
     )
       onClose();
   };
   return (
-    <Sheet title={`Round ${round.round}, ${game.room_name}`} onClose={onClose}>
+    <Sheet
+      title={`Round ${round.round}, ${game.room_name}`}
+      wide={box && played ? 'very' : undefined}
+      onClose={onClose}
+    >
       <form className="fields" onSubmit={(e) => void save(e)}>
         <div className="score-entry">
           {game.names.map((n, i) => (
@@ -65,12 +100,28 @@ export function GameSheet({
                 ref={i === 0 ? field : undefined}
                 disabled={!played}
                 value={played ? points[i] : ''}
+                placeholder={sums ? String(sums[i]).replace('-', '−') : undefined}
                 onChange={(e) => setPoints(points.map((p, k) => (k === i ? e.target.value : p)))}
               />
             </label>
           ))}
         </div>
-        <label>
+        {played && paper && box && (
+          <BoxScore
+            view={paper}
+            box={box}
+            points={numbers}
+            edited={box !== before}
+            fresh={!paper.filled}
+            onChange={setBox}
+          />
+        )}
+        {played && paper && !box && (
+          <button type="button" className="link add-box" onClick={() => setBox(startBox(paper))}>
+            <Icon name="edit" /> Add players and bonuses
+          </button>
+        )}
+        <label className="narrow">
           Forfeit
           <select className="input" value={outcome} onChange={(e) => setOutcome(e.target.value as Outcome)}>
             <option value="played">No forfeit</option>
@@ -79,7 +130,7 @@ export function GameSheet({
           </select>
         </label>
         {!settled && others.length + round.free_rooms.length > 0 && (
-          <label>
+          <label className="narrow">
             Room
             <select className="input" value={room ?? ''} onChange={(e) => setRoom(Number(e.target.value))}>
               <option value={game.room ?? ''}>{game.room_name}</option>

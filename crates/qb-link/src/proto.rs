@@ -190,10 +190,18 @@ pub struct RoomRules {
     pub power: Option<i32>,
     pub super_power: Option<i32>,
     pub neg: Option<i32>,
+    /// Any other values a tossup answer can have.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "types", ts(optional, as = "Option<Vec<i32>>"))]
+    pub more: Vec<i32>,
     pub bonuses: bool,
     pub bouncebacks: bool,
     pub bonus_parts: u32,
     pub bonus_part: i32,
+    /// The most a bonus is worth, when its parts are worth different amounts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub bonus_total: Option<i32>,
     pub overtime: u32,
     pub overtime_bonuses: bool,
     pub lightning: bool,
@@ -226,6 +234,10 @@ pub struct RoomGame {
     /// Which questions to read, if the director has said.
     #[serde(default)]
     pub packet: Option<String>,
+    /// Played only to separate two teams that are level, so it has no packet of its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "types", ts(optional, as = "Option<bool>"))]
+    pub tiebreaker: bool,
     pub teams: [RoomTeam; 2],
     pub state: RoomGameState,
     /// The score Director counted.
