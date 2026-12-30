@@ -15,6 +15,9 @@
   --room-border-strong: var(--qbs-border-strong);
   --room-surface: var(--qbs-surface);
   --room-surface-sunken: var(--qbs-surface-sunken);
+  --room-page: var(--qbs-page);
+  --room-block: var(--qbs-block);
+  --room-block-foot: var(--qbs-block-foot);
   --room-accent: var(--qbs-accent);
   --room-accent-hover: var(--qbs-accent-hover);
   --room-on-accent: var(--qbs-text-on-accent);

@@ -47,19 +47,10 @@
   --arcade-promo-accent-hover: #571f87;
   --arcade-promo-on-accent: #ffffff;
   --arcade-promo-dot: rgb(109 40 168 / 22%);
-
-  /* Blocks on a page, between games. The block is always the lighter of the two. */
-  --room-page: var(--room-surface-sunken);
-  --room-block: var(--room-surface);
-  --room-block-foot: var(--room-surface-sunken);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --room-page: var(--room-surface);
-    --room-block: var(--room-surface-sunken);
-    --room-block-foot: var(--room-surface);
-
     --update-wash-strong: #102c4a;
     --update-wash-soft: #152231;
 
@@ -75,10 +66,6 @@
 }
 
 :root[data-theme='dark'] {
-  --room-page: var(--room-surface);
-  --room-block: var(--room-surface-sunken);
-  --room-block-foot: var(--room-surface);
-
   --update-wash-strong: #102c4a;
   --update-wash-soft: #152231;
 
