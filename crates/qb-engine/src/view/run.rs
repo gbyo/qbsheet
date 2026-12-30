@@ -375,10 +375,11 @@ fn one_ask(held: &Held, current: Option<&GameResult>, names: &[String; 2], no: C
             format!("The room corrected its score from {old} to {new}, but the brackets already used it.")
         }
         HoldReason::Protest => format!("The room sent {new} with a protest that is not settled."),
-        HoldReason::Unknown | HoldReason::Altered | HoldReason::OtherApp => {
+        HoldReason::Unknown | HoldReason::Altered | HoldReason::OtherApp | HoldReason::OtherRoom => {
             let mut what = match held.reason {
                 HoldReason::Unknown => format!("An imported result says {new}. Director cannot tell which device made it."),
                 HoldReason::Altered => format!("A file was edited after Scorer saved it. Scorer’s score was {new}."),
+                HoldReason::OtherRoom => format!("A device from another room says {new}."),
                 _ => format!("A file from another app says {new}."),
             };
             if held.protest {

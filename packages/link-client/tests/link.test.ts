@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { createHash } from 'node:crypto';
 import type { FromDirector, FromScorer, Left, Op, RoomCopy, RoomState } from '@qbsheet/hub-types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { entryHash, Outbox, RoomLink, sha256, type Card, type Pipe, type WhileAway } from '../src';
 
 const card: Card = {
@@ -444,7 +444,26 @@ describe('RoomLink', () => {
     });
   });
 
+  it('calls a game delivered only once Director has its final score', async () => {
+    const director = new FakeDirector();
+    const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    await link.join(card);
+    await link.record(7, op(1));
+    await settle(link);
+    expect(link.delivered(7)).toBe(false);
+    await link.record(7, [{ op: 'final', points: [10, 0], tossups: 1, protest: false, qbj: {} }]);
+    await settle(link);
+    expect(link.delivered(7)).toBe(true);
+    await link.record(7, [{ op: 'remove', id: 'e1' }]);
+    await settle(link);
+    expect(link.delivered(7)).toBe(false);
+    link.close();
+  });
+
   it('moves the room to the tab that asks for it', async () => {
+    const page = new EventTarget();
+    vi.stubGlobal('window', page);
+    vi.stubGlobal('document', new EventTarget());
     const director = new FakeDirector();
     const name = fresh();
     const one = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
@@ -453,11 +472,16 @@ describe('RoomLink', () => {
     const two = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
     for (let i = 0; i < 200 && one.getState().status !== 'elsewhere'; i++) await wait(5);
     expect(one.getState().status).toBe('elsewhere');
+    // Showing the old tab again must not take the room back.
+    page.dispatchEvent(new Event('online'));
+    await wait(50);
+    expect([one, two].map((l) => l.getState().status)).toEqual(['elsewhere', 'connected']);
     one.takeOver();
     for (let i = 0; i < 200 && two.getState().status !== 'elsewhere'; i++) await wait(5);
     await settle(one);
     expect([one, two].map((l) => l.getState().status)).toEqual(['connected', 'elsewhere']);
     one.close();
     two.close();
+    vi.unstubAllGlobals();
   });
 });

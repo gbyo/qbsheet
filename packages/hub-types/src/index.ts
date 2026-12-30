@@ -124,7 +124,7 @@ school: string, players: Array<Player>,
 dropped: boolean, tags: Array<Tag>, };
 export type Room = { id: number, name: string, };
 export type Outcome = "played" | "first-forfeits" | "second-forfeits";
-export type HoldReason = "conflict" | "tied" | "late-change" | "protest" | "unknown" | "altered" | "other-app";
+export type HoldReason = "conflict" | "tied" | "late-change" | "protest" | "unknown" | "altered" | "other-app" | "other-room";
 export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, } | { "do": "import-teams", teams: Array<NewTeam>, rules: Rules | null, details: Details | null, 
 /**
  * The file's schedule and results too. Only a tournament with nothing in it can take them.

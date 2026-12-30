@@ -73,6 +73,29 @@ describe('GameWriter', () => {
     expect(replay(log.ops).map((e) => e.id)).toEqual(['e1', 'e2']);
   });
 
+  it('sends the score again when the scoring rules are corrected', async () => {
+    const log = fakeLog();
+    const format = definition.scorekeeperFormat;
+    const writer = new GameWriter(log, 9, format);
+    const buzz = {
+      id: 'b1',
+      questionNumber: 1,
+      type: 'tossup-buzz',
+      team: 'left',
+      playerName: 'Ada',
+      answerTypeIndex: format.answerTypes[0].index,
+    } as ScoreEvent;
+    const points = () => {
+      const last = log.ops.filter((o) => o.op === 'summary').at(-1);
+      return last?.op === 'summary' ? last.points : null;
+    };
+    await writer.events([buzz], setup as never);
+    expect(points()).toEqual([15, 0]);
+    const answerTypes = format.answerTypes.map((a, i) => (i ? a : { ...a, value: 20 }));
+    await writer.use({ ...format, answerTypes });
+    expect(points()).toEqual([20, 0]);
+  });
+
   it('carries on after a reload without repeating anything', async () => {
     const log = fakeLog();
     await new GameWriter(log, 9, definition.scorekeeperFormat).events([note(1), note(2)], setup as never);

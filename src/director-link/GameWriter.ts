@@ -12,6 +12,7 @@ export class GameWriter {
   /** The events the log already describes. Read back once, so a reload never sends anything twice. */
   private written: Promise<{ events: ScoreEvent[]; summary: string }>;
   private protest = false;
+  private latest: { events: ScoreEvent[]; setup: IGameSetup } | null = null;
 
   constructor(
     private log: Log,
@@ -34,8 +35,16 @@ export class GameWriter {
     return next.then(() => undefined);
   }
 
+  /** The scoring rules were corrected, so the same answers may be worth something else. */
+  use(format: IScorekeeperFormat): Promise<void> {
+    if (JSON.stringify(format) === JSON.stringify(this.format)) return Promise.resolve();
+    this.format = format;
+    return this.latest ? this.events(this.latest.events, this.latest.setup) : Promise.resolve();
+  }
+
   /** The scoresheet changed. */
   events(events: ScoreEvent[], setup: IGameSetup): Promise<void> {
+    this.latest = { events, setup };
     const game = deriveGame(this.format, setup, events);
     this.protest = game.protests.some((p) => p.status === 'open');
     const summary: Op = {
@@ -51,13 +60,13 @@ export class GameWriter {
   }
 
   /** The game was submitted. Resolves once this device has saved it for sending. */
-  final(qbj: object, points: [number, number]): Promise<void> {
+  final(qbj: object, points: [number, number], protest = this.protest): Promise<void> {
     const heard = (qbj as { tossups_read?: unknown }).tossups_read;
     const op: Op = {
       op: 'final',
       points,
       tossups: typeof heard === 'number' ? heard : null,
-      protest: this.protest,
+      protest,
       qbj,
     };
     return this.queue((events) => ({ ops: [op], events, summary: 'final' }));

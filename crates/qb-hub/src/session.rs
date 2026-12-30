@@ -30,6 +30,14 @@ impl Ports {
     }
 }
 
+/// Tasks that stop when dropped, so that a start that fails part way lets go of its ports.
+struct Tasks(Vec<JoinHandle<()>>);
+impl Drop for Tasks {
+    fn drop(&mut self) {
+        self.0.iter().for_each(JoinHandle::abort);
+    }
+}
+
 #[derive(Clone)]
 pub struct Options {
     pub ports: Ports,
@@ -45,7 +53,7 @@ pub struct Session {
     pub core: UnboundedSender<Msg>,
     /// How many devices are connected now.
     pub connected: Arc<AtomicU32>,
-    tasks: Vec<JoinHandle<()>>,
+    tasks: Tasks,
     thread: Option<std::thread::JoinHandle<()>>,
     _name: Option<Named>,
 }
@@ -83,11 +91,11 @@ impl Session {
         let (core, inbox) = unbounded_channel();
         let (events, mut arriving) = unbounded_channel();
         let ids = Arc::new(AtomicU64::new(1));
-        let mut tasks = vec![wt::serve(ports.wt, &pinned, ids.clone(), events.clone()).map_err(|_| taken(ports.wt))?];
-        tasks.push(tokio::spawn(rtc::serve(socket, identity.clone(), ids.clone(), events.clone())));
-        tasks.push(lan::serve(options, core.clone()).await.map_err(|_| taken(ports.lan))?);
+        let mut tasks = Tasks(vec![wt::serve(ports.wt, &pinned, ids.clone(), events.clone()).map_err(|_| taken(ports.wt))?]);
+        tasks.0.push(tokio::spawn(rtc::serve(socket, identity.clone(), ids.clone(), events.clone())));
+        tasks.0.push(lan::serve(options, core.clone()).await.map_err(|_| taken(ports.lan))?);
         let to_core = core.clone();
-        tasks.push(tokio::spawn(async move {
+        tasks.0.push(tokio::spawn(async move {
             while let Some(event) = arriving.recv().await {
                 if to_core.send(Msg::Link(event)).is_err() {
                     return;
@@ -95,7 +103,7 @@ impl Session {
             }
         }));
         let to_core = core.clone();
-        tasks.push(tokio::spawn(async move {
+        tasks.0.push(tokio::spawn(async move {
             let mut clock = tokio::time::interval(Duration::from_secs(1));
             loop {
                 clock.tick().await;
@@ -131,7 +139,7 @@ impl Session {
             for (own, slots) in [(false, slots), (true, own_slots)] {
                 let to_core = core.clone();
                 let post = mailbox::Mailbox { token: token.clone(), ids: ids.clone(), events: events.clone(), slots };
-                tasks.push(tokio::spawn(post.serve(move |status| {
+                tasks.0.push(tokio::spawn(post.serve(move |status| {
                     let _ = to_core.send(Msg::Mailbox { own, status });
                 })));
             }
@@ -153,7 +161,7 @@ impl Session {
     /// Finish what is being saved, then let go of the file and the ports.
     pub async fn close(mut self) {
         let _ = self.core.send(Msg::Stop);
-        for t in self.tasks.drain(..) {
+        for t in self.tasks.0.drain(..) {
             t.abort();
             let _ = t.await;
         }

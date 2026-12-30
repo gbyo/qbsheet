@@ -1246,6 +1246,10 @@ export default function App() {
     // The record is replaced after every save. Only a different game needs a different writer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id, directorRoom.link]);
+  const directorFormat = current?.package.scorekeeperFormat;
+  useEffect(() => {
+    if (directorFormat) void director?.use(directorFormat).catch(() => {});
+  }, [director, directorFormat]);
 
   const roomGamesNow = directorRoom.state.room?.games;
   const directorNews = useMemo(

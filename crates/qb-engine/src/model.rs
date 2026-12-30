@@ -306,12 +306,14 @@ pub enum HoldReason {
     Altered,
     /// A file from another scoring app.
     OtherApp,
+    /// A device that was never given this game.
+    OtherRoom,
 }
 
 impl HoldReason {
     /// It came in a file that no device here vouches for.
     pub fn is_imported(self) -> bool {
-        matches!(self, HoldReason::Unknown | HoldReason::Altered | HoldReason::OtherApp)
+        matches!(self, HoldReason::Unknown | HoldReason::Altered | HoldReason::OtherApp | HoldReason::OtherRoom)
     }
 }
 

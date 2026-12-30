@@ -15,7 +15,7 @@ use qb_store::{Entry, Log};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::core::{ops, Core, Taken};
+use crate::core::{By, ops, Core, Taken};
 use crate::now;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -187,11 +187,13 @@ impl Core {
             let was = before.results.get(before.placed.get(&p.log).unwrap_or(&p.game)).map(|r| (r.points, r.source.clone()));
             let mut log = Log { id: p.log.clone(), device, game: p.game };
             let mine = self.store.log(&p.log).ok().flatten().is_none_or(|l| l.device == log.device);
-            let mut taken = if mine { self.take(&log, &p.wire()) } else { Taken::Fork(1) };
+            // A connected room can hand over what another device signed, so the signer is who counts.
+            let by = if self.may_score(&log.device, log.game) { By::File } else { By::Outside };
+            let mut taken = if mine { self.take(&log, &p.wire(), by) } else { Taken::Fork(1) };
             if matches!(taken, Taken::Fork(_)) {
                 // Director has a different version of this log. Keep both, as when a device says so itself.
                 log.id = copy("fork");
-                taken = self.take(&log, &p.wire_as(&log.id));
+                taken = self.take(&log, &p.wire_as(&log.id), by);
             }
             match taken {
                 Taken::Upto { .. } => {}
@@ -312,7 +314,7 @@ impl Core {
         let held = t.held.iter().find(|h| matches!(&h.result.source, Source::Room { log: l } if l == log))?;
         let current = t.results.get(&held.game);
         let ask = view::ask_about(held, current, &self.names(held.game)?)?;
-        let easy = held.reason != HoldReason::Altered && current.is_none_or(|r| r.agrees_with(&held.result) && !r.changes_stats(&held.result));
+        let easy = !matches!(held.reason, HoldReason::Altered | HoldReason::OtherRoom) && current.is_none_or(|r| r.agrees_with(&held.result) && !r.changes_stats(&held.result));
         Some(Imported { game: Some(held.game), ask: Some(ask), easy, ..Imported::new("", Review, "") })
     }
 

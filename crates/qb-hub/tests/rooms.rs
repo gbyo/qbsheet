@@ -1151,3 +1151,106 @@ fn a_score_left_by_a_device_waiting_to_be_let_in_still_asks_the_director() {
     assert_eq!(hub.view("run")["joining"], serde_json::json!([]));
     hub.close();
 }
+
+#[test]
+fn a_device_cannot_score_another_rooms_game_without_the_director() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let hub = day(&path);
+    let (mut one, _) = enter(&hub, 1, 0);
+    let (mut two, other) = enter(&hub, 2, 1);
+    let game = other.games[0].id;
+    let team = other.games[0].teams[0].id;
+    let mut bodies = vec![begin(&other), body(Op::Roster { team, players: vec!["Mallory".into()] })];
+    bodies.extend(finished([400, 0]));
+    push(&mut one, "log-one-1", game, &bodies);
+    let games = |hub: &Hub| hub.view("run")["round"]["games"].as_array().unwrap().clone();
+    let asked = games(&hub).into_iter().find(|g| g["id"] == game).unwrap();
+    assert!(asked["ask"]["question"].as_str().unwrap().contains("another room"), "{asked}");
+    assert_eq!(hub.view("run")["day"][0]["finals"], 0);
+    assert!(!hub.view("setup").to_string().contains("Mallory"));
+
+    // It can neither read the other room's scoresheet nor stop that room from finishing.
+    push(&mut two, "log-two-2", game, &[begin(&other)]);
+    one.say(&FromScorer::Copy { game });
+    let copy = one.hear_until(|m| matches!(m, FromDirector::Copy { .. }));
+    assert_eq!(copy, FromDirector::Copy { game, entries: vec![] });
+    let mut real = vec![begin(&other)];
+    real.extend(finished([200, 90]));
+    push(&mut two, "log-two-2", game, &real);
+    let asked = games(&hub).into_iter().find(|g| g["id"] == game).unwrap();
+    assert!(asked["ask"]["question"].as_str().unwrap().contains("another room"), "{asked}");
+    hub.answer(game, "Keep 200–90");
+    hub.close();
+}
+
+#[test]
+fn a_game_that_moved_while_its_device_was_away_still_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let hub = day(&path);
+    let (_, mine) = enter(&hub, 1, 0);
+    let game = mine.games[0].id;
+    let elsewhere = hub.secret(1).0;
+    hub.go(Command::MoveGame { game, room: elsewhere });
+    hub.close();
+
+    let hub = Hub::open(&path);
+    let (mut phone, _) = enter(&hub, 1, 0);
+    let mut bodies = vec![begin(&mine)];
+    bodies.extend(finished([250, 120]));
+    push(&mut phone, "log-one-1", game, &bodies);
+    assert_eq!(hub.view("run")["day"][0]["finals"], 1);
+    hub.close();
+}
+
+#[test]
+fn a_forfeit_on_the_scoresheet_beats_the_score() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (mut phone, room) = enter(&hub, 1, 0);
+    let game = room.games[0].id;
+    let qbj = serde_json::json!({ "match_teams": [{ "forfeit_loss": true }, {}] });
+    let last = Op::Final { points: [210, 40], tossups: Some(8), protest: false, qbj };
+    push(&mut phone, "log-one-1", game, &[begin(&room), body(last)]);
+    let run = hub.view("run");
+    let played = run["round"]["games"].as_array().unwrap().iter().find(|g| g["id"] == game).unwrap();
+    assert_eq!((&played["forfeit"], &played["winner"]), (&true.into(), &1.into()), "{played}");
+    assert_eq!(run["day"][0]["finals"], 1);
+    hub.close();
+}
+
+#[tokio::test]
+async fn a_start_that_fails_lets_go_of_its_ports() {
+    use qb_hub::session::{Options, Ports, Session};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    // A free port, held so that the start fails after other ports are open.
+    let blocker = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+    let ports = Ports::from(blocker.local_addr().unwrap().port());
+    let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: None, mailbox_url: None };
+    assert!(Session::open(&path, &options).await.is_err());
+    drop(blocker);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let session = Session::open(&path, &options).await.map_err(|e| e.to_string()).expect("the other ports are free");
+    session.close().await;
+}
+
+#[test]
+fn handing_over_does_not_let_a_device_score_another_rooms_game() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (_, other) = enter(&hub, 1, 0);
+    let mut phone = Phone::new(&hub, 2);
+    phone.hello(hub.secret(1), None, vec![]);
+    let Some(FromDirector::Welcome { key, .. }) = phone.hear() else { panic!() };
+    let file = game_file("device-2", Some(&key), "log-two-2", &other.games[0], &finished([400, 0]));
+    let text = as_text(&Packed { file: None, ..Packed::read(&file["_qbsheet"]).unwrap() }.sealed(Some(&key)));
+    phone.say(&FromScorer::Hand { text });
+    phone.hear_until(|m| matches!(m, FromDirector::Handed { .. }));
+    assert_eq!(hub.view("run")["day"][0]["finals"], 0);
+    let games = hub.view("run")["round"]["games"].clone();
+    let asked = games.as_array().unwrap().iter().find(|g| g["id"] == other.games[0].id).unwrap().clone();
+    assert!(asked["ask"]["question"].as_str().unwrap().contains("another room"), "{asked}");
+    hub.close();
+}
