@@ -21,9 +21,15 @@ const room: RoomState = {
     tossups: 20,
     tossup: 10,
     power: 15,
+    super_power: null,
     neg: -5,
     bonuses: true,
     bouncebacks: false,
+    bonus_parts: 3,
+    bonus_part: 10,
+    overtime: 1,
+    overtime_bonuses: false,
+    lightning: false,
     players: 4,
     timed: false,
   },
@@ -174,6 +180,26 @@ describe('RoomLink', () => {
     await link.record(7, op(2));
     await settle(link);
     expect([...director.logs.values()].map((l) => l.length)).toEqual([1, 1]);
+    link.close();
+  });
+
+  it('sends everything again when Director comes back from an older copy of its file', async () => {
+    const director = new FakeDirector();
+    const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    await link.join(card);
+    await link.record(7, op(1));
+    await settle(link);
+    const copy = new Map([...director.logs].map(([id, log]) => [id, [...log]]));
+    await link.record(7, op(2));
+    await link.record(8, op(20));
+    await settle(link);
+    director.logs = copy;
+    director.pipes.at(-1)?.onClose();
+    await link.join(card);
+    const lengths = () => [...director.logs.values()].map((l) => l.length);
+    for (let i = 0; i < 400 && lengths().length < 2; i++) await wait(5);
+    await settle(link);
+    expect(lengths()).toEqual([2, 1]);
     link.close();
   });
 

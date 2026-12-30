@@ -16,9 +16,10 @@ export const say = (text) => console.log(`${((Date.now() - t0) / 1000).toFixed(1
 export const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 let hub;
-export const startHub = (file) =>
+/** `at` stands in for another computer: a folder with none of this one's tournaments. */
+export const startHub = (file, at = dir) =>
   new Promise((ok, no) => {
-    const args = ['--dir', dir, '--token', 'test', '--port', PORT, '--link-port', PORT + 1];
+    const args = ['--dir', at, '--token', 'test', '--port', PORT, '--link-port', PORT + 1];
     args.push('--ui', path.join(root, 'apps/director-v2/dist'), '--scorer', path.join(root, 'dist'));
     args.push('--scorer-url', `http://localhost:${PORT + 1}/scorer/`, ...(file ? ['--file', file] : []));
     hub = spawn(path.join(root, 'crates/target/debug/qbsheet-hub'), args, {

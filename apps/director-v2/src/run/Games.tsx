@@ -9,6 +9,7 @@ const ICONS: Record<RunGame['state'], IconName> = {
   playing: 'playing',
   'no-contact': 'quiet',
   'needs-you': 'alert',
+  again: 'waiting',
   final: 'check',
   off: 'off',
 };
@@ -16,13 +17,11 @@ const ICONS: Record<RunGame['state'], IconName> = {
 /** One line per room, always in room order so each stays where you last saw it. */
 export function Games({
   games,
-  tossups,
   byes,
   started,
   onOpen,
 }: {
   games: RunGame[];
-  tossups: number | null;
   byes: string[];
   started: boolean;
   onOpen: (id: number) => void;
@@ -54,7 +53,7 @@ export function Games({
             <span className="game-state">
               <Icon name={ICONS[g.state]} />
               <span>
-                {status(g, tossups)}
+                {status(g)}
                 <small>{detail(g, now, started)}</small>
               </span>
             </span>
@@ -78,7 +77,7 @@ export function Games({
   );
 }
 
-function status(g: RunGame, tossups: number | null) {
+function status(g: RunGame) {
   switch (g.state) {
     case 'undecided':
       return 'Teams not decided';
@@ -86,12 +85,14 @@ function status(g: RunGame, tossups: number | null) {
       return g.device ? 'Ready' : 'No device';
     case 'playing':
       if (!g.question) return 'Playing';
-      if (tossups === null) return `${count(g.question, 'tossup')} played`;
-      return g.question > tossups ? 'Overtime' : `${g.question} of ${tossups} tossups`;
+      if (g.tossups === null) return `${count(g.question, 'tossup')} played`;
+      return g.question > g.tossups ? 'Overtime' : `${g.question} of ${g.tossups} tossups`;
     case 'no-contact':
       return 'Lost connection';
     case 'needs-you':
       return 'Needs you';
+    case 'again':
+      return 'Needs a new score';
     case 'final':
       return g.forfeit ? 'Forfeit' : 'Final';
     case 'off':

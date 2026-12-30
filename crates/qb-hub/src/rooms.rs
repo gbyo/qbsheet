@@ -1,7 +1,7 @@
 //! What each room is told, and what the Rooms screen shows.
 
 use qb_engine::view::Live;
-use qb_engine::{Game, RoomId, Tournament};
+use qb_engine::{Game, RoomId, Rules, Tournament};
 use qb_link::proto::{RoomGame, RoomGameState, RoomRules, RoomState, RoomTeam};
 use serde::{Deserialize, Serialize};
 
@@ -9,26 +9,26 @@ use serde::{Deserialize, Serialize};
 pub fn state(t: &Tournament, live: &Live, room: RoomId) -> RoomState {
     let mut games: Vec<&Game> = t.games.iter().filter(|g| g.room == Some(room)).collect();
     games.sort_by_key(|g| g.round);
-    let r = &t.rules;
+    let rules = |r: &Rules| RoomRules {
+        tossups: r.tossups,
+        tossup: r.tossup,
+        power: r.power,
+        super_power: r.super_power,
+        neg: r.neg,
+        bonuses: r.bonuses,
+        bouncebacks: r.bouncebacks,
+        bonus_parts: r.bonus_parts,
+        bonus_part: r.bonus_part,
+        overtime: r.overtime,
+        overtime_bonuses: r.overtime_bonuses,
+        lightning: r.lightning,
+        players: r.players,
+        timed: r.timed,
+    };
     RoomState {
         tournament: t.name.clone(),
         room: t.room(room).map_or(String::new(), |r| r.name.clone()),
-        rules: RoomRules {
-            tossups: r.tossups,
-            tossup: r.tossup,
-            power: r.power,
-            super_power: r.super_power,
-            neg: r.neg,
-            bonuses: r.bonuses,
-            bouncebacks: r.bouncebacks,
-            bonus_parts: r.bonus_parts,
-            bonus_part: r.bonus_part,
-            overtime: r.overtime,
-            overtime_bonuses: r.overtime_bonuses,
-            lightning: r.lightning,
-            players: r.players,
-            timed: r.timed,
-        },
+        rules: rules(&t.rules),
         games: games
             .into_iter()
             .filter_map(|g| {
@@ -44,6 +44,8 @@ pub fn state(t: &Tournament, live: &Live, room: RoomId) -> RoomState {
                     RoomGameState::Accepted
                 } else if t.is_off(g) {
                     RoomGameState::Off
+                } else if t.again.contains(&g.id) {
+                    RoomGameState::Again
                 } else if t.started.contains(&g.round) || live.games.contains_key(&g.id) {
                     RoomGameState::Ready
                 } else {
@@ -57,6 +59,7 @@ pub fn state(t: &Tournament, live: &Live, room: RoomId) -> RoomState {
                     state,
                     points: result.map(|r| r.points),
                     begun: live.games.get(&g.id).is_some_and(|l| l.question > 0),
+                    rules: t.begun.get(&g.id).filter(|b| b.rules != t.rules).map(|b| rules(&b.rules)),
                 })
             })
             .collect(),

@@ -42,6 +42,22 @@ export function Home({ home, onOpen }: { home: HomeView; onOpen: () => void }) {
           </span>
         </label>
       </form>
+      <p className="muted">
+        Moving from another computer?{' '}
+        <label className="link">
+          Open a saved copy
+          <input
+            className="qbs-visually-hidden"
+            type="file"
+            accept=".qbst"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void run(() => hub.openCopy(file)).then((ok) => ok && onOpen());
+            }}
+          />
+        </label>
+      </p>
       {!first && (
         <section>
           <h2>Open a tournament</h2>

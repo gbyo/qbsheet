@@ -72,7 +72,7 @@ pub fn setup(t: &Tournament) -> SetupView {
     let mut schools: Vec<&str> = t.teams.iter().map(|x| x.school.as_str()).collect();
     schools.sort_unstable();
     schools.dedup();
-    let offers = if t.results.is_empty() { offers(active, t.rooms.len() as u32, rounds) } else { vec![] };
+    let offers = if !t.has_scores() { offers(active, t.rooms.len() as u32, rounds) } else { vec![] };
     let chosen_title = t.plan.as_ref().filter(|_| !t.stages.is_empty()).map(|p| {
         // The list may have added words to tell it from another.
         offers.iter().find(|o| o.shape == *p).map_or_else(|| title(p, &t.stages), |o| o.title.clone())
@@ -100,7 +100,7 @@ pub fn setup(t: &Tournament) -> SetupView {
         chosen_title,
         schedule: schedule(t),
         details: t.details.clone(),
-        locked: !t.results.is_empty(),
+        locked: t.has_scores(),
     }
 }
 

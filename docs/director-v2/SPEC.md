@@ -103,7 +103,8 @@ A tournament is one SQLite file, `Name.qbst`.
 - `link_entries(log_id, seq, hash, body)`, unique on `(log_id, seq)`, holds what rooms sent.
 - `snapshots` only make opening faster. They can be deleted at any time and rebuilt.
 - `synchronous=FULL`. Nothing is acknowledged to a room before it is on disk.
-- A backup copy is written after every round, and to a USB stick or synced folder if one was chosen.
+- A backup copy is written as each round finishes, and `Latest.qbst` at most a minute after any change. Both
+  are on the same computer, so Run also offers **Save a copy** for a USB stick, and the first screen opens one.
 
 V1 rewrites the whole tournament twice on every save. V2 appends one row.
 
@@ -119,7 +120,12 @@ These three functions are the whole public surface. The same events always produ
 which is what makes every bug report replayable.
 
 **Undo** adds a compensating event. It never removes one. Undoing something later work depends on is
-refused with the name of what depends on it.
+refused with the name of what depends on it. Numbers of teams, rooms and games are never used again, even
+after an undo, because a room may still be scoring a game that was undone. A saved copy can be older than
+what rooms are scoring, so opening one skips ahead, and any number a room mentions is taken.
+
+**Once a game has started**, a change that would make a new schedule asks first. A new room or more time does
+not touch the schedule. Each game keeps the rules it began with. After the first score, the format is fixed.
 
 **Overrides** (a moved team, a hand-set placement, a corrected score) are events with a reason and an
 author. The calculated value stays visible beside them.
@@ -279,16 +285,24 @@ Director has told it about. As a last resort, scan the code again: the game in p
 
 ```
 entry  = { logId, seq, prev, at, op }          hash = SHA-256(prev + entry)
-op     = add(event, after) | replace(event) | remove(eventId) | roster(team, players) | summary | final(qbj)
+op     = begin(teams, rules, at) | add(event, after) | replace(event) | remove(eventId) | roster(team, players) | summary | final(qbj)
 ```
 
 - One log per game per device. `seq` starts at 1 and has no gaps.
 - `remove` and `replace` exist because Scorer's undo and corrections change its event list. The log
   records the change; it never rewrites an earlier entry.
+- `begin` is first in every log. It says who is playing and by which rules, so a result can never be
+  counted for other teams. `at` is when that attempt at the game began. Of several logs for a game, the
+  latest to begin is the one on screen and the one carried on, whatever order they arrive in. A device
+  carrying on puts its `at` after the one it follows.
 - `summary` carries the current score and question for the Run screen.
-- A corrected final is another `final`. V1 has no way to send one.
+- A corrected final is another `final`. V1 has no way to send one. It replaces that log's earlier score if
+  one is still waiting for the director, and it stays with the game that score went to, also after the
+  director edits it.
 - **A device dies in the middle of a game.** The room's state says which games have `begun`. A second
-  device that is let in offers to carry on with everything the first one sent, or to start again.
+  device that is let in offers to carry on with everything in the latest log, or to start again.
+- `hello` lists every log the device holds, not only unsent ones. If Director has less than it once
+  confirmed, because it opened an older copy, the rest is sent again.
 
 | Message                                               | From     | Meaning                                                                        |
 | ----------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
@@ -356,9 +370,11 @@ Scorer never says "sent" or "still trying". Those are what let V1 mislead people
 | iPad dies for good                         | Director has everything up to the last `ack`. Another device takes over from there.                                                  |
 | Browser data cleared before sending        | Unsent entries are lost. This is why Scorer sends after every action and not only at the end.                                        |
 | Director crashes or loses power            | Rooms keep scoring. On restart it reads the file and rooms resume where it left off.                                                 |
-| Director laptop is destroyed               | Open the last backup elsewhere. Rooms are re-paired with new cards, then resend the logs they still hold.                            |
-| Two devices score the same game            | Two logs. Director asks which one counts.                                                                                            |
-| Result arrives for a game that was moved   | Kept, and shown as "Needs you".                                                                                                      |
+| Director laptop is destroyed               | Open the last saved copy elsewhere. Rooms scan their code again, then resend the logs they still hold.                               |
+| Two devices score the same game            | Two logs. Director shows every different score and asks which one counts.                                                            |
+| Result arrives for a game that was moved   | Counted. It is the same game in another room.                                                                                        |
+| Result arrives for a replaced schedule     | Kept, and shown as "Needs you": use it for the same matchup, or leave it out.                                                        |
+| Director turns a score down                | The room is told the director needs a new score.                                                                                     |
 | Whole network fails                        | QR hand-in.                                                                                                                          |
 
 ### 6.10 Security
@@ -457,6 +473,7 @@ managed Chromebook.
   at random. Afterwards every scored event must be on Director exactly once.
 - **Whole days:** `apps/director-v2/e2e/day.mjs` plays a ten-team tournament through the real programs, and
   `trouble.mjs` breaks a room mid-game: a dead device, two tabs, a removed device, a moved game.
+  `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
 - **Real browsers:** Chrome, WebKit and Firefox on every pull request; real devices before each release.
 - **Load:** 60 rooms for eight hours with the window minimised.
 - **Installed app:** tests run against the packaged program, not only a dev server. V1's allow list is

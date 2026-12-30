@@ -26,27 +26,32 @@ export class Refused extends Error {
   }
 }
 
-async function request(route: string, body?: unknown): Promise<unknown> {
+async function ask(route: string, body?: unknown): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`api${route}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
     throw new Refused({ message: 'Director stopped responding. Nothing was changed.', can_force: false });
   }
-  if (response.ok) return response.json();
+  if (response.ok) return response;
   const no = (await response.json().catch(() => null)) as Refusal | null;
   throw new Refused(no ?? { message: 'Director could not do that.', can_force: false });
 }
+
+const request = async (route: string, body?: unknown): Promise<unknown> => (await ask(route, body)).json();
 
 export const hub = {
   home: () => request('/home') as Promise<Home>,
   open: (name: string) => request('/open', { name }),
   create: (name: string) => request('/create', { name }),
   close: () => request('/close', {}),
+  /** The open tournament as one file. */
+  copy: async () => (await ask('/copy')).blob(),
+  openCopy: (file: File) => request(`/copy?name=${encodeURIComponent(file.name)}`, file),
   undo: () => request('/undo', {}),
   /** The whole tournament as a QBJ document. */
   qbj: () => request('/qbj'),
@@ -59,13 +64,20 @@ export interface Shown<V> {
   view: V | null;
   /** What Undo would take back. */
   undo: string | null;
+  /** When this computer last backed the tournament up. Milliseconds since 1970. */
+  copied: number | null;
   /** The hub has stopped answering, so what is shown may be old. */
   stale: boolean;
 }
 
 /** One screen, kept up to date. */
 export function useView<S extends keyof Views>(screen: S, round: number | null = null): Shown<Views[S]> {
-  const [shown, setShown] = useState<Shown<Views[S]>>({ view: null, undo: null, stale: false });
+  const [shown, setShown] = useState<Shown<Views[S]>>({
+    view: null,
+    undo: null,
+    copied: null,
+    stale: false,
+  });
   const socket = useRef<WebSocket | null>(null);
   const watch = useRef('');
 
@@ -85,8 +97,8 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
       socket.current = ws;
       ws.onopen = () => ws.send(watch.current);
       ws.onmessage = (e: MessageEvent<string>) => {
-        const frame = JSON.parse(e.data) as { view: Views[S]; undo: string | null };
-        if (!over) setShown({ view: frame.view, undo: frame.undo, stale: false });
+        const frame = JSON.parse(e.data) as Omit<Shown<Views[S]>, 'stale'>;
+        if (!over) setShown({ view: frame.view, undo: frame.undo, copied: frame.copied, stale: false });
       };
       ws.onclose = () => {
         if (over) return;

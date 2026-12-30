@@ -41,14 +41,51 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   const [picked, setPicked] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const { now, later, done, moved, mine } = roomGames(
+  const { now, later, again, done, moved, mine } = roomGames(
     state.room?.games ?? [],
     records,
     link?.tournamentId ?? null,
     picked,
   );
   const unfinished = [...mine.values()].filter(isActive).length;
-  const none = !now && !later.length && !done.length;
+  const none = !now && !later.length && !again.length && !done.length;
+
+  const finished = (g: RoomGame) => {
+    const record = mine.get(g.id);
+    const score = record?.finalScore;
+    const points = score ? [score.left, score.right] : g.points;
+    return (
+      <li key={g.id}>
+        <span>Round {g.round}</span>
+        <span>
+          {points ? `${g.teams[0].name} ${points[0]}, ${g.teams[1].name} ${points[1]}` : matchup(g)}
+          <small>{delivery(g, record, link?.delivered(g.id) ?? false, state.status)}</small>
+        </span>
+        {record && (
+          <span className="director-room-actions">
+            <button
+              type="button"
+              className="shell-button shell-button-quiet"
+              aria-label={`${isActive(record) ? 'Open' : 'Fix'} round ${g.round}`}
+              onClick={() => void (isActive(record) ? onOpen(record) : onFix(record))}
+            >
+              {isActive(record) ? 'Open' : 'Fix'}
+            </button>
+            {record.finalQbj && (
+              <button
+                type="button"
+                className="shell-button shell-button-quiet"
+                aria-label={`Save a copy of round ${g.round}`}
+                onClick={() => onDownload(record)}
+              >
+                Save a copy
+              </button>
+            )}
+          </span>
+        )}
+      </li>
+    );
+  };
 
   return (
     <main className="shell director-room">
@@ -66,6 +103,12 @@ export default function DirectorRoom(props: DirectorRoomProps) {
         </p>
       )}
 
+      {again.length > 0 && (
+        <section>
+          <h2>Needs a new score</h2>
+          <ul className="director-room-games">{again.map(finished)}</ul>
+        </section>
+      )}
       {now && (
         <NextGame
           key={now.id}
@@ -92,7 +135,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
                   {record.package.left.name} and {record.package.right.name}
                   <small>
                     {isActive(record)
-                      ? 'The director moved this game. What you scored is still saved here.'
+                      ? 'The director moved this game or changed the schedule. What you scored is still saved here.'
                       : (link?.delivered(directorGameOf(record.package)?.game ?? 0) ?? false)
                         ? 'You scored this. Director has the result.'
                         : unsentWords(state.status)}
@@ -145,44 +188,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
       {done.length > 0 && (
         <section>
           <h2>Finished</h2>
-          <ul className="director-room-games">
-            {done.map((g) => {
-              const record = mine.get(g.id);
-              const score = record?.finalScore;
-              const points = score ? [score.left, score.right] : g.points;
-              return (
-                <li key={g.id}>
-                  <span>Round {g.round}</span>
-                  <span>
-                    {points ? `${g.teams[0].name} ${points[0]}, ${g.teams[1].name} ${points[1]}` : matchup(g)}
-                    <small>{delivery(g, record, link?.delivered(g.id) ?? false, state.status)}</small>
-                  </span>
-                  {record && (
-                    <span className="director-room-actions">
-                      <button
-                        type="button"
-                        className="shell-button shell-button-quiet"
-                        aria-label={`${isActive(record) ? 'Open' : 'Fix'} round ${g.round}`}
-                        onClick={() => void (isActive(record) ? onOpen(record) : onFix(record))}
-                      >
-                        {isActive(record) ? 'Open' : 'Fix'}
-                      </button>
-                      {record.finalQbj && (
-                        <button
-                          type="button"
-                          className="shell-button shell-button-quiet"
-                          aria-label={`Save a copy of round ${g.round}`}
-                          onClick={() => onDownload(record)}
-                        >
-                          Save a copy
-                        </button>
-                      )}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <ul className="director-room-games">{done.map(finished)}</ul>
         </section>
       )}
       <footer>
@@ -247,6 +253,7 @@ function delivery(
     return 'You changed this game but did not submit it. Press Fix, then submit it again.';
   }
   if (record && !delivered) return unsentWords(status);
+  if (g.state === 'again') return 'The director needs a new score. Press Fix, then submit it again.';
   if (g.state === 'checking') return 'The director is checking this result';
   return 'Director has this result';
 }

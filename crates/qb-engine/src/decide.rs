@@ -7,6 +7,7 @@ use crate::command::{Command, Event, NewTeam, Refusal};
 use crate::model::*;
 use crate::names::{parse_teams, school_of};
 use crate::plan::{give_rooms, lay_out, offers, Shape};
+use crate::view::suggested_rounds;
 
 type Decision = Result<Vec<Event>, Refusal>;
 
@@ -19,9 +20,11 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             }
             ok(Event::Renamed { name: name.into() })
         }
-        Command::AddTeams { text } => add_teams(t, text),
+        Command::AddTeams { text, force } => add_teams(t, text, *force),
         Command::SetTeam { team, name, players, tags } => set_team(t, *team, name, players, tags),
-        Command::ImportTeams { teams, rules, details } => import_teams(t, teams, rules.as_ref(), details.as_ref()),
+        Command::ImportTeams { teams, rules, details, force } => {
+            import_teams(t, teams, rules.as_ref(), details.as_ref(), *force)
+        }
         Command::SetDetails { details } => ok(Event::DetailsSet { details: details.clone() }),
         Command::SetPackets { names } => {
             let mut names: Vec<String> = names.iter().map(|n| n.trim().chars().take(60).collect()).collect();
@@ -35,11 +38,12 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             }
             ok(Event::PacketsSet { names })
         }
-        Command::OrderTeams { order } => {
+        Command::OrderTeams { order, force } => {
             let same: HashSet<_> = order.iter().collect();
             if order.len() != t.teams.len() || !t.teams.iter().all(|x| same.contains(&x.id)) {
                 return no("The team list changed. Try again.");
             }
+            new_schedule(t, *force)?;
             replan(t, Event::TeamsOrdered { order: order.clone() })
         }
         Command::RemoveTeam { team } => remove_team(t, *team),
@@ -76,9 +80,9 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             if !sensible {
                 return no("Those rules do not add up. A power is worth more than a tossup, and a neg takes points away.");
             }
-            if !t.results.is_empty() && !force && t.rules != *rules {
+            if t.in_play() && !force && t.rules != *rules {
                 return Err(Refusal::ask_first(
-                    "Games have been played with the old scoring. They keep their scores, and only new games use the change.",
+                    "Games have started. They keep the old scoring. Only games that start after this use the change.",
                 ));
             }
             ok(Event::RulesSet { rules: rules.clone() })
@@ -96,10 +100,11 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             }
             ok(Event::TeamChanged { team: x.id, name: x.name.clone(), school: x.school.clone(), players: all, tags: x.tags.clone() })
         }
-        Command::ChoosePlan { shape } => {
-            if !t.results.is_empty() {
+        Command::ChoosePlan { shape, force } => {
+            if t.has_scores() {
                 return no("Games have already been played. Changing the plan would throw their results away.");
             }
+            new_schedule(t, *force)?;
             Ok(vec![plan_event(t, shape)?])
         }
         Command::SetBreak { after_round, name } => {
@@ -118,7 +123,11 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             }
             ok(Event::ResultCleared { game: *game })
         }
-        Command::RecordFinal { game, log, points, tossups, protest, qbj } => {
+        Command::RecordBegun { game, teams, rules } => {
+            let begun = Begun { teams: *teams, rules: rules.clone() };
+            Ok(if t.begun.get(game) == Some(&begun) { vec![] } else { vec![Event::GameBegun { game: *game, begun }] })
+        }
+        Command::RecordFinal { game, log, teams, points, tossups, protest, qbj } => {
             let result = GameResult {
                 points: *points,
                 outcome: Outcome::Played,
@@ -126,18 +135,34 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
                 tossups: *tossups,
                 qbj: qbj.clone(),
             };
-            record_final(t, *game, result, *protest)
+            record_final(t, *game, log, *teams, result, *protest)
         }
-        Command::SettleHeld { game, accept } => {
-            let Some(held) = t.held.iter().find(|h| h.game == *game) else {
+        Command::SettleHeld { game, take } => {
+            let mut waiting = t.held.iter().filter(|h| h.game == *game).peekable();
+            if waiting.peek().is_none() {
                 return no("That result has already been dealt with.");
-            };
-            ok(if *accept {
-                Event::ResultSet { game: *game, result: held.result.clone() }
-            } else {
-                Event::HeldDropped { game: *game }
-            })
+            }
+            let Some(log) = take else { return ok(Event::HeldDropped { game: *game }) };
+            match waiting.find(|h| h.result.source == Source::Room { log: log.clone() }) {
+                Some(h) => ok(Event::ResultSet { game: *game, result: h.result.clone() }),
+                None => no("That score has changed. Look again."),
+            }
         }
+        Command::PlaceStray { log, game } => {
+            let Some(stray) = t.strays.iter().find(|s| s.log == *log) else {
+                return no("That score has already been dealt with.");
+            };
+            let dropped = Event::StrayDropped { log: log.clone() };
+            let Some(game) = game else { return ok(dropped) };
+            match t.home_for(stray) {
+                Some((g, flip)) if g.id == *game => {
+                    let result = if flip { stray.result.clone().flipped() } else { stray.result.clone() };
+                    Ok(vec![Event::ResultSet { game: *game, result }, dropped])
+                }
+                _ => no("That game already has a score."),
+            }
+        }
+        Command::SkipNumbers => ok(Event::NumbersSkipped { to: t.next_id.saturating_add(SKIPPED_NUMBERS) }),
         Command::ConfirmBrackets { stage, groups } => confirm_brackets(t, *stage, groups),
         Command::BreakTie { stage, group, order } => {
             // Teams level for a wild card come from several groups, filed under a number past the last one.
@@ -181,11 +206,21 @@ fn plan_event(t: &Tournament, shape: &Shape) -> Result<Event, Refusal> {
     Ok(Event::PlanSet { shape: shape.clone(), stages: built.stages, games: built.games })
 }
 
+/// Making the schedule again takes every game off it, so ask first when any of them is being played.
+fn new_schedule(t: &Tournament, force: bool) -> Result<(), Refusal> {
+    if t.in_play() && !t.has_scores() && !force {
+        return Err(Refusal::ask_first(
+            "Games have started. This makes a new schedule without them. Director will ask you what to do with their scores.",
+        ));
+    }
+    Ok(())
+}
+
 /// Teams or rooms changed before play: keep the same kind of plan if it still works, otherwise the best one.
 fn replan(t: &Tournament, change: Event) -> Decision {
     let mut events = vec![change];
     let Some(shape) = &t.plan else { return Ok(events) };
-    if !t.results.is_empty() {
+    if t.has_scores() {
         return Ok(events);
     }
     let mut after = t.clone();
@@ -198,7 +233,7 @@ fn replan(t: &Tournament, change: Event) -> Decision {
         }
     }
     let count = after.teams.iter().filter(|x| !x.dropped).count();
-    let options = offers(count, after.rooms.len() as u32, after.rounds_wanted.unwrap_or(0));
+    let options = offers(count, after.rooms.len() as u32, after.rounds_wanted.unwrap_or_else(|| suggested_rounds(count)));
     let kind = std::mem::discriminant(shape);
     let next = options
         .iter()
@@ -216,13 +251,15 @@ const MAX_ROOMS: usize = 64;
 const MAX_ROUNDS: u32 = 40;
 const MAX_TEAMS: usize = 128;
 const MAX_PLAYERS: usize = 100;
+/// More teams, rooms and games than one tournament makes between a copy and the day it is opened.
+const SKIPPED_NUMBERS: u32 = 10_000;
 
-fn add_teams(t: &Tournament, text: &str) -> Decision {
+fn add_teams(t: &Tournament, text: &str, force: bool) -> Decision {
     let parsed = parse_teams(text);
     if parsed.is_empty() {
         return no("Type or paste at least one team name.");
     }
-    if !t.results.is_empty() {
+    if t.has_scores() {
         return no("Games have already been played, so a new team cannot join the schedule.");
     }
     let mut seen: HashSet<String> = t.teams.iter().map(|x| x.name.to_lowercase()).collect();
@@ -232,11 +269,11 @@ fn add_teams(t: &Tournament, text: &str) -> Decision {
         }
     }
     let teams = parsed.into_iter().map(|(name, players)| NewTeam { school: String::new(), name, players, tags: vec![] }).collect();
-    join(t, teams)
+    join(t, teams, force)
 }
 
 /// Put new teams at the end of the list, with rooms for them if the director has not chosen a number.
-fn join(t: &Tournament, new: Vec<NewTeam>) -> Decision {
+fn join(t: &Tournament, new: Vec<NewTeam>, force: bool) -> Decision {
     if t.teams.len() + new.len() > MAX_TEAMS {
         return no(format!("QBSheet can run up to {MAX_TEAMS} teams."));
     }
@@ -249,18 +286,25 @@ fn join(t: &Tournament, new: Vec<NewTeam>) -> Decision {
             Ok(Team { id: t.next_id + i as u32, school, name: x.name, players, dropped: false, tags: x.tags })
         })
         .collect::<Result<Vec<_>, Refusal>>()?;
+    new_schedule(t, force)?;
     // Until a plan is chosen, assume a room for every game unless the director has said otherwise.
     let (before, after) = (t.teams.len() / 2, (t.teams.len() + teams.len()) / 2);
     let next_id = t.next_id + teams.len() as u32;
     let mut events = replan(t, Event::TeamsAdded { teams })?;
     if t.plan.is_none() && t.rooms.len() == before && after <= MAX_ROOMS {
-        events.push(Event::RoomsSet { rooms: numbered_rooms(t.rooms.clone(), after, next_id) });
+        events.push(Event::RoomsSet { rooms: numbered_rooms(t, t.rooms.clone(), after, next_id) });
     }
     Ok(events)
 }
 
 /// A file knows who is coming, so it fills in what is missing and never takes anyone off a team.
-fn import_teams(t: &Tournament, teams: &[NewTeam], rules: Option<&Rules>, details: Option<&Details>) -> Decision {
+fn import_teams(
+    t: &Tournament,
+    teams: &[NewTeam],
+    rules: Option<&Rules>,
+    details: Option<&Details>,
+    force: bool,
+) -> Decision {
     let mut new: Vec<NewTeam> = vec![];
     let mut events = vec![];
     let mut seen = HashSet::new();
@@ -291,13 +335,13 @@ fn import_teams(t: &Tournament, teams: &[NewTeam], rules: Option<&Rules>, detail
         }
     }
     if !new.is_empty() {
-        if !t.results.is_empty() {
+        if t.has_scores() {
             return no(format!("Games have already been played, so {} cannot join the schedule.", new[0].name));
         }
-        events.extend(join(t, new)?);
+        events.extend(join(t, new, force)?);
     }
-    if let Some(rules) = rules.filter(|r| t.results.is_empty() && t.rules != **r) {
-        events.extend(decide(t, &Command::SetRules { rules: rules.clone(), force: false })?);
+    if let Some(rules) = rules.filter(|r| !t.has_scores() && t.rules != **r) {
+        events.extend(decide(t, &Command::SetRules { rules: rules.clone(), force })?);
     }
     if let Some(details) = details.filter(|d| **d != Details::default() && t.details == Details::default()) {
         events.push(Event::DetailsSet { details: details.clone() });
@@ -346,7 +390,7 @@ fn set_team(t: &Tournament, team: TeamId, name: &str, players: &[Player], tags: 
 
 fn remove_team(t: &Tournament, team: TeamId) -> Decision {
     let Some(found) = t.team(team) else { return no("That team is gone.") };
-    if t.results.is_empty() && t.started.is_empty() {
+    if !t.in_play() {
         return replan(t, Event::TeamRemoved { team });
     }
     if found.dropped {
@@ -363,15 +407,22 @@ fn set_rooms(t: &Tournament, count: u32) -> Decision {
     let mut rooms = t.rooms.clone();
     if count < rooms.len() {
         let gone: Vec<RoomId> = rooms.split_off(count).iter().map(|r| r.id).collect();
-        if !t.results.is_empty() && t.games.iter().any(|g| g.room.is_some_and(|r| gone.contains(&r))) {
+        if t.in_play() && t.games.iter().any(|g| g.room.is_some_and(|r| gone.contains(&r))) {
             return no("Games are scheduled in those rooms. Move them first.");
         }
     }
-    replan(t, Event::RoomsSet { rooms: numbered_rooms(rooms, count, t.next_id) })
+    let change = Event::RoomsSet { rooms: numbered_rooms(t, rooms, count, t.next_id) };
+    // Once games have started, a new room is only somewhere to move one to.
+    if t.in_play() { ok(change) } else { replan(t, change) }
 }
 
-/// Add rooms called "Room 1", "Room 2" and so on until there are `count`.
-fn numbered_rooms(mut rooms: Vec<Room>, count: usize, mut id: u32) -> Vec<Room> {
+/// Bring back rooms that were taken away, then add "Room 1", "Room 2" and so on until there are `count`.
+fn numbered_rooms(t: &Tournament, mut rooms: Vec<Room>, count: usize, mut id: u32) -> Vec<Room> {
+    for old in &t.gone_rooms {
+        if rooms.len() < count && !rooms.iter().any(|r| r.name.eq_ignore_ascii_case(&old.name)) {
+            rooms.push(old.clone());
+        }
+    }
     let mut number = 0;
     while rooms.len() < count {
         number += 1;
@@ -438,16 +489,51 @@ fn enter_result(t: &Tournament, game: GameId, points: [i32; 2], outcome: Outcome
     ok(Event::ResultSet { game, result })
 }
 
-/// A room says its game is over. Accept it unless a person needs to look.
-fn record_final(t: &Tournament, game: GameId, result: GameResult, protest: bool) -> Decision {
-    let g = find(t, game)?;
-    if t.sides(g).is_none() {
-        return no("This game does not have its teams yet.");
+/// Where a room's final belongs: its own game, or the one this scoresheet's score went to before.
+fn place_of<'a>(t: &'a Tournament, game: GameId, log: &str, teams: Option<[TeamId; 2]>) -> Option<(&'a Game, bool)> {
+    let own = t.game(game).filter(|g| t.sides(g).is_some_and(|s| teams.is_none_or(|x| x == s)));
+    if let Some(g) = own {
+        return Some((g, false));
     }
+    let g = t.game(*t.placed.get(log)?)?;
+    match (t.sides(g)?, teams?) {
+        (s, x) if s == x => Some((g, false)),
+        ([a, b], x) if x == [b, a] => Some((g, true)),
+        _ => None,
+    }
+}
+
+/// Who played, for a game that is not on the schedule: by team, or else as the box score names them.
+fn names_of(t: &Tournament, teams: Option<[TeamId; 2]>, result: &GameResult) -> [String; 2] {
+    [0, 1].map(|i| {
+        let known = teams.and_then(|x| t.team(x[i])).map(|x| x.name.clone());
+        let written = || Some(result.qbj.as_ref()?.pointer(&format!("/match_teams/{i}/team/name"))?.as_str()?.to_string());
+        known.or_else(written).unwrap_or_else(|| "Unknown team".into())
+    })
+}
+
+/// A room says its game is over. Accept it unless a person needs to look.
+fn record_final(
+    t: &Tournament,
+    game: GameId,
+    log: &str,
+    teams: Option<[TeamId; 2]>,
+    result: GameResult,
+    protest: bool,
+) -> Decision {
+    let Some((g, flip)) = place_of(t, game, log, teams) else {
+        let stray = Stray { log: log.into(), teams, names: names_of(t, teams, &result), protest, result };
+        return Ok(if t.strays.contains(&stray) { vec![] } else { vec![Event::ResultStray { stray }] });
+    };
+    let game = g.id;
+    let result = if flip { result.flipped() } else { result };
     let hold = |reason| ok(Event::ResultHeld { held: Held { game, reason, result: result.clone() } });
+    // What this scoresheet sent before, if a person still has to look at it.
+    let waiting = t.held.iter().find(|h| h.game == game && h.result.source == result.source);
+    let withdraw = || Ok(waiting.map(|_| Event::HeldWithdrawn { game, log: log.into() }).into_iter().collect());
     if let Some(old) = t.results.get(&game) {
         if *old == result {
-            return Ok(vec![]);
+            return withdraw();
         }
         let agrees = old.agrees_with(&result);
         let correction = old.source == result.source;
@@ -459,8 +545,15 @@ fn record_final(t: &Tournament, game: GameId, result: GameResult, protest: bool)
         }
         if agrees && !correction && old.qbj.is_some() {
             // A second device agrees. Keep the first box score.
-            return Ok(vec![]);
+            return withdraw();
         }
+    }
+    // Another device's score is already waiting for a person, so this one waits beside it.
+    let mut rivals = t.held.iter().filter(|h| h.game == game && h.result.source != result.source).peekable();
+    if rivals.peek().is_some() {
+        // A second device saying the same adds nothing, unless it said something else before.
+        let repeats = waiting.is_none() && rivals.any(|h| h.result.agrees_with(&result));
+        return if repeats { Ok(vec![]) } else { hold(HoldReason::Conflict) };
     }
     if protest {
         return hold(HoldReason::Protest);
@@ -473,8 +566,9 @@ fn record_final(t: &Tournament, game: GameId, result: GameResult, protest: bool)
 
 fn confirm_brackets(t: &Tournament, stage: StageId, groups: &[Vec<TeamId>]) -> Decision {
     let Some(s) = t.stage(stage) else { return no("That stage is gone.") };
-    if t.games.iter().any(|g| g.stage == stage && t.results.contains_key(&g.id)) {
-        return no("Games in these brackets have already been played.");
+    let set = s.groups.iter().any(|g| g.teams.is_some());
+    if t.games.iter().any(|g| g.stage == stage && (t.results.contains_key(&g.id) || set && t.begun.contains_key(&g.id))) {
+        return no("Games in these brackets have already started.");
     }
     for from in s.groups.iter().flat_map(|g| &g.slots) {
         if let Some(from) = from.source() {

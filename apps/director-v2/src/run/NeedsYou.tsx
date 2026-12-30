@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { RunView } from '@qbsheet/hub-types';
+import type { Ask, RunView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
@@ -8,8 +8,18 @@ import { Icon } from '../ui/Icon';
 /** Every question waiting for a person, with its answers. When this is not on screen, nothing is wrong. */
 export function NeedsYou({ view }: { view: RunView }) {
   const { go, run } = useGo();
+  const choices = (ask: Ask) =>
+    ask.choices.map((c) => (
+      <Button key={c.label} onPress={() => void go(c.command)}>
+        {c.label}
+      </Button>
+    ));
   const asks = view.round?.games.filter((g) => g.ask) ?? [];
-  if (asks.length + view.elsewhere.length + view.joining.length + view.notices.length === 0) return null;
+  if (
+    asks.length + view.elsewhere.length + view.joining.length + view.strays.length + view.notices.length ===
+    0
+  )
+    return null;
   return (
     <section className="needs" aria-labelledby="needs-title">
       <h2 id="needs-title">
@@ -20,15 +30,15 @@ export function NeedsYou({ view }: { view: RunView }) {
           (g) =>
             g.ask && (
               <Item key={g.id} where={g.room_name} text={g.ask.question}>
-                <Button onPress={() => void go({ do: 'settle-held', game: g.id, accept: true })}>
-                  {g.ask.accept}
-                </Button>
-                <Button onPress={() => void go({ do: 'settle-held', game: g.id, accept: false })}>
-                  {g.ask.keep}
-                </Button>
+                {choices(g.ask)}
               </Item>
             ),
         )}
+        {view.strays.map((s, i) => (
+          <Item key={`stray${i}`} where="Extra score" text={s.question}>
+            {choices(s)}
+          </Item>
+        ))}
         {view.joining.map((j) => (
           <Item
             key={j.device}

@@ -4,7 +4,7 @@
 //! game is played between two seats of a group. A slot either names a team or says where the team will
 //! come from. A final is a stage with one group of two slots; it has no code of its own.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -245,6 +245,20 @@ impl GameResult {
         }
     }
 
+    /// The same result with the teams listed the other way round.
+    pub fn flipped(mut self) -> GameResult {
+        self.points.reverse();
+        self.outcome = match self.outcome {
+            Outcome::Played => Outcome::Played,
+            Outcome::FirstForfeits => Outcome::SecondForfeits,
+            Outcome::SecondForfeits => Outcome::FirstForfeits,
+        };
+        if let Some(teams) = self.qbj.as_mut().and_then(|q| q.get_mut("match_teams")).and_then(|t| t.as_array_mut()) {
+            teams.reverse();
+        }
+        self
+    }
+
     /// Whether two results say the same thing, whoever sent them.
     pub fn agrees_with(&self, other: &GameResult) -> bool {
         self.points == other.points && self.outcome == other.outcome
@@ -271,6 +285,26 @@ pub enum HoldReason {
 pub struct Held {
     pub game: GameId,
     pub reason: HoldReason,
+    pub result: GameResult,
+}
+
+/// What a room had in front of it when it opened a game's scoresheet. Later changes do not reach that game.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Begun {
+    pub teams: [TeamId; 2],
+    pub rules: Rules,
+}
+
+/// A finished game that is not on the schedule as it was played. It waits here until the director places it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Stray {
+    pub log: String,
+    pub teams: Option<[TeamId; 2]>,
+    /// As they were when it arrived, in case a team is deleted.
+    pub names: [String; 2],
+    pub protest: bool,
     pub result: GameResult,
 }
 
@@ -349,6 +383,15 @@ pub struct Tournament {
     pub results: BTreeMap<GameId, GameResult>,
     pub held: Vec<Held>,
     pub ties: Vec<TieDecision>,
+    /// Games whose scoresheet some room has opened.
+    pub begun: BTreeMap<GameId, Begun>,
+    pub strays: Vec<Stray>,
+    /// The game each room scoresheet's score went to, by log.
+    pub placed: BTreeMap<String, GameId>,
+    /// The director turned down or erased the score, so these need another one.
+    pub again: BTreeSet<GameId>,
+    /// Rooms taken away. One that comes back is the same room, so its printed code still works.
+    pub gone_rooms: Vec<Room>,
     /// The packet for each round, starting with round 1. Empty where nobody has said.
     #[serde(default)]
     pub packets: Vec<String>,
@@ -389,6 +432,30 @@ impl Tournament {
         Some([*teams.get(game.seats[0])?, *teams.get(game.seats[1])?])
     }
 
+    /// A room or the director has begun playing, so the schedule must not change unasked.
+    pub fn in_play(&self) -> bool {
+        !self.started.is_empty() || self.has_scores() || self.games.iter().any(|g| self.begun.contains_key(&g.id))
+    }
+
+    /// A finished score exists, so a new schedule would throw it away.
+    pub fn has_scores(&self) -> bool {
+        !self.results.is_empty() || !self.held.is_empty()
+    }
+
+    /// The unscored game between a stray's teams, and whether it lists them the other way round.
+    pub fn home_for(&self, stray: &Stray) -> Option<(&Game, bool)> {
+        let [a, b] = stray.teams?;
+        self.games
+            .iter()
+            .filter(|g| !self.results.contains_key(&g.id) && !self.held.iter().any(|h| h.game == g.id))
+            .filter_map(|g| match self.sides(g)? {
+                s if s == [a, b] => Some((g, false)),
+                s if s == [b, a] => Some((g, true)),
+                _ => None,
+            })
+            .min_by_key(|(g, _)| g.round)
+    }
+
     /// A game nobody will play, because a team left before it started.
     pub fn is_off(&self, game: &Game) -> bool {
         !self.results.contains_key(&game.id)
@@ -418,7 +485,11 @@ impl Tournament {
                 .games
                 .iter()
                 .filter(|g| g.round == round)
-                .any(|g| self.results.contains_key(&g.id) || self.held.iter().any(|h| h.game == g.id))
+                .any(|g| {
+                    self.results.contains_key(&g.id)
+                        || self.begun.contains_key(&g.id)
+                        || self.held.iter().any(|h| h.game == g.id)
+                })
     }
 
     /// Whether something has already been arranged using this game's result.
