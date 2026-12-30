@@ -12,6 +12,9 @@
   size: landscape;
   margin: 12mm;
 }
+@page scan {
+  margin: 8mm;
+}
 @media print {
   html,
   body {
@@ -326,5 +329,42 @@
   }
   .score-sheet tfoot tr:first-child > * {
     border-top: 3px solid #000;
+  }
+
+  /* Drawn in millimetres, which are the units of its viewBox. One to a page. */
+  .scan-sheet {
+    display: block;
+    page: scan;
+    width: 100%;
+    max-width: 194mm;
+    height: auto;
+    margin: 0 auto;
+    break-after: page;
+    font: 400 2.75px var(--qbs-font-sans);
+  }
+  .scan-sheet:last-child {
+    break-after: auto;
+  }
+  .scan-sheet .title {
+    font-size: 7px;
+    font-weight: 600;
+  }
+  .scan-sheet .team {
+    font-size: 5px;
+    font-weight: 600;
+  }
+  .scan-sheet .number {
+    font-size: 3.5px;
+    font-weight: 600;
+  }
+  .scan-sheet .label {
+    font-size: 2.9px;
+    font-weight: 600;
+  }
+  .scan-sheet .help {
+    font-size: 2.55px;
+  }
+  .scan-sheet .small {
+    font-size: 2.6px;
   }
 }
