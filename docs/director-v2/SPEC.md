@@ -700,6 +700,20 @@ Three places. V1 has twelve.
 
 Rosters, packets, staff and times can be added now, later or never. Nothing is red because it is empty.
 
+**For the day** is a second group under the four steps. Every page in it is optional.
+
+- **Staff** has two lists. Rooms shows who moderates and keeps score in each, and People shows who has arrived,
+  where they are and their phone number. A name in a room is there for the whole day, with the rounds that differ
+  under it. Director can fill empty rooms, and trade moderators so that nobody reads for their own school where
+  that can be avoided.
+- **Equipment** says which room each buzzer set is in, whose it is, and what is spare, broken or given back.
+- **Check-in and fees** ticks off teams and adds up each school's bill, with a discount for each buzzer set and
+  staff member it brought. Director records what was paid. It never takes a payment.
+- **Checklist** starts with the usual jobs before, during and after a tournament, and can be changed.
+
+Staff names go to the room, the printed scoresheets and the exported files. Phone numbers stay
+out of all three, and out of QBSheet Live.
+
 ### 7.2 Run
 
 One screen for the day: rounds across the top including lunch, every room in the middle, the next round at
@@ -709,6 +723,10 @@ the bottom.
   Needs you, No contact.
 - **"Needs you" is the only red**, and each one has its answer on the same row.
 - A round still being played is normal and looks normal.
+- **"Round 6 still needs"** lists teams and staff who have not arrived, and rooms without a moderator or buzzers.
+  It never stops a round from starting, and only shows what the director has chosen to keep track of.
+- A room that says its buzzers are broken can be sent the spare set from the same row. One missing a team shows
+  that team's phone number.
 - **Start Round 6** is one button. If Round 5 still has games, it says which rooms and what that affects. A
   result that arrives early does not take the button away while other rooms are waiting.
 - "No contact" is grey, with the time last heard. The room is probably fine.
@@ -778,8 +796,8 @@ managed Chromebook.
   responses, a pasted email, and files that are good, repeated, edited, cut short, unfinished or from another app. `codes.mjs`
   shows results as codes and scans them with a stand-in camera. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
   `links.mjs` scores a game from a room link with everything else unreachable. `paper.mjs` types a paper
-  scoresheet, `saturday.mjs` has a late team, a wrong packet, a wrong name and a game in parts, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats, and
-  `crash.mjs` kills the hub with 40 rooms connected.
+  scoresheet, `saturday.mjs` has a late team, a wrong packet, a wrong name and a game in parts, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats,
+  `desk.mjs` runs the staff, equipment, check-in and checklist, and `crash.mjs` kills the hub with 40 rooms connected.
 - **Installed app:** `app.mjs` drives the packaged program: it kills the hub, then the window, opens the app twice,
   and checks what the page may do. V1's allow list is missing 16 of its 47 native commands, and its browser-only
   tests could not notice.

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::apply::next_id_after;
+use crate::desk::{DeskChange, Presence};
 use crate::{apply, decide, Command, Event, Refusal, Tournament};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -189,5 +190,40 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::ChangeGame { game: id, .. } => format!("Change {}", game(id)),
         Command::TradeTeams { teams: [a, b], .. } => format!("Trade {} and {}", team(a), team(b)),
         Command::SetSwaps { .. } => "Change final places".into(),
+        Command::Desk { change } => desk_label(t, change),
+    }
+}
+
+fn desk_label(t: &Tournament, change: &DeskChange) -> String {
+    let who = |id: &u32| t.person(*id).map_or("someone".to_string(), |p| p.name.clone());
+    let thing = |id: &u32| t.desk.things.iter().find(|x| x.id == *id).map_or("equipment".to_string(), |x| x.name.clone());
+    let room = |id: &u32| t.room(*id).map_or("a room".to_string(), |r| r.name.clone());
+    match change {
+        DeskChange::AddStaff { .. } => "Add staff".into(),
+        DeskChange::Person { person, .. } => format!("Edit {}", who(person)),
+        DeskChange::Presence { person, state: Presence::Here } => format!("Mark {} here", who(person)),
+        DeskChange::Presence { person, state: Presence::Gone } => format!("Mark {} as left", who(person)),
+        DeskChange::Presence { person, .. } => format!("Mark {} not here", who(person)),
+        DeskChange::RemovePerson { person } => format!("Remove {}", who(person)),
+        DeskChange::Post { person: Some(p), room: r, .. } => format!("Put {} in {}", who(p), room(r)),
+        DeskChange::Post { room: r, .. } => format!("Put nobody in {}", room(r)),
+        DeskChange::TradePosts { rooms: [a, b], .. } => format!("Trade staff in {} and {}", room(a), room(b)),
+        DeskChange::KeepApart => "Trade rooms".into(),
+        DeskChange::FillPosts { .. } => "Fill empty staff places".into(),
+        DeskChange::AddThings { .. } => "Add equipment".into(),
+        DeskChange::Thing { thing: id, .. } => format!("Edit {}", thing(id)),
+        DeskChange::Condition { things, .. } => match &things[..] {
+            [one] => format!("Change {}", thing(one)),
+            _ => "Change equipment".into(),
+        },
+        DeskChange::Place { thing: id, room: Some(r) } => format!("Put {} in {}", thing(id), room(r)),
+        DeskChange::Place { thing: id, .. } => format!("Take back {}", thing(id)),
+        DeskChange::Replace { with, room: r, .. } => format!("Send {} to {}", thing(with), room(r)),
+        DeskChange::PlaceBuzzers => "Place buzzers".into(),
+        DeskChange::RemoveThing { thing: id } => format!("Remove {}", thing(id)),
+        DeskChange::Arrived { .. } => "Check in".into(),
+        DeskChange::School { school, .. } => format!("Edit {school}"),
+        DeskChange::Fees { .. } => "Change fees".into(),
+        DeskChange::AddTask { .. } | DeskChange::TickTask { .. } | DeskChange::RemoveTask { .. } => "Change the checklist".into(),
     }
 }

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use qb_engine::view::Live;
-use qb_engine::{Game, HoldReason, RoomId, Rules, Tournament};
+use qb_engine::{Game, Job, HoldReason, RoomId, Rules, Tournament};
 use qb_link::routes::mailbox::MailboxStatus;
 use qb_link::proto::{RoomCalling, RoomGame, RoomGameState, RoomRules, RoomState, RoomTeam, SendTo};
 use serde::{Deserialize, Serialize};
@@ -98,6 +98,8 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
                     points: result.map(|r| r.points),
                     begun: live.games.get(&g.id).is_some_and(|l| l.question > 0),
                     planned: t.planned(g.round).filter(|_| !g.tiebreaker),
+                    moderator: t.official(g, Job::Moderator).map(|p| p.name.clone()),
+                    scorekeeper: t.official(g, Job::Scorekeeper).map(|p| p.name.clone()),
                     rules: t.begun.get(&g.id).filter(|b| b.rules != t.rules).map(|b| wire_rules(&b.rules)),
                 })
             })

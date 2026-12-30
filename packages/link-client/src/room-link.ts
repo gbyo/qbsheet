@@ -119,6 +119,8 @@ const game = shape<RoomGame>({
   points: maybe(two(num)),
   begun: flag,
   planned: maybe(num),
+  moderator: maybe(text),
+  scorekeeper: maybe(text),
   rules: maybe(rules),
 });
 const way = shape<SendWay>({ to: text, always: flag });

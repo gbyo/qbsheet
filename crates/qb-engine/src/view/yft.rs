@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 
 use super::reports::finishing_order;
 use crate::boxes::{self, TeamBox};
+use crate::desk::Job;
 use crate::model::*;
 
 /// The version whose files this follows. An older YellowFruit asks to be updated first.
@@ -307,7 +308,11 @@ fn game(t: &Tournament, g: &Game, sheet: Option<&boxes::GameBox>, people: &BTree
         if sheet.overtime_tossups > 0 {
             out["overtime_tossups_read"] = json!(sheet.overtime_tossups);
         }
-        for key in ["moderator", "scorekeeper", "notes"] {
+        for (key, job) in [("moderator", Some(Job::Moderator)), ("scorekeeper", Some(Job::Scorekeeper)), ("notes", None)] {
+            if let Some(name) = job.and_then(|j| super::official(t, g, result, j)) {
+                out[key] = json!(name);
+                continue;
+            }
             if let Some(said) = result.qbj.as_ref().and_then(|q| q.get(key)).and_then(Value::as_str).filter(|x| !x.is_empty()) {
                 out[key] = json!(said);
             }

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Button } from '@qbsheet/ui';
 import { useView } from '../hub';
+import type { DeskPage } from '../desk/pages';
 import { PageHead } from '../ui/PageHead';
 import { Backup } from './Backup';
+import { Before } from './Before';
 import { DayStrip } from './DayStrip';
 import { GameSheet } from './GameSheet';
 import { Games } from './Games';
@@ -16,10 +18,11 @@ interface RunProps {
   onSetup: () => void;
   onRoom: (room: number) => void;
   onStandings: () => void;
+  onDesk: (page: DeskPage) => void;
 }
 
 /** The whole day from one screen: where we are, what needs a person, and what to do next. */
-export function Run({ onSetup, onRoom, onStandings }: RunProps) {
+export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
   const [round, setRound] = useState<number | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   /** The game whose packet is being changed. */
@@ -64,6 +67,7 @@ export function Run({ onSetup, onRoom, onStandings }: RunProps) {
         onStandings={onStandings}
       />
       <NeedsYou view={view} onPacket={setPacket} />
+      {view.before && <Before {...view.before} onDesk={onDesk} />}
       {view.next && <Decision step={view.next} />}
       {now && (
         <Games

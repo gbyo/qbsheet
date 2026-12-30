@@ -99,7 +99,7 @@ function ScoreSheet({
         <b>{tournament}</b>
         <span>{game ? `Round ${game.round}` : 'Round ______'}</span>
         <span>{room}</span>
-        <span>Scorekeeper ____________________</span>
+        <span>Scorekeeper {game?.scorekeeper ?? '____________________'}</span>
       </header>
       <table>
         <thead>

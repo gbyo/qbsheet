@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::boxes::{self, GameBox, PlayerBox};
+use crate::desk::Job;
 use crate::model::*;
 use crate::view::side_names;
 
@@ -268,6 +269,10 @@ pub fn sheet(t: &Tournament, game: GameId) -> Option<SheetView> {
     let said = |key: &str| {
         result.and_then(|r| r.qbj.as_ref()?.get(key)?.as_str()).unwrap_or_default().to_string()
     };
+    let official = |job: Job, key: &str| {
+        let given = || t.official(g, job).map_or(String::new(), |p| p.name.clone());
+        Some(said(key)).filter(|n| !n.is_empty()).unwrap_or_else(given)
+    };
     let questions = found.as_ref().is_some_and(|b| !b.questions.is_empty());
     let read = found.unwrap_or_else(|| GameBox { tossups: result.and_then(|r| r.tossups), ..GameBox::default() });
     let mut values = rules.values();
@@ -305,8 +310,8 @@ pub fn sheet(t: &Tournament, game: GameId) -> Option<SheetView> {
             tossups: read.tossups.unwrap_or(rules.tossups),
             overtime: read.overtime_tossups,
             teams: [team(0), team(1)],
-            moderator: said("moderator"),
-            scorekeeper: said("scorekeeper"),
+            moderator: official(Job::Moderator, "moderator"),
+            scorekeeper: official(Job::Scorekeeper, "scorekeeper"),
             notes: said("notes"),
         },
         filled,

@@ -92,6 +92,16 @@ export default function NextGame(props: NextGameProps) {
             .join(' · ')}
         </p>
       )}
+      {(game.moderator || game.scorekeeper) && (
+        <p>
+          {[
+            game.moderator && `Moderator: ${game.moderator}`,
+            game.scorekeeper && `Scorekeeper: ${game.scorekeeper}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
       <div className="director-room-teams">
         {game.teams.map((team, i) => (
           <Side

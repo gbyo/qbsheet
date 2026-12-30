@@ -40,6 +40,7 @@ pub enum Screen {
     Run,
     Reports,
     Rooms,
+    Desk,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1110,6 +1111,7 @@ impl Core {
             let view = match w.watch.screen {
                 Screen::Setup => serde_json::to_value(view::setup(t)),
                 Screen::Run => serde_json::to_value(view::run(t, &live, w.watch.round)),
+                Screen::Desk => serde_json::to_value(view::desk(t)),
                 Screen::Reports => serde_json::to_value(view::reports(t)),
                 Screen::Rooms => serde_json::to_value(self.rooms_view(&live)),
             };

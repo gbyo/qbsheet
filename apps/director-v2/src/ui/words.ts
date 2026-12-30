@@ -40,3 +40,16 @@ export const lasting = (minutes: number) => {
   const [h, m] = [Math.floor(minutes / 60), minutes % 60];
   return [h && count(h, 'hour'), (m || !h) && count(m, 'minute')].filter(Boolean).join(' ');
 };
+
+/** "$80" or "$7.50", from cents. */
+export const money = (cents: number) => {
+  const whole = Math.abs(cents) / 100;
+  return `${cents < 0 ? '−' : ''}$${Number.isInteger(whole) ? whole : whole.toFixed(2)}`;
+};
+
+/** Cents from what somebody typed, such as "$7.50". Nothing typed is zero, and `null` is not an amount. */
+export const cents = (typed: string) => {
+  const text = typed.replace(/[$,\s]/g, '').replace('−', '-');
+  if (!text) return 0;
+  return /^-?\d*\.?\d{0,2}$/.test(text) && /\d/.test(text) ? Math.round(Number(text) * 100) : null;
+};

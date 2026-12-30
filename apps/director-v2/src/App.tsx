@@ -116,6 +116,7 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
             onSetup={() => setPlace('setup')}
             onRoom={(room) => setPlace('setup', { step: 'rooms', room })}
             onStandings={() => setPlace('stats')}
+            onDesk={(step) => setPlace('setup', { step })}
           />
         )}
         {place === 'stats' && <Stats day={day.view} />}

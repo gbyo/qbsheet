@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::team_name;
 use crate::boxes::{read, GameBox, TeamBox};
+use crate::desk::Job;
 use crate::model::*;
 use crate::standings::table;
 
@@ -667,8 +668,8 @@ fn game(t: &Tournament, d: &Done, values: &[i32]) -> GameReport {
         tossups: d.sheet.as_ref().and_then(|s| s.tossups).or(d.result.tossups),
         overtime: d.sheet.as_ref().is_some_and(|s| s.overtime_tossups > 0),
         notes: said("notes"),
-        moderator: said("moderator"),
-        scorekeeper: said("scorekeeper"),
+        moderator: super::official(t, d.game, d.result, Job::Moderator).unwrap_or_default(),
+        scorekeeper: super::official(t, d.game, d.result, Job::Scorekeeper).unwrap_or_default(),
         detailed: d.sheet.is_some(),
     }
 }

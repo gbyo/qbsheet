@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Ask, Joining, RoomCall, RunView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
@@ -78,16 +78,24 @@ function Call({
   packet,
   at,
   coming,
+  phone,
+  send,
   onPacket,
 }: RoomCall & { onPacket?: (game: number) => void }) {
-  const { run } = useGo();
+  const { go, run } = useGo();
   const now = useNow();
+  const [sent, setSent] = useState(false);
   return (
     <Item
       where={room_name}
       text={
         <>
           {reason}
+          {phone.map((p) => (
+            <span key={p} className="phone">
+              <Icon name="phone" /> {p}
+            </span>
+          ))}
           <small>
             {coming ? 'They know you are coming. ' : ''}Asked {ago(at, now)} ago
           </small>
@@ -95,6 +103,21 @@ function Call({
       }
     >
       {packet !== null && onPacket && <Button onPress={() => onPacket(packet)}>Change the packet</Button>}
+      {!sent &&
+        send.map((c) => (
+          <Button
+            key={c.label}
+            onPress={() =>
+              void go(c.command).then((ok) => {
+                if (!ok) return;
+                setSent(true);
+                void run(() => hub.answerCall(room, true));
+              })
+            }
+          >
+            {c.label}
+          </Button>
+        ))}
       {!coming && <Button onPress={() => void run(() => hub.answerCall(room, true))}>On my way</Button>}
       <Button onPress={() => void run(() => hub.answerCall(room, false))}>Done</Button>
     </Item>

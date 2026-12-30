@@ -1,5 +1,5 @@
 /** Asks the director to come to this room, and says whether they know. */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RoomState } from '@qbsheet/hub-types';
 import type { Call, LinkState } from '@qbsheet/link-client';
 import NativeDialog from '../app/NativeDialog';
@@ -49,6 +49,13 @@ export default function GetDirectorDialog(props: {
   const [chosen, setChosen] = useState<number | null>(null);
   const [details, setDetails] = useState('');
   const words = callWords(state.call, state.room, state.status === 'connected');
+  const calling = state.call !== null && state.call !== undefined;
+  const called = useRef(calling);
+  // The director has been, so there is nothing left to ask.
+  useEffect(() => {
+    if (called.current && !calling) onClose();
+    called.current = calling;
+  }, [calling, onClose]);
   if (state.call && words) {
     return (
       <NativeDialog title="Get the director" onClose={onClose} className="room-dialog">

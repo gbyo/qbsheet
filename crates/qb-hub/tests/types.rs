@@ -6,6 +6,7 @@ use qb_engine::{formats::Tier, plan::*, view::*, *};
 use qb_hub::{api::*, core::*, import::*, live::{LiveStatus, LiveView}, rooms::*};
 use qb_engine::late::{LatePlace, LateSpot};
 use qb_hub::templates::Template;
+use qb_engine::desk::*;
 use qb_engine::day::{NewDay, NewGame, NewGroup, NewStage};
 use qb_engine::swaps::Style;
 use qb_engine::sheet::{Scoresheet, SheetPlayer, SheetTeam, SheetView};
@@ -22,6 +23,7 @@ macro_rules! all {
 fn typescript_types_are_up_to_date() {
     let decls = all![
         Part, RoomPart, RoomCalling, TieStep, Times, Reading, StandIn, LatePlace, LateSpot, PlayerGames, PacketAsk, RoomCall, ReportSection, Template,
+        Person, Can, Presence, Thing, Kind, Condition, School, Fees, Task, When, DeskChange, Job, DeskView, DutyRound, DutyRoom, Clash, SchoolLine, BillLine, ArrivalTeam, Missing, MissingKind, BeforeRound,
         NewDay, NewStage, NewGroup, NewGame, PlaceSwap, Scoresheet, SheetTeam, SheetPlayer, SheetView, OfferStage, Rules, RoomRules, Team, Room, Outcome, HoldReason, Command, Refusal, Style, Shape, Offer, SetupView, SetupTeam, ScheduleRound, ScheduleGame,
         RunView, DayState, DayItem, RoundView, GameState, RunGame, Ask, Choice, NextStep, TiedTeam, BracketGroup, BracketSeat,
         Elsewhere, Joining, RoomsView, OwnMailbox, Way, RoomCard, RoomCopyLink, RoomDevice, RoomCopy,
