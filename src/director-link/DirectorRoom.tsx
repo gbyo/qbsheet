@@ -21,8 +21,9 @@ import { directorGameOf } from './directorGame';
 import RoomGameList, { type GameRow } from './RoomGameList';
 import RoomStatus from './RoomStatus';
 import { roomGames } from './roomGames';
+import ScanResultDialog from './ScanResultDialog';
 import type { Room } from './useRoomLink';
-import { everyGame, sentSince, stillToDo, WAY_NAMES, type WayBack } from './ways';
+import { everyGame, sentSince, stillToDo, WAY_NAMES, type SendBy, type WayBack } from './ways';
 import './director-room.css';
 
 export interface DirectorRoomProps {
@@ -34,8 +35,8 @@ export interface DirectorRoomProps {
   onCarryOn: (game: RoomGame) => Promise<boolean>;
   /** Go back into a finished game to fix it. */
   onFix: (record: IStoredGameRecord) => Promise<void>;
-  /** Send a game to the director as a file. */
-  onSend: (record: IStoredGameRecord, way?: WayBack) => void;
+  /** Send a game to the director by hand. */
+  onSend: (record: IStoredGameRecord, way?: SendBy) => void;
   /** It went into the director's form. */
   onSent: (record: IStoredGameRecord, how: IFileSent['how'], way: WayBack) => void;
   onOther: () => void;
@@ -63,6 +64,8 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   const [picked, setPicked] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** Reading another room's result from its screen, for a room that has no connection. */
+  const [helping, setHelping] = useState(false);
   /** The finished game the scorekeeper has moved on from. */
   const [passed, setPassed] = useState(remembered);
   const { now, later, again, done, moved, mine } = roomGames(
@@ -88,11 +91,19 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   const after = last && !refused && passed !== seenKey(last) && !(now && mine.has(now.id)) ? last : null;
 
   /** What went into the form after every game is said beside the form, not as news about Director. */
-  const sentByHand = (record: IStoredGameRecord) =>
-    sentSince(record)?.to?.some((way) => !everyGame(send).includes(way));
+  const sentByHand = (record: IStoredGameRecord) => {
+    const sent = sentSince(record);
+    if (!sent) return false;
+    const { how, to = [] } = sent;
+    return how === 'scanned' || !to.length || to.some((way) => !everyGame(send).includes(way));
+  };
 
   const actions = (record: IStoredGameRecord): GameRow['actions'] => {
-    const file = { label: 'Send file', icon: 'upload' as const, onPress: () => onSend(record) };
+    const file = {
+      label: isActive(record) ? 'Send game' : 'Send result',
+      icon: 'upload' as const,
+      onPress: () => onSend(record),
+    };
     if (isActive(record)) {
       return [
         { label: 'Open the game', icon: 'play', primary: true, onPress: () => void onOpen(record) },
@@ -238,6 +249,16 @@ export default function DirectorRoom(props: DirectorRoomProps) {
             <ControlIcon name="play" />
             Score a different game
           </button>
+          {state.status === 'connected' && (
+            <button
+              type="button"
+              className="shell-button shell-button-quiet"
+              onClick={() => setHelping(true)}
+            >
+              <ControlIcon name="qr" />
+              Scan a result
+            </button>
+          )}
           <button type="button" className="shell-button shell-button-quiet" onClick={() => setLeaving(true)}>
             <ControlIcon name="leave" />
             Leave this room
@@ -258,6 +279,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           onClose={() => setLeaving(false)}
         />
       )}
+      {helping && link && <ScanResultDialog link={link} onClose={() => setHelping(false)} />}
       {scanning && (
         <QrScannerDialog
           onClose={() => setScanning(false)}
@@ -300,6 +322,7 @@ const SENT_WORDS: Record<IFileSent['how'], string> = {
   shared: 'You shared its file',
   downloaded: 'You downloaded its file',
   copied: 'You copied it',
+  scanned: 'Someone scanned it',
 };
 
 function waitingWords(status: LinkStatus) {

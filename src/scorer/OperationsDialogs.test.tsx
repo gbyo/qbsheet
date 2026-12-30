@@ -37,8 +37,8 @@ describe('ExportDialog', () => {
     const more = { onDownloadPartialQbj: vi.fn(), onDownloadLegacyQbj: vi.fn() };
     render(<ExportDialog onSendFile={send} onDownloadQbjBackup={vi.fn()} {...more} onClose={vi.fn()} />);
     const names = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(names.slice(-2)).toEqual(['Send file to the director', 'Download a backup']);
-    fireEvent.click(screen.getByRole('button', { name: 'Send file to the director' }));
+    expect(names.slice(-2)).toEqual(['Send this game to the director', 'Download a backup']);
+    fireEvent.click(screen.getByRole('button', { name: 'Send this game to the director' }));
     expect(send).toHaveBeenCalledTimes(1);
   });
 });

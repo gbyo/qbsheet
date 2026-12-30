@@ -1,5 +1,5 @@
 /** A game as a file the director can import, holding its whole log as well as the ordinary QBJ. */
-import { asText, SECTION, type RoomLink } from '@qbsheet/link-client';
+import { asCodes, asText, SECTION, type RoomLink } from '@qbsheet/link-client';
 import type { IGameDefinition } from '../game/GameDefinition';
 import { isActive, type IStoredGameRecord } from '../game/GameStore';
 import { portableQbjDocument } from '../game/PortableQbj';
@@ -13,6 +13,8 @@ export interface GameFile {
   text: string;
   /** The same game to paste somewhere. Null if this device has no log of it, or it is too long to paste. */
   copy: string | null;
+  /** The same game as codes to scan. Null for the same reasons. */
+  codes: string[] | null;
 }
 /** A cell in Google Sheets holds 50,000 characters, and a form's answers end up in one. */
 const MOST_LETTERS = 45_000;
@@ -42,6 +44,7 @@ export async function gameFile(
     name: isActive(record) ? name.replace(/\.qbj$/, '_not-finished.qbj') : name,
     text: qbjFileContents(packed ? { ...document, [SECTION]: packed } : document),
     copy: copy && copy.length <= MOST_LETTERS ? copy : null,
+    codes: alone && asCodes(alone),
   };
 }
 

@@ -345,7 +345,7 @@ export function ExportDialog(props: {
         {onSendFile && (
           <button type="button" className="shell-button is-primary" onClick={() => choose(onSendFile)}>
             <ControlIcon name="upload" />
-            Send file to the director
+            Send this game to the director
           </button>
         )}
         {onDownloadQbsheetBackup && (

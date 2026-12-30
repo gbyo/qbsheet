@@ -856,6 +856,58 @@
 .has-lines .drop p {
   flex: 1;
 }
+/* The camera takes the place of the box above. */
+.import [hidden] {
+  display: none;
+}
+.scan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+.scan > div {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.scan > :only-child {
+  grid-column: 1 / -1;
+}
+.scan video {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #16171a;
+  border-radius: 8px;
+}
+.scan video.mirror {
+  transform: scaleX(-1);
+}
+.scan-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.scan-parts i {
+  width: 16px;
+  height: 8px;
+  border: 1px solid var(--qbs-border-strong);
+  border-radius: 2px;
+}
+.scan-parts .got {
+  background: var(--qbs-accent);
+  border-color: var(--qbs-accent);
+}
+@media (max-width: 640px) {
+  .scan {
+    grid-template-columns: 1fr;
+  }
+}
+/* Under the camera, the lines are blocks as wide as it. */
+.scan ~ .import-lines li {
+  background: var(--qbs-surface-soft);
+}
 textarea.import-paste {
   resize: none;
 }

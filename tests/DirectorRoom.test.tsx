@@ -266,7 +266,7 @@ describe('after a game', () => {
     expect(main()[0]).toHaveTextContent('Copy and open form');
     fireEvent.click(button('Do this first: Email the result to the director'));
     expect(main()).toHaveLength(1);
-    fireEvent.click(button('Send file'));
+    fireEvent.click(button('Send result'));
     expect(onSend).toHaveBeenCalledWith(done, 'email');
   });
   it('adds the other ways when Director is out of reach', () => {

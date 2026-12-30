@@ -72,6 +72,7 @@ class FakeDirector {
   }
   hear(m: FromScorer, say: (m: FromDirector) => void) {
     if (m.t === 'ping') say({ t: 'pong' });
+    if (m.t === 'hand') say({ t: 'handed', title: m.text, score: null, text: 'Counted.', kept: true });
     if (m.t === 'copy') {
       const all = [...this.logs.values()].sort((a, b) => b.length - a.length);
       say({ t: 'copy', game: m.game, entries: (all[0] ?? []).map((e) => e.body) });
@@ -234,6 +235,19 @@ describe('RoomLink', () => {
     director.pipes.at(-1)?.onClose();
     expect(await second.copy(7)).toBeNull();
     second.close();
+  });
+
+  it('hands over another device’s result, and says when Director is out of reach', async () => {
+    const director = new FakeDirector();
+    const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    expect(await link.hand('one')).toBeNull();
+    await link.join(card);
+    await settle(link);
+    expect(await link.hand('one')).toEqual({ title: 'one', score: null, text: 'Counted.', kept: true });
+    director.up = false;
+    director.pipes.at(-1)?.onClose();
+    expect(await link.hand('two')).toBeNull();
+    link.close();
   });
 
   describe('while only the internet mailbox answers', () => {

@@ -343,8 +343,7 @@ hand, and Director matches it by teams and round afterwards.
 
 ### 6.7 Getting results back when a room can't connect
 
-_Send file, Copy result, the form and the Import box are built (step 2 of the plan of 2026-12-27). Result codes
-are step 4, and scans go through the same Import box._
+_All of these are built (steps 2 and 4 of the plan of 2026-12-27)._
 
 Normally results send themselves. When a finished game has not reached Director, Scorer packs it into one
 **result**: tournament and game ids, device id, log id, players, every scoring event, the final score, and a
@@ -382,6 +381,17 @@ standard base64, because apps change `_`, `*` and `--`. A long overtime game is 
 45,000, Scorer offers only the file. Director ignores line breaks and `>` marks inside the brackets. It looks in
 every cell of a CSV, so the names and order of columns do not matter. It also opens zips, which is how Google
 downloads responses and folders.
+
+**The codes.** The same compressed bytes as the text, cut into pieces of 296 bytes. Each piece is one QR code:
+`QBSR1/<game>/<number>/<how many>/<piece in base 45>`, where `<game>` is the start of the result's checksum. Base
+45 has only the letters that make a QR code small. The codes take turns every 350 ms, which is under three
+changes a second, and can be read in any order. A 20-tossup game with overtime takes 10 codes. A code has to be
+about 3 pixels a square for the slower reader that Safari, Firefox and Windows use, so it looks at a picture
+1,280 pixels wide. `packages/link-client/src/codes.ts` writes and reads them. Director has **Scan a result** in
+the Import box and stays ready for the next one. A connected room has **Scan a result** at the bottom of its
+screen: it sends the text to Director as `hand`, and Director answers with what became of it. Only QBSheet's own
+results are accepted that way. The device that showed the code keeps saying that the director has not confirmed it
+until it reconnects.
 
 **The file.** An ordinary QBJ 2.1.1 file with one more key, `_qbsheet`, beside `version` and `objects`. Its
 section has the ids, the room, round and team names, every log entry exactly as it was recorded, a checksum of
@@ -668,7 +678,8 @@ managed Chromebook.
   `trouble.mjs` breaks a room mid-game: a dead device, two tabs, a removed device, a moved game.
   `internet.mjs` plays with local connections blocked, `services.mjs` breaks the services around it, and
   `rooms.mjs` changes how rooms keep score. `files.mjs` finishes a round with no connection and imports a form's
-  responses, a pasted email, and files that are good, repeated, edited, cut short, unfinished or from another app. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
+  responses, a pasted email, and files that are good, repeated, edited, cut short, unfinished or from another app. `codes.mjs`
+  shows results as codes and scans them with a stand-in camera. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
 - **Real browsers:** Chrome, WebKit and Firefox on every pull request; real devices before each release.
 - **Load:** 60 rooms for eight hours with the window minimised.
 - **Installed app:** tests run against the packaged program, not only a dev server. V1's allow list is

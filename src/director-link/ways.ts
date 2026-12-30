@@ -3,6 +3,8 @@ import type { SendTo } from '@qbsheet/hub-types';
 import type { IFileSent, IStoredGameRecord } from '../game/GameStore';
 
 export type WayBack = NonNullable<IFileSent['to']>[number];
+/** `code` and `file` always work, whatever the director asked for. */
+export type SendBy = WayBack | 'code' | 'file';
 const WAYS: WayBack[] = ['form', 'email', 'folder'];
 export const WAY_NAMES: Record<WayBack, string> = {
   form: 'Google Form',

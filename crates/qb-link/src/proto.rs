@@ -71,6 +71,8 @@ pub enum FromScorer {
     Push { log: String, game: u32, entries: Vec<WireEntry> },
     /// The device that was scoring this game is gone, and this one carries on. Ask for what it recorded.
     Copy { game: u32 },
+    /// Another device's result, read from the codes on its screen. The text is as that device would copy it.
+    Hand { text: String },
     Ping,
 }
 
@@ -118,6 +120,9 @@ pub enum FromDirector {
     },
     /// The bodies of the log Director last heard from for a game, in order. Empty if there is none.
     Copy { game: u32, entries: Vec<String> },
+    /// What became of a result this device handed over, in words for the person holding it. `kept` is false
+    /// if Director could not use it.
+    Handed { title: String, score: Option<String>, text: String, kept: bool },
     Pong,
 }
 

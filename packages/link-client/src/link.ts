@@ -35,6 +35,9 @@ export interface LinkOptions {
   open?: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>;
 }
 
+/** What Director did with another device's result, in words for whoever is holding this one. */
+export type Handed = Omit<Extract<FromDirector, { t: 'handed' }>, 't'>;
+
 const PING_MS = 4000;
 const QUIET_MS = 11_000;
 /**
@@ -97,6 +100,7 @@ export class RoomLink {
   private pumpAgain = false;
   private writes: Promise<unknown> = Promise.resolve();
   private copies = new Map<number, (entries: string[]) => void>();
+  private handed: ((answer: Handed) => void) | null = null;
   private tab = newId();
   private tabs: BroadcastChannel | null = null;
 
@@ -234,6 +238,23 @@ export class RoomLink {
       this.say({ t: 'copy', game });
     });
     return entries && entries.flatMap((body) => JSON.parse(body) as Op[]);
+  }
+
+  /**
+   * Give Director a result this device read from another one's screen. Null when Director is out of reach or
+   * does not answer. Giving it twice does no harm.
+   */
+  async hand(text: string): Promise<Handed | null> {
+    if (!this.pipe || this.status !== 'connected') return null;
+    return new Promise((ok) => {
+      const timer = setTimeout(() => ok(null), UNANSWERED_MS);
+      this.handed = (answer) => {
+        clearTimeout(timer);
+        this.handed = null;
+        ok(answer);
+      };
+      this.say({ t: 'hand', text });
+    });
   }
 
   /** Whether Director has confirmed everything recorded for a game. */
@@ -470,6 +491,9 @@ export class RoomLink {
         return;
       case 'copy':
         this.copies.get(m.game)?.(m.entries);
+        return;
+      case 'handed':
+        this.handed?.({ title: m.title, score: m.score, text: m.text, kept: m.kept });
         return;
       case 'pong':
         return;

@@ -1,8 +1,9 @@
 export { readCard, takeCardFromAddress, type Card } from './card';
-export { deviceName, RoomLink, type LinkOptions, type LinkState, type LinkStatus } from './link';
+export { deviceName, RoomLink, type Handed, type LinkOptions, type LinkState, type LinkStatus } from './link';
 export { Outbox } from './outbox';
 export { openAny, type Pipe, type RouteName } from './routes';
 export { type WhileAway } from './mailbox';
 export { askToJoin, JoinError, readCode, type NotJoined } from './join';
 export { sha256, entryHash, hmac } from './hash';
+export { asCodes, CodeReader, isResultCode } from './codes';
 export { asText, pack, SECTION, type Contents, type Labels, type Packed } from './result';

@@ -84,7 +84,7 @@ import type { RoomGame } from '@qbsheet/hub-types';
 import DirectorRoom from '../director-link/DirectorRoom';
 import JoinRoom from '../director-link/JoinRoom';
 import SendFileDialog from '../director-link/SendFileDialog';
-import { nowSent, type WayBack } from '../director-link/ways';
+import { nowSent, type SendBy, type WayBack } from '../director-link/ways';
 import { downloadStoredGameQbj } from './FinishedGameDownload';
 import { directorDefinition, directorGameOf, rulesOf } from '../director-link/directorGame';
 import type { ScoreEvent } from '../scoring/ScoreEvents';
@@ -1254,13 +1254,13 @@ export default function App() {
   );
 
   /** The game whose file is being sent to the director. */
-  const [sending, setSending] = useState<{ record: IStoredGameRecord; way?: WayBack } | null>(null);
+  const [sending, setSending] = useState<{ record: IStoredGameRecord; way?: SendBy } | null>(null);
   /** Read afresh: while a game is being scored, the list in memory is behind what has been saved. */
-  const openSendFile = (id: string, way?: WayBack) =>
+  const openSendFile = (id: string, way?: SendBy) =>
     void store
       ?.get(id)
       .then((record) => record && setSending({ record, way }))
-      .catch(() => setNotice('This game could not be read. Try Send file again.'));
+      .catch(() => setNotice('This game could not be read. Try again.'));
   const markSent = (id: string, how: IFileSent['how'], way?: WayBack) =>
     void store
       ?.get(id)

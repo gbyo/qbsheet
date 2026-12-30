@@ -221,9 +221,9 @@ secret: string | null,
 /**
  * Given to this device when it joined.
  */
-key: string | null, logs: Array<Head>, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "ping" };
+key: string | null, logs: Array<Head>, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "ping" };
 export type Refused = "not-allowed" | "version";
-export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, } | { "t": "wait" } | { "t": "no", why: Refused, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "pong" };
+export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, } | { "t": "wait" } | { "t": "no", why: Refused, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "pong" };
 export type RoomState = { tournament: string, room: string, rules: RoomRules, games: Array<RoomGame>, send?: SendTo, };
 export type RoomGameState = "later" | "ready" | "accepted" | "checking" | "again" | "off";
 export type RoomGame = { id: number, round: number, 

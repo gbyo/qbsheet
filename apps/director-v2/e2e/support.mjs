@@ -85,7 +85,7 @@ export async function moveOn(page) {
 }
 /** Start whatever game this room offers, typing players only where Director has none. */
 export async function begin(page) {
-  const go = page.getByRole('button', { name: /^Start round/ });
+  const go = page.getByRole('button', { name: /^Start (round|anyway)/ });
   await moveOn(page);
   await go.waitFor();
   const teams = await page.locator('.director-room-teams h3').allTextContents();

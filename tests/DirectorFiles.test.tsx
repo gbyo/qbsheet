@@ -10,7 +10,7 @@ import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Op, RoomGame, RoomState } from '@qbsheet/hub-types';
-import { pack, SECTION, type Labels, type Packed, type RoomLink } from '@qbsheet/link-client';
+import { CodeReader, pack, SECTION, type Labels, type Packed, type RoomLink } from '@qbsheet/link-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { directorDefinition } from '../src/director-link/directorGame';
 import { replay } from '../src/director-link/eventLog';
@@ -18,7 +18,7 @@ import { gameFile } from '../src/director-link/gameFile';
 import { GameWriter } from '../src/director-link/GameWriter';
 import SendFileDialog from '../src/director-link/SendFileDialog';
 import { copyText } from '../src/director-link/FormWay';
-import type { WayBack } from '../src/director-link/ways';
+import type { SendBy } from '../src/director-link/ways';
 import { openFile } from '../apps/director-v2/src/import/open';
 import type { IStoredGameRecord } from '../src/game/GameStore';
 import { portableQbj } from '../src/game/PortableQbj';
@@ -199,13 +199,13 @@ describe.each([
   });
 });
 
-describe('the Send file window', () => {
+describe('the Send result window', () => {
   afterEach(() => vi.unstubAllGlobals());
   const show = async (
     agent: string,
     share?: () => Promise<void>,
     send: RoomState['send'] = undefined,
-    way?: WayBack,
+    way: SendBy | undefined = send ? undefined : 'file',
   ) => {
     const { record, link } = await scored(longGame(), true);
     const shared: File[] = [];
@@ -225,7 +225,7 @@ describe('the Send file window', () => {
     const onSent = vi.fn();
     const asked = { ...link, getState: () => ({ room: { ...room, send } }) } as unknown as RoomLink;
     render(<SendFileDialog link={asked} record={record} onSent={onSent} way={way} onClose={vi.fn()} />);
-    if (way || !send)
+    if (way && way !== 'code')
       await waitFor(() => expect(screen.getByRole('button', { name: /^Download/ })).toBeEnabled());
     return { shared, onSent };
   };
@@ -255,6 +255,21 @@ describe('the Send file window', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Download it instead');
     expect(screen.queryByRole('button', { name: 'Share file' })).toBeNull();
     expect(onSent).not.toHaveBeenCalled();
+  });
+  it('shows the whole game as codes that Director’s scanner puts back together', async () => {
+    const { onSent } = await show('Safari/605', undefined, undefined, 'code');
+    const { record, link } = await scored(longGame(), true);
+    const { codes, copy } = await gameFile(link, record);
+    expect(await screen.findByRole('img')).toHaveAccessibleName(
+      `Code for this game, in ${codes?.length} parts that take turns`,
+    );
+    const reader = new CodeReader();
+    const reads = codes?.map((c) => reader.add(c));
+    expect(copy?.endsWith(reads?.at(-1)?.text ?? 'nothing')).toBe(true);
+    expect(onSent).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'It was scanned' }));
+    expect(onSent).toHaveBeenCalledWith('scanned', undefined);
+    expect(document.body.textContent).not.toMatch(/director has|received/i);
   });
   it('asks which way, then shows only the steps for it', async () => {
     const send = {

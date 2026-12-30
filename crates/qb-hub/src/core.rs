@@ -561,6 +561,12 @@ impl Core {
                     say(&conn, &FromDirector::Copy { game, entries: self.last_heard(game) });
                 }
             }
+            Ok(FromScorer::Hand { text }) => {
+                if t.allowed {
+                    let conn = t.conn.clone();
+                    say(&conn, &self.import_handed(text));
+                }
+            }
             Err(_) => t.conn.close(),
         }
     }

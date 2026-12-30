@@ -660,6 +660,54 @@ fn pasted_results_and_a_forms_responses_count_like_files() {
     assert!(links[0].text.contains("Download the folder"), "{}", links[0].text);
 }
 
+/// One room's device reads another's result from its screen, and hands it over.
+#[test]
+fn a_result_handed_over_by_another_room_counts_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let mut cut_off = Phone::new(&hub, 1);
+    cut_off.hello(hub.secret(0), None, vec![]);
+    let FromDirector::Welcome { key, room, .. } = cut_off.hear().unwrap() else { panic!() };
+    let mut helper = Phone::new(&hub, 2);
+    let game = &room.games[0];
+    let all = finished([210, 100]);
+    let text = |key: Option<&str>, log: &str, bodies: &[String]| {
+        let file = game_file("device-1", key, log, game, bodies);
+        as_text(&Packed { file: None, ..Packed::read(&file["_qbsheet"]).unwrap() }.sealed(key))
+    };
+    // Before it has joined, nothing it says counts.
+    helper.say(&FromScorer::Hand { text: text(Some(&key), "log-one-1", &all) });
+    helper.hello(hub.secret(1), None, vec![]);
+    assert!(matches!(helper.hear(), Some(FromDirector::Welcome { .. })));
+    assert!(hub.first_points().is_null());
+
+    let mut hand = |text: String| {
+        helper.say(&FromScorer::Hand { text });
+        match helper.hear_until(|m| matches!(m, FromDirector::Handed { .. })) {
+            FromDirector::Handed { title, text, kept, .. } => (title, text, kept),
+            _ => unreachable!(),
+        }
+    };
+    let said = |title: &str, text: &str, kept: bool| (title.to_string(), text.to_string(), kept);
+    let one = text(Some(&key), "log-one-1", &all);
+    assert_eq!(hand(one.clone()), said("Round 1, Room 1", "The director has this result.", true));
+    assert_eq!(hub.first_points(), serde_json::json!([210, 100]));
+    assert_eq!(hand(one.clone()), said("Round 1, Room 1", "The director already has this result.", true));
+    // From a device that never joined, so the director is asked, and the score stays.
+    let stranger = text(None, "log-two-2", &finished([5, 0]));
+    assert_eq!(hand(stranger), said("Round 1, Room 1", "The director has this result and will check it.", true));
+    assert_eq!(hub.first_points(), serde_json::json!([210, 100]));
+    // Cut short, or not a result at all. A file from another app is not accepted this way.
+    assert!(!hand(one[..one.len() - 40].to_string()).2);
+    assert!(!hand(r#"{"match_teams":[]}"#.into()).2);
+
+    // The device itself comes back, and learns that Director has it.
+    cut_off.say(&FromScorer::Push { log: "log-one-1".into(), game: game.id, entries: log("log-one-1", &all) });
+    cut_off.hear_until(|m| matches!(m, FromDirector::Ack { seq: 2, .. }));
+    assert_eq!(hub.first_points(), serde_json::json!([210, 100]));
+    hub.close();
+}
+
 /// Files made by Scorer's own code. See tests/DirectorFiles.test.tsx.
 #[test]
 fn a_long_game_and_half_a_game_arrive_whole() {

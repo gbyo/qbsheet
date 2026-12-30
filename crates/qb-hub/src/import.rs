@@ -9,7 +9,7 @@ use qb_engine::history::Actor;
 use qb_engine::view::{self, Ask};
 use qb_engine::{Command, Game, GameId, HoldReason, Outcome, Source};
 use qb_link::join::hex;
-use qb_link::proto::{Op, WireEntry};
+use qb_link::proto::{FromDirector, Op, WireEntry};
 use qb_link::result::{canonical, file_matches, in_text, sha, Packed, Unreadable, SECTION};
 use qb_store::{Entry, Log};
 use serde::{Deserialize, Serialize};
@@ -116,6 +116,24 @@ impl Core {
         }
         let alone = found.len() == 1;
         found.into_iter().map(|m| self.import_match(&name, m, alone, pick.as_ref())).collect()
+    }
+
+    /// A result one room's device read from another's screen. Only QBSheet's own results come this way, so a
+    /// device cannot put anything else in front of the director.
+    pub(crate) fn import_handed(&mut self, text: String) -> FromDirector {
+        let read = in_text(&text).into_iter().next().map(|(named, p)| (named.unwrap_or("This result".into()), p));
+        let Some((name, read)) = read else {
+            return FromDirector::Handed { title: "This result".into(), score: None, text: "It could not be read.".into(), kept: false };
+        };
+        let found = self.import_read(&Value::Null, name, read);
+        let text = match found.became {
+            Counted => "The director has this result.".into(),
+            Had => "The director already has this result.".into(),
+            Review => "The director has this result and will check it.".into(),
+            Unfinished => "The director has this game so far. It is not finished.".into(),
+            Choose | Unread => found.text,
+        };
+        FromDirector::Handed { title: found.title, score: found.score, text, kept: !matches!(found.became, Choose | Unread) }
     }
 
     fn import_read(&mut self, file: &Value, name: String, read: Result<Packed, Unreadable>) -> Imported {
