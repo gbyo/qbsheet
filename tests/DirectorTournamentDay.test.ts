@@ -1,7 +1,8 @@
 /** The sums behind the tournament-day screens: when rounds will start, and what a set of rules is. */
-import type { DayItem, ReportView, Rules } from '@qbsheet/hub-types';
+import type { DayItem, ReportView, Rules, SheetView } from '@qbsheet/hub-types';
 import { describe, expect, it } from 'vitest';
 import { extras, within } from '../apps/director-v2/src/reports/parts';
+import { partNames } from '../apps/director-v2/src/run/box';
 import { expected } from '../apps/director-v2/src/run/times';
 import { KNOWN, most, nameOf, sameRules, settled, summary } from '../apps/director-v2/src/setup/rules';
 import { putRight, type Line } from '../apps/director-v2/src/setup/renames';
@@ -21,12 +22,12 @@ describe('when rounds will start', () => {
   };
 
   it('is the plan until something starts late', () => {
-    expect([...expected(day(), at(8)).values()].map((x) => x.late)).toEqual([0, 0, 0, 0]);
-    expect([...expected(day(at(9)), at(9, 20)).values()].map((x) => x.at)).toEqual([580, 665, 705]);
+    expect([...expected(day(), 40, at(8)).values()].map((x) => x.late)).toEqual([0, 0, 0, 0]);
+    expect([...expected(day(at(9)), 40, at(9, 20)).values()].map((x) => x.at)).toEqual([580, 665, 705]);
   });
 
   it('pushes every later round back by the same amount', () => {
-    const times = expected(day(at(9, 15)), at(9, 30));
+    const times = expected(day(at(9, 15)), 40, at(9, 30));
     expect([...times.values()]).toEqual([
       { at: 595, late: 15 },
       { at: 680, late: 15 },
@@ -35,16 +36,22 @@ describe('when rounds will start', () => {
   });
 
   it('keeps moving while a round has not started', () => {
-    expect(expected(day(at(9)), at(10, 10)).get(2)).toEqual({ at: 610, late: 30 });
+    expect(expected(day(at(9)), 40, at(10, 10)).get(2)).toEqual({ at: 610, late: 30 });
   });
 
   it('catches up where the plan leaves a gap', () => {
     const items = [round(1, 540, at(9, 30)), round(2, 580), round(3, 800)];
-    expect(expected(items, at(9, 31)).get(3)?.late).toBe(0);
+    expect(expected(items, 40, at(9, 31)).get(3)?.late).toBe(0);
+  });
+
+  it('does not take a shorter wait for one fixed time to be how long rounds are', () => {
+    // 9:00, then round 2 fixed at 9:30 and round 3 at 10:10, with 40-minute rounds.
+    const items = [round(1, 540, at(9, 15)), round(2, 570), round(3, 610)];
+    expect([...expected(items, 40, at(9, 20)).values()].map((x) => x.at)).toEqual([595, 635]);
   });
 
   it('says nothing without a plan', () => {
-    expect(expected([round(1, null), round(2, null)], at(9)).size).toBe(0);
+    expect(expected([round(1, null), round(2, null)], 40, at(9)).size).toBe(0);
   });
 
   it('writes long waits in hours', () => {
@@ -73,6 +80,14 @@ describe('sets of rules', () => {
   });
 });
 
+describe('a box score for a game in parts', () => {
+  it('asks once for parts whose names differ only in capitals, as the engine counts them', () => {
+    const names = ['Directed', 'directed', 'Worksheet'];
+    const view = { rules: { parts: names.map((name) => ({ kind: 'turns', name })) } } as unknown as SheetView;
+    expect(partNames(view)).toEqual(['Directed', 'Worksheet']);
+  });
+});
+
 describe('reports for one part of the day', () => {
   const view = {
     name: 'Day',
@@ -86,7 +101,10 @@ describe('reports for one part of the day', () => {
     packets: [{ round: 1 }, { round: 2 }],
     swaps: [{}],
     teams: ['everyone'],
-    sections: [{ name: 'Prelims', stages: ['Prelims'], teams: ['prelim teams'] }],
+    sections: [
+      { name: 'Prelims', stages: ['Prelims'], teams: ['prelim teams'], packets: [{ round: 1 }] },
+      { name: 'Playoffs', stages: ['Playoffs'], teams: ['playoff teams'], packets: [] },
+    ],
   } as unknown as ReportView;
 
   it('has only its own games', () => {
@@ -95,6 +113,10 @@ describe('reports for one part of the day', () => {
     for (const list of [prelims.games, prelims.rounds, prelims.packets, prelims.stages])
       expect(list).toHaveLength(1);
     expect(within(view, null)).toBe(view);
+  });
+
+  it('keeps traded places for the part that ends the day', () => {
+    expect(within(view, 'Playoffs').swaps).toHaveLength(1);
   });
 
   it('has a column for each part of the game', () => {

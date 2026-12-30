@@ -323,15 +323,17 @@ export class RoomLink {
   async call(reason: string, about: { packet: boolean; game: number | null }): Promise<void> {
     if (!this.member) return;
     const call: Call = { reason, ...about, at: Date.now() };
-    await this.remember({ ...this.member, call });
+    // A new call takes the place of one Director still has, so there is nothing left to take back.
+    await this.remember({ ...this.member, call, calledOff: undefined });
     this.publish();
     this.sayCall();
   }
 
-  /** The room does not need the director any more. */
+  /** The room does not need the director any more. Without a connection, this too is sent once there is one. */
   async callOff(): Promise<void> {
     if (!this.member) return;
-    await this.remember({ ...this.member, call: undefined });
+    const calledOff = this.member.call?.at ?? this.member.calledOff;
+    await this.remember({ ...this.member, call: undefined, calledOff });
     this.publish();
     if (this.status === 'connected') this.say({ t: 'call-off' });
   }
@@ -552,8 +554,14 @@ export class RoomLink {
   /** Director said what it knows about this room's call. */
   private async settleCall() {
     const member = this.member;
-    const call = member?.call;
-    if (!member || !call) return;
+    if (!member) return;
+    if (member.calledOff !== undefined) {
+      if (member.room?.call?.at === member.calledOff) this.say({ t: 'call-off' });
+      else await this.remember({ ...member, calledOff: undefined });
+      return;
+    }
+    const call = member.call;
+    if (!call) return;
     if (member.room?.call?.at === call.at) {
       if (!call.known) await this.remember({ ...member, call: { ...call, known: true } });
     } else if (call.known) await this.remember({ ...member, call: undefined });

@@ -14,6 +14,8 @@ import deriveGame, { type IGameSetup } from '../src/scoring/deriveGame';
 import { applyScoreEvents } from '../src/scoring/canApplyScoreEvent';
 import toQbjMatch from '../src/scoring/toQbjMatch';
 import validateScoresheet from '../src/scoring/validateScoresheet';
+import correctFormat from '../src/scoring/formatCorrection';
+import { advancedFromFormat, advancedScorekeeperFormat } from '../src/qbj/AdvancedScoringRules';
 import { gameDefinitionFixture } from './support/directorLink';
 
 const { room, game } = gameDefinitionFixture;
@@ -190,5 +192,36 @@ describe('on the screen', () => {
     ]);
     press(/score confirmed/i);
     expect(screen.queryByText(/time for/i)).toBeNull();
+  });
+});
+
+describe('correcting the rules of a game played in parts', () => {
+  const played = () => define(masonic).scorekeeperFormat;
+  /** What the rules form would propose, which has no fields for parts. */
+  const throughForm = (change: (input: ReturnType<typeof advancedFromFormat>) => void) => {
+    const input = advancedFromFormat(played());
+    change(input);
+    const made = advancedScorekeeperFormat(input);
+    if (!made) throw new Error('the form accepts these rules');
+    return made;
+  };
+  const scored = [dead(1), dead(2), turn(3, 0, 'left', 2)];
+
+  it('keeps the parts, before and after one has been scored', () => {
+    const proposed = throughForm((input) => {
+      input.overtimeQuestionCount = 3;
+    });
+    for (const events of [[], scored]) {
+      const made = correctFormat(played(), proposed, events, setup);
+      expect(made.ok && made.format.plan).toEqual(played().plan);
+    }
+  });
+
+  it('does not change the number of tossups, which the parts decide', () => {
+    const proposed = throughForm((input) => {
+      input.tossupCount = 6;
+      input.maximumTossupCount = undefined;
+    });
+    expect(correctFormat(played(), proposed, [], setup)).toMatchObject({ ok: false });
   });
 });

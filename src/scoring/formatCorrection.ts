@@ -265,7 +265,7 @@ export function lastRecordedQuestion(events: ScoreEvent[]): number {
  */
 export default function correctFormat(
   from: IScorekeeperFormat,
-  to: IScorekeeperFormat,
+  proposed: IScorekeeperFormat,
   events: ScoreEvent[],
   /**
    * The rosters, so the opening lineup counts as a lineup.
@@ -280,6 +280,17 @@ export default function correctFormat(
   // so the reasons a scorekeeper reads are about the rules rather than about the consequences of
   // rules that were never valid.
   const used = usedAnswerTypes(events);
+  // The rules form has no fields for a game's parts or for how it can end early, so a proposal without
+  // them keeps the ones the game has.
+  const to = !proposed.plan && from.plan ? { ...proposed, plan: from.plan } : proposed;
+  if (from.plan?.parts.length && to.regulation.tossupCount !== from.regulation.tossupCount) {
+    return {
+      ok: false,
+      problems: [
+        `This game is played in parts with ${from.regulation.tossupCount} tossups between them, so that number cannot be changed here.`,
+      ],
+    };
+  }
   const invalid = [
     ...scorekeeperFormatProblems(to),
     ...duplicateButtonProblems(from, 'current', used),

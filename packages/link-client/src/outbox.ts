@@ -34,6 +34,8 @@ export interface Membership {
   roomAt?: number;
   /** What this device asked the director for, until the director has dealt with it. */
   call?: Call;
+  /** When a call this room has taken back was made, until Director no longer has it. */
+  calledOff?: number;
   joined: number;
 }
 

@@ -150,6 +150,26 @@ fn a_late_team_takes_over_for_one_that_left() {
 }
 
 #[test]
+fn a_late_team_does_not_take_over_a_game_already_played_ahead() {
+    let mut day = Day::new(6, 3, 5);
+    day.go(ROUND_ROBIN);
+    day.round(1, "ABCDEF");
+    let c = day.id("Team C");
+    let ahead = day.t().games.iter().find(|g| g.round == 4 && day.t().sides(g).unwrap().contains(&c)).unwrap().clone();
+    let sides = day.t().sides(&ahead).unwrap();
+    day.last(ahead.id, [200, 100], None);
+    day.go(Command::RemoveTeam { team: c, force: false });
+    day.go(late("Team Z", LatePlace::Team { team: c, round: 2 }));
+    assert_eq!(day.t().sides(&ahead), Some(sides));
+    let z = day.id("Team Z");
+    let rounds: Vec<u32> = day.t().games.iter().filter(|g| day.t().sides(g).unwrap().contains(&z)).map(|g| g.round).collect();
+    assert_eq!(rounds, [2, 3, 5]);
+    // Taken off the books, it is played after all, by the team that is here.
+    day.go(Command::ClearResult { game: ahead.id, force: true });
+    assert!(day.t().sides(&ahead).unwrap().contains(&z));
+}
+
+#[test]
 fn a_late_team_goes_on_to_the_playoffs() {
     for teams in 7..=14 {
         let shapes: Vec<Shape> = {
@@ -326,6 +346,28 @@ fn a_wrong_name_is_put_right_everywhere() {
 }
 
 #[test]
+fn two_names_swapped_at_once_stay_two_players() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    let game = day.t().games[0].clone();
+    let a = day.t().sides(&game).unwrap()[0];
+    day.last(game.id, [60, 20], Some(sheet(&day, game.id, &[("Ann", 10, 4), ("Bea", 10, 2)], "Cal")));
+    let name = day.t().team(a).unwrap().name.clone();
+    let players = |names: &[&str]| names.iter().map(|p| Player::named(*p)).collect::<Vec<_>>();
+    day.go(Command::SetTeam { team: a, name: name.clone(), players: players(&["Ann", "Bea"]), tags: vec![], fixed: vec![] });
+    let points = |day: &Day| -> Vec<(String, i32)> {
+        let mut mine: Vec<_> = view::reports(day.t()).players.iter().filter(|p| p.team == a).map(|p| (p.name.clone(), p.points)).collect();
+        mine.sort();
+        mine
+    };
+    let before = points(&day);
+    let fixed = vec![["Ann".into(), "Bea".into()], ["Bea".into(), "Ann".into()]];
+    day.go(Command::SetTeam { team: a, name, players: players(&["Bea", "Ann"]), tags: vec![], fixed });
+    assert_eq!(points(&day), [("Ann".to_string(), before[1].1), ("Bea".to_string(), before[0].1)]);
+    assert_eq!(day.t().team(a).unwrap().players.len(), 2);
+}
+
+#[test]
 fn a_packet_read_too_soon_is_not_heard_twice() {
     let mut day = Day::new(4, 2, 3);
     day.go(ROUND_ROBIN);
@@ -448,12 +490,83 @@ fn prelims_and_playoffs_have_reports_of_their_own() {
         try_it.t().stages.len() == 2 && try_it.t().stages[1].groups.iter().all(|g| g.slots.len() > 2)
     });
     day.go(Command::ChoosePlan { shape: two.expect("eight teams can have playoffs"), force: false });
+    day.go(Command::SetPackets { names: (1..=day.t().last_round()).map(|r| format!("Packet {r}")).collect(), spare: None });
     day.finish("ABCDEFGH");
+    // A playoff game that read a prelim packet by mistake.
+    let playoff = day.t().stages[1].id;
+    let game = day.t().games.iter().find(|g| g.stage == playoff).unwrap().id;
+    let reading = Reading { packet: Some("Packet 1".into()), also: vec![], agreed: true };
+    day.go(Command::SetReading { game, reading: Some(reading), force: true });
+    let points = day.t().results[&game].points;
+    let record = sheet(&day, game, &[("Ann", 20, 4)], "Bo");
+    day.last(game, points, Some(record));
     let all = view::reports(day.t());
     let names: Vec<&str> = all.sections.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, day.t().stages.iter().map(|s| s.name.as_str()).collect::<Vec<_>>());
+    // The part that ends the day lists its teams as they finished.
+    let order = |teams: &[view::TeamReport]| teams.iter().map(|x| x.line.team).collect::<Vec<_>>();
+    assert_eq!(order(&all.sections[1].teams), order(&all.teams));
+    let rooms = |s: &view::ReportSection| s.packets.iter().flat_map(|p| &p.questions).map(|q| q.rooms).sum::<u32>();
+    assert_eq!((rooms(&all.sections[0]), rooms(&all.sections[1])), (0, 1));
     for team in &all.teams {
         let of = |s: &view::ReportSection| s.teams.iter().find(|x| x.line.team == team.line.team).map_or(0, |x| x.line.wins + x.line.losses);
         assert_eq!(all.sections.iter().map(of).sum::<u32>(), team.line.wins + team.line.losses, "{}", team.line.name);
+    }
+}
+
+#[test]
+fn wild_cards_are_settled_the_way_the_director_chose() {
+    // The first day with a wild card that two teams are dead level for.
+    let wild = |day: &Day| day.t().stages.iter().flat_map(|s| &s.groups).flat_map(|g| &g.slots).any(|s| matches!(s, Slot::Wild { .. }));
+    let shapes = (7..=20).flat_map(|teams| {
+        let mut day = Day::new(teams, 12, 9);
+        day.go(Command::SetRoomCount { count: 12 });
+        view::setup(day.t()).offers.into_iter().filter(|o| o.fits).map(move |o| (teams, o.shape))
+    });
+    let mut seen = 0;
+    for (teams, shape) in shapes {
+        let mut day = Day::new(teams, 12, 9);
+        day.go(Command::ChoosePlan { shape, force: false });
+        if !wild(&day) {
+            continue;
+        }
+        day.go(Command::SetTieOrder { order: vec![TieStep::PlayOff, TieStep::PointsPerGame] });
+        // Every game has the same score, so whoever is level on record is level on everything.
+        for _ in 0..60 {
+            match day.view().next {
+                Some(NextStep::StartRound { round, .. }) => day.round(round, "ABCDEFGHIJKLMNOPQRST"),
+                Some(NextStep::SettleTie { stage, group, teams, play, .. }) => {
+                    let count = day.t().stage(stage).unwrap().groups.len();
+                    if group >= count {
+                        assert!(play, "the director asked for a game to settle it");
+                        seen += 1;
+                    }
+                    day.go(Command::BreakTie { stage, group, order: teams.iter().map(|x| x.team).collect() });
+                }
+                Some(NextStep::ConfirmBrackets { stage, groups, .. }) => {
+                    let groups = groups.iter().map(|g| g.seats.iter().map(|s| s.team).collect()).collect();
+                    day.go(Command::ConfirmBrackets { stage, groups })
+                }
+                None => break,
+            }
+        }
+        if seen > 0 {
+            return;
+        }
+    }
+    panic!("no day had level wild cards");
+}
+
+#[test]
+fn rules_a_room_could_not_start_with_are_not_saved() {
+    let mut day = Day::new(4, 2, 3);
+    let mut long = in_parts();
+    if let Some(Part::Turns { seconds, .. }) = long.parts.iter_mut().find(|p| matches!(p, Part::Turns { .. })) {
+        *seconds = Some(86_401);
+    }
+    let mut many = in_parts();
+    many.bonus_limit = Some(10_001);
+    for rules in [long, many] {
+        day.refused(Command::SetRules { rules, force: false });
     }
 }

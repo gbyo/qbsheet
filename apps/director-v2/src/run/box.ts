@@ -31,8 +31,10 @@ export interface Box {
 /** The figures to ask for besides tossups and bonuses. */
 export const partNames = (view: SheetView) => {
   const named = view.rules.parts.flatMap((p) => (p.kind === 'turns' ? [p.name] : []));
-  // Two parts with the same name are one figure, as they are in the reports.
-  return named.length ? [...new Set(named)] : view.rules.lightning ? ['Lightning'] : [];
+  // Two parts with the same name are one figure, as they are in the reports. Capitals do not tell them apart.
+  const key = (name: string) => name.replace(/[A-Z]/g, (c) => c.toLowerCase());
+  const once = named.filter((name, i) => named.findIndex((other) => key(other) === key(name)) === i);
+  return once.length ? once : view.rules.lightning ? ['Lightning'] : [];
 };
 
 export const number = (text: string) => {

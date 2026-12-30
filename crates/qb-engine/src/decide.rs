@@ -250,13 +250,26 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
     }
 }
 
+/// The largest score Scorer accepts. Rules beyond its limits would save, and then no room could start.
+const MOST_POINTS: i64 = 1_000_000_000;
+
 /// What is wrong with the parts of a game, in words the director can act on.
 fn odd_parts(rules: &Rules) -> Option<String> {
     if rules.halves && rules.tossups < 2 {
         return Some("A game needs at least two tossups to have a halftime.".into());
     }
-    if rules.timeouts > 20 || rules.overtime_first_to.is_some_and(|n| !(1..=20).contains(&n)) || rules.ends_above.is_some_and(|n| n <= 0) {
+    if rules.timeouts > 20
+        || rules.overtime_first_to.is_some_and(|n| !(1..=20).contains(&n))
+        || rules.ends_above.is_some_and(|n| !(1..=MOST_POINTS).contains(&i64::from(n)))
+    {
         return Some("Check the timeouts, overtime and winning score.".into());
+    }
+    if rules.bonus_limit.is_some_and(|n| n > 10_000) {
+        return Some("A game can end after up to 10,000 bonuses.".into());
+    }
+    let bonus = rules.bonus_total.map_or(i64::from(rules.bonus_part) * i64::from(rules.bonus_parts), i64::from);
+    if bonus > MOST_POINTS || rules.values().iter().any(|v| i64::from(*v).abs() > MOST_POINTS) {
+        return Some("Those point values are more than a room can score.".into());
     }
     if rules.parts.is_empty() {
         return None;
@@ -275,11 +288,16 @@ fn odd_parts(rules: &Rules) -> Option<String> {
         match p {
             Part::Tossups { count, .. } if !(1..=100).contains(count) => return Some("A part needs between 1 and 100 tossups.".into()),
             Part::Tossups { .. } => {}
-            Part::Turns { name, each, answers, points, sweep, .. } => {
+            Part::Turns { name, each, answers, points, sweep, seconds, .. } => {
                 if name.trim().is_empty() {
                     return Some("Give every part a name. Scorekeepers see it.".into());
                 }
-                if !(1..=40).contains(each) || !(1..=60).contains(answers) || !(1..=500).contains(points) || !(0..=1000).contains(sweep) {
+                if !(1..=40).contains(each)
+                    || !(1..=60).contains(answers)
+                    || !(1..=500).contains(points)
+                    || !(0..=1000).contains(sweep)
+                    || seconds.is_some_and(|s| !(1..=86_400).contains(&s))
+                {
                     return Some(format!("Check the numbers for {}.", name.trim()));
                 }
                 seen.insert(name.trim().to_lowercase());
@@ -565,22 +583,33 @@ fn set_team(t: &Tournament, team: TeamId, name: &str, players: &[Player], tags: 
     let players = roster(&name, players)?;
     // A school that came from a file may not be guessable from the name, so only a new name changes it.
     let school = if name == old.name { old.school.clone() } else { school_of(&name) };
-    let mut events = vec![];
-    for [from, to] in fixed {
-        let tidy = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-        let (from, to) = (tidy(from), tidy(to));
-        if from == to || from.is_empty() {
-            continue;
-        }
-        if !players.iter().any(|p| p.name == to) {
-            return no(format!("{to} is not on {name}. Add the player first."));
-        }
-        events.push(Event::PlayerFixed { fix: NameFix { team, from, to } });
+    let tidy = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let fixed: Vec<(String, String)> =
+        fixed.iter().map(|[from, to]| (tidy(from), tidy(to))).filter(|(from, to)| from != to && !from.is_empty()).collect();
+    if let Some((_, to)) = fixed.iter().find(|(_, to)| !players.iter().any(|p| p.name == *to)) {
+        return no(format!("{to} is not on {name}. Add the player first."));
     }
+    let mut events = renames(team, &fixed);
     if name != old.name || players != old.players || tags != old.tags {
         events.push(Event::TeamChanged { team, school, name, players, tags: tags.to_vec() });
     }
     Ok(events)
+}
+
+/// The changes of name, in an order that keeps players apart. They were all made at once, so where one player
+/// takes a name that another is giving up, as when two are swapped, everyone goes by a stand-in name first.
+fn renames(team: TeamId, fixed: &[(String, String)]) -> Vec<Event> {
+    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    let crossed = fixed.iter().enumerate().any(|(i, (_, to))| fixed.iter().enumerate().any(|(k, (from, _))| i != k && same(from, to)));
+    let fix = |from: String, to: String| Event::PlayerFixed { fix: NameFix { team, from, to } };
+    if !crossed {
+        return fixed.iter().map(|(from, to)| fix(from.clone(), to.clone())).collect();
+    }
+    // Nobody can type this character, so it is never somebody's name.
+    let meanwhile = |i: usize| format!("\u{1}{i}");
+    let away = fixed.iter().enumerate().map(|(i, (from, _))| fix(from.clone(), meanwhile(i)));
+    let back = fixed.iter().enumerate().map(|(i, (_, to))| fix(meanwhile(i), to.clone()));
+    away.chain(back).collect()
 }
 
 fn join_late(t: &Tournament, name: &str, players: &[Player], place: &LatePlace) -> Decision {
@@ -612,7 +641,14 @@ fn join_late(t: &Tournament, name: &str, players: &[Player], place: &LatePlace) 
             for s in &t.stages {
                 for (g, group) in s.groups.iter().enumerate() {
                     if group.teams.is_some() && group.has(*team) && s.rounds.1 >= *round {
-                        let stand_in = StandIn { round: *round, old: *team, new: id };
+                        let kept = t
+                            .games
+                            .iter()
+                            .filter(|g| g.stage == s.id && g.round >= *round && !late::untouched(t, g))
+                            .filter(|g| t.sides(g).is_some_and(|x| x.contains(team)))
+                            .map(|g| g.id)
+                            .collect();
+                        let stand_in = StandIn { round: *round, old: *team, new: id, kept };
                         events.push(Event::StoodIn { stage: s.id, group: g, stand_in });
                     }
                 }
