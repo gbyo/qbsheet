@@ -516,7 +516,9 @@ fn a_file_nobody_vouches_for_waits_and_stays_decided() {
     let bodies = finished([210, 100]);
 
     let stranger = game_file("somebody", None, "log-two-2", game, &bodies);
-    let wrong_key = game_file("device-1", Some("guess"), "log-two-2", game, &bodies);
+    // The room's own key backwards: the right shape, and not the key.
+    let guess: String = key.chars().rev().collect();
+    let wrong_key = game_file("device-1", Some(&guess), "log-two-2", game, &bodies);
     for file in [&stranger, &wrong_key] {
         let got = hub.import_one("x.qbj", file);
         assert_eq!(got.became, ImportedAs::Review);

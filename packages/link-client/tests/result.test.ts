@@ -21,13 +21,19 @@ const file = {
   ],
 };
 
+/** Director’s own test reads the same made-up key. */
+const KEY = readFileSync(
+  new URL('../../../crates/qb-link/tests/result-key.txt', import.meta.url),
+  'utf8',
+).trim();
+
 it('signs the way everyone else does', () => {
-  expect(hmac('k3y', 'é')).toBe(createHmac('sha256', 'k3y').update('é').digest('hex'));
+  expect(hmac(KEY, 'é')).toBe(createHmac('sha256', KEY).update('é').digest('hex'));
 });
 
 it('writes the file that Director’s own test reads', () => {
   const at = new URL('../../../crates/qb-link/tests/result.qbj', import.meta.url);
-  const text = JSON.stringify({ ...file, [SECTION]: pack(contents, 'k3y', file) }, null, 2) + '\n';
+  const text = JSON.stringify({ ...file, [SECTION]: pack(contents, KEY, file) }, null, 2) + '\n';
   if (process.env.UPDATE_FIXTURE) writeFileSync(at, text);
   expect(readFileSync(at, 'utf8')).toBe(text);
   expect(text).not.toMatch(/null|"id"/);
@@ -35,7 +41,7 @@ it('writes the file that Director’s own test reads', () => {
 
 it('writes the text that Director’s own test reads', () => {
   const at = new URL('../../../crates/qb-link/tests/result.txt', import.meta.url);
-  const text = asText(pack(contents, 'k3y'), 'Greenwood A 30, 東京 🎓 0') + '\n';
+  const text = asText(pack(contents, KEY), 'Greenwood A 30, 東京 🎓 0') + '\n';
   if (process.env.UPDATE_FIXTURE) writeFileSync(at, text);
   expect(readFileSync(at, 'utf8')).toBe(text);
   expect(text.split('\n')[2]).toMatch(/^\[\[QBSHEET1:[A-Za-z0-9+/=]+\]\]$/);

@@ -12,6 +12,15 @@ import { CAN, inRoom, JOB, placeOf, roundWords } from './duty';
 import { PickPerson } from './PickPerson';
 import { Schools } from './Schools';
 
+const DIALS = '+0123456789';
+
+/** A link that dials a typed number. It is spelled out from our own characters, so nothing else gets in. */
+function dial(phone: string): string {
+  let number = '';
+  for (const c of phone) number += DIALS[DIALS.indexOf(c)] ?? '';
+  return `tel:${number}`;
+}
+
 /** Who is in each room, and everyone who is helping. Two lists, one at a time. */
 export function Staff({ view }: { view: DeskView }) {
   const { go } = useGo();
@@ -191,7 +200,7 @@ function ByPerson({ view }: { view: DeskView }) {
               <td>
                 <Where view={view} person={p} />
               </td>
-              <td>{p.phone && <a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`}>{p.phone}</a>}</td>
+              <td>{p.phone && <a href={dial(p.phone)}>{p.phone}</a>}</td>
             </tr>
           ))}
         </tbody>

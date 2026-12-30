@@ -74,7 +74,7 @@ export const hub = {
   /** The whole tournament, for another program. */
   file: (kind: 'qbj' | 'yft') => request(`/export/${kind}`),
   /** One game's scoresheet, to type into. */
-  sheet: (game: number) => request(`/sheet/${game}`) as Promise<SheetView>,
+  sheet: (game: number) => request(`/sheet/${encodeURIComponent(game)}`) as Promise<SheetView>,
   /** What a format would be like here. Refused, with the reason, if it cannot work. */
   tryFormat: (shape: Shape) => request('/format', shape) as Promise<Offer>,
   device: (device: string, allow: boolean) => request('/devices', { device, allow }),

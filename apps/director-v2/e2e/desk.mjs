@@ -70,6 +70,7 @@ try {
   await shot(director, 'desk-staff-traded');
   await button('People', true).click();
   await shot(director, 'desk-people');
+  assert.equal(await director.getByRole('link', { name: '555-0101' }).getAttribute('href'), 'tel:5550101');
   say('staff were pasted in, put in rooms, and kept away from their own schools');
 
   await page(/Equipment/);

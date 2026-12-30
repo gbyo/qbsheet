@@ -213,13 +213,19 @@ mod tests {
         serde_json::from_str(FILE).unwrap()
     }
 
+    /// The made-up key that Scorer's test signs those files with.
+    fn key() -> String {
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/result-key.txt")).unwrap().trim().into()
+    }
+
     #[test]
     fn reads_what_scorer_writes() {
         let f = file();
         let p = Packed::read(&f[SECTION]).unwrap();
-        assert_eq!(p.clone().sealed(Some("k3y")), p);
-        assert!(p.signed_with("k3y"));
-        assert!(!p.signed_with("another"));
+        let key = key();
+        assert_eq!(p.clone().sealed(Some(&key)), p);
+        assert!(p.signed_with(&key));
+        assert!(!p.signed_with(&key.chars().rev().collect::<String>()));
         assert!(file_matches(&f, &p));
         assert_eq!((p.game, p.round, p.room.as_str()), (12, 3, "Room 1 “Größe”"));
         assert_eq!(p.entries.len(), 3);
@@ -230,7 +236,7 @@ mod tests {
     fn finds_every_result_in_a_text() {
         // Written by Scorer's own code, like the file.
         let one = include_str!("../tests/result.txt").trim();
-        let whole = Packed { file: None, ..Packed::read(&file()[SECTION]).unwrap() }.sealed(Some("k3y"));
+        let whole = Packed { file: None, ..Packed::read(&file()[SECTION]).unwrap() }.sealed(Some(&key()));
         let wrapped = one.replace("]]", "\r\n> ]]").replacen("[[QBSHEET1:", "[[QBSHEET1:\r\n> ", 1);
         let cut = &one[..one.len() - 40];
         let newer = one.replace("QBSHEET1", "QBSHEET2");
@@ -260,7 +266,7 @@ mod tests {
         }
         let mut unsigned = whole[SECTION].clone();
         unsigned.as_object_mut().unwrap().remove("sign");
-        assert!(!Packed::read(&unsigned).unwrap().signed_with("k3y"));
+        assert!(!Packed::read(&unsigned).unwrap().signed_with(&key()));
 
         let p = Packed::read(&whole[SECTION]).unwrap();
         let mut edited = whole.clone();
