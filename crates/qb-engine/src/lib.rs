@@ -15,6 +15,7 @@ mod model;
 pub mod names;
 pub mod plan;
 pub mod schedule;
+pub mod sheet;
 pub mod standings;
 pub mod view;
 

@@ -6,8 +6,9 @@ use crate::apply::apply;
 use crate::command::{Command, Event, NewTeam, Refusal};
 use crate::model::*;
 use crate::names::{parse_teams, school_of};
+use crate::sheet::Scoresheet;
 use crate::plan::{give_rooms, lay_out, offers, Shape};
-use crate::view::suggested_rounds;
+use crate::view::{side_names, suggested_rounds};
 
 type Decision = Result<Vec<Event>, Refusal>;
 
@@ -76,9 +77,12 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
                 && rules.neg.is_none_or(|n| n < 0)
                 && (1..=10).contains(&rules.bonus_parts)
                 && rules.bonus_part > 0
+                && rules.bonus_total.is_none_or(|b| b > 0 && b % rules.bonus_part == 0)
+                && rules.values().windows(2).all(|two| two[0] != two[1])
+                && (1..=10).contains(&rules.values().len())
                 && (1..=20).contains(&rules.overtime);
             if !sensible {
-                return no("Those rules do not add up. A power is worth more than a tossup, and a neg takes points away.");
+                return no("Those rules do not add up. A power is worth more than a tossup, a neg takes points away, and no two answers are worth the same.");
             }
             if t.in_play() && !force && t.rules != *rules {
                 return Err(Refusal::ask_first(
@@ -115,7 +119,9 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             ok(Event::BreakSet { after_round: *after_round, name })
         }
         Command::StartRound { round } => start_round(t, *round),
-        Command::EnterResult { game, points, outcome, force } => enter_result(t, *game, *points, *outcome, *force),
+        Command::EnterResult { game, points, outcome, sheet, force } => {
+            enter_result(t, *game, *points, *outcome, sheet.as_ref(), *force)
+        }
         Command::ClearResult { game, force } => {
             let g = find(t, *game)?;
             if t.relied_on(g) && !force {
@@ -480,26 +486,59 @@ fn later_games_depend(t: &Tournament, g: &Game) -> Decision {
     )))
 }
 
-fn enter_result(t: &Tournament, game: GameId, points: [i32; 2], outcome: Outcome, force: bool) -> Decision {
+fn enter_result(
+    t: &Tournament,
+    game: GameId,
+    points: [i32; 2],
+    outcome: Outcome,
+    sheet: Option<&Scoresheet>,
+    force: bool,
+) -> Decision {
     let g = find(t, game)?;
     if t.sides(g).is_none() {
         return no("This game does not have its teams yet.");
     }
-    if !real(points) {
+    if !real(points) || sheet.is_some_and(Scoresheet::is_nonsense) {
         return no("Check the score. It is outside anything a real game reaches.");
     }
-    let points = if outcome == Outcome::Played { points } else { [0, 0] };
-    let result = GameResult { points, outcome, source: Source::Director, tossups: None, qbj: None };
-    if let Some(old) = t.results.get(&game) {
-        if old.agrees_with(&result) {
+    let played = outcome == Outcome::Played;
+    let points = if played { points } else { [0, 0] };
+    let old = t.results.get(&game);
+    let sheet = sheet.filter(|_| played);
+    let names = side_names(t, g);
+    let rules = t.begun.get(&game).map_or(&t.rules, |b| &b.rules);
+    let result = GameResult {
+        points,
+        outcome,
+        source: Source::Director,
+        tossups: sheet.map(|s| s.tossups),
+        qbj: sheet.map(|s| s.write(points, rules, &names, old)),
+    };
+    if let Some(old) = old {
+        if old.agrees_with(&result) && (sheet.is_none() || old.qbj == result.qbj) {
             let held = t.held.iter().any(|h| h.game == game);
             return Ok(if held { vec![Event::HeldDropped { game }] } else { vec![] });
         }
-        if t.relied_on(g) && !force {
-            return later_games_depend(t, g);
+    }
+    if !force {
+        // Saying yes covers everything, so everything is asked at once.
+        let mut ask = sheet.map_or(vec![], |s| s.problems(points, rules, &names));
+        if old.is_some_and(|o| !o.agrees_with(&result)) && t.relied_on(g) {
+            if let Err(r) = later_games_depend(t, g) {
+                ask.push(r.message);
+            }
+        }
+        if !ask.is_empty() {
+            return Err(Refusal::ask_first(ask.join(" ")));
         }
     }
-    ok(Event::ResultSet { game, result })
+    let mut events = vec![Event::ResultSet { game, result }];
+    // Somebody typed here has played, so the next room should have their name.
+    for (side, team) in t.sides(g).iter().flatten().zip(sheet.iter().flat_map(|s| &s.teams)) {
+        let new = team.players.iter().filter(|p| p.heard > 0 && !p.name.trim().is_empty()).map(|p| p.name.clone()).collect();
+        events.extend(decide(t, &Command::RecordPlayers { team: *side, players: new })?);
+    }
+    Ok(events)
 }
 
 fn real(points: [i32; 2]) -> bool {

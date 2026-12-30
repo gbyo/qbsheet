@@ -29,6 +29,8 @@ pub struct TeamBox {
     pub lightning: i32,
     /// Points from overtime tossups, so that scoring rates can leave them out.
     pub overtime: i32,
+    /// How many of each value those were.
+    pub overtime_counts: BTreeMap<i32, u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -45,20 +47,21 @@ pub struct GameBox {
     pub tossups: Option<u32>,
     pub overtime_tossups: u32,
     pub questions: Vec<Question>,
-    pub notes: String,
 }
 
 /// `None` for forfeits and for scores typed in without a box score.
 pub fn read(result: &GameResult) -> Option<GameBox> {
     let qbj = result.qbj.as_ref().filter(|_| result.outcome == Outcome::Played)?;
     let [first, second] = list(qbj, "match_teams") else { return None };
-    let text = |key: &str| qbj.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    let teams = [team(first), team(second)];
+    if teams.iter().all(|t| t.players.is_empty()) {
+        return None;
+    }
     Some(GameBox {
-        teams: [team(first), team(second)],
+        teams,
         tossups: result.tossups.or_else(|| qbj.get("tossups_read").and_then(Value::as_u64).map(|n| n as u32)),
         overtime_tossups: number(qbj, "overtime_tossups_read") as u32,
         questions: list(qbj, "match_questions").iter().map(question).collect(),
-        notes: text("notes"),
     })
 }
 
@@ -97,6 +100,7 @@ fn team(of: &Value) -> TeamBox {
         bounceback_points: number(of, "bonus_bounceback_points"),
         lightning: number(of, "lightning_points"),
         overtime: overtime.iter().map(|(v, n)| v * *n as i32).sum(),
+        overtime_counts: overtime,
     }
 }
 

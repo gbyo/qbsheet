@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use qb_engine::history::Actor;
 use qb_engine::formats::Tier;
 use qb_engine::plan::{offers, Shape};
+use qb_engine::sheet::{Scoresheet, SheetPlayer, SheetTeam};
 use qb_engine::view::{self, Live, LiveDevice, LiveGame, NextStep};
 use qb_engine::*;
 
@@ -214,13 +215,13 @@ fn a_card_system_pairs_equal_records_and_keeps_rounds_that_began() {
     };
     let first = day.t().games[0].clone();
     let before = sides(&day, 2);
-    day.go(Command::EnterResult { game: first.id, points: [0, 10], outcome: Outcome::Played, force: false });
+    day.go(Command::EnterResult { game: first.id, points: [0, 10], outcome: Outcome::Played, sheet: None, force: false });
     assert_ne!(sides(&day, 2), before, "a correction before round 2 changes who plays");
     day.go(Command::StartRound { round: 2 });
     let before = sides(&day, 2);
-    let late = Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, force: false };
+    let late = Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, sheet: None, force: false };
     assert!(day.try_go(late).unwrap_err().can_force);
-    day.go(Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, force: true });
+    day.go(Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, sheet: None, force: true });
     assert_eq!(sides(&day, 2), before, "a round that began keeps its teams");
 }
 
@@ -393,7 +394,7 @@ fn a_file_is_never_counted_or_lost_without_asking() {
     day.go(ask(&day).unwrap().choices[0].command.clone());
     assert_eq!((day.t().results[&g].points, ask(&day)), ([150, 100], None));
 
-    day.go(Command::EnterResult { game: g, points: [120, 100], outcome: Outcome::Played, force: false });
+    day.go(Command::EnterResult { game: g, points: [120, 100], outcome: Outcome::Played, sheet: None, force: false });
     day.go(file("d", [120, 100], None));
     assert_eq!(ask(&day), None, "it says nothing new");
     day.go(file("d", [120, 100], Some("box score")));
@@ -474,7 +475,7 @@ fn undo_takes_back_the_latest_change_but_never_a_played_game() {
     day.go(Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
     let g = day.t().games[0].id;
     day.go(Command::StartRound { round: 1 });
-    day.go(Command::EnterResult { game: g, points: [10, 20], outcome: Outcome::Played, force: false });
+    day.go(Command::EnterResult { game: g, points: [10, 20], outcome: Outcome::Played, sheet: None, force: false });
     let undo = |d: &mut Day| d.h.prepare_undo(0).map(|r| d.h.commit(r));
     undo(&mut day).unwrap();
     assert!(day.t().results.is_empty());
@@ -746,9 +747,104 @@ fn an_edited_score_still_follows_its_scoresheet() {
     let ask = view::run(day.t(), &Live::default(), None).strays[0].clone();
     day.go(ask.choices[0].command.clone());
     let placed = *day.t().results.keys().next().unwrap();
-    day.go(Command::EnterResult { game: placed, points: [300, 0], outcome: Outcome::Played, force: true });
+    day.go(Command::EnterResult { game: placed, points: [300, 0], outcome: Outcome::Played, sheet: None, force: true });
     day.final_between(Some(teams), g, "one", [210, 100]);
     assert!(day.t().strays.is_empty(), "it is not offered for another game");
     assert_eq!(day.t().held.iter().map(|h| h.game).collect::<Vec<_>>(), [placed]);
     assert_eq!(day.t().results.len(), 1);
+}
+
+fn typed(tossups: u32, sides: [(&[(&str, u32, u32, u32)], i32); 2]) -> Scoresheet {
+    let team = |(players, bonus_points): (&[(&str, u32, u32, u32)], i32)| SheetTeam {
+        players: players
+            .iter()
+            .map(|(name, heard, tens, negs)| SheetPlayer { name: name.to_string(), heard: *heard, counts: vec![(10, *tens), (-5, *negs)] })
+            .collect(),
+        bonus_points,
+        ..SheetTeam::default()
+    };
+    Scoresheet { tossups, teams: sides.map(team), ..Scoresheet::default() }
+}
+
+#[test]
+fn a_paper_scoresheet_can_be_typed_in_and_changed() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    let g = day.t().games[0].clone();
+    let enter = |points, sheet: &Scoresheet, force| {
+        Command::EnterResult { game: g.id, points, outcome: Outcome::Played, sheet: Some(sheet.clone()), force }
+    };
+    let mut paper = typed(20, [(&[("Ana", 20, 3, 1), ("Bo", 10, 2, 0)], 90), (&[("Cy", 20, 4, 0)], 60)]);
+    let no = day.try_go(enter([140, 100], &paper, false)).unwrap_err();
+    assert!(no.can_force);
+    assert!(no.message.ends_with("adds up to 135, not 140."), "{}", no.message);
+    paper.teams[1].players[0].heard = 3;
+    let no = day.try_go(enter([135, 100], &paper, false)).unwrap_err();
+    assert!(no.message.contains("Cy answered 4 tossups but heard 3."), "{}", no.message);
+    paper.teams[1].players[0].heard = 20;
+    (paper.moderator, paper.notes) = ("Mrs. Bell".into(), "Protest on 4".into());
+    day.go(enter([135, 100], &paper, false));
+
+    let r = view::reports(day.t());
+    assert_eq!((r.typed, r.players.len()), (0, 3));
+    let ana = r.players.iter().find(|p| p.name == "Ana").unwrap();
+    assert_eq!((ana.points, ana.heard, ana.games), (25, 20, 1.0));
+    let game = &r.games[0];
+    assert_eq!((game.sides[0].bonuses_heard, game.sides[0].bonus_points), (5, 90));
+    assert_eq!((game.moderator.as_str(), game.notes.as_str()), ("Mrs. Bell", "Protest on 4"));
+    let first = day.t().sides(&g).unwrap()[0];
+    assert_eq!(day.t().team(first).unwrap().players.len(), 2, "the next room has the names");
+
+    // Opened again it is the same, and saving it unchanged does nothing.
+    let shown = qb_engine::sheet::sheet(day.t(), g.id).unwrap();
+    assert!(shown.filled && !shown.questions);
+    assert_eq!(shown.sheet.teams[0].players[1], SheetPlayer { name: "Bo".into(), heard: 10, counts: vec![(10, 2)] });
+    assert!(day.h.prepare(&enter([135, 100], &shown.sheet, false), Actor::Director, 0).unwrap().is_none());
+}
+
+/// A game a room scored keeps its question record while the answers match it.
+#[test]
+fn changing_a_rooms_box_score_keeps_what_still_fits() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    let g = day.t().games[0].id;
+    let player = |name: &str, n: u32| serde_json::json!({ "player": { "name": name }, "tossups_heard": 20, "answer_counts": [{ "number": n, "answer": { "value": 10 } }] });
+    let qbj = serde_json::json!({
+        "tossups_read": 20,
+        "serial": "A1",
+        "match_teams": [{ "match_players": [player("Ana", 2)], "bonus_points": 30 }, { "match_players": [player("Cy", 1)], "bonus_points": 0 }],
+        "match_questions": [{ "question_number": 1 }],
+    });
+    let c = Command::RecordFinal { game: g, log: "a".into(), teams: None, points: [50, 10], tossups: Some(20), protest: false, qbj: Some(qbj) };
+    day.go(c);
+    let mut now = qb_engine::sheet::sheet(day.t(), g).unwrap();
+    assert!(now.questions);
+    now.sheet.scorekeeper = "Sam".into();
+    let save = |s: &Scoresheet, a| Command::EnterResult { game: g, points: [a, 10], outcome: Outcome::Played, sheet: Some(s.clone()), force: false };
+    day.go(save(&now.sheet, 50));
+    let kept = day.t().results[&g].qbj.clone().unwrap();
+    assert!(kept["match_questions"].is_array() && kept["serial"] == "A1" && kept["scorekeeper"] == "Sam");
+    now.sheet.teams[0].players[0].counts = vec![(10, 3)];
+    day.go(save(&now.sheet, 60));
+    assert!(day.t().results[&g].qbj.as_ref().unwrap().get("match_questions").is_none());
+}
+
+#[test]
+fn rules_can_have_any_values_and_uneven_bonuses() {
+    let mut day = Day::new(4, 2, 3);
+    let rules = Rules { super_power: Some(20), more: vec![5, -10], bonus_total: Some(50), ..Rules::default() };
+    let twice = Rules { more: vec![10], ..rules.clone() };
+    assert!(day.try_go(Command::SetRules { rules: twice, force: false }).is_err());
+    day.go(Command::SetRules { rules: rules.clone(), force: false });
+    assert_eq!(rules.values(), [20, 15, 10, 5, -5, -10]);
+    day.go(ROUND_ROBIN);
+    let g = day.t().games[0].id;
+    let mut paper = typed(20, [(&[("Ana", 20, 1, 0)], 50), (&[("Cy", 20, 0, 0)], 0)]);
+    paper.teams[1].players[0].counts = vec![(5, 2), (-10, 1)];
+    day.go(Command::EnterResult { game: g, points: [60, 0], outcome: Outcome::Played, sheet: Some(paper), force: false });
+    assert_eq!(view::reports(day.t()).values, rules.values());
+    let file = view::qbj(day.t());
+    let out = file["objects"].as_array().unwrap().iter().find(|o| o["type"] == "ScoringRules").unwrap();
+    assert_eq!((out["maximum_bonus_score"].as_i64(), out.get("points_per_bonus_part")), (Some(50), None));
+    assert_eq!(out["answer_types"].as_array().unwrap().len(), 6);
 }

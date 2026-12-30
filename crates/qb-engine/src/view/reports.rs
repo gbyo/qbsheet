@@ -143,6 +143,8 @@ pub struct GameReport {
     pub tossups: Option<u32>,
     pub overtime: bool,
     pub notes: String,
+    pub moderator: String,
+    pub scorekeeper: String,
     /// Whether the room sent a box score.
     pub detailed: bool,
 }
@@ -251,8 +253,12 @@ fn over(top: f64, bottom: f64) -> Option<f64> {
     (bottom > 0.0).then(|| top / bottom)
 }
 
-/// Bonus parts one team missed, which the other could answer. Bounceback rules only.
+/// Bonus parts one team missed, which the other could answer. Nothing says how many there were when parts
+/// are worth different amounts.
 fn missed(rules: &Rules, side: &TeamBox) -> u32 {
+    if rules.bonus_total.is_some() {
+        return 0;
+    }
     let worth = side.bonuses_heard as i32 * rules.bonus_parts as i32;
     (worth - side.bonus_points / rules.bonus_part.max(1)).max(0) as u32
 }
@@ -266,7 +272,7 @@ pub fn reports(t: &Tournament) -> ReportView {
             Some(Done { game, result, sides: t.sides(game)?, sheet: read(result) })
         })
         .collect();
-    let mut values: Vec<i32> = [t.rules.super_power, t.rules.power, Some(t.rules.tossup), t.rules.neg].into_iter().flatten().collect();
+    let mut values = t.rules.values();
     for side in done.iter().filter_map(|d| d.sheet.as_ref()).flat_map(|s| &s.teams) {
         values.extend(side.players.iter().flat_map(|p| p.counts.keys()));
     }
@@ -517,6 +523,9 @@ fn players(t: &Tournament, done: &[Done], values: &[i32]) -> Vec<PlayerReport> {
 fn game(t: &Tournament, d: &Done, values: &[i32]) -> GameReport {
     let stage = t.stage(d.game.stage);
     let empty = TeamBox::default();
+    let said = |key: &str| {
+        d.result.qbj.as_ref().and_then(|q| q.get(key)?.as_str()).unwrap_or_default().to_string()
+    };
     let side = |i: usize| {
         let (mine, theirs) = d.sheet.as_ref().map_or((&empty, &empty), |s| (&s.teams[i], &s.teams[1 - i]));
         SideReport {
@@ -554,7 +563,9 @@ fn game(t: &Tournament, d: &Done, values: &[i32]) -> GameReport {
         forfeit: d.result.outcome != Outcome::Played,
         tossups: d.sheet.as_ref().and_then(|s| s.tossups).or(d.result.tossups),
         overtime: d.sheet.as_ref().is_some_and(|s| s.overtime_tossups > 0),
-        notes: d.sheet.as_ref().map_or(String::new(), |s| s.notes.clone()),
+        notes: said("notes"),
+        moderator: said("moderator"),
+        scorekeeper: said("scorekeeper"),
         detailed: d.sheet.is_some(),
     }
 }
@@ -596,7 +607,7 @@ fn round(t: &Tournament, games: &[&Done], round: u32, stage: String) -> RoundRep
         conversion: over(right as f64, read as f64),
         negs_per_regulation: over(negs as f64 / 2.0 * whole, read as f64).filter(|_| r.neg.is_some()),
         per_bonus: over(won as f64, heard as f64),
-        bonus_rate: over(won as f64, heard as f64 * (r.bonus_part * r.bonus_parts as i32) as f64),
+        bonus_rate: over(won as f64, heard as f64 * r.bonus_most() as f64),
         bounceback_rate: over(parts_won as f64, parts_heard as f64).filter(|_| r.bouncebacks),
         lightning_per_team: over(lightning as f64 / 2.0, sheets as f64).filter(|_| r.lightning),
     }

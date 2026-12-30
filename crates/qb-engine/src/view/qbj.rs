@@ -129,10 +129,9 @@ fn rules(r: &Rules) -> Value {
     let answer = |value: i32, label: &str| {
         json!({ "type": "AnswerType", "id": format!("AnswerType_{value}"), "value": value, "label": label, "awards_bonus": r.bonuses && value > 0 })
     };
-    let answers: Vec<Value> = [(r.super_power, "Superpower"), (r.power, "Power"), (Some(r.tossup), "Correct"), (r.neg, "Neg")]
-        .into_iter()
-        .filter_map(|(v, label)| Some(answer(v?, label)))
-        .collect();
+    let named = [(r.super_power, "Superpower"), (r.power, "Power"), (Some(r.tossup), "Correct"), (r.neg, "Neg")];
+    let label = |v: i32| named.iter().find(|(n, _)| *n == Some(v)).map_or_else(|| v.to_string(), |(_, l)| l.to_string());
+    let answers: Vec<Value> = r.values().into_iter().map(|v| answer(v, &label(v))).collect();
     let mut out = json!({
         "type": "ScoringRules",
         "id": "ScoringRules",
@@ -146,11 +145,13 @@ fn rules(r: &Rules) -> Value {
         "answer_types": answers,
     });
     if r.bonuses {
-        out["maximum_bonus_score"] = json!(r.bonus_part * r.bonus_parts as i32);
+        out["maximum_bonus_score"] = json!(r.bonus_most());
         out["bonus_divisor"] = json!(r.bonus_part);
         out["minimum_parts_per_bonus"] = json!(r.bonus_parts);
         out["maximum_parts_per_bonus"] = json!(r.bonus_parts);
-        out["points_per_bonus_part"] = json!(r.bonus_part);
+        if r.bonus_total.is_none() {
+            out["points_per_bonus_part"] = json!(r.bonus_part);
+        }
         out["bonuses_bounce_back"] = json!(r.bouncebacks);
     }
     if r.lightning {

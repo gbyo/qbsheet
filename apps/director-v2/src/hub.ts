@@ -11,6 +11,7 @@ import type {
   RunView,
   SendTo,
   SetupView,
+  SheetView,
   Way,
 } from '@qbsheet/hub-types';
 
@@ -67,6 +68,8 @@ export const hub = {
   undo: () => request('/undo', {}),
   /** The whole tournament as a QBJ document. */
   qbj: () => request('/qbj'),
+  /** One game's scoresheet, to type into. */
+  sheet: (game: number) => request(`/sheet/${game}`) as Promise<SheetView>,
   device: (device: string, allow: boolean) => request('/devices', { device, allow }),
   /** Whether rooms may also connect over the internet. On also takes the connection from another computer. */
   mailbox: (on: boolean) => request('/mailbox', { on }),

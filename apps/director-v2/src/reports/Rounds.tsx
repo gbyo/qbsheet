@@ -84,6 +84,8 @@ function Game({
       </h3>
       <p className="note">
         {line.filter(Boolean).join(', ')}
+        {g.moderator && `. Moderator: ${g.moderator}`}
+        {g.scorekeeper && `. Scorekeeper: ${g.scorekeeper}`}
         {g.notes && `. ${g.notes}`}
       </p>
       {g.detailed &&

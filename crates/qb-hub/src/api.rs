@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Query, Request, State};
+use axum::extract::{self, DefaultBodyLimit, Query, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::{from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
@@ -83,6 +83,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/commands", post(command))
         .route("/undo", post(undo))
         .route("/qbj", get(qbj))
+        .route("/sheet/{game}", get(sheet))
         .route("/devices", post(device))
         .route("/mailbox", post(mailbox))
         .route("/mailbox/own", post(own_mailbox))
@@ -281,6 +282,17 @@ async fn qbj(State(hub): State<Arc<Hub>>) -> Response {
     match file.await {
         Ok(file) => Json(file).into_response(),
         Err(_) => answer(Err(Refusal::new("The tournament closed before this finished."))),
+    }
+}
+
+async fn sheet(State(hub): State<Arc<Hub>>, extract::Path(game): extract::Path<u32>) -> Response {
+    let (reply, found) = oneshot::channel();
+    if let Some(s) = hub.session.lock().await.as_ref() {
+        let _ = s.core.send(Msg::Sheet { game, reply });
+    }
+    match found.await {
+        Ok(Some(sheet)) => Json(sheet).into_response(),
+        _ => answer(Err(Refusal::new("That game is no longer on the schedule."))),
     }
 }
 

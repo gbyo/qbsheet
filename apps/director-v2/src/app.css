@@ -318,6 +318,9 @@ textarea.input {
   width: min(680px, 100vw - 32px);
   max-width: none;
 }
+.sheet.very {
+  width: min(1080px, 100vw - 32px);
+}
 .sheet-body {
   padding: 24px;
   outline: none;

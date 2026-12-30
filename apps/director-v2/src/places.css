@@ -1103,6 +1103,82 @@ textarea.import-paste {
   height: 56px;
   font: var(--title);
 }
+.add-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+}
+.fields .narrow {
+  max-width: 420px;
+}
+.box-score {
+  display: grid;
+  gap: 24px;
+}
+.box-teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: 24px 40px;
+}
+.box-team {
+  display: grid;
+  gap: 14px;
+}
+.box-team table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.box-team th {
+  padding: 0 6px 6px 0;
+  font-weight: var(--strong);
+  text-align: center;
+}
+.box-team th:first-child {
+  text-align: left;
+}
+.box-team th:last-child,
+.box-team td:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+.box-team td {
+  padding: 0 6px 6px 0;
+}
+.box-team td:not(:first-child) {
+  width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+.box-team td:not(:first-child) .input {
+  padding-inline: 4px;
+  text-align: center;
+}
+.box-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.box-line .small {
+  min-width: 132px;
+  white-space: nowrap;
+}
+.box-line .small .input {
+  width: 132px;
+}
+.box-line.people label {
+  flex: 1 1 200px;
+}
+.adds-up {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.adds-up.wrong {
+  color: var(--qbs-danger-fg);
+  font-weight: var(--strong);
+}
 .decide {
   display: grid;
   justify-items: start;

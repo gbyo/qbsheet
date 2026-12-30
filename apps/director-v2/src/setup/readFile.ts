@@ -113,21 +113,25 @@ function rules(r: Node, at: (x: unknown) => Node): Rules | null {
     .sort((a, b) => b - a);
   const up = values.filter((v) => v > 0);
   const down = values.filter((v) => v < 0);
-  // Four different ways to be right, or two to be wrong, is more than a scoresheet here can hold.
-  if (!up.length || up.length > 3 || down.length > 1) return null;
+  if (!up.length || values.length > 10 || new Set(values).size < values.length) return null;
   const n = (key: string, otherwise: number) => (typeof r[key] === 'number' ? r[key] : otherwise);
-  const part = n('points_per_bonus_part', n('bonus_divisor', 10));
   const most = n('maximum_bonus_score', 0);
+  const even = most === 0 || typeof r.points_per_bonus_part === 'number';
+  const part = n('points_per_bonus_part', n('bonus_divisor', 10));
+  /** The usual three, and then whatever is left. */
+  const [tossup, power, superPower, ...others] = [...up].reverse();
   return {
     tossups: n('maximum_regulation_tossup_count', n('regulation_tossup_count', 20)),
-    tossup: up[up.length - 1],
-    power: up.length > 1 ? up[up.length - 2] : null,
-    super_power: up.length > 2 ? up[0] : null,
+    tossup,
+    power: power ?? null,
+    super_power: superPower ?? null,
     neg: down[0] ?? null,
+    more: [...others, ...down.slice(1), ...values.filter((v) => v === 0)],
     bonuses: most > 0,
     bouncebacks: r.bonuses_bounce_back === true,
-    bonus_parts: most > 0 && part > 0 ? Math.round(most / part) : 3,
+    bonus_parts: !even ? n('maximum_parts_per_bonus', 3) : most > 0 && part > 0 ? Math.round(most / part) : 3,
     bonus_part: part || 10,
+    bonus_total: even ? null : most,
     overtime: n('minimum_overtime_question_count', 3),
     overtime_bonuses: r.overtime_includes_bonuses === true,
     lightning: n('lightning_count_per_team', 0) > 0,

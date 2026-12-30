@@ -343,6 +343,8 @@ pub struct Rules {
     pub power: Option<i32>,
     /// Worth more than a power, for sets that mark two early points.
     pub super_power: Option<i32>,
+    /// Any other values a tossup answer can have.
+    pub more: Vec<i32>,
     /// A negative number.
     pub neg: Option<i32>,
     pub bonuses: bool,
@@ -350,6 +352,9 @@ pub struct Rules {
     pub bonus_parts: u32,
     /// Points for each part of a bonus.
     pub bonus_part: i32,
+    /// The most a bonus is worth, when its parts are not all worth the same. Its points then go up in steps
+    /// of `bonus_part`.
+    pub bonus_total: Option<i32>,
     /// Tossups in the first overtime. 1 is sudden death.
     pub overtime: u32,
     pub overtime_bonuses: bool,
@@ -366,17 +371,33 @@ impl Default for Rules {
             tossup: 10,
             power: Some(15),
             super_power: None,
+            more: vec![],
             neg: Some(-5),
             bonuses: true,
             bouncebacks: false,
             bonus_parts: 3,
             bonus_part: 10,
+            bonus_total: None,
             overtime: 1,
             overtime_bonuses: false,
             lightning: false,
             players: 4,
             timed: false,
         }
+    }
+}
+
+impl Rules {
+    /// Every value a tossup answer can have, highest first.
+    pub fn values(&self) -> Vec<i32> {
+        let mut all: Vec<i32> = [self.super_power, self.power, Some(self.tossup), self.neg].into_iter().flatten().collect();
+        all.extend(&self.more);
+        all.sort_unstable_by(|a, b| b.cmp(a));
+        all
+    }
+    /// The most points one bonus can be worth.
+    pub fn bonus_most(&self) -> i32 {
+        self.bonus_total.unwrap_or(self.bonus_part * self.bonus_parts as i32)
     }
 }
 

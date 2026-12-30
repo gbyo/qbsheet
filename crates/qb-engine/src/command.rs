@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::*;
 use crate::plan::Shape;
+use crate::sheet::Scoresheet;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -38,7 +39,16 @@ pub enum Command {
     /// `name: None` removes the break.
     SetBreak { after_round: u32, name: Option<String> },
     StartRound { round: u32 },
-    EnterResult { game: GameId, points: [i32; 2], outcome: Outcome, #[serde(default)] force: bool },
+    EnterResult {
+        game: GameId,
+        points: [i32; 2],
+        outcome: Outcome,
+        /// The players and bonuses too, if the director typed them.
+        #[serde(default)]
+        sheet: Option<Scoresheet>,
+        #[serde(default)]
+        force: bool,
+    },
     ClearResult { game: GameId, #[serde(default)] force: bool },
     /// A room opened the scoresheet for a game.
     RecordBegun { game: GameId, teams: [TeamId; 2], rules: Rules },

@@ -73,6 +73,8 @@ pub enum Msg {
     Live(LiveStatus),
     /// How one room keeps score, or every room.
     KeepScore { room: Option<RoomId>, way: Way, reply: oneshot::Sender<Answer> },
+    /// One game's scoresheet, to type into. `None` if the game is gone or has no teams yet.
+    Sheet { game: u32, reply: oneshot::Sender<Option<qb_engine::sheet::SheetView>> },
     /// The director copied these rooms' links, so somebody has them.
     /// Each comes with the time the link says it last changed.
     GaveLinks { rooms: Vec<(RoomId, i64)>, reply: oneshot::Sender<Answer> },
@@ -330,6 +332,9 @@ impl Core {
             }
             Msg::Qbj { reply } => {
                 let _ = reply.send(view::qbj(self.history.state()));
+            }
+            Msg::Sheet { game, reply } => {
+                let _ = reply.send(qb_engine::sheet::sheet(self.history.state(), game));
             }
             Msg::Device { id, allow, reply } => {
                 let _ = reply.send(self.decide_device(&id, allow));
@@ -1083,11 +1088,13 @@ fn engine_rules(r: RoomRules) -> Rules {
         tossup: r.tossup,
         power: r.power,
         super_power: r.super_power,
+        more: r.more,
         neg: r.neg,
         bonuses: r.bonuses,
         bouncebacks: r.bouncebacks,
         bonus_parts: r.bonus_parts,
         bonus_part: r.bonus_part,
+        bonus_total: r.bonus_total,
         overtime: r.overtime,
         overtime_bonuses: r.overtime_bonuses,
         lightning: r.lightning,

@@ -47,17 +47,27 @@ function format(rules: RoomRules): IScorekeeperFormat | null {
     lightningDivisor: 10,
     timed: rules.timed,
   });
-  if (rules.super_power === null) return scoringRulesInputFormat(input);
-  // The simple form has one power, so a second one goes through the full form.
+  const others = rules.more ?? [];
+  const most = rules.bonus_total ?? null;
+  if (rules.super_power === null && !others.length && most === null) return scoringRulesInputFormat(input);
+  // The simple form has one power and even bonuses, so anything else goes through the full form.
   const full = advancedFromBasic(input.basic);
-  const superPower = newAdvancedAnswerType({
-    value: rules.super_power,
-    label: 'Superpower',
-    shortLabel: 'S',
-    awardsBonus: rules.bonuses,
-  });
+  const answer = (value: number, label: string, shortLabel: string) =>
+    newAdvancedAnswerType({ value, label, shortLabel, awardsBonus: rules.bonuses && value > 0 });
+  const answerTypes = [
+    ...(rules.super_power === null ? [] : [answer(rules.super_power, 'Superpower', 'S')]),
+    ...full.answerTypes,
+    ...others.map((value) => answer(value, String(value), String(value))),
+  ];
+  const uneven = {
+    bonusStructure: 'irregular' as const,
+    maximumBonusScore: most ?? undefined,
+    bonusDivisor: rules.bonus_part,
+    minimumPartsPerBonus: rules.bonus_parts,
+    maximumPartsPerBonus: rules.bonus_parts,
+  };
   return scoringRulesInputFormat(
-    advancedRulesInput({ ...full, answerTypes: [superPower, ...full.answerTypes] }),
+    advancedRulesInput({ ...full, answerTypes, ...(rules.bonuses && most !== null ? uneven : {}) }),
   );
 }
 
