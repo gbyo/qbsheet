@@ -34,7 +34,9 @@ let dist = '';
 
 beforeAll(() => {
   dist = mkdtempSync(join(tmpdir(), 'qbsheet-arcade-build-'));
-  execFileSync('npx', ['vite', 'build', '--outDir', dist, '--emptyOutDir'], {
+  // Vite 8.4 refuses a second build of one project while the first is running, and `WikiBuild` may be
+  // building right now. This one writes somewhere else, so there is nothing to protect.
+  execFileSync('npx', ['vite', 'build', '--outDir', dist, '--emptyOutDir', '--bypass-lock'], {
     cwd: root,
     env: { ...process.env, BASE_PATH: './' },
     stdio: 'inherit',

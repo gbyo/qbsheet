@@ -46,7 +46,7 @@ git clone https://github.com/gbyo/qbsheet.git
 cd qbsheet && npm ci && npm start
 ```
 
-CI runs Node 22. Develop against that version.
+CI runs Node 24. Develop against that version.
 
 ## Repository layout
 
@@ -135,7 +135,7 @@ New behaviour needs a test. A bug fix needs a test that fails without the fix.
 
 ## Code style
 
-- TypeScript throughout. `.tsx` for a component. React 18 with hooks. No class components.
+- TypeScript throughout. `.tsx` for a component. React 19 with hooks. No class components.
 - `npm run lint` must be clean. The configuration includes `react-hooks` and `jsx-a11y`.
 - Volunteers use this scoresheet on Chromebooks and phones under time pressure. Keep the touch
   targets large, keep the keyboard paths intact, and keep the labels legible. Accessibility here is

@@ -617,7 +617,11 @@ function ManualBreaksEditor(props: {
  * without having to be moved. Not rendered at all until something has been submitted, because a
  * form that complains about a team name before anybody has typed one is shouting at the empty room.
  */
-function SectionErrors(props: { problems: string[]; show: boolean; anchor: RefObject<HTMLDivElement> }) {
+function SectionErrors(props: {
+  problems: string[];
+  show: boolean;
+  anchor: RefObject<HTMLDivElement | null>;
+}) {
   const { problems, show, anchor } = props;
   if (!show || problems.length === 0) return null;
   return (

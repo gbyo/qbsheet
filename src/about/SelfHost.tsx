@@ -46,7 +46,7 @@ const steps: { number: string; name: string; idea: string; detail: ReactNode }[]
     idea: 'Build the site.',
     detail: (
       <>
-        QBSheet needs Node.js 20 or later. Run <code>npm ci</code> to install dependencies, then{' '}
+        QBSheet needs Node.js 24.15 or later. Run <code>npm ci</code> to install dependencies, then{' '}
         <code>npm run build</code>. The finished site lands in <code>dist/</code>. Neither the build nor the
         site it produces contacts anything we run.
       </>

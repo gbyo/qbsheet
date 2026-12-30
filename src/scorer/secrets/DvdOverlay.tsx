@@ -8,7 +8,7 @@ export default function DvdOverlay({
   onClose,
   onCorner,
 }: {
-  origin: RefObject<HTMLButtonElement>;
+  origin: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onCorner: () => void;
 }) {
