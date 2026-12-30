@@ -80,13 +80,19 @@ pub fn qbj(t: &Tournament) -> Value {
         .map(|s| {
             let rounds = (s.rounds.0..=s.rounds.1).map(|r| {
                 let games = matches.iter().filter(|(g, _)| g.round == r && g.stage == s.id).map(|(_, m)| json!({ "$ref": m["id"] }));
-                let mut round = Map::from_iter([("name".into(), json!(format!("Round {r}"))), ("matches".into(), games.collect())]);
+                // Other programs find phases and rounds by type, and read a round's number from its name.
+                let mut round = Map::from_iter([
+                    ("type".into(), json!("Round")),
+                    ("id".into(), json!(format!("Round_{r}"))),
+                    ("name".into(), json!(r.to_string())),
+                    ("matches".into(), games.collect()),
+                ]);
                 if let Some(packet) = t.packet(r) {
                     round.insert("packets".into(), json!([{ "name": packet }]));
                 }
                 Value::Object(round)
             });
-            json!({ "name": s.name, "rounds": rounds.collect::<Vec<_>>() })
+            json!({ "type": "Phase", "id": format!("Phase_{}", s.id), "name": s.name, "rounds": rounds.collect::<Vec<_>>() })
         })
         .collect();
 

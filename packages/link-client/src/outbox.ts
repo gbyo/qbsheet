@@ -29,6 +29,8 @@ export interface GameLog {
   /** Everything up to here is on Director's disk. */
   acked: number;
   changed: number;
+  /** A final score is recorded, and the scoresheet has not changed since. */
+  finished?: boolean;
   /** Director had something different, so a newer log carries this game on. */
   replaced?: boolean;
 }
@@ -187,6 +189,10 @@ export class Outbox {
     const log = { ...(saved && saved.seq >= known.seq ? saved : known) };
     log.changed = Math.max(Date.now(), log.changed);
     const entries = bodies.map((body) => {
+      for (const { op } of JSON.parse(body) as Op[]) {
+        if (op === 'final') log.finished = true;
+        else if (op !== 'summary' && op !== 'roster') log.finished = false;
+      }
       log.seq += 1;
       log.hash = entryHash(log.hash, id, log.seq, body);
       return { log: id, seq: log.seq, hash: log.hash, body };

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use qb_engine::view::Live;
-use qb_engine::{Game, RoomId, Rules, Tournament};
+use qb_engine::{Game, HoldReason, RoomId, Rules, Tournament};
 use qb_link::routes::mailbox::MailboxStatus;
 use qb_link::proto::{RoomGame, RoomGameState, RoomRules, RoomState, RoomTeam, SendTo};
 use serde::{Deserialize, Serialize};
@@ -75,7 +75,8 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
                     Some(RoomTeam { id: x.id, name: x.name.clone(), players: x.players.iter().map(|p| p.name.clone()).collect() })
                 };
                 let result = t.results.get(&g.id);
-                let state = if t.held.iter().any(|h| h.game == g.id) {
+                // Another room's device cannot stop this room from scoring its game.
+                let state = if t.held.iter().any(|h| h.game == g.id && h.reason != HoldReason::OtherRoom) {
                     RoomGameState::Checking
                 } else if result.is_some() {
                     RoomGameState::Accepted

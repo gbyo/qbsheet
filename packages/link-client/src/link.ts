@@ -236,10 +236,10 @@ export class RoomLink {
     return entries && entries.flatMap((body) => JSON.parse(body) as Op[]);
   }
 
-  /** Whether Director has confirmed everything recorded for a game. */
+  /** Whether Director has confirmed a game's final score, and everything recorded for it. */
   delivered(game: number): boolean {
     const log = this.member && this.outbox.current(this.member.identity, game);
-    return !!log && log.seq > 0 && log.acked >= log.seq;
+    return !!log?.finished && log.acked >= log.seq;
   }
 
   /** The tournament this device is in, as a short stable name. */
@@ -300,7 +300,9 @@ export class RoomLink {
   private wake = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     if (this.pipe && Date.now() - this.heard > PING_MS * 2) this.lost();
-    if (this.pipe || !this.member || this.status === 'refused' || this.status === 'version') return;
+    // Only "Use this tab" takes the room back from another tab.
+    const stood = this.status === 'refused' || this.status === 'version' || this.status === 'elsewhere';
+    if (this.pipe || !this.member || stood) return;
     this.attempt = 0;
     void this.outbox.refresh().catch(() => {});
     this.connect();

@@ -15,7 +15,7 @@ use qb_store::{Entry, Log};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::core::{ops, Core, Taken};
+use crate::core::{By, ops, Core, Taken};
 use crate::now;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -169,11 +169,11 @@ impl Core {
             let was = before.results.get(before.placed.get(&p.log).unwrap_or(&p.game)).map(|r| (r.points, r.source.clone()));
             let mut log = Log { id: p.log.clone(), device, game: p.game };
             let mine = self.store.log(&p.log).ok().flatten().is_none_or(|l| l.device == log.device);
-            let mut taken = if mine { self.take(&log, &p.wire()) } else { Taken::Fork(1) };
+            let mut taken = if mine { self.take(&log, &p.wire(), By::File) } else { Taken::Fork(1) };
             if matches!(taken, Taken::Fork(_)) {
                 // Director has a different version of this log. Keep both, as when a device says so itself.
                 log.id = copy("fork");
-                taken = self.take(&log, &p.wire_as(&log.id));
+                taken = self.take(&log, &p.wire_as(&log.id), By::File);
             }
             match taken {
                 Taken::Upto { .. } => {}

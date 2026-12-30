@@ -272,6 +272,10 @@ fn reports_come_from_the_box_scores() {
     let text = file.to_string();
     let refs: Vec<&str> = text.split("\"$ref\":\"").skip(1).filter_map(|p| p.split('"').next()).collect();
     assert!(refs.len() > 10 && refs.iter().all(|r| ids.contains(r)), "every reference points at something in the file");
+    let phase = &file["objects"][0]["phases"][0];
+    let round = &phase["rounds"][0];
+    assert_eq!((&phase["type"], &round["type"], &round["name"]), (&"Phase".into(), &"Round".into(), &"1".into()));
+    assert!(phase["id"].is_string() && round["id"].is_string());
 }
 
 #[test]

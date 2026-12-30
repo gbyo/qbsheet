@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use qb_engine::history::{Actor, Recorded};
 use qb_engine::view::{self, Live, LiveDevice, LiveGame};
-use qb_engine::{Command, History, Refusal, RoomId, Rules};
+use qb_engine::{Command, History, HoldReason, Refusal, RoomId, Rules};
 use qb_link::join::Card;
 use qb_link::proto::{FromDirector, FromScorer, Head, Left, Op, Refused, RoomRules, RoomState, SendTo, WireEntry, VERSION};
 use qb_link::routes::mailbox::{MailboxStatus, Place, Slot, Slots};
@@ -147,6 +147,15 @@ struct Page {
 }
 
 /// What became of entries a device offered.
+pub(crate) enum By {
+    /// A file the director imported.
+    File,
+    /// A device, about a game it was given.
+    Room,
+    /// A device, about a game it was never given. Only its final counts, once the director says so.
+    Outside,
+}
+
 pub(crate) enum Taken {
     /// Everything up to here is on the disk.
     Upto { seq: u64, hash: String },
@@ -185,6 +194,10 @@ pub struct Core {
     asks: Asks,
     /// Devices waiting to be let in that left scores in the mailbox. They may be switched off.
     left_behind: HashSet<String>,
+    /// Every game each device has been told about. It keeps them after the game or the device moves.
+    given: BTreeMap<String, BTreeSet<u32>>,
+    /// Logs about games their device was never given.
+    outside: BTreeSet<String>,
 }
 
 impl Core {
@@ -200,8 +213,10 @@ impl Core {
         let history = History::load(store.history()?);
         let mut games = BTreeMap::new();
         let mut scoring = HashMap::new();
+        let outside: BTreeSet<String> = store.fact("outside")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let given = store.fact("given")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         // Logs come in the order they first arrived, which settles attempts that began at the same time.
-        for log in store.logs()?.into_iter().filter(|l| !l.device.is_empty()) {
+        for log in store.logs()?.into_iter().filter(|l| !l.device.is_empty() && !outside.contains(&l.id)) {
             let began = store.entries(&log.id)?.iter().flat_map(|e| ops(&e.body)).find_map(begin).map_or(0, |b| b.2);
             if scoring.get(&log.game).is_none_or(|(at, _)| began >= *at) {
                 scoring.insert(log.game, (began, log.id));
@@ -220,7 +235,7 @@ impl Core {
         let send = store.fact("send-to")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let codes = store.fact("codes")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let devices = store.devices()?;
-        Ok(Core {
+        let mut core = Core {
             store,
             history,
             devices,
@@ -245,7 +260,33 @@ impl Core {
             codes,
             asks: Asks::default(),
             left_behind: HashSet::new(),
-        })
+            given,
+            outside,
+        };
+        core.note_given();
+        Ok(core)
+    }
+
+    fn note_given(&mut self) {
+        let mut grew = false;
+        for d in self.devices.iter().filter(|d| d.allowed) {
+            let had = self.given.entry(d.id.clone()).or_default();
+            for g in self.history.state().games.iter().filter(|g| g.room == Some(d.room)) {
+                grew |= had.insert(g.id);
+            }
+        }
+        if grew {
+            if let Err(e) = self.store.set_fact("given", &serde_json::to_vec(&self.given).unwrap_or_default()) {
+                self.note(e.to_string());
+            }
+        }
+    }
+
+    /// Whether a game is this device's to score: it is in the device's room, or was when the device was told.
+    fn may_score(&self, device: &str, game: u32) -> bool {
+        let room = self.devices.iter().find(|d| d.id == device).map(|d| d.room);
+        self.given.get(device).is_some_and(|games| games.contains(&game))
+            || room.is_some_and(|r| self.history.state().game(game).is_some_and(|g| g.room == Some(r)))
     }
 
     /// Keep each room's state in the internet mailbox. On unless the director turned it off. `slots` are
@@ -280,6 +321,7 @@ impl Core {
                 handled += 1;
                 next = if handled < 200 { inbox.try_recv().ok() } else { None };
             }
+            self.note_given();
             self.tell_rooms();
             self.leave_state();
             self.feed_live();
@@ -556,9 +598,10 @@ impl Core {
                 }
             }
             Ok(FromScorer::Copy { game }) => {
-                if t.allowed {
+                if let Some(device) = t.device.clone().filter(|_| t.allowed) {
                     let conn = t.conn.clone();
-                    say(&conn, &FromDirector::Copy { game, entries: self.last_heard(game) });
+                    let entries = if self.may_score(&device, game) { self.last_heard(game) } else { vec![] };
+                    say(&conn, &FromDirector::Copy { game, entries });
                 }
             }
             Err(_) => t.conn.close(),
@@ -628,6 +671,7 @@ impl Core {
     }
 
     fn welcome(&mut self, id: u64, asked: Vec<Head>) {
+        self.note_given();
         let Some(device) = self.talking.get(&id).and_then(|t| t.device.as_ref()).and_then(|d| self.devices.iter().find(|x| x.id == *d))
         else {
             return;
@@ -666,7 +710,8 @@ impl Core {
         if log.device != device {
             return Some(FromDirector::Fork { log: id, seq: 1 });
         }
-        match self.take(&log, &offered) {
+        let by = if self.may_score(device, log.game) { By::Room } else { By::Outside };
+        match self.take(&log, &offered, by) {
             Taken::Upto { seq, hash } => Some(FromDirector::Ack { log: id, seq, hash }),
             Taken::Fork(seq) => Some(FromDirector::Fork { log: id, seq }),
             Taken::Broken => None,
@@ -679,7 +724,7 @@ impl Core {
     }
 
     /// Store what a device's log adds and do what it says, however it got here.
-    pub(crate) fn take(&mut self, log: &Log, offered: &[WireEntry]) -> Taken {
+    pub(crate) fn take(&mut self, log: &Log, offered: &[WireEntry], by: By) -> Taken {
         let head = match self.store.head(&log.id) {
             Ok(head) => head,
             Err(e) => return Taken::NotSaved(e.to_string()),
@@ -701,8 +746,9 @@ impl Core {
             let began = played.iter().chain(&entries).flat_map(|e| ops(&e.body)).find_map(begin);
             let teams = began.as_ref().map(|b| b.0);
             let at = began.map_or(0, |b| b.2);
+            let outside = matches!(by, By::Outside);
             // Resending an abandoned attempt must not make it the game again.
-            let chosen = match self.scoring.get(&log.game) {
+            let chosen = !outside && match self.scoring.get(&log.game) {
                 Some((best, current)) => *current == log.id || at > *best || (head.is_none() && at == *best),
                 None => true,
             };
@@ -717,9 +763,25 @@ impl Core {
                         }
                         continue;
                     }
-                    Op::Roster { team, players } => Command::RecordPlayers { team, players },
+                    Op::Roster { team, players } => {
+                        let state = self.history.state();
+                        let playing = || state.game(log.game).and_then(|g| state.sides(g)).is_some_and(|s| s.contains(&team));
+                        match by {
+                            By::File => Command::RecordPlayers { team, players },
+                            By::Room if playing() => Command::RecordPlayers { team, players },
+                            _ => continue,
+                        }
+                    }
                     Op::Final { points, tossups, protest, qbj } => {
-                        Command::RecordFinal { game: log.game, log: log.id.clone(), teams, points, tossups, protest, qbj: Some(qbj) }
+                        let (game, log, qbj) = (log.game, log.id.clone(), Some(qbj));
+                        let state = self.history.state();
+                        let same_teams = state.game(game).and_then(|g| state.sides(g)).is_some_and(|s| teams.is_none_or(|t| t == s));
+                        // A game off the schedule already waits for the director, as an extra score.
+                        if outside && same_teams {
+                            Command::RecordImport { game, log, points, tossups, protest, qbj, why: HoldReason::OtherRoom }
+                        } else {
+                            Command::RecordFinal { game, log, teams, points, tossups, protest, qbj }
+                        }
                     }
                     _ => continue,
                 };
@@ -738,6 +800,12 @@ impl Core {
             }
             if chosen {
                 self.scoring.insert(log.game, (at, log.id.clone()));
+            }
+            let marked = if outside { self.outside.insert(log.id.clone()) } else { self.outside.remove(&log.id) };
+            if marked {
+                if let Err(e) = self.store.set_fact("outside", &serde_json::to_vec(&self.outside).unwrap_or_default()) {
+                    self.note(e.to_string());
+                }
             }
             self.changed = true;
         }

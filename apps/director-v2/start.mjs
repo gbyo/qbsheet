@@ -11,9 +11,9 @@ run('npx vite build');
 run('npx vite build', path.join(root, 'apps/director-v2'));
 run('cargo build -p qb-hub', path.join(root, 'crates'));
 
-// Room codes open the scoresheet on this computer until a Scorer that knows them is on qbsheet.com.
+// Room codes open Scorer on qbsheet.com. The copy built here is for a venue with no internet.
 const args = ['--ui', path.join(root, 'apps/director-v2/dist'), '--scorer', path.join(root, 'dist')];
-args.push('--scorer-url', 'http://localhost:4780/scorer/', ...process.argv.slice(2));
+args.push(...process.argv.slice(2));
 const hub = spawn(path.join(root, 'crates/target/debug/qbsheet-hub'), args, {
   stdio: ['ignore', 'pipe', 'inherit'],
 });

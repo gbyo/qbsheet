@@ -135,13 +135,13 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
                 tossups: *tossups,
                 qbj: qbj.clone(),
             };
-            record_final(t, *game, log, *teams, result, *protest)
+            record_final(t, *game, log, *teams, forfeited(result), *protest)
         }
         Command::RecordImport { game, log, points, tossups, protest, qbj, why } => {
             let source = Source::Room { log: log.clone() };
             let result =
                 GameResult { points: *points, outcome: Outcome::Played, source, tossups: *tossups, qbj: qbj.clone() };
-            record_import(t, *game, result, *protest, *why)
+            record_import(t, *game, forfeited(result), *protest, *why)
         }
         Command::SettleHeld { game, take } => {
             let mut waiting = t.held.iter().filter(|h| h.game == *game).peekable();
@@ -525,6 +525,20 @@ fn record_import(t: &Tournament, game: GameId, result: GameResult, protest: bool
         return Ok(vec![]);
     }
     ok(Event::ResultHeld { held: Held { game, reason: why, result, protest } })
+}
+
+/// A scoresheet can say a team forfeited, whatever the points had reached.
+fn forfeited(result: GameResult) -> GameResult {
+    let lost = |i: usize| {
+        let said = result.qbj.as_ref().and_then(|q| q.pointer(&format!("/match_teams/{i}/forfeit_loss")));
+        said.and_then(|v| v.as_bool()) == Some(true)
+    };
+    let outcome = match (lost(0), lost(1)) {
+        (true, false) => Outcome::FirstForfeits,
+        (false, true) => Outcome::SecondForfeits,
+        _ => return result,
+    };
+    GameResult { outcome, points: [0, 0], tossups: None, ..result }
 }
 
 /// Where a room's final belongs: its own game, or the one this scoresheet's score went to before.
