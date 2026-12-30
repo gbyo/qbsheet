@@ -1,7 +1,7 @@
 /** A scoresheet that is filled in with a pen and read by Director. */
 import { encode } from 'uqr';
 import type { RoomRules } from '@qbsheet/hub-types';
-import { EDGE, layOut, PAGE, type Bubble, type Layout, type Side } from './layout';
+import { EDGE, halfOf, layOut, PAGE, type Bubble, type Layout, type Side } from './layout';
 
 export interface SheetToPrint {
   /** Says which sheet this is. Director remembers the rest. */
@@ -10,6 +10,10 @@ export interface SheetToPrint {
   room: string;
   round: string | null;
   rules: RoomRules;
+  /** Played only to separate two teams that are level. */
+  tiebreaker?: boolean;
+  /** Which questions to read. */
+  packet?: string | null;
   /** `null` for a sheet with no game on it yet. */
   teams: [{ name: string; players: string[] }, { name: string; players: string[] }] | null;
 }
@@ -21,60 +25,80 @@ const RING = '#6b6b6b';
 
 export function ScanSheet({ sheet }: { sheet: SheetToPrint }) {
   const { rules, teams } = sheet;
-  const layout = layOut({ rules, teams: [teams?.[0].players ?? [], teams?.[1].players ?? []] });
-  if (!layout) return null;
-  return (
+  return layOut({ rules, teams: [teams?.[0].players ?? [], teams?.[1].players ?? []] }).map((layout) => (
     <svg
+      key={layout.page}
       className="scan-sheet"
       viewBox={`0 0 ${PAGE.width} ${PAGE.height}`}
       role="img"
-      aria-label={`Scoresheet for ${sheet.room}${sheet.round ? `, round ${sheet.round}` : ''}`}
+      aria-label={[
+        `Scoresheet for ${sheet.room}`,
+        sheet.round && `round ${sheet.round}`,
+        layout.pages > 1 && `page ${layout.page} of ${layout.pages}`,
+      ]
+        .filter(Boolean)
+        .join(', ')}
     >
       {layout.squares.map((s, i) => (
         <rect key={i} x={s.x - s.size / 2} y={s.y - s.size / 2} width={s.size} height={s.size} fill={INK} />
       ))}
-      <Top sheet={sheet} />
-      <Code layout={layout} text={sheet.code} />
+      <Top sheet={sheet} layout={layout} />
+      <Code layout={layout} text={layout.pages > 1 ? `${sheet.code}-${layout.page}` : sheet.code} />
       <Lines layout={layout} />
-      {layout.sides.map((side, i) => (
-        <Team key={i} layout={layout} side={side} name={teams?.[i].name ?? ''} />
+      {layout.sides.map((side) => (
+        <Team key={side.team} layout={layout} side={side} name={teams?.[side.team].name ?? ''} />
       ))}
       <Help layout={layout} rules={rules} />
       {layout.bubbles.map((b) => (
         <Circle key={b.id} bubble={b} radius={layout.radius} />
       ))}
     </svg>
-  );
+  ));
 }
 
-function Top({ sheet }: { sheet: SheetToPrint }) {
+function Top({ sheet, layout }: { sheet: SheetToPrint; layout: Layout }) {
   const right = PAGE.width - EDGE;
   // Up to the code, with some white beside it.
   const room = PAGE.width / 2 - 11 - 5 - EDGE;
-  const said = sheet.round ? `Round ${sheet.round}  ${sheet.room}` : `Round ____  ${sheet.room}`;
-  const size = Math.min(7, room / (said.length * 0.53));
-  // Against the clock, an empty row can be a tossup nobody got or one that was never read.
-  const lines = ['Moderator', 'Scorekeeper', ...(sheet.rules.timed ? ['Tossups read'] : [])];
-  const [first, apart] = lines.length > 2 ? [5, 7.8] : [7.5, 9.5];
+  const { rules, round, tiebreaker } = sheet;
+  const what = tiebreaker ? 'Tiebreaker' : round ? `Round ${round}` : 'Round';
+  const blank = !tiebreaker && !round;
+  const size = Math.min(7, room / ((what.length + (blank ? 5 : 0) + 2 + sheet.room.length) * 0.53));
+  const about = [
+    sheet.tournament,
+    tiebreaker && round && `Round ${round}`,
+    !tiebreaker && sheet.packet && `Packet: ${sheet.packet}`,
+  ]
+    .filter(Boolean)
+    .join('  ·  ');
+  // Untimed, only a game that was cut short needs this. Then its empty rows were never read.
+  const read = tiebreaker
+    ? 'Tossups read'
+    : rules.timed
+      ? 'Tossups read before overtime'
+      : 'If it ended early, tossups read';
   return (
     <>
-      <text x={EDGE} y={5} className="small" {...squeeze(sheet.tournament, room, 1.35)}>
-        {sheet.tournament}
+      <text x={EDGE} y={5} className="small" {...squeeze(about, room, 1.35)}>
+        {about}
       </text>
       <text x={EDGE} y={15} className="title" style={{ fontSize: `${size}px` }}>
-        {sheet.round ? `Round ${sheet.round}` : 'Round'}
-        <tspan dx={size * (sheet.round ? 0.8 : 2.6)}>{sheet.room}</tspan>
+        {what}
+        <tspan dx={size * (blank ? 2.6 : 0.8)}>{sheet.room}</tspan>
       </text>
-      {!sheet.round && (
-        <path d={`M${EDGE + size * 3.05} 15.8h${size * 1.9}`} stroke={INK} strokeWidth={0.25} />
+      {blank && <path d={`M${EDGE + size * 3.05} 15.8h${size * 1.9}`} stroke={INK} strokeWidth={0.25} />}
+      {layout.pages > 1 && (
+        <text x={EDGE} y={21} className="label">
+          Page {layout.page} of {layout.pages}
+        </text>
       )}
-      {lines.map((who, i) => (
+      {['Moderator', 'Scorekeeper', ...(layout.starters === null ? [] : [read])].map((who, i) => (
         <g key={who}>
-          <text x={114} y={first + i * apart} className="label">
+          <text x={114} y={5 + i * 7.8} className="label">
             {who}
           </text>
           <path
-            d={`M134 ${first + 0.5 + i * apart}H${who === 'Tossups read' ? 150 : right}`}
+            d={`M${i < 2 ? 134 : 162} ${5.5 + i * 7.8}H${i < 2 ? right : 176}`}
             stroke={INK}
             strokeWidth={0.25}
           />
@@ -95,14 +119,18 @@ function Code({ layout, text }: { layout: Layout; text: string }) {
 
 /** Thin lines to follow from a player to the points, and a thicker one after every fifth tossup. */
 function Lines({ layout }: { layout: Layout }) {
-  const { rows, rowHeight, sides, subs } = layout;
-  const from = sides[0].x;
-  const to = sides[1].x + sides[1].width;
+  const { rows, rowHeight, sides, subs, numbers } = layout;
+  const end = sides[sides.length - 1];
+  const from = Math.min(sides[0].x, numbers - 3.5);
+  const to = end.x + end.width;
   const first = rows.findIndex((r) => r.overtime);
   return (
     <>
       <path
-        d={`M${from} ${rows[0].y - rowHeight / 2}H${to}M${from} ${rows[first].y - 1.5 * rowHeight}H${to}`}
+        d={
+          `M${from} ${layout.headings + 1.5}H${to}` +
+          (first < 0 ? '' : `M${from} ${rows[first].y - 1.5 * rowHeight}H${to}`)
+        }
         stroke={INK}
         strokeWidth={0.5}
       />
@@ -115,23 +143,22 @@ function Lines({ layout }: { layout: Layout }) {
               stroke={INK}
               strokeWidth={0.25}
             />
-            <text x={PAGE.width / 2} y={s.y + 1} className="label" textAnchor="middle">
+            <text x={numbers} y={s.y + 1} className="label" textAnchor="middle">
               {s.label}
             </text>
           </g>
         ))}
       {rows.map((r, i) => {
         const last = i === rows.length - 1 || i === first - 1;
-        const fifth = !r.overtime && (i + 1) % 5 === 0;
         return (
           <g key={i}>
             <path
               d={`M${from} ${r.y + rowHeight / 2}H${to}`}
-              stroke={last || fifth ? INK : '#bbb'}
-              strokeWidth={last ? 0.5 : fifth ? 0.25 : 0.12}
+              stroke={last || r.fifth ? INK : '#bbb'}
+              strokeWidth={last ? 0.5 : r.fifth ? 0.25 : 0.12}
             />
             <text
-              x={PAGE.width / 2}
+              x={numbers}
               y={r.y + (r.overtime ? 0.9 : 1.25)}
               className={r.overtime ? 'small' : 'number'}
               textAnchor="middle"
@@ -153,7 +180,7 @@ function Team({ layout, side, name }: { layout: Layout; side: Side; name: string
       {text}
     </text>
   );
-  const middle = side.final.y + side.final.height / 2 + 1.1;
+  const middle = side.final ? side.final.y + side.final.height / 2 + 1.1 : 0;
   return (
     <>
       <text x={side.x} y={29.5} className="team" {...squeeze(name, side.width, 2.75)}>
@@ -184,9 +211,16 @@ function Team({ layout, side, name }: { layout: Layout; side: Side; name: string
           )}
         </g>
       ))}
-      <text x={side.help.x} y={starters + 0.95} className="help">
-        Starters
-      </text>
+      {starters !== null && (
+        <>
+          <text x={side.help.x} y={starters + 0.95} className="help">
+            Starters
+          </text>
+          <text x={side.x + side.width - 6.2} y={starters + 0.95} className="help" textAnchor="end">
+            Team did not show
+          </text>
+        </>
+      )}
       {subs.map((line, i) => (
         <g key={i}>
           <text x={side.help.x} y={line.y + 0.95} className="help">
@@ -210,16 +244,18 @@ function Team({ layout, side, name }: { layout: Layout; side: Side; name: string
       {heading(side.points, 'Points')}
       {side.bonus && heading(side.bonus, 'Bonus')}
       {heading(side.score.x + side.score.width / 2, 'Score')}
-      {[rows.filter((r) => !r.overtime), rows.filter((r) => r.overtime)].map((part, i) => (
-        <path
-          key={i}
-          d={`M${side.score.x} ${part[0].y - rowHeight / 2}V${part[part.length - 1].y + rowHeight / 2}`}
-          stroke="#bbb"
-          strokeWidth={0.12}
-        />
-      ))}
+      {[rows.filter((r) => !r.overtime), rows.filter((r) => r.overtime)]
+        .filter((part) => part.length)
+        .map((part, i) => {
+          const { writtenBonus: box, score } = side;
+          const across = [score.x, ...(box && part[0].y < box.y + box.height ? [box.x] : [])];
+          const down = `${part[0].y - rowHeight / 2}V${part[part.length - 1].y + rowHeight / 2}`;
+          return (
+            <path key={i} d={across.map((x) => `M${x} ${down}`).join('')} stroke="#bbb" strokeWidth={0.12} />
+          );
+        })}
       {[
-        { at: side.final, text: 'Final score', label: 17 },
+        ...(side.final ? [{ at: side.final, text: 'Final score', label: 17 }] : []),
         ...(side.lightning ? [{ at: side.lightning, text: 'Lightning', label: 14 }] : []),
       ].map(({ at, text, label }) => (
         <g key={text}>
@@ -238,42 +274,62 @@ function Team({ layout, side, name }: { layout: Layout; side: Side; name: string
           />
         </g>
       ))}
-      <text x={side.x + side.width - 2.6 - radius - 1.4} y={middle} className="label" textAnchor="end">
-        Protest
-      </text>
+      {side.final ? (
+        ['Protest or', 'problem'].map((text, i) => (
+          <text
+            key={text}
+            x={side.x + side.width - 2.6 - radius - 1.4}
+            y={middle - 1.7 + i * 3.4}
+            className="label"
+            textAnchor="end"
+          >
+            {text}
+          </text>
+        ))
+      ) : side === layout.sides[layout.sides.length - 1] ? (
+        <text x={side.x + side.width} y={PAGE.height - 10} className="label" textAnchor="end">
+          Continues on page {layout.page + (layout.sides.length % 2) + 1}
+        </text>
+      ) : null}
     </>
   );
 }
 
 /** How to fill it in, in the space beside the names. */
 function Help({ layout, rules }: { layout: Layout; rules: RoomRules }) {
+  const half = halfOf(rules);
   const steps = [
     {
       title: 'Every tossup',
       lines: [
         rules.bonuses ? 'Fill in the player, points and bonus.' : 'Fill in the player and points.',
-        'Fill the whole circle.',
-        ...(rules.bouncebacks ? ['Bouncebacks go in your own bonus circles.'] : []),
-        'If nobody got it, leave the row empty.',
-        'Wrong one? Cross it out and fill another.',
+        ...(rules.bouncebacks ? ['Bouncebacks go on your own row.'] : []),
+        'Nobody got it? Leave the row empty.',
+        'Wrong circle? Cross it out and fill another.',
+        'Question replaced? Use the same row.',
       ],
     },
     {
       title: 'Players',
       lines: [
-        `Fill in who starts, if there are more than ${rules.players}.`,
+        'Fill in who starts.',
         'For a sub, fill in who goes out and who',
-        'comes in. Leave everyone else empty.',
-        ...(rules.timed
-          ? []
-          : ['At halftime, use the line after tossup ' + Math.floor(rules.tossups / 2) + '.']),
+        half === null ? 'comes in.' : 'comes in. At halftime, use the Half line.',
+        'Not listed? Write them in a blank box.',
+        'Protest or problem? Write it on the back.',
       ],
     },
   ];
+  const places = layout.sides.map((s) => s.help);
+  // One team to a page has room for both, or takes turns if it does not.
+  const single = places.length === 1;
+  const wide = single && places[0].width > 98;
+  const shown = !single || wide ? steps : [steps[(layout.page - 1) % 2]];
   return (
     <>
-      {steps.map(({ title, lines }, i) => {
-        const { x, y } = layout.sides[i].help;
+      {shown.map(({ title, lines }, i) => {
+        const { y } = places[0];
+        const x = wide ? places[0].x + i * 52 : places[i].x;
         return (
           <g key={title}>
             <text x={x} y={y + 2.4} className="label">
@@ -329,7 +385,8 @@ const squeeze = (text: string, room: number, each: number) =>
   text.length * each > room ? { textLength: room, lengthAdjust: 'spacingAndGlyphs' as const } : {};
 
 function Circle({ bubble: { x, y, label }, radius }: { bubble: Bubble; radius: number }) {
-  const size = radius * (label.length > 1 ? 0.98 : 1.12);
+  if (!label) return <circle cx={x} cy={y} r={radius} fill="none" stroke={RING} strokeWidth={0.22} />;
+  const size = radius * Math.min(1.12, [1.12, 0.98, 0.98, 0.78, 0.62][Math.min(label.length, 5) - 1]);
   return (
     <>
       <circle cx={x} cy={y} r={radius} fill="none" stroke={RING} strokeWidth={0.22} />
