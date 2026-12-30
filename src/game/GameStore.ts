@@ -115,7 +115,7 @@ export interface IServerDeliveryLedger {
 
 /** A game left this device as a file or as text. Whether anyone received it is not known here. */
 export interface IFileSent {
-  how: 'shared' | 'downloaded' | 'copied';
+  how: 'shared' | 'downloaded' | 'copied' | 'scanned';
   /** The ways the director asked for that have been used. */
   to?: ('form' | 'email' | 'folder')[];
   /** ISO 8601 */

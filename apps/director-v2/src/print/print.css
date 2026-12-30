@@ -233,6 +233,9 @@
   .desk-card:has(.after-each) .code svg {
     width: 56mm;
   }
+  .desk-card:has(.after-each) .room-paper :is(th, td) {
+    padding-block: 0.8mm;
+  }
   .after-each {
     display: grid;
     grid-template-columns: 1fr 1fr;

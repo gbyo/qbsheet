@@ -12,6 +12,7 @@ import { Icon, type IconName } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
 import { count } from '../ui/words';
 import { openFile, type Text } from './open';
+import { Scan } from './Scan';
 
 const Context = createContext<{ open: () => void } | null>(null);
 
@@ -117,6 +118,7 @@ export function Importing({ children }: { children: ReactNode }) {
           reading={reading}
           over={over}
           onFiles={(files) => void add(files)}
+          onScanned={(text) => void add([{ name: 'Scanned result', text }])}
           onLine={(line) => setLines((all) => all.map((l) => (l.key === line.key ? line : l)))}
           // Taking one score answers the whole game, so its other questions go too.
           onTaken={(game, key) =>
@@ -173,6 +175,7 @@ function ImportSheet({
   reading,
   over,
   onFiles,
+  onScanned,
   onLine,
   onTaken,
   onClose,
@@ -181,12 +184,14 @@ function ImportSheet({
   reading: { at: number; of: number } | null;
   over: boolean;
   onFiles: (files: File[]) => void;
+  onScanned: (text: string) => void;
   onLine: (line: Line) => void;
   onTaken: (game: number, key: number) => void;
   onClose: () => void;
 }) {
   const { go, run } = useGo();
   const picker = useRef<HTMLInputElement>(null);
+  const [scanning, setScanning] = useState(false);
   const answer = async (line: Line, command: Command) => {
     if (!(await go(command))) return;
     const used = uses(command);
@@ -205,15 +210,22 @@ function ImportSheet({
   return (
     <Sheet title="Import results" wide onClose={onClose}>
       <div className={`import${lines.length ? ' has-lines' : ''}`}>
-        <div className={`drop${over ? ' over' : ''}`}>
+        {scanning && <Scan onResult={onScanned} onClose={() => setScanning(false)} />}
+        <div className={`drop${over ? ' over' : ''}`} hidden={scanning}>
           <Icon name="import" />
           <p>
             <b>{lines.length ? 'Drop more files here' : 'Drop result files here'}</b>
             {!lines.length && <span>From QBSheet, a form’s responses, or any app that exports QBJ.</span>}
           </p>
-          <Button variant={lines.length ? 'secondary' : 'primary'} onPress={() => picker.current?.click()}>
-            Choose files
-          </Button>
+          <div className="actions">
+            <Button variant={lines.length ? 'secondary' : 'primary'} onPress={() => picker.current?.click()}>
+              Choose files
+            </Button>
+            <Button onPress={() => setScanning(true)}>
+              <Icon name="code" />
+              Scan a result
+            </Button>
+          </div>
           <input
             ref={picker}
             type="file"
@@ -228,6 +240,7 @@ function ImportSheet({
         </div>
         <textarea
           className="input import-paste"
+          hidden={scanning}
           rows={1}
           aria-label="Paste copied results"
           placeholder="Or paste copied results here"

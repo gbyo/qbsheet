@@ -385,6 +385,11 @@ fn one_ask(held: &Held, current: Option<&GameResult>, names: &[String; 2], no: C
             }
             match current {
                 Some(r) if !r.agrees_with(&held.result) => format!("{what} The score here is {old}."),
+                Some(r) if r.changes_stats(&held.result) => {
+                    accept = "Use these statistics".into();
+                    keep = "Don’t use it".into();
+                    format!("{what} It has the same score, but different player statistics.")
+                }
                 Some(_) => {
                     accept = "Add statistics".into();
                     keep = "Don’t use it".into();

@@ -195,15 +195,18 @@ function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
         <h3>After a game</h3>
         <ol className="how">
           <li>
-            In QBSheet, the scorekeeper presses <b>Send file</b> beside the game.
+            The scorekeeper presses <b>Send result</b> beside the game.
           </li>
-          <li>They send it to you by email, AirDrop or any way that works.</li>
           <li>
-            Drop the file anywhere on this window, or paste a result they copied. You can also press{' '}
+            If they are near you, they choose <b>Show a code</b>. Press{' '}
             <button type="button" className="link" onClick={importing.open}>
               Import results
             </button>
-            .
+            , then <b>Scan a result</b>. A connected room can scan it for you too.
+          </li>
+          <li>
+            If not, they send the file by email or any other way. Drop it anywhere on this window, or paste a
+            result they copied.
           </li>
         </ol>
         <h3>No device at all</h3>

@@ -72,6 +72,7 @@ class FakeDirector {
   }
   hear(m: FromScorer, say: (m: FromDirector) => void) {
     if (m.t === 'ping') say({ t: 'pong' });
+    if (m.t === 'hand') say({ t: 'handed', title: m.text, score: null, text: 'Counted.', kept: true });
     if (m.t === 'copy') {
       const all = [...this.logs.values()].sort((a, b) => b.length - a.length);
       say({ t: 'copy', game: m.game, entries: (all[0] ?? []).map((e) => e.body) });
@@ -236,6 +237,19 @@ describe('RoomLink', () => {
     second.close();
   });
 
+  it('hands over another device’s result, and says when Director is out of reach', async () => {
+    const director = new FakeDirector();
+    const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });
+    expect(await link.hand('one')).toBeNull();
+    await link.join(card);
+    await settle(link);
+    expect(await link.hand('one')).toEqual({ title: 'one', score: null, text: 'Counted.', kept: true });
+    director.up = false;
+    director.pipes.at(-1)?.onClose();
+    expect(await link.hand('two')).toBeNull();
+    link.close();
+  });
+
   describe('while only the internet mailbox answers', () => {
     const later = (name: string) => ({ ...room, room: name });
     /** What each parcel held, and a mailbox with `left` in it. */
@@ -296,7 +310,8 @@ describe('RoomLink', () => {
       await link.record(7, op(2));
       await until(() => parcels.length > 0);
       expect(parcels[0][0]).toMatchObject({ t: 'hello', secret: null, key: 'k' });
-      expect(parcels[0][1]).toMatchObject({ t: 'push', entries: [{ seq: 2 }] });
+      // Director has the first entry, but may come back from a copy that does not.
+      expect(parcels[0][1]).toMatchObject({ t: 'push', entries: [{ seq: 1 }, { seq: 2 }] });
       away = false;
       giveUp();
       await settle(link);

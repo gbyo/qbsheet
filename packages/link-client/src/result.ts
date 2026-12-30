@@ -72,8 +72,15 @@ export function pack(c: Contents, key: string | null, file?: object): Packed {
  * Plain letters: `_`, `*` and `--` are changed by some of the apps this passes through.
  */
 export function asText(packed: Packed, score: string): string {
-  const small = zlibSync(new TextEncoder().encode(JSON.stringify(packed)), { level: 9 });
+  return `QBSheet result: Round ${packed.round}, ${packed.room}\n${score}\n${marked(squeeze(packed))}`;
+}
+
+export const squeeze = (packed: Packed): Uint8Array =>
+  zlibSync(new TextEncoder().encode(JSON.stringify(packed)), { level: 9 });
+
+/** A squeezed game between the marks Director looks for. */
+export function marked(small: Uint8Array): string {
   let bytes = '';
   for (const b of small) bytes += String.fromCharCode(b);
-  return `QBSheet result: Round ${packed.round}, ${packed.room}\n${score}\n[[QBSHEET1:${btoa(bytes)}]]`;
+  return `[[QBSHEET1:${btoa(bytes)}]]`;
 }

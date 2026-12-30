@@ -134,7 +134,7 @@ export default function NextGame(props: NextGameProps) {
           <p className="room-links">
             <button type="button" onClick={() => onSend(record)}>
               <ControlIcon name="upload" />
-              Send file
+              Send game
             </button>
           </p>
         </>

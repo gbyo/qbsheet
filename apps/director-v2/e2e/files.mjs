@@ -28,7 +28,7 @@ async function drop(files) {
   }, files);
 }
 async function sendFile(page, way) {
-  const dialog = page.getByRole('dialog', { name: 'Send file' });
+  const dialog = page.getByRole('dialog', { name: /^Send (game|result)$/ });
   await dialog.getByRole('button', { name: way }).click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -159,8 +159,8 @@ try {
   await button(two, 'Game menu').or(button(two, 'Game')).first().click();
   await two.getByText('Save a copy…').click();
   await shot(two, 'files-save-a-copy');
-  await button(two, 'Send file to the director').click();
-  const ways = two.getByRole('dialog', { name: 'Send file' });
+  await button(two, 'Send this game to the director').click();
+  const ways = two.getByRole('dialog', { name: 'Send game' });
   await ways.getByText('Saved after tossup 1').waitFor();
   assert.match(await ways.innerText(), /Lakeside\s+25/);
   await shot(two, 'files-send-ways');
@@ -189,7 +189,7 @@ try {
   await button(one, /^Round 1/).click();
   await shot(one, 'files-round');
   await tidy(one, '.room-dialog');
-  await button(one, 'Send file').click();
+  await button(one, 'Send result').click();
   const first = await sendFile(one, 'Shared folder');
   await one.emulateMedia({ colorScheme: 'dark' });
   await shot(one, 'files-send');

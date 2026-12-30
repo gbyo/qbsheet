@@ -147,6 +147,7 @@ struct Page {
 }
 
 /// What became of entries a device offered.
+#[derive(Clone, Copy)]
 pub(crate) enum By {
     /// A file the director imported.
     File,
@@ -283,7 +284,7 @@ impl Core {
     }
 
     /// Whether a game is this device's to score: it is in the device's room, or was when the device was told.
-    fn may_score(&self, device: &str, game: u32) -> bool {
+    pub(crate) fn may_score(&self, device: &str, game: u32) -> bool {
         let room = self.devices.iter().find(|d| d.id == device).map(|d| d.room);
         self.given.get(device).is_some_and(|games| games.contains(&game))
             || room.is_some_and(|r| self.history.state().game(game).is_some_and(|g| g.room == Some(r)))
@@ -604,6 +605,12 @@ impl Core {
                     say(&conn, &FromDirector::Copy { game, entries });
                 }
             }
+            Ok(FromScorer::Hand { text }) => {
+                if t.allowed {
+                    let conn = t.conn.clone();
+                    say(&conn, &self.import_handed(text));
+                }
+            }
             Err(_) => t.conn.close(),
         }
     }
@@ -911,14 +918,16 @@ impl Core {
         let Some(page) = &self.page else { return };
         let to = page.saved.clone().filter(|s| s.on);
         let replaced = page.saved.as_ref().map(|s| s.replaced.clone()).unwrap_or_default();
-        if to.is_none() && page.feed.borrow().to.is_none() && page.feed.borrow().replaced == replaced {
+        let hide = page.saved.clone().filter(|s| !s.on);
+        let same = |was: &Feed| was.replaced == replaced && was.hide == hide;
+        if to.is_none() && page.feed.borrow().to.is_none() && same(&page.feed.borrow()) {
             return;
         }
         let public = live::public(self.history.state());
         page.feed.send_if_modified(|was| {
-            let changed = was.to != to || was.replaced != replaced || *was.public != public;
+            let changed = was.to != to || !same(was) || *was.public != public;
             if changed {
-                *was = Feed { to, public: Arc::new(public), replaced };
+                *was = Feed { to, public: Arc::new(public), replaced: replaced.clone(), hide: hide.clone() };
             }
             changed
         });

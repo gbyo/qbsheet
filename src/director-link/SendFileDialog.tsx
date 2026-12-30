@@ -13,14 +13,15 @@ import { shareable } from './gameFile';
 import RoomScore from './RoomScore';
 import { Check } from './Task';
 import { useGameFile } from './useGameFile';
-import type { WayBack } from './ways';
+import ResultCodes from './ResultCodes';
+import type { SendBy, WayBack } from './ways';
 import './director-room.css';
 
 export default function SendFileDialog(props: {
   link: RoomLink;
   record: IStoredGameRecord;
   /** The way the scorekeeper already picked. */
-  way?: WayBack;
+  way?: SendBy;
   onSent: (how: IFileSent['how'], to?: WayBack) => void;
   onClose: () => void;
 }) {
@@ -41,19 +42,21 @@ export default function SendFileDialog(props: {
   const send = link.getState().room?.send;
   const has = link.delivered(directorGameOf(record.package)?.game ?? 0);
 
-  const ways: { way: WayBack | 'file'; name: string; about?: string }[] = [];
+  const ways: { way: SendBy; name: string; about?: string }[] = [];
   if (send?.form) ways.push({ way: 'form', name: 'Google Form' });
   if (send?.email) ways.push({ way: 'email', name: 'Email', about: send.email.to });
   if (send?.folder) ways.push({ way: 'folder', name: 'Shared folder' });
-  ways.push({ way: 'file', name: ways.length ? 'Another way' : 'File' });
-  const [way, setWay] = useState<WayBack | 'file' | null>(
-    props.way ?? (ways.length <= 2 ? ways[0].way : null),
-  );
+  const asked = ways.length;
+  if (!file || file.codes) {
+    ways.push({ way: 'code', name: 'Show a code', about: 'The director or another room scans this screen' });
+  }
+  ways.push({ way: 'file', name: asked ? 'Another way' : 'File or text' });
+  const [way, setWay] = useState<SendBy | null>(props.way ?? (asked === 1 ? ways[0].way : null));
 
   const sent = (how: IFileSent['how']) => {
     setDone(how);
     setProblem('');
-    onSent(how, way === 'file' || !way ? undefined : way);
+    onSent(how, way === 'file' || way === 'code' || !way ? undefined : way);
   };
   const share = async () => {
     if (!sharing) return;
@@ -88,6 +91,7 @@ export default function SendFileDialog(props: {
     shared: 'Shared. The game stays on this device.',
     downloaded: `Downloaded as ${file?.name}.`,
     copied: 'Copied. Paste it into a message or document for the director.',
+    scanned: 'Scanned. The game stays on this device.',
   };
   const what = (): ReactNode => {
     if (done === 'downloaded') {
@@ -111,7 +115,7 @@ export default function SendFileDialog(props: {
   const then = done === 'downloaded' && (email || folder);
 
   return (
-    <NativeDialog title="Send file" onClose={onClose} className="room-dialog">
+    <NativeDialog title={unfinished ? 'Send game' : 'Send result'} onClose={onClose} className="room-dialog">
       <RoomScore
         title={
           <p className="room-score-title">
@@ -137,7 +141,9 @@ export default function SendFileDialog(props: {
             {ways.map((w) => (
               <li key={w.way}>
                 <button type="button" onClick={() => setWay(w.way)}>
-                  <ControlIcon name={w.way === 'file' ? 'file' : WAY_ICONS[w.way]} />
+                  <ControlIcon
+                    name={w.way === 'file' ? 'file' : w.way === 'code' ? 'qr' : WAY_ICONS[w.way]}
+                  />
                   <span>
                     {w.name}
                     {w.about && <small>{w.about}</small>}
@@ -156,7 +162,15 @@ export default function SendFileDialog(props: {
           <FormWay form={send.form} file={file} primary onSent={(how) => onSent(how, 'form')} />
         </div>
       )}
-      {way && way !== 'form' && (
+      {way === 'code' && file?.codes && (
+        <ResultCodes codes={file.codes} done={done === 'scanned'} onScanned={() => sent('scanned')} />
+      )}
+      {way === 'code' && file && !file.codes && (
+        <p className="room-problem" role="alert">
+          This game is too long for a code. Send it another way.
+        </p>
+      )}
+      {way && way !== 'form' && way !== 'code' && (
         <div className="room-task">
           <p role="status">
             {done && DONE[done]} {what()}

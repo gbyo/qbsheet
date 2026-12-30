@@ -9,7 +9,7 @@ use qb_engine::history::Actor;
 use qb_engine::view::{self, Ask};
 use qb_engine::{Command, Game, GameId, HoldReason, Outcome, Source};
 use qb_link::join::hex;
-use qb_link::proto::{Op, WireEntry};
+use qb_link::proto::{FromDirector, Op, WireEntry};
 use qb_link::result::{canonical, file_matches, in_text, sha, Packed, Unreadable, SECTION};
 use qb_store::{Entry, Log};
 use serde::{Deserialize, Serialize};
@@ -118,6 +118,24 @@ impl Core {
         found.into_iter().map(|m| self.import_match(&name, m, alone, pick.as_ref())).collect()
     }
 
+    /// A result one room's device read from another's screen. Only QBSheet's own results come this way, so a
+    /// device cannot put anything else in front of the director.
+    pub(crate) fn import_handed(&mut self, text: String) -> FromDirector {
+        let read = in_text(&text).into_iter().next().map(|(named, p)| (named.unwrap_or("This result".into()), p));
+        let Some((name, read)) = read else {
+            return FromDirector::Handed { title: "This result".into(), score: None, text: "It could not be read.".into(), kept: false };
+        };
+        let found = self.import_read(&Value::Null, name, read);
+        let text = match found.became {
+            Counted => "The director has this result.".into(),
+            Had => "The director already has this result.".into(),
+            Review => "The director has this result and will check it.".into(),
+            Unfinished => "The director has this game so far. It is not finished.".into(),
+            Choose | Unread => found.text,
+        };
+        FromDirector::Handed { title: found.title, score: found.score, text, kept: !matches!(found.became, Choose | Unread) }
+    }
+
     fn import_read(&mut self, file: &Value, name: String, read: Result<Packed, Unreadable>) -> Imported {
         match read {
             Ok(p) => self.import_packed(file, &p),
@@ -169,11 +187,13 @@ impl Core {
             let was = before.results.get(before.placed.get(&p.log).unwrap_or(&p.game)).map(|r| (r.points, r.source.clone()));
             let mut log = Log { id: p.log.clone(), device, game: p.game };
             let mine = self.store.log(&p.log).ok().flatten().is_none_or(|l| l.device == log.device);
-            let mut taken = if mine { self.take(&log, &p.wire(), By::File) } else { Taken::Fork(1) };
+            // A connected room can hand over what another device signed, so the signer is who counts.
+            let by = if self.may_score(&log.device, log.game) { By::File } else { By::Outside };
+            let mut taken = if mine { self.take(&log, &p.wire(), by) } else { Taken::Fork(1) };
             if matches!(taken, Taken::Fork(_)) {
                 // Director has a different version of this log. Keep both, as when a device says so itself.
                 log.id = copy("fork");
-                taken = self.take(&log, &p.wire_as(&log.id), By::File);
+                taken = self.take(&log, &p.wire_as(&log.id), by);
             }
             match taken {
                 Taken::Upto { .. } => {}
@@ -294,7 +314,7 @@ impl Core {
         let held = t.held.iter().find(|h| matches!(&h.result.source, Source::Room { log: l } if l == log))?;
         let current = t.results.get(&held.game);
         let ask = view::ask_about(held, current, &self.names(held.game)?)?;
-        let easy = held.reason != HoldReason::Altered && current.is_none_or(|r| r.agrees_with(&held.result));
+        let easy = !matches!(held.reason, HoldReason::Altered | HoldReason::OtherRoom) && current.is_none_or(|r| r.agrees_with(&held.result) && !r.changes_stats(&held.result));
         Some(Imported { game: Some(held.game), ask: Some(ask), easy, ..Imported::new("", Review, "") })
     }
 

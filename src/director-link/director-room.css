@@ -571,3 +571,31 @@ h3 + .room-ways {
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
+.room-codes > div {
+  width: 100%;
+  max-width: 340px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 8px;
+}
+.room-codes svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* The score, then what became of it. */
+.room-scanned > .room-line {
+  margin-block: 8px 0;
+}
+.room-scanned > .room-line:only-child {
+  margin-block: 0;
+}
+@media (max-width: 480px) {
+  .director-room footer:has(> :nth-child(3)) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}

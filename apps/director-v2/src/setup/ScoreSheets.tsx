@@ -18,7 +18,7 @@ export function ScoreSheets({ rooms }: { rooms: RoomCard[] }) {
 }
 
 function ScoreSheet({
-  paper: { tournament, rules },
+  paper: { tournament, rules: current },
   room,
   game,
 }: {
@@ -26,6 +26,8 @@ function ScoreSheet({
   room: string;
   game: RoomGame | null;
 }) {
+  // A game that began under earlier rules is finished under them, on paper too.
+  const rules = game?.rules ?? current;
   const values = [rules.super_power, rules.power, rules.tossup, rules.neg].filter((v) => v !== null);
   const teams: (RoomTeam | null)[] = game ? game.teams : [null, null];
   const each = (row: string, cell: (key: string, end: boolean) => React.ReactNode) =>

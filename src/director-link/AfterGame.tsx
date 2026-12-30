@@ -8,7 +8,7 @@ import FormWay from './FormWay';
 import RoomScore from './RoomScore';
 import Task, { Check } from './Task';
 import { useGameFile } from './useGameFile';
-import { everyGame, ifMissing, sentSince, stillToDo, type WayBack } from './ways';
+import { everyGame, ifMissing, sentSince, stillToDo, type SendBy, type WayBack } from './ways';
 
 const TASKS: Record<WayBack, string> = {
   form: 'Put the result in the Google Form',
@@ -30,7 +30,7 @@ export default function AfterGame(props: {
   /** The round after this one, if there is one. */
   next?: number;
   onSent: (how: IFileSent['how'], to: WayBack) => void;
-  onSend: (to?: WayBack) => void;
+  onSend: (to?: SendBy) => void;
   onFix: () => void;
   onNext: () => void;
 }) {
@@ -64,7 +64,7 @@ export default function AfterGame(props: {
           icon={WAY_ICONS[way]}
           title={TASKS[way]}
           about={about}
-          action="Send file"
+          action="Send result"
           actionIcon="upload"
           primary
           onPress={() => onSend(way)}
@@ -107,11 +107,17 @@ export default function AfterGame(props: {
             Fix a mistake
           </button>
         </p>
-        {others.length > 0 && (
+        {missing && (
           <p className="room-links">
-            <button type="button" onClick={() => onSend(others.length === 1 ? others[0] : undefined)}>
-              <ControlIcon name={others.length === 1 ? WAY_ICONS[others[0]] : 'upload'} />
-              Send it now by {others.map((w) => BY[w]).join(' or ')}
+            {others.length > 0 && (
+              <button type="button" onClick={() => onSend(others.length === 1 ? others[0] : undefined)}>
+                <ControlIcon name={others.length === 1 ? WAY_ICONS[others[0]] : 'upload'} />
+                Send it now by {others.map((w) => BY[w]).join(' or ')}
+              </button>
+            )}
+            <button type="button" onClick={() => onSend('code')}>
+              <ControlIcon name="qr" />
+              Show a code to scan
             </button>
           </p>
         )}

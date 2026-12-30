@@ -259,13 +259,13 @@ export function AfterEachGame({ send }: { send: SendTo }) {
     if (email?.always === always)
       lines.push(
         <>
-          Press <b>Send file</b> and email it to <b>{email.to}</b>.
+          Press <b>Send result</b> and email it to <b>{email.to}</b>.
         </>,
       );
     if (folder?.always === always)
       lines.push(
         <>
-          Press <b>Send file</b> and add it to the director’s shared folder.
+          Press <b>Send result</b> and add it to the director’s shared folder.
         </>,
       );
     return lines;
@@ -288,6 +288,9 @@ export function AfterEachGame({ send }: { send: SendTo }) {
         <h2>If QBSheet can’t reach the director</h2>
         <ul>
           <li>Keep scoring. It sends everything when it reconnects.</li>
+          <li>
+            Press <b>Show a code to scan</b> beside the director.
+          </li>
           {missing.map((line, i) => (
             <li key={i}>{line}</li>
           ))}

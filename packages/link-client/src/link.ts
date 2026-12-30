@@ -35,6 +35,9 @@ export interface LinkOptions {
   open?: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>;
 }
 
+/** What Director did with another device's result, in words for whoever is holding this one. */
+export type Handed = Omit<Extract<FromDirector, { t: 'handed' }>, 't'>;
+
 const PING_MS = 4000;
 const QUIET_MS = 11_000;
 /**
@@ -43,6 +46,8 @@ const QUIET_MS = 11_000;
  */
 const MAILBOX_PING_MS = 60_000;
 const MAILBOX_QUIET_MS = 70_000;
+/** Sealed and written as text, a parcel this size still fits in one mailbox message. */
+const PARCEL_BYTES = 1_500_000;
 /** Director answers a push at once, so this much silence means something went wrong with it. */
 const UNANSWERED_MS = 8000;
 const WAITS = [300, 800, 2000, 4000, 8000, 15_000];
@@ -97,6 +102,7 @@ export class RoomLink {
   private pumpAgain = false;
   private writes: Promise<unknown> = Promise.resolve();
   private copies = new Map<number, (entries: string[]) => void>();
+  private handed: ((answer: Handed) => void) | null = null;
   private tab = newId();
   private tabs: BroadcastChannel | null = null;
 
@@ -234,6 +240,23 @@ export class RoomLink {
       this.say({ t: 'copy', game });
     });
     return entries && entries.flatMap((body) => JSON.parse(body) as Op[]);
+  }
+
+  /**
+   * Give Director a result this device read from another one's screen. Null when Director is out of reach or
+   * does not answer. Giving it twice does no harm.
+   */
+  async hand(text: string): Promise<Handed | null> {
+    if (!this.pipe || this.status !== 'connected') return null;
+    return new Promise((ok) => {
+      const timer = setTimeout(() => ok(null), UNANSWERED_MS);
+      this.handed = (answer) => {
+        clearTimeout(timer);
+        this.handed = null;
+        ok(answer);
+      };
+      this.say({ t: 'hand', text });
+    });
   }
 
   /** Whether Director has confirmed a game's final score, and everything recorded for it. */
@@ -411,12 +434,21 @@ export class RoomLink {
     // A device with a key says nothing about its card, so that a parcel opened late cannot move it back
     // to a room it has left.
     const hello = { ...this.hello(member), ...(member.key ? { secret: null } : {}) } as FromScorer;
-    const parcel = [hello];
-    for (const log of logs) {
-      const entries = await this.outbox.entries(log.id, log.acked, 100_000);
-      if (entries.length) parcel.push({ t: 'push', log: log.id, game: log.game, entries });
-    }
-    return { from: member.device, texts: parcel.map((m) => JSON.stringify(m)) };
+    const parcel = async (from: (log: (typeof logs)[number]) => number) => {
+      const messages: FromScorer[] = [hello];
+      for (const log of logs) {
+        const entries = await this.outbox.entries(log.id, from(log), 100_000);
+        if (entries.length) messages.push({ t: 'push', log: log.id, game: log.game, entries });
+      }
+      return messages.map((m) => JSON.stringify(m));
+    };
+    // The whole of each game, not only what is unacknowledged: Director may come back from an older copy
+    // of its file while this device is switched off.
+    let texts = await parcel(() => 0);
+    // The mailbox takes only so much, and leaving what is new beats leaving nothing.
+    if (new TextEncoder().encode(JSON.stringify(texts)).length > PARCEL_BYTES)
+      texts = await parcel((log) => log.acked);
+    return { from: member.device, texts };
   }
 
   /** Take a room's state, unless this device has seen a newer one. */
@@ -472,6 +504,9 @@ export class RoomLink {
         return;
       case 'copy':
         this.copies.get(m.game)?.(m.entries);
+        return;
+      case 'handed':
+        this.handed?.({ title: m.title, score: m.score, text: m.text, kept: m.kept });
         return;
       case 'pong':
         return;
