@@ -1,6 +1,6 @@
 //! The one thread that owns a tournament.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -132,6 +132,8 @@ struct Post {
     own: Option<Own>,
     on: bool,
     turn: u32,
+    /// See [`Slots::decided`].
+    decided: u32,
     status: [MailboxStatus; 2],
     /// What was last left for each room.
     left: BTreeMap<RoomId, (RoomState, [Slot; 2])>,
@@ -181,6 +183,8 @@ pub struct Core {
     send: SendTo,
     codes: Codes,
     asks: Asks,
+    /// Devices waiting to be let in that left scores in the mailbox. They may be switched off.
+    left_behind: HashSet<String>,
 }
 
 impl Core {
@@ -240,6 +244,7 @@ impl Core {
             send,
             codes,
             asks: Asks::default(),
+            left_behind: HashSet::new(),
         })
     }
 
@@ -248,7 +253,7 @@ impl Core {
     pub fn with_mailbox(mut self, slots: [watch::Sender<Slots>; 2]) -> Result<Core, StoreError> {
         let on = self.store.fact("mailbox")?.as_deref() != Some(b"off");
         let own = self.store.fact("mailbox-own")?.and_then(|b| serde_json::from_slice(&b).ok());
-        self.post = Some(Post { slots, own, on, turn: 0, status: [MailboxStatus::Off; 2], left: BTreeMap::new() });
+        self.post = Some(Post { slots, own, on, turn: 0, decided: 0, status: [MailboxStatus::Off; 2], left: BTreeMap::new() });
         self.leave_state();
         Ok(self)
     }
@@ -443,6 +448,10 @@ impl Core {
             self.devices.remove(at);
         }
         self.changed = true;
+        self.left_behind.remove(id);
+        if let Some(post) = &mut self.post {
+            post.decided += 1;
+        }
         let conns: Vec<u64> = self.talking.iter().filter(|(_, t)| t.device.as_deref() == Some(id)).map(|(c, _)| *c).collect();
         for c in conns {
             if allow {
@@ -508,8 +517,11 @@ impl Core {
         self.use_mailbox(true)
     }
 
-    fn save_live(&mut self, saved: live::Saved) -> Answer {
+    fn save_live(&mut self, mut saved: live::Saved) -> Answer {
         let Some(page) = &mut self.page else { return Err(Refusal::new("QBSheet Live is not available here.")) };
+        if let Some(old) = page.saved.clone() {
+            saved = saved.after(old);
+        }
         self.store.set_fact("live", &serde_json::to_vec(&saved).unwrap_or_default()).map_err(broken)?;
         page.saved = Some(saved);
         self.changed = true;
@@ -533,7 +545,11 @@ impl Core {
                 self.hello(id, device, name, room, secret, key, logs);
             }
             Ok(FromScorer::Push { log, game, entries }) => {
-                let Some(device) = t.device.clone().filter(|_| t.allowed) else { return };
+                let Some(device) = t.device.clone().filter(|_| t.allowed) else {
+                    // Only a parcel from the mailbox sends scores without being let in. Show the director who.
+                    self.left_behind.extend(t.device.clone());
+                    return;
+                };
                 let conn = t.conn.clone();
                 if let Some(answer) = self.push(&device, log, game, entries) {
                     say(&conn, &answer);
@@ -744,7 +760,7 @@ impl Core {
             devices: self
                 .devices
                 .iter()
-                .filter(|d| d.allowed || online(&d.id))
+                .filter(|d| d.allowed || online(&d.id) || self.left_behind.contains(&d.id))
                 .map(|d| LiveDevice {
                     id: d.id.clone(),
                     name: d.name.clone(),
@@ -812,10 +828,10 @@ impl Core {
                     (None, None) => true,
                     _ => false,
                 };
-                if unchanged && was.codes == codes && was.turn == post.turn {
+                if unchanged && was.codes == codes && was.turn == post.turn && was.decided == post.decided {
                     return false;
                 }
-                *was = Slots { rooms, codes, place: place.unwrap_or_else(|| was.place.clone()), turn: post.turn };
+                *was = Slots { rooms, codes, place: place.unwrap_or_else(|| was.place.clone()), turn: post.turn, decided: post.decided };
                 true
             });
         }
@@ -826,14 +842,15 @@ impl Core {
     fn feed_live(&mut self) {
         let Some(page) = &self.page else { return };
         let to = page.saved.clone().filter(|s| s.on);
-        if to.is_none() && page.feed.borrow().to.is_none() {
+        let replaced = page.saved.as_ref().map(|s| s.replaced.clone()).unwrap_or_default();
+        if to.is_none() && page.feed.borrow().to.is_none() && page.feed.borrow().replaced == replaced {
             return;
         }
         let public = live::public(self.history.state());
         page.feed.send_if_modified(|was| {
-            let changed = was.to != to || *was.public != public;
+            let changed = was.to != to || was.replaced != replaced || *was.public != public;
             if changed {
-                *was = Feed { to, public: Arc::new(public) };
+                *was = Feed { to, public: Arc::new(public), replaced };
             }
             changed
         });

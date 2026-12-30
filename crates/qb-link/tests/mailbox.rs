@@ -61,7 +61,7 @@ impl Director {
     fn set(&self, states: Option<&[(u8, &str)]>, turn: u32) {
         let slot = |(secret, state): &(u8, &str)| Slot { seal: Seal::new(&[*secret; 16]), state: Some(Arc::from(*state)) };
         let place = self.place.clone();
-        self.slots.send_replace(Slots { rooms: states.map(|s| s.iter().map(slot).collect()), place, turn, codes: vec![] });
+        self.slots.send_replace(Slots { rooms: states.map(|s| s.iter().map(slot).collect()), place, turn, codes: vec![], decided: 0 });
     }
     fn latest(&self) -> MailboxStatus {
         *self.status.lock().unwrap().last().unwrap()

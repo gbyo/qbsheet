@@ -116,10 +116,15 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     if (others >= MAX_KEPT) return;
     // A new row, so that Director taking the last one cannot erase this one.
     this.sql.exec('DELETE FROM kept WHERE slot = ? AND tag = ?', who.slot, tag);
-    this.sql.exec('INSERT INTO kept (slot, tag, sealed) VALUES (?, ?, ?)', who.slot, tag, sealed);
-    // Director may have arrived while this was on its way.
+    const { id } = this.sql
+      .exec<{
+        id: number;
+      }>('INSERT INTO kept (slot, tag, sealed) VALUES (?, ?, ?) RETURNING id', who.slot, tag, sealed)
+      .one();
+    // Director may have arrived while this was on its way. Only the new one: it has been given the rest, and
+    // sending them again for every arrival would let one room bury Director in another's.
     const director = this.present();
-    if (director) this.handOver(director);
+    if (director) tell(director, { t: 'kept', id, slot: who.slot, d: sealed });
   }
 
   /** Tell a device whether Director is here, and Director that the device is. */

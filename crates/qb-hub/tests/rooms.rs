@@ -1000,3 +1000,25 @@ fn a_device_that_joins_reaches_the_latest_copy() {
     assert_eq!(copy.view("rooms")["rooms"][0]["devices"][0]["id"], "device-1");
     copy.close();
 }
+
+#[test]
+fn a_score_left_by_a_device_waiting_to_be_let_in_still_asks_the_director() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (mut first, room) = enter(&hub, 1, 0);
+    assert!(!room.games.is_empty());
+    // The mailbox replays what a second device left: hello, its scores, and gone.
+    let mut spare = Phone::new(&hub, 2);
+    spare.hello(hub.secret(0), None, vec![]);
+    assert_eq!(spare.hear(), Some(FromDirector::Wait));
+    let entries = log("log-spare-1", &finished([150, 90]));
+    spare.say(&FromScorer::Push { log: "log-spare-1".into(), game: room.games[0].id, entries });
+    hub.core.send(Msg::Link(Incoming::Closed(2))).ok().unwrap();
+    while first.got.try_recv().is_ok() {}
+
+    let joining = hub.view("run")["joining"].clone();
+    assert_eq!(joining[0]["device"], "device-2", "it is switched off, and can still be let in: {joining}");
+    hub.let_in("device-2");
+    assert_eq!(hub.view("run")["joining"], serde_json::json!([]));
+    hub.close();
+}

@@ -26,7 +26,7 @@ function ScoreSheet({
   room: string;
   game: RoomGame | null;
 }) {
-  const values = [rules.power, rules.tossup, rules.neg].filter((v) => v !== null);
+  const values = [rules.super_power, rules.power, rules.tossup, rules.neg].filter((v) => v !== null);
   const teams: (RoomTeam | null)[] = game ? game.teams : [null, null];
   const each = (row: string, cell: (key: string, end: boolean) => React.ReactNode) =>
     teams.flatMap((_, t) =>

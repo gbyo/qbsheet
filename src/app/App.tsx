@@ -1254,20 +1254,26 @@ export default function App() {
   );
 
   /** The game whose file is being sent to the director. */
-  const [sending, setSending] = useState<{ id: string; way?: WayBack } | null>(null);
-  const sendingRecord = records.find((r) => r.id === sending?.id);
-  const markSent = (record: IStoredGameRecord, how: IFileSent['how'], way?: WayBack) =>
+  const [sending, setSending] = useState<{ record: IStoredGameRecord; way?: WayBack } | null>(null);
+  /** Read afresh: while a game is being scored, the list in memory is behind what has been saved. */
+  const openSendFile = (id: string, way?: WayBack) =>
     void store
-      ?.update(record.id, { fileSent: nowSent(record, how, way) })
+      ?.get(id)
+      .then((record) => record && setSending({ record, way }))
+      .catch(() => setNotice('This game could not be read. Try Send file again.'));
+  const markSent = (id: string, how: IFileSent['how'], way?: WayBack) =>
+    void store
+      ?.get(id)
+      .then((record) => record && store.update(id, { fileSent: nowSent(record, how, way) }))
       .then(() => refresh(store))
       .catch(() => undefined);
   const sendFile =
-    sendingRecord && directorRoom.link ? (
+    sending && directorRoom.link ? (
       <SendFileDialog
         link={directorRoom.link}
-        record={sendingRecord}
-        way={sending?.way}
-        onSent={(how, way) => markSent(sendingRecord, how, way)}
+        record={sending.record}
+        way={sending.way}
+        onSent={(how, way) => markSent(sending.record.id, how, way)}
         onClose={() => setSending(null)}
       />
     ) : null;
@@ -1520,8 +1526,8 @@ export default function App() {
             await openRecord(record);
           }}
           onFix={(record) => backToScorekeeper(record.id)}
-          onSend={(record, way) => setSending({ id: record.id, way })}
-          onSent={markSent}
+          onSend={(record, way) => openSendFile(record.id, way)}
+          onSent={(record, how, way) => markSent(record.id, how, way)}
           onOther={() => setScreen({ kind: 'home' })}
           onTypeCode={() => setScreen({ kind: 'join-room' })}
           onLeave={() => void directorRoom.leave().then(() => setScreen({ kind: 'home' }))}
@@ -1624,7 +1630,7 @@ export default function App() {
               writer: director,
               status: directorRoom.state.status === 'connected' ? 'Connected' : 'Saving on this device',
               news: directorNews,
-              onSendFile: () => setSending({ id: current.id }),
+              onSendFile: () => openSendFile(current.id),
             }
           }
           onConnectionLost={() => {
@@ -1711,7 +1717,7 @@ export default function App() {
         onDownload={(record) => {
           const from = directorGameOf(record.package)?.tournament;
           if (!from || from !== directorRoom.link?.tournamentId) return downloadStoredGameQbj(record);
-          setSending({ id: record.id });
+          openSendFile(record.id);
           return true;
         }}
         onDeleteGame={deleteGame}
