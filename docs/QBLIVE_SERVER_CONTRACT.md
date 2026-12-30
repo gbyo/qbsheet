@@ -2,13 +2,12 @@
 
 **Status:** normative for QBLive v1.
 **Protocol:** [`QBLIVE.md`](QBLIVE.md) and [`packages/qblive-protocol`](../packages/qblive-protocol).
-**Reference core:** [`crates/qblive-server`](../crates/qblive-server).
+**Reference backend:** [`apps/qblive-backend-cloudflare`](../apps/qblive-backend-cloudflare).
 **Conformance:** [`packages/qblive-conformance`](../packages/qblive-conformance).
 
 > QBLive is a protocol between Director's sanitized public projection and a
-> compatible publication backend. Cloudflare Durable Objects, QBServer, and
-> local-only Director are implementations with different deployment/capability
-> profiles.
+> compatible publication backend. Cloudflare Durable Objects and local-only
+> Director are implementations with different deployment/capability profiles.
 
 Do not describe the Cloudflare backend as the architecture itself. It is one
 host among several.
@@ -20,18 +19,15 @@ host among several.
 | Host                         | Code                                                                     | Storage                                 | Capabilities                       | Management API                        |
 | ---------------------------- | ------------------------------------------------------------------------ | --------------------------------------- | ---------------------------------- | ------------------------------------- |
 | Cloudflare reference backend | `apps/qblive-backend-cloudflare` (Worker + SQLite Durable Object)        | Durable Object SQLite                   | full: snapshot, events, stream     | yes, Bearer [REDACTED]                |
-| QBServer (standalone native) | `crates/qblive-server` core + SQLite service (#778)                      | on-disk SQLite, migrated, transactional | full                               | yes, Bearer [REDACTED]                |
 | Director local-only mode     | `apps/director/src-tauri/src/live_server.rs` over `crates/qblive-server` | Director process memory                 | local: snapshot, events, no stream | no — Director _is_ the management API |
 | Static host                  | any file host                                                            | files                                   | basic: snapshot only               | no                                    |
 
-All four are conforming QBLive servers at their advertised level. A client
+All three are conforming QBLive servers at their advertised level. A client
 MUST work against a Basic server and MUST NOT require `stream`.
 
-The Rust core (`crates/qblive-server`) owns the hosting-neutral semantics:
-publication-id validation, protocol version, bounds, section extraction,
-replay calculations, storage trait, public/management route handlers, and
-stream hello/resync/event frames. Hosts compose the routes they need; shared
-code never forces local-only mode to expose management authority.
+Director's local-only mode takes publication-id validation, protocol version,
+bounds, section extraction and replay calculations from
+`crates/qblive-server`. Local-only mode exposes no management authority.
 
 ---
 
@@ -138,7 +134,7 @@ attempt fails (`403`) even with the right token; a wrong token fails
 
 Protocol semantics (one-time exchange, constant-time compare, hashed
 storage) are separate from deployment-specific secret supply: a Cloudflare
-environment variable, a QBServer config file/flag, or a test constant. No
+environment variable, a config file or flag, or a test constant. No
 Cloudflare environment secret is part of the protocol, and claim/setup is
 implementable by a local SQLite service.
 
@@ -186,10 +182,9 @@ Management bodies larger than 8 MiB answer `413`. Malformed JSON answers
 
 ---
 
-## 4. Storage abstraction
+## 4. Storage requirements
 
-Route logic speaks only to the `PublicationStorage` trait: atomic, durable
-transitions rather than SQL calls.
+A backend that accepts publications makes atomic, durable transitions.
 
 Required atomic operations:
 
@@ -204,14 +199,9 @@ Required atomic operations:
 
 **Durability rule:** a storage implementation MUST NEVER acknowledge a
 successful publication mutation until it is durable according to its backend
-contract (a committed SQLite transaction for QBServer; Durable Object
-storage for Cloudflare). A crash between accepting an update and committing
+contract (for Cloudflare, Durable Object storage). A crash between accepting an update and committing
 it MUST NOT report success while losing the update. Corrupt/unreadable
 state fails loudly and preserves the file; it never silently resets.
-
-The Cloudflare implementation may continue using direct Durable Object
-SQLite where wrapping it would add complexity; the semantic state machine
-here is what QBServer implements faithfully, revision for revision.
 
 ---
 

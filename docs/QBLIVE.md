@@ -3,7 +3,7 @@
 **Status:** normative for QBLive v1.
 **Namespace:** `/qblive/v1/`
 **Hosting-neutral contract:** [`QBLIVE_SERVER_CONTRACT.md`](QBLIVE_SERVER_CONTRACT.md).
-**Implementations:** `apps/qblive-backend-cloudflare` (Cloudflare Worker + Durable Object), the native core in `crates/qblive-server` (used by QBServer and Director local mode), Director's local-only server (`apps/director/src-tauri/src/live_server.rs`).
+**Implementations:** `apps/qblive-backend-cloudflare` (Cloudflare Worker + Durable Object), the shared Rust rules in `crates/qblive-server`, Director's local-only server (`apps/director/src-tauri/src/live_server.rs`).
 **Machine-readable schema:** [`packages/qblive-protocol/schemas/qblive-v1.schema.json`](../packages/qblive-protocol/schemas/qblive-v1.schema.json)
 **Fixtures:** [`packages/qblive-protocol/fixtures/`](../packages/qblive-protocol/fixtures/)
 
@@ -473,7 +473,7 @@ npm run conformance --workspace=@qbsheet/qblive-conformance -- \
 ```
 
 Against a fresh backend, claim first via the standard setup/claim hook so the
-same command tests Cloudflare, QBServer, or any third-party host:
+same command tests Cloudflare or any third-party host:
 
 ```bash
 npm run conformance --workspace=@qbsheet/qblive-conformance -- \
