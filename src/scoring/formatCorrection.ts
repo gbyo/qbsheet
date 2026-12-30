@@ -475,6 +475,12 @@ export default function correctFormat(
 
   // --- lightning ------------------------------------------------------------------------------
 
+  if (
+    JSON.stringify(from.plan) !== JSON.stringify(to.plan) &&
+    events.some((event) => event.type === 'part-turn')
+  )
+    problems.push('Part of this game has already been scored, so its parts cannot change.');
+
   const lightningRecorded = events.some((event) => event.type === 'lightning');
   if (from.lightning.enabled !== to.lightning.enabled) {
     if (!to.lightning.enabled && lightningRecorded) {

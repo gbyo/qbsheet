@@ -16,6 +16,7 @@ import {
 } from '../game/GamePackage';
 import { validateGamePackage } from '../game/GamePackageValidation';
 import { IRoomProcedure } from '../scoring/RoomProcedure';
+import { cloneGamePlan } from '../scoring/GamePlan';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IGameSetup } from '../scoring/deriveGame';
 import { ScoreEvent } from '../scoring/ScoreEvents';
@@ -157,6 +158,7 @@ function cloneFormat(value: IScorekeeperFormat): IScorekeeperFormat {
     },
     players: { maximumActive: value.players.maximumActive },
     totalDivisor: value.totalDivisor,
+    ...(value.plan ? { plan: cloneGamePlan(value.plan) } : {}),
   };
 }
 
@@ -168,6 +170,7 @@ function cloneProcedure(value: IRoomProcedure): IRoomProcedure {
       ? {
           breaks: value.breaks.map((roomBreak) => ({
             afterTossup: roomBreak.afterTossup,
+            ...(roomBreak.afterTurns === undefined ? {} : { afterTurns: roomBreak.afterTurns }),
             ...(roomBreak.label === undefined ? {} : { label: roomBreak.label }),
           })),
         }
@@ -354,6 +357,16 @@ export function serializeScoreEvent(event: ScoreEvent): ScoreEvent {
       };
     case 'lightning':
       return { ...base, type: event.type, team: event.team, points: event.points };
+    case 'part-turn':
+      return {
+        ...base,
+        type: event.type,
+        part: event.part,
+        turn: event.turn,
+        team: event.team,
+        right: event.right,
+        ...(event.rebound === undefined ? {} : { rebound: event.rebound }),
+      };
     case 'roster-add':
       return { ...base, type: event.type, team: event.team, playerName: event.playerName };
     case 'substitution':

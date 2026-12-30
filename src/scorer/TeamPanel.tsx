@@ -1,3 +1,4 @@
+import { timeoutsLeft } from './timeoutsLeft';
 import ScoreValue, { ScoreReaction } from './secrets/ScoreReaction';
 /**
  * One team: name, score, and a row per active player carrying that player's scoring buttons.
@@ -230,10 +231,7 @@ export default function TeamPanel(props: ITeamPanelProps) {
         </p>
       </header>
       {timeoutsUsed !== undefined && timeoutsPerTeam !== undefined && timeoutsPerTeam > 0 && (
-        <p className="scorer-team-timeout">
-          {Math.max(0, timeoutsPerTeam - timeoutsUsed)} remaining
-          {timeoutsUsed > 0 && ` (${timeoutsUsed} used)`}
-        </p>
+        <p className="scorer-team-timeout">{timeoutsLeft(timeoutsPerTeam - timeoutsUsed)}</p>
       )}
       {onSubstitute && !substitutionAllowed && (
         <p id={substitutionReasonId} className="scorer-substitution-note">

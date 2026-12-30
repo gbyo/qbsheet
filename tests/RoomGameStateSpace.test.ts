@@ -1274,6 +1274,23 @@ describe('every score event variant', () => {
     const timeoutStart = nextEvent({ type: 'timeout-start', questionNumber: 1, team: 'left', startedAt: 1 });
     const breakEvent = nextEvent({ type: 'half-break', questionNumber: 2, lastQuestion: 1 });
 
+    const planned = {
+      ...ordinaryContext.format,
+      plan: {
+        parts: [
+          {
+            kind: 'turns' as const,
+            name: 'Teamwork',
+            each: 1,
+            answers: 3,
+            points: 10,
+            rebound: true,
+            sweep: 0,
+          },
+        ],
+      },
+    };
+
     interface ITransitionScenario {
       context: IScoreEventContext;
       before: ScoreEvent[];
@@ -1323,6 +1340,18 @@ describe('every score event variant', () => {
         context: ordinaryContext,
         before: [correct],
         candidate: nextEvent({ type: 'bonus', questionNumber: 1, team: 'left', controlledPoints: 20 }),
+      },
+      'part-turn': {
+        context: { format: planned, setup },
+        before: [],
+        candidate: nextEvent({
+          type: 'part-turn',
+          questionNumber: 1,
+          part: 0,
+          turn: 0,
+          team: 'left',
+          right: 1,
+        }),
       },
       lightning: {
         context: { format: withLightning, setup },
@@ -1477,6 +1506,7 @@ describe('every score event variant', () => {
       'tossup-dead': { type: 'tossup-dead', questionNumber: 1 },
       bonus: { type: 'bonus', questionNumber: 1, team: 'left', controlledPoints: 10 },
       lightning: { type: 'lightning', questionNumber: 1, team: 'left', points: 20 },
+      'part-turn': { type: 'part-turn', questionNumber: 1, part: 0, turn: 0, team: 'left', right: 1 },
       substitution: { type: 'substitution', questionNumber: 1, team: 'left', activePlayers: ['Sarah'] },
       'roster-add': { type: 'roster-add', questionNumber: 1, team: 'left', playerName: 'Taylor' },
       'end-regulation': { type: 'end-regulation', questionNumber: 1, lastRegulationQuestion: 0 },

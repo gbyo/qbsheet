@@ -86,6 +86,8 @@ function matchTeam(format: IScorekeeperFormat, team: IDerivedTeam): QbjObject {
     bonus_points: team.bonusPoints,
     bonus_bounceback_points: team.bonusBouncebackPoints,
     lightning_points: team.lightningPoints,
+    // Which part each of those points came from. QBJ has one lightning total, so this is QBSheet's own.
+    ...(team.parts.length > 0 ? { _parts: team.parts } : {}),
     // Tossups converted with no bonus after them, which in YellowFruit means overtime.
     correct_tossups_without_bonuses: countCorrectOvertimeBuzzes(format, team),
     match_players: team.players

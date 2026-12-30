@@ -9,6 +9,16 @@ import type { Card } from './card';
 import { entryHash } from './hash';
 
 /** A tournament this device has joined, keyed by Director's identity. */
+export interface Call {
+  reason: string;
+  /** It is about the packet, so Director can offer another one. */
+  packet: boolean;
+  game: number | null;
+  at: number;
+  /** Director has it. */
+  known?: boolean;
+}
+
 export interface Membership {
   identity: string;
   device: string;
@@ -22,6 +32,8 @@ export interface Membership {
   room: RoomState | null;
   /** When Director wrote `room`, by Director's clock. */
   roomAt?: number;
+  /** What this device asked the director for, until the director has dealt with it. */
+  call?: Call;
   joined: number;
 }
 

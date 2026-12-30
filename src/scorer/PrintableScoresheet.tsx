@@ -72,6 +72,16 @@ function bonusCell(question: IDerivedQuestion, team: LeftOrRight): string {
   return question.bonus.bouncebackPoints > 0 ? `${question.bonus.bouncebackPoints} (BB)` : '';
 }
 
+/** A tossup, or a part of the game that is not tossups. */
+interface IPrintedRow {
+  key: string;
+  question?: IDerivedQuestion;
+  name?: string;
+  points?: Record<LeftOrRight, number>;
+  /** The running score. */
+  after: Record<LeftOrRight, number>;
+}
+
 export default function PrintableScoresheet(props: {
   game: IDerivedGame;
   format: IScorekeeperFormat;
@@ -101,9 +111,9 @@ export default function PrintableScoresheet(props: {
    * Running totals, accumulated down the page the way somebody keeping it by hand would, so a room
    * taking over on paper knows the score at the row it takes over on.
    *
-   * Tossups and bonuses only. Lightning rounds and score adjustments belong to the game rather than
-   * to any question, so there is no row they could honestly be added on -- which is why this column
-   * is headed `TU+B` and the true score is stated once, above the table, from `game.*.points`.
+   * Adjustments, and a lightning total with no part of its own, belong to the game rather than to any
+   * question, so there is no row they could honestly be added on -- which is why this column is headed
+   * `TU+B` and the true score is stated once, above the table, from `game.*.points`.
    */
   const questionPoints = (question: IDerivedQuestion, team: LeftOrRight): number => {
     const buzz = question.buzzes.find((candidate) => candidate.team === team)?.answerType.value ?? 0;
@@ -113,17 +123,37 @@ export default function PrintableScoresheet(props: {
       (question.bonus.team === team ? question.bonus.controlledPoints : question.bonus.bouncebackPoints)
     );
   };
-  const rows = game.questions.reduce<{ question: IDerivedQuestion; left: number; right: number }[]>(
-    (accumulated, question) => {
-      const previous = accumulated[accumulated.length - 1];
-      accumulated.push({
+  const parts = format.plan?.parts ?? [];
+  const total = { left: 0, right: 0 };
+  const add = (points: Record<LeftOrRight, number>) => {
+    total.left += points.left;
+    total.right += points.right;
+    return { left: total.left, right: total.right };
+  };
+  /** One row for each part that is not tossups, before the tossup that came after it. */
+  const partRows = (questionNumber: number): IPrintedRow[] =>
+    parts.flatMap((part, i) => {
+      const turns = game.turns.filter((turn) => turn.part === i && turn.questionNumber === questionNumber);
+      if (part.kind !== 'turns' || turns.length === 0) return [];
+      const sum = (side: LeftOrRight) => turns.reduce((n, turn) => n + turn.points[side], 0);
+      const points = { left: sum('left'), right: sum('right') };
+      return [{ key: `part ${i}`, name: part.name, points, after: add(points) }];
+    });
+  const last = game.questions.at(-1)?.questionNumber ?? 0;
+  const rows: IPrintedRow[] = [
+    ...game.questions.flatMap((question) => [
+      ...partRows(question.questionNumber),
+      {
+        key: `${question.questionNumber}`,
         question,
-        left: (previous?.left ?? 0) + questionPoints(question, 'left'),
-        right: (previous?.right ?? 0) + questionPoints(question, 'right'),
-      });
-      return accumulated;
-    },
-    [],
+        after: add({ left: questionPoints(question, 'left'), right: questionPoints(question, 'right') }),
+      },
+    ]),
+    ...partRows(last + 1),
+  ];
+  /** Parts that still have to be played, for finishing the game by hand. */
+  const partsLeft = parts.flatMap((part, i) =>
+    part.kind === 'turns' && !game.turns.some((turn) => turn.part === i) ? [{ i, name: part.name }] : [],
   );
 
   const answerTypeLegend = format.answerTypes
@@ -184,27 +214,33 @@ export default function PrintableScoresheet(props: {
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ question, left, right }) => {
-            const displayedLeft = displaySides.left === 'left' ? left : right;
-            const displayedRight = displaySides.right === 'left' ? left : right;
-            return (
-              <tr key={question.questionNumber}>
-                <th scope="row">
-                  {question.questionNumber}
-                  {question.period === 'overtime' ? ' OT' : ''}
-                </th>
-                <td>{cell(question, displaySides.left)}</td>
-                <td>{bonusCell(question, displaySides.left)}</td>
-                <td>{cell(question, displaySides.right)}</td>
-                <td>{bonusCell(question, displaySides.right)}</td>
-                {/* Slash-separated rather than the en dash a score line would normally take: a running
+          {rows.map(({ key, question, name, points, after }) => (
+            <tr key={key}>
+              <th scope="row">
+                {question ? `${question.questionNumber}${question.period === 'overtime' ? ' OT' : ''}` : name}
+              </th>
+              <td>{question ? cell(question, displaySides.left) : points?.[displaySides.left]}</td>
+              <td>{question && bonusCell(question, displaySides.left)}</td>
+              <td>{question ? cell(question, displaySides.right) : points?.[displaySides.right]}</td>
+              <td>{question && bonusCell(question, displaySides.right)}</td>
+              {/* Slash-separated rather than the en dash a score line would normally take: a running
                   total can legitimately be negative, and `45–-5` is not a score anybody can read. */}
-                <td>
-                  {showPoints(displayedLeft)} / {showPoints(displayedRight)}
-                </td>
+              <td>
+                {showPoints(after[displaySides.left])} / {showPoints(after[displaySides.right])}
+              </td>
+            </tr>
+          ))}
+          {game.phase.kind !== 'complete' &&
+            partsLeft.map(({ i, name }) => (
+              <tr key={`left ${i}`} className="printable-blank">
+                <th scope="row">{name}</th>
+                <td />
+                <td />
+                <td />
+                <td />
+                <td />
               </tr>
-            );
-          })}
+            ))}
           {/* Ruled, empty, and the reason this document is worth printing before anything goes wrong. */}
           {Array.from({ length: continuationRows }, (_unused, offset) => (
             <tr key={`blank-${offset}`} className="printable-blank">

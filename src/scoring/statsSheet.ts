@@ -68,7 +68,10 @@ function teamColumns(format: IScorekeeperFormat, game: IDerivedGame): StatsTeamC
   if (either((team) => team.bonusBouncebackPoints)) {
     columns.push({ heading: 'Bouncebacks', value: (team) => team.bonusBouncebackPoints });
   }
-  if (either((team) => team.lightningPoints)) {
+  for (const [i, part] of game.left.parts.entries()) {
+    columns.push({ heading: part.name, value: (team) => team.parts[i].points });
+  }
+  if (game.left.parts.length === 0 && either((team) => team.lightningPoints)) {
     columns.push({ heading: 'Lightning', value: (team) => team.lightningPoints });
   }
   if (either((team) => team.adjustmentPoints)) {

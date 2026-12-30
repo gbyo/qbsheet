@@ -39,6 +39,7 @@
  * no way back, which is what `correctFormat` refuses for the same reason.
  */
 import {
+  breakAt,
   IRoomProcedure,
   isKnownRoomProcedureVersion,
   maximumHalfLengthMinutes,
@@ -132,14 +133,14 @@ export function roomProcedureProblems(procedure: IRoomProcedure): string[] {
   for (const entry of breaks) {
     if (
       !Number.isInteger(entry.afterTossup) ||
-      entry.afterTossup < 1 ||
+      entry.afterTossup < (entry.afterTurns ? 0 : 1) ||
       entry.afterTossup > maximumRoomBreakTossup
     ) {
       problems.push(`A break must fall after a tossup from 1 to ${maximumRoomBreakTossup}.`);
       break;
     }
   }
-  if (new Set(breaks.map((entry) => entry.afterTossup)).size !== breaks.length) {
+  if (new Set(breaks.map(breakAt)).size !== breaks.length) {
     problems.push('Two breaks are scheduled after the same tossup.');
   }
   return problems;
