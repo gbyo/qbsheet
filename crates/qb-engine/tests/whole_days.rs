@@ -428,7 +428,7 @@ fn a_room_far_behind_the_others_is_pointed_out() {
     assert_eq!(behind(&live), [false; 4], "nobody is behind before anyone has begun");
     for (i, room) in day.t().rooms.iter().enumerate() {
         let id = format!("device{i}");
-        live.devices.push(LiveDevice { id, name: "iPad".into(), room: room.id, connected: true, last_heard: None, waiting: false });
+        live.devices.push(LiveDevice { id, name: "iPad".into(), room: room.id, connected: true, last_heard: None, waiting: false, number: None });
     }
     for (g, question) in games.iter().zip([12, 11, 6]) {
         live.games.insert(*g, LiveGame { points: [0, -5], question });

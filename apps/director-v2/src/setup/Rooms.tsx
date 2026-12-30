@@ -8,11 +8,12 @@ import { useImport } from '../import/Import';
 import { Paper, usePrint } from '../print/Paper';
 import { DeskCards, DoorSigns } from '../print/RoomPaper';
 import { Code } from '../ui/Code';
+import { NeedLettingIn } from '../run/NeedsYou';
 import { Icon, type IconName } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
-import { count } from '../ui/words';
+import { count, joinPage } from '../ui/words';
 import { ResultsIn } from './ResultsIn';
 import { ScoreSheets } from './ScoreSheets';
 import { BackupConnection, LivePage } from './Services';
@@ -72,6 +73,11 @@ export function Rooms({
             </Button>
           </>
         }
+      />
+      <NeedLettingIn
+        joining={view.rooms.flatMap((r) =>
+          r.devices.filter((d) => d.waiting).map((d) => ({ ...d, device: d.id, room_name: r.name })),
+        )}
       />
       <RadioGroup
         className="ways"
@@ -170,9 +176,14 @@ function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
             <li>Point it at this code and open the link.</li>
             <li>The scoresheet for {room.name} appears.</li>
           </ol>
+          {room.code && (
+            <p>
+              No camera? Go to <b>{joinPage(room.link)}</b> and type <b>{room.code}</b>
+            </p>
+          )}
           {view.address && (
             <p>
-              No camera? Open a browser on the same Wi-Fi, go to <b>{view.address}</b> and choose {room.name}.
+              No internet? On this Wi-Fi, go to <b>{view.address}</b> and choose {room.name}.
             </p>
           )}
         </div>
@@ -268,20 +279,21 @@ function Rename({ room, onClose }: { room: RoomCard; onClose: () => void }) {
 
 function Devices({ room }: { room: RoomCard }) {
   const { run } = useGo();
-  if (!room.devices.length) return null;
+  // Those still asking are at the top of the screen.
+  const devices = room.devices.filter((d) => !d.waiting);
+  if (!devices.length) return null;
   return (
     <>
       <h3>Devices in this room</h3>
       <ul className="devices">
-        {room.devices.map((d) => (
+        {devices.map((d) => (
           <li key={d.id}>
             <span>
               {d.name}
-              <small>{d.waiting ? 'Asking to join' : d.connected ? 'Connected' : 'Lost connection'}</small>
+              <small>{d.connected ? 'Connected' : 'Lost connection'}</small>
             </span>
-            {d.waiting && <Button onPress={() => void run(() => hub.device(d.id, true))}>Allow</Button>}
             <Button variant="quiet" onPress={() => void run(() => hub.device(d.id, false))}>
-              {d.waiting ? 'Don’t allow' : 'Remove'}
+              Remove
             </Button>
           </li>
         ))}

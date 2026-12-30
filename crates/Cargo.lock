@@ -1420,6 +1420,7 @@ dependencies = [
  "hmac",
  "if-addrs",
  "mdns-sd",
+ "ring",
  "rustls",
  "rustls-native-certs",
  "serde",

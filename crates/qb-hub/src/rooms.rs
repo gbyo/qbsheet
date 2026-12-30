@@ -105,7 +105,7 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct RoomsView {
     pub name: String,
-    /// What to type on a device without a camera, such as `192.168.7.137:4780`.
+    /// What to type on a device without a camera when there is no internet, such as `192.168.7.137:4780`.
     pub address: Option<String>,
     /// The internet mailbox. `None` if this Director was started without one.
     pub mailbox: Option<MailboxStatus>,
@@ -133,6 +133,8 @@ pub struct RoomCard {
     pub name: String,
     /// The QR code's contents.
     pub link: String,
+    /// What to type at qbsheet.com/join. `None` while that cannot work.
+    pub code: Option<String>,
     pub devices: Vec<RoomDevice>,
     pub way: Way,
     /// What to print on its scoresheets, for a room that uses paper.
@@ -147,4 +149,6 @@ pub struct RoomDevice {
     pub connected: bool,
     pub last_heard: Option<i64>,
     pub waiting: bool,
+    /// See [`qb_engine::view::LiveDevice::number`].
+    pub number: Option<String>,
 }

@@ -37,12 +37,26 @@ export interface DirectorRoomProps {
   /** It went into the director's form. */
   onSent: (record: IStoredGameRecord, how: IFileSent['how'], way: WayBack) => void;
   onOther: () => void;
+  /** Type a room's code, on a device that cannot scan. */
+  onTypeCode: () => void;
   onLeave: () => void;
 }
 
 export default function DirectorRoom(props: DirectorRoomProps) {
-  const { room, records, notice, onStart, onOpen, onCarryOn, onFix, onSend, onSent, onOther, onLeave } =
-    props;
+  const {
+    room,
+    records,
+    notice,
+    onStart,
+    onOpen,
+    onCarryOn,
+    onFix,
+    onSend,
+    onSent,
+    onOther,
+    onTypeCode,
+    onLeave,
+  } = props;
   const { link, state } = room;
   const [picked, setPicked] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -244,6 +258,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
       {scanning && (
         <QrScannerDialog
           onClose={() => setScanning(false)}
+          onType={onTypeCode}
           onDecoded={(text) =>
             parseScannedQbsheetCode(text).kind === 'room-card'
               ? readScannedQbsheetCode(text, setScanning, ignore, ignore)

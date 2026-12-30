@@ -20,6 +20,8 @@ hkdf = "0.12"
 hmac = "0.12"
 if-addrs = "0.13.4"
 mdns-sd = "0.13"
+# Already here for rustls. The keys of a device that typed a code.
+ring = "0.17"
 # The same version and cryptography as wtransport brings.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"

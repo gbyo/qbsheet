@@ -15,7 +15,8 @@ npm test
 npm run dev
 ```
 
-To see a whole tournament go through it, run `apps/director-v2/e2e/internet.mjs`.
+To see a whole tournament go through it, run `apps/director-v2/e2e/internet.mjs`, and `typed.mjs`
+beside it for typed codes.
 
 ## Your own copy
 
@@ -36,8 +37,9 @@ then sends one small message a minute, and scoring sends one for each change.
 npm run deploy:hosted
 ```
 
-This uses `wrangler.hosted.jsonc`: `mailbox.qbsheet.com`, open to every Director, with a limit on how fast
-one address can start mailboxes. Every tournament without its own copy shares it, and Cloudflare's free
+This uses `wrangler.hosted.jsonc`: `mailbox.qbsheet.com`, open to every Director, with limits on how fast
+one address can start mailboxes and try typed codes. It also keeps which mailbox each typed code belongs to,
+which only `qbsheet.com/join` asks (section 6.12 of the spec). Every tournament without its own copy shares it, and Cloudflare's free
 allowance is for the whole account, so run it on Workers Paid.
 
 ## Build with another one

@@ -147,10 +147,14 @@ export type BracketSeat = { team: number, name: string,
  */
 from: string, };
 export type Elsewhere = { round: number, text: string, };
-export type Joining = { device: string, name: string, room_name: string, };
+export type Joining = { device: string, name: string, room_name: string, 
+/**
+ * See [`super::LiveDevice::number`].
+ */
+number: string | null, };
 export type RoomsView = { name: string, 
 /**
- * What to type on a device without a camera, such as `192.168.7.137:4780`.
+ * What to type on a device without a camera when there is no internet, such as `192.168.7.137:4780`.
  */
 address: string | null, 
 /**
@@ -175,12 +179,20 @@ export type RoomCard = { id: number, name: string,
 /**
  * The QR code's contents.
  */
-link: string, devices: Array<RoomDevice>, way: Way, 
+link: string, 
+/**
+ * What to type at qbsheet.com/join. `None` while that cannot work.
+ */
+code: string | null, devices: Array<RoomDevice>, way: Way, 
 /**
  * What to print on its scoresheets, for a room that uses paper.
  */
 paper: RoomState | null, };
-export type RoomDevice = { id: string, name: string, connected: boolean, last_heard: number | null, waiting: boolean, };
+export type RoomDevice = { id: string, name: string, connected: boolean, last_heard: number | null, waiting: boolean, 
+/**
+ * See [`qb_engine::view::LiveDevice::number`].
+ */
+number: string | null, };
 export type Screen = "setup" | "run" | "reports" | "rooms";
 export type Watch = { screen: Screen, 
 /**

@@ -1,6 +1,7 @@
 /** One tournament's mailbox. It moves sealed text and knows nothing about what is inside. */
 import { DurableObject } from 'cloudflare:workers';
-import { NOT_YOURS, REPLACED, TOO_MUCH, type FromDirector, type ToDirector } from './messages';
+import { BUSY, CODE, DIRECTOR_AWAY, NOT_YOURS, REPLACED, TOO_MUCH } from './messages';
+import type { FromDirector, ToDirector } from './messages';
 
 /** A long game with its box score is about 60 KB, and one parcel may hold a few. */
 const MAX_TEXT = 2 * 1024 * 1024;
@@ -8,14 +9,22 @@ const MAX_ROOMS = 600;
 const MAX_DEVICES = 400;
 /** Different devices that may have something waiting in one room. */
 const MAX_KEPT = 12;
+const MAX_CODES = 200;
+/** People waiting for the director to say yes: for one room, and in all. */
+const MAX_ASKING_ROOM = 3;
+const MAX_ASKING = 30;
+/** Nothing that somebody who typed a code has to say is longer. */
+const MAX_ASK = 2048;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 /** Director says `ping` every 10 seconds. A closed laptop never says goodbye, so silence has to do. */
 const QUIET_MS = 25_000;
 
 type Who =
   /** `ready` once it has said which rooms there are. */
-  | { is: 'director'; since: number; ready: boolean }
+  | { is: 'director'; of: string; since: number; ready: boolean }
   | { is: 'room'; c: string; slot: string }
+  /** Typed a room's code, and has no key. */
+  | { is: 'asker'; c: string }
   | { is: 'gone' };
 
 export class Mailbox extends DurableObject<Cloudflare.Env> {
@@ -28,7 +37,8 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    const who = new URL(request.url).pathname.slice(1);
+    const { pathname, searchParams } = new URL(request.url);
+    const who = pathname.slice(1);
     const [client, server] = Object.values(new WebSocketPair());
     if (who === 'director') {
       // The newest wins: a restarted Director, or the backup opened on another laptop.
@@ -37,7 +47,10 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
       this.prepare();
       await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
       this.ctx.acceptWebSocket(server, ['director']);
-      server.serializeAttachment({ is: 'director', since: Date.now(), ready: false } satisfies Who);
+      const of = searchParams.get('of') ?? '';
+      server.serializeAttachment({ is: 'director', of, since: Date.now(), ready: false } satisfies Who);
+    } else if (CODE.test(who)) {
+      this.ask(server, who);
     } else {
       // Nothing is written for a mailbox or a room that no Director made.
       if (!this.exists() || !this.sql.exec('SELECT 1 FROM rooms WHERE slot = ?', who).toArray().length)
@@ -58,6 +71,12 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     if (typeof message !== 'string' || message.length > MAX_TEXT)
       return this.dismiss(ws, TOO_MUCH, 'Too much');
     if (who.is === 'room') return this.fromRoom(ws, who, message);
+    if (who.is === 'asker') {
+      const director = this.present();
+      if (!director) return this.dismiss(ws, DIRECTOR_AWAY, 'Director is away');
+      if (message[0] !== 'm' || message.length > MAX_ASK) return this.dismiss(ws, TOO_MUCH, 'Too much');
+      return tell(director, { t: 'm', c: who.c, d: message.slice(1) });
+    }
     let said: FromDirector;
     try {
       said = JSON.parse(message) as FromDirector;
@@ -116,6 +135,57 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     return row?.state ?? '';
   }
 
+  // ---- Codes ----
+
+  /** Pass on a request to join. Nothing about it is written down. */
+  private ask(ws: WebSocket, code: string) {
+    const director = this.present();
+    const waiting = (tag: string) =>
+      this.ctx.getWebSockets(tag).filter((other) => whoIs(other).is === 'asker').length;
+    const refuse = !director
+      ? DIRECTOR_AWAY
+      : waiting(code) >= MAX_ASKING_ROOM || waiting('asker') >= MAX_ASKING
+        ? BUSY
+        : 0;
+    if (!director || refuse) {
+      ws.accept();
+      return ws.close(refuse, 'Not now');
+    }
+    const me: Who = { is: 'asker', c: crypto.randomUUID() };
+    this.ctx.acceptWebSocket(ws, ['asker', code, me.c]);
+    ws.serializeAttachment(me);
+    tell(director, { t: 'ask', c: me.c, code });
+  }
+
+  private code = (code: string) => {
+    const codes = this.env.CODES;
+    return codes?.get(codes.idFromName(code));
+  };
+
+  private async keepCodes(ws: WebSocket, of: string, codes: string[]) {
+    // Only the copy that qbsheet.com/join asks has any use for them.
+    if (!this.env.CODES) return;
+    if (codes.length > MAX_CODES || !codes.every((c) => CODE.test(c)))
+      return this.dismiss(ws, TOO_MUCH, 'Too many codes');
+    const gone = this.codes().filter((c) => !codes.includes(c));
+    // Written down first, so that whatever happens next they can be let go of.
+    for (const c of codes) this.sql.exec('INSERT OR IGNORE INTO codes (code) VALUES (?)', c);
+    for (const c of gone) this.sql.exec('DELETE FROM codes WHERE code = ?', c);
+    const [mine] = await Promise.all([
+      Promise.all(codes.map((c) => this.code(c)?.claim(of))),
+      ...gone.map((c) => this.code(c)?.release(of)),
+    ]);
+    const taken = codes.filter((_, i) => !mine[i]);
+    if (this.exists()) for (const c of taken) this.sql.exec('DELETE FROM codes WHERE code = ?', c);
+    tell(ws, { t: 'codes', codes, taken });
+  }
+
+  private codes = () =>
+    this.sql
+      .exec<{ code: string }>('SELECT code FROM codes')
+      .toArray()
+      .map((r) => r.code);
+
   // ---- Director ----
 
   private async fromDirector(ws: WebSocket, who: Who & { is: 'director' }, said: FromDirector) {
@@ -147,11 +217,14 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
         if (room) this.dismiss(room, 1000, 'Closed');
         return;
       }
+      case 'codes':
+        return this.keepCodes(ws, who.of, said.codes);
       case 'took':
         this.sql.exec('DELETE FROM kept WHERE id = ?', said.id);
         return;
       case 'forget':
         for (const [room] of this.rooms()) this.dismiss(room, NOT_YOURS, 'Gone');
+        await Promise.all(this.codes().map((c) => this.code(c)?.release(who.of)));
         await this.erase();
         tell(ws, { t: 'forgotten' });
         return this.dismiss(ws, 1000, 'Closed');
@@ -191,7 +264,7 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     });
   }
   private device(c: string): WebSocket | undefined {
-    return this.ctx.getWebSockets(c).find((ws) => whoIs(ws).is === 'room');
+    return this.ctx.getWebSockets(c).find((ws) => whoIs(ws).is !== 'gone');
   }
 
   /** Hang up, and treat the connection as gone from this moment. */
@@ -210,6 +283,8 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     ws.serializeAttachment({ is: 'gone' } satisfies Who);
     if (who.is === 'director') {
       if (who.ready) for (const [room, them] of this.rooms()) room.send(`a${this.leftFor(them.slot)}`);
+      for (const asker of this.ctx.getWebSockets('asker'))
+        this.dismiss(asker, DIRECTOR_AWAY, 'Director is away');
       return;
     }
     const director = this.director();
@@ -223,6 +298,7 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS kept (id INTEGER PRIMARY KEY AUTOINCREMENT, slot TEXT, tag TEXT, sealed TEXT)',
     );
+    this.sql.exec('CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY)');
   }
   private exists(): boolean {
     return this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'rooms'").toArray().length > 0;

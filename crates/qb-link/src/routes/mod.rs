@@ -34,8 +34,12 @@ impl Conn {
 #[derive(Debug)]
 pub enum Incoming {
     Open(Conn),
+    /// Somebody typed this room's code. What they say is not to be trusted. See [`crate::asking`].
+    Asked(Conn, String),
     Text(u64, String),
     Closed(u64),
+    /// The mailbox has these typed codes for us now, except those that another tournament has.
+    Codes { codes: Vec<String>, taken: Vec<String> },
 }
 
 /// The largest message accepted, after joining its parts. A long game with its box score is about 60 KB.

@@ -1,6 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { mailboxId } from '../src/index';
+import { BUSY, DIRECTOR_AWAY, NO_SUCH_CODE, TOO_MUCH } from '../src/messages';
 import type { FromDirector, ToDirector } from '../src/messages';
 
 const ROOM = 'a'.repeat(32);
@@ -273,5 +274,97 @@ describe('a copy that a director deployed', () => {
   it('stays shut until it has a secret', async () => {
     for (const secret of [undefined, ''])
       for (const given of ['', null, 'undefined']) expect(await ask(secret, given, 'director')).toBe(403);
+  });
+});
+
+describe('typed codes', () => {
+  const type = async (code: string) => must(dial(`/v1/join/${code}`));
+  const claim = async (director: Line, codes: string[]) => {
+    director.say({ t: 'codes', codes });
+    const said = await director.nextFrom();
+    if (said.t !== 'codes') throw new Error('expected codes');
+    return said.taken;
+  };
+  const asked = async (director: Line) => {
+    const said = await director.nextFrom();
+    if (said.t !== 'ask') throw new Error('expected ask');
+    return said;
+  };
+
+  it('carry a request to the right Director and its answer back', async () => {
+    const director = await direct(newToken());
+    expect(await claim(director, ['K7M4PX', 'K7M4PY'])).toEqual([]);
+    const device = await type('K7M4PY');
+    const ask = await asked(director);
+    expect(ask.code).toBe('K7M4PY');
+    device.say('mhello');
+    expect(await director.nextFrom()).toEqual({ t: 'm', c: ask.c, d: 'hello' });
+    director.say({ t: 'm', c: ask.c, d: 'key' });
+    expect(await device.next()).toBe('mkey');
+    director.say({ t: 'x', c: ask.c });
+    await device.gone();
+    expect(device.closed).toBe(1000);
+  });
+  it('say why when there is no such code or Director is away', async () => {
+    for (const code of ['TTTTTT', 'lowers', 'K7M4P', 'K7M4P0']) {
+      const nobody = await type(code);
+      await nobody.gone();
+      expect(nobody.closed, code).toBe(NO_SUCH_CODE);
+    }
+    const director = await direct(newToken());
+    await claim(director, ['K7M4QX']);
+    const waiting = await type('K7M4QX');
+    await asked(director);
+    director.ws.close(1000);
+    await waiting.gone();
+    expect(waiting.closed).toBe(DIRECTOR_AWAY);
+    const late = await type('K7M4QX');
+    await late.gone();
+    expect(late.closed).toBe(DIRECTOR_AWAY);
+  });
+  it('belong to the tournament that had them first, until it lets go', async () => {
+    const [one, two] = [await direct(newToken()), await direct(newToken())];
+    expect(await claim(one, ['K7M4RX'])).toEqual([]);
+    expect(await claim(two, ['K7M4RX', 'K7M4RY'])).toEqual(['K7M4RX']);
+    expect(await claim(one, ['K7M4RT'])).toEqual([]);
+    expect(await claim(two, ['K7M4RX', 'K7M4RY'])).toEqual([]);
+    two.say({ t: 'forget' });
+    expect(await two.nextFrom()).toEqual({ t: 'forgotten' });
+    expect(await claim(one, ['K7M4RT', 'K7M4RY'])).toEqual([]);
+  });
+  it('are free again after a month', async () => {
+    const director = await direct(newToken());
+    await claim(director, ['K7M4TX']);
+    const code = env.CODES!.get(env.CODES!.idFromName('K7M4TX'));
+    expect(await code.owner()).toMatch(/^[0-9a-f]{32}$/);
+    expect(await runDurableObjectAlarm(code)).toBe(true);
+    expect(await code.owner()).toBeNull();
+  });
+  it('let only a few people wait for one room', async () => {
+    const director = await direct(newToken());
+    await claim(director, ['K7M4VX']);
+    const three = [await type('K7M4VX'), await type('K7M4VX'), await type('K7M4VX')];
+    const fourth = await type('K7M4VX');
+    await fourth.gone();
+    expect(fourth.closed).toBe(BUSY);
+    three[0].ws.close(1000);
+    await settle();
+    const next = await type('K7M4VX');
+    await settle();
+    expect(next.closed).toBeNull();
+  });
+  it('hang up on somebody who says too much', async () => {
+    const director = await direct(newToken());
+    await claim(director, ['K7M4WX']);
+    const device = await type('K7M4WX');
+    device.say(`m${'x'.repeat(3000)}`);
+    await device.gone();
+    expect(device.closed).toBe(TOO_MUCH);
+  });
+  it('cannot be tried without end from one address', async () => {
+    const tries = await Promise.all(Array.from({ length: 80 }, () => type('TTTTTT')));
+    await Promise.all(tries.map((l) => l.gone()));
+    const codes = new Set(tries.map((l) => l.closed));
+    expect(codes).toContain(TOO_MUCH);
   });
 });

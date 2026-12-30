@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 
+use crate::asks::{Asks, Codes, LetIn};
 use crate::import::{ImportFile, Imported};
 use crate::live::{self, Feed, LiveStatus, LiveView};
 use crate::rooms::{self, OwnMailbox, RoomCard, RoomDevice, RoomsView, Way, Ways};
@@ -96,6 +97,9 @@ struct Watching {
     last: String,
 }
 
+/// As many as the mailbox keeps for one tournament.
+const MAX_CODES: usize = 200;
+
 fn slots_place(s: &watch::Sender<Slots>) -> Place {
     s.borrow().place.clone()
 }
@@ -160,6 +164,8 @@ pub struct Core {
     page: Option<Page>,
     ways: Ways,
     send: SendTo,
+    codes: Codes,
+    asks: Asks,
 }
 
 impl Core {
@@ -185,6 +191,7 @@ impl Core {
         let backed_up = finished_rounds(&history);
         let ways = store.fact("ways")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let send = store.fact("send-to")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let codes = store.fact("codes")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let devices = store.devices()?;
         Ok(Core {
             store,
@@ -204,6 +211,8 @@ impl Core {
             page: None,
             ways,
             send,
+            codes,
+            asks: Asks::default(),
         })
     }
 
@@ -251,10 +260,25 @@ impl Core {
             Msg::Link(Incoming::Open(conn)) => {
                 self.talking.insert(conn.id, Talking { conn, device: None, allowed: false, heard: now(), told: None });
             }
+            Msg::Link(Incoming::Asked(conn, code)) => {
+                let on = self.post.as_ref().is_some_and(|p| p.on);
+                let room = self.codes.room(&code).filter(|r| on && self.history.state().room(*r).is_some());
+                self.asks.open(conn, code, room, now());
+            }
+            Msg::Link(Incoming::Codes { codes, taken }) => self.settle_codes(&codes, &taken),
             Msg::Link(Incoming::Closed(id)) => {
                 self.talking.remove(&id);
+                self.asks.close(id);
             }
-            Msg::Link(Incoming::Text(id, text)) => self.hear(id, &text),
+            Msg::Link(Incoming::Text(id, text)) => match self.asks.hear(id, &text, now()) {
+                None => self.hear(id, &text),
+                Some(Some(new)) => {
+                    // If it could not be saved, the device asks again the way a scanned one does.
+                    let _ = self.let_in(new);
+                    self.asks.done(id);
+                }
+                Some(None) => {}
+            },
             Msg::Do { id, command, reply } => {
                 let _ = reply.send(self.act(&id, &command));
             }
@@ -331,6 +355,7 @@ impl Core {
                         t.conn.close();
                     }
                 }
+                self.asks.tick(now());
                 self.ticks += 1;
                 if self.ticks.is_multiple_of(5) {
                     self.reach.card.addresses = qb_link::address::local();
@@ -359,6 +384,12 @@ impl Core {
     }
 
     fn decide_device(&mut self, id: &str, allow: bool) -> Answer {
+        let mut asks = std::mem::take(&mut self.asks);
+        let decided = asks.decide(id, allow, |room| self.card(room, "card"), now());
+        self.asks = asks;
+        if let Some(there) = decided {
+            return if there { Ok(()) } else { Err(Refusal::new("That device stopped asking.")) };
+        }
         let Some(at) = self.devices.iter().position(|d| d.id == id) else {
             return Err(Refusal::new("That device is gone."));
         };
@@ -381,6 +412,34 @@ impl Core {
         Ok(())
     }
 
+    /// A device that typed a code. The director compared the numbers, so this is really from it.
+    fn let_in(&mut self, LetIn { room, name, me }: LetIn) -> Answer {
+        let known = self.devices.iter().position(|d| d.id == me.device);
+        let device = match known {
+            Some(at) if me.key.as_deref() == Some(&self.devices[at].key) => Device { room, allowed: true, ..self.devices[at].clone() },
+            // It only says that it is a device we know.
+            Some(_) => return Ok(()),
+            None if !(8..=64).contains(&me.device.len()) => return Ok(()),
+            // It gets its key when it says hello.
+            None => Device { id: clip(&me.device, 64), name, room, key: qb_link::join::hex(&random::<16>()), allowed: true },
+        };
+        self.store.save_device(&device).map_err(broken)?;
+        self.devices.retain(|d| d.id != device.id);
+        self.devices.push(device);
+        Ok(())
+    }
+
+    fn settle_codes(&mut self, codes: &[String], taken: &[String]) {
+        let (changed, wrong) = self.codes.settle(codes, taken);
+        if changed {
+            let _ = self.store.set_fact("codes", &serde_json::to_vec(&self.codes).unwrap_or_default());
+        }
+        for room in wrong {
+            let name = self.history.state().room(room).map_or(String::new(), |r| r.name.clone());
+            self.note(format!("{name} has a new code to type at qbsheet.com/join. Print its desk card again."));
+        }
+    }
+
     fn use_mailbox(&mut self, on: bool) -> Answer {
         let Some(post) = &mut self.post else {
             return Err(Refusal::new("This Director was started without internet connections."));
@@ -388,6 +447,9 @@ impl Core {
         self.store.set_fact("mailbox", if on { b"on" } else { b"off" }).map_err(broken)?;
         post.on = on;
         post.turn += 1;
+        if !on {
+            self.asks.end_all();
+        }
         Ok(())
     }
 
@@ -463,20 +525,20 @@ impl Core {
         let real_room = self.history.state().room(room).is_some();
         let taken = self.devices.iter().any(|d| d.room == room && d.allowed && d.id != device);
         let let_in = self.devices.iter().any(|d| d.id == device && d.room == room && d.allowed);
-        let clip = |s: String, n: usize| s.chars().filter(|c| !c.is_control()).take(n).collect::<String>();
+        let name = clip(&name, 40);
 
         let entry = match known {
             // Back again, in the same room.
             Some(at) if self.devices[at].room == room || !(scanned || typed) => {
                 // It was waiting for the device before it, which has gone since.
                 let allowed = self.devices[at].allowed || (self.devices[at].room == room && scanned && !taken);
-                Some(Device { name: clip(name, 40), allowed, ..self.devices[at].clone() })
+                Some(Device { name, allowed, ..self.devices[at].clone() })
             }
             // A device that is already in moves to another room.
-            Some(at) if real_room => Some(Device { room, allowed: scanned && !taken, name: clip(name, 40), ..self.devices[at].clone() }),
+            Some(at) if real_room => Some(Device { room, allowed: scanned && !taken, name, ..self.devices[at].clone() }),
             None if real_room && (scanned || typed) && (8..=64).contains(&device.len()) => Some(Device {
-                id: clip(device, 64),
-                name: clip(name, 40),
+                id: clip(&device, 64),
+                name,
                 room,
                 key: qb_link::join::hex(&random::<16>()),
                 // It may have been let in while it was away, before it could be given its key.
@@ -639,7 +701,9 @@ impl Core {
                     connected: online(&d.id),
                     last_heard: self.heard.get(&d.id).copied(),
                     waiting: !d.allowed,
+                    number: None,
                 })
+                .chain(self.asks.devices())
                 .collect(),
             notices: self.notices.clone(),
         }
@@ -661,6 +725,11 @@ impl Core {
     /// Leave each room's state in the mailbox, for a device that connects while Director is away.
     fn leave_state(&mut self) {
         let Some(mut post) = self.post.take() else { return };
+        let ids = || self.history.state().rooms.iter().map(|r| r.id);
+        if post.on && self.codes.cover(ids()) {
+            let _ = self.store.set_fact("codes", &serde_json::to_vec(&self.codes).unwrap_or_default());
+        }
+        let codes = self.codes.list(ids().take(MAX_CODES));
         if post.on {
             let (t, live) = (self.history.state(), self.live());
             let before = std::mem::take(&mut post.left);
@@ -683,16 +752,19 @@ impl Core {
         let own = post.own.as_ref().map(Own::place);
         for (slots, place) in post.slots.iter().zip([Some(slots_place(&post.slots[0])), own]) {
             let rooms = place.as_ref().filter(|_| post.on).map(|_| now.clone());
+            // Nobody types a code at the director's own copy.
+            let hosted = place.as_ref().is_some_and(|p| p.secret.is_none());
+            let codes = if post.on && hosted { codes.clone() } else { vec![] };
             slots.send_if_modified(|was| {
                 let unchanged = match (&was.rooms, &rooms) {
                     (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
                     (None, None) => true,
                     _ => false,
                 };
-                if unchanged && was.turn == post.turn {
+                if unchanged && was.codes == codes && was.turn == post.turn {
                     return false;
                 }
-                *was = Slots { rooms, place: place.unwrap_or_else(|| was.place.clone()), turn: post.turn };
+                *was = Slots { rooms, codes, place: place.unwrap_or_else(|| was.place.clone()), turn: post.turn };
                 true
             });
         }
@@ -784,6 +856,7 @@ impl Core {
                     name: r.name.clone(),
                     way: self.ways.of(r.id),
                     paper: (self.ways.of(r.id) == Way::Paper).then(|| rooms::state(t, live, &self.send, r.id)),
+                    code: self.codes.of(r.id).filter(|_| self.post.as_ref().is_some_and(|p| p.on)),
                     link: format!("{}#j={}", self.reach.scorer_url, self.card(r.id, "card").encode()),
                     devices: live
                         .devices
@@ -795,6 +868,7 @@ impl Core {
                             connected: d.connected,
                             last_heard: d.last_heard.filter(|_| !d.connected),
                             waiting: d.waiting,
+                            number: d.number.clone(),
                         })
                         .collect(),
                 })
@@ -833,6 +907,11 @@ impl Core {
 fn finished_rounds(h: &History) -> u32 {
     let t = h.state();
     (1..=t.last_round()).take_while(|r| t.round_done(*r)).count() as u32
+}
+
+/// Text from a device, fit to store and show.
+pub(crate) fn clip(s: &str, n: usize) -> String {
+    s.chars().filter(|c| !c.is_control()).take(n).collect()
 }
 
 pub(crate) fn ops(body: &str) -> Vec<Op> {

@@ -1,6 +1,7 @@
 /** What the end-to-end tests share: starting the hub, opening browsers, and playing a game in Scorer. */
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,10 +30,24 @@ export const startHub = (file, extra = []) =>
     hub.stdout.once('data', ok);
     hub.once('exit', (code) => no(new Error(`the hub stopped: ${code}`)));
   });
+/** Resolves once it is gone, and its ports are free. */
 export const killHub = () => {
   hub.removeAllListeners('exit');
+  const gone = new Promise((ok) => hub.once('exit', ok));
   hub.kill('SIGKILL');
+  return gone.then(portIsFree);
 };
+/** A Mac can take a moment to give a dead program's port back. */
+async function portIsFree() {
+  for (let i = 0; i < 100; i++) {
+    const free = await new Promise((ok) => {
+      const probe = createServer().once('error', () => ok(false));
+      probe.listen(PORT, '127.0.0.1', () => probe.close(() => ok(true)));
+    });
+    if (free) return;
+    await wait(50);
+  }
+}
 process.on('exit', () => hub?.kill('SIGKILL'));
 
 export const player = (team, n) => `${team.replace(/[^\w]/g, '')} ${n}`;

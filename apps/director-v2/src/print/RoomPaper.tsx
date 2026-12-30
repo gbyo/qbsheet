@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import type { RoomCard, RoomsView, ScheduleRound, SetupView } from '@qbsheet/hub-types';
 import { AfterEachGame } from '../setup/ResultsIn';
 import { Code } from '../ui/Code';
-import { longDate } from '../ui/words';
+import { joinPage, longDate } from '../ui/words';
 import { Paper } from './Paper';
 
 interface Props {
@@ -30,10 +30,9 @@ export function DeskCards({ view, rooms, setup }: { view: RoomsView; rooms: Room
                 <li>Check that it says {r.name}. When the director starts a round, press Start.</li>
                 {!asked && <li>Submit the result after each game. Then the next one appears.</li>}
               </ol>
-              {view.address && (
+              {r.code && (
                 <p>
-                  No camera? Join the same Wi-Fi, go to <b>{view.address}</b> in a browser and choose {r.name}
-                  .
+                  No camera? Go to <b>{joinPage(r.link)}</b> and type <b className="typed-code">{r.code}</b>
                 </p>
               )}
               {!asked && <p>If the Wi-Fi drops, keep scoring. Your results are sent when it comes back.</p>}

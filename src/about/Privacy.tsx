@@ -158,6 +158,13 @@ export default function Privacy() {
               with this project&apos;s kept as a spare.
             </p>
             <p>
+              Typing a room&apos;s code at qbsheet.com/join sends the code to this project&apos;s mailbox. The
+              mailbox knows which encrypted mailbox each code belongs to, not which tournament or room. It
+              passes the request to Director and does not store it. The kind of device and browser is
+              encrypted, and is shown to the director. Codes are given up when the director turns the mailbox
+              off, or 30 days after Director last used it.
+            </p>
+            <p>
               A director can ask for results by Google Form, email or shared folder, and can write a message
               to scorekeepers. Rooms in that tournament receive the form&apos;s link, the email address, the
               folder link and the message, and keep them on the device. Copying a result or sending a file

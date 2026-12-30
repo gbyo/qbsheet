@@ -82,6 +82,7 @@ import ManualGameSetup from './ManualGameSetup';
 import ScoringScreen from './ScoringScreen';
 import type { RoomGame } from '@qbsheet/hub-types';
 import DirectorRoom from '../director-link/DirectorRoom';
+import JoinRoom from '../director-link/JoinRoom';
 import SendFileDialog from '../director-link/SendFileDialog';
 import { nowSent, type WayBack } from '../director-link/ways';
 import { downloadStoredGameQbj } from './FinishedGameDownload';
@@ -92,7 +93,7 @@ import { changes } from '../director-link/eventLog';
 import { GameWriter } from '../director-link/GameWriter';
 import { newsAbout } from '../director-link/roomGames';
 import { useDirectorDelivery } from '../director-link/useDirectorDelivery';
-import { hasRoom, useRoomLink } from '../director-link/useRoomLink';
+import { hasRoom, useRoomLink, wantsToType } from '../director-link/useRoomLink';
 import RecoveryMode from './RecoveryMode';
 import GameOriginNotice from './GameOriginNotice';
 import SlowStart from './SlowStart';
@@ -218,6 +219,8 @@ export type Screen =
   | { kind: 'room' }
   /** This device's room in a tournament Director is running. See src/director-link. */
   | { kind: 'director-room' }
+  /** Typing the code for one of those rooms, at qbsheet.com/join. */
+  | { kind: 'join-room' }
   | { kind: 'readiness' }
   | { kind: 'recovery'; returnTo: 'home' | 'room' }
   | { kind: 'practice' }
@@ -658,10 +661,12 @@ export default function App() {
       setScreen(
         start.screen.kind === 'pairing' && start.screen.launch
           ? { ...start.screen, launchKey: ++pairingLaunchSequence.current }
-          : // A device in one of Director's rooms opens there, with its game one press away.
-            start.screen.kind === 'home' && hasRoom()
-            ? { kind: 'director-room' }
-            : start.screen,
+          : wantsToType()
+            ? { kind: 'join-room' }
+            : // A device in one of Director's rooms opens there, with its game one press away.
+              start.screen.kind === 'home' && hasRoom()
+              ? { kind: 'director-room' }
+              : start.screen,
       );
       if (start.notice !== '') setNotice(start.notice);
     })().catch(() => {
@@ -1484,6 +1489,16 @@ export default function App() {
     );
   }
 
+  if (screen.kind === 'join-room') {
+    return (
+      <JoinRoom
+        room={directorRoom}
+        onJoined={() => setScreen({ kind: 'director-room' })}
+        onCancel={() => setScreen({ kind: directorRoom.state.status === 'none' ? 'home' : 'director-room' })}
+      />
+    );
+  }
+
   if (screen.kind === 'director-room') {
     return (
       <>
@@ -1501,6 +1516,7 @@ export default function App() {
           onSend={(record, way) => setSending({ id: record.id, way })}
           onSent={markSent}
           onOther={() => setScreen({ kind: 'home' })}
+          onTypeCode={() => setScreen({ kind: 'join-room' })}
           onLeave={() => void directorRoom.leave().then(() => setScreen({ kind: 'home' }))}
         />
       </>
@@ -1663,6 +1679,7 @@ export default function App() {
         </div>
       )}
       <WelcomeScreen
+        onTypeCode={() => setScreen({ kind: 'join-room' })}
         records={records}
         unreadable={unreadable}
         notice={notice}

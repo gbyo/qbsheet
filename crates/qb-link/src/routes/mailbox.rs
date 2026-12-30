@@ -56,6 +56,8 @@ pub struct Slot {
 pub struct Slots {
     /// Every place, or `None` while the mailbox is turned off.
     pub rooms: Option<Vec<Slot>>,
+    /// Every room's typed code. Only the copy that QBSheet hosts is told.
+    pub codes: Vec<String>,
     /// Which copy of the service to use.
     pub place: Place,
     /// Goes up when the director turns the mailbox on or off, chooses another copy, or asks for it back from another computer.
@@ -82,6 +84,7 @@ enum Say<'a> {
     M { c: &'a str, d: String },
     X { c: &'a str },
     Took { id: u64 },
+    Codes { codes: &'a [String] },
     Forget,
 }
 #[derive(Serialize)]
@@ -94,6 +97,8 @@ struct Spot<'a> {
 #[serde(tag = "t", rename_all = "kebab-case")]
 enum Hear {
     Open { c: String, slot: String },
+    Ask { c: String, code: String },
+    Codes { codes: Vec<String>, taken: Vec<String> },
     M { c: String, d: String },
     X { c: String },
     Kept { id: u64, slot: String, d: String },
@@ -187,15 +192,19 @@ impl Mailbox {
 
     async fn talk(&mut self, line: Line, place: &Place, status: &impl Fn(MailboxStatus)) -> End {
         let (mut out, mut heard) = line.split();
-        // Rooms by the mailbox's name for them, and by Director's number.
-        let mut open: HashMap<String, (u64, Seal)> = HashMap::new();
+        // Rooms by the mailbox's name for them, and by Director's number. Somebody who typed a code has no seal.
+        let mut open: HashMap<String, (u64, Option<Seal>)> = HashMap::new();
         let mut names: HashMap<u64, String> = HashMap::new();
         let (orders_in, mut orders) = unbounded_channel::<(u64, Option<String>)>();
         // Parcels whose every entry Director has dealt with.
         let (done, mut finished) = unbounded_channel::<u64>();
 
         let mut left = self.slots.borrow_and_update().rooms.clone().unwrap_or_default();
+        let mut codes = self.slots.borrow().codes.clone();
         let mut waiting = vec![rooms(&left, None)];
+        if !codes.is_empty() {
+            waiting.push(json(&Say::Codes { codes: &codes }));
+        }
         let mut last = Instant::now();
         let mut ping = tokio::time::interval(PING);
         status(MailboxStatus::On);
@@ -225,12 +234,26 @@ impl Mailbox {
                             };
                             let id = self.ids.fetch_add(1, Ordering::Relaxed);
                             names.insert(id, c.clone());
-                            open.insert(c, (id, seal));
+                            open.insert(c, (id, Some(seal)));
                             let _ = self.events.send(Incoming::Open(Conn { id, quiet: DEVICE_QUIET, out: orders_in.clone() }));
+                        }
+                        Hear::Ask { c, code } => {
+                            let id = self.ids.fetch_add(1, Ordering::Relaxed);
+                            names.insert(id, c.clone());
+                            open.insert(c, (id, None));
+                            let conn = Conn { id, quiet: DEVICE_QUIET, out: orders_in.clone() };
+                            let _ = self.events.send(Incoming::Asked(conn, code));
+                        }
+                        Hear::Codes { codes, taken } => {
+                            let _ = self.events.send(Incoming::Codes { codes, taken });
                         }
                         Hear::M { c, d } => {
                             let Some((id, seal)) = open.get(&c) else { continue };
-                            match seal.open(Purpose::ToDirector, &d).filter(|t| t.len() <= MAX_MESSAGE) {
+                            let text = match seal {
+                                Some(seal) => seal.open(Purpose::ToDirector, &d),
+                                None => Some(d),
+                            };
+                            match text.filter(|t| t.len() <= MAX_MESSAGE) {
                                 Some(text) => { let _ = self.events.send(Incoming::Text(*id, text)); }
                                 None => waiting.push(json(&Say::X { c: &c })),
                             }
@@ -264,9 +287,9 @@ impl Mailbox {
                     if changed.is_err() {
                         break End::Over;
                     }
-                    let now = {
+                    let (now, now_codes) = {
                         let s = self.slots.borrow_and_update();
-                        s.rooms.clone().filter(|_| s.place == *place)
+                        (s.rooms.clone().filter(|_| s.place == *place), s.codes.clone())
                     };
                     let Some(now) = now else {
                         // Devices are first told where to look from now on.
@@ -279,6 +302,10 @@ impl Mailbox {
                     };
                     waiting.push(rooms(&now, Some(&left)));
                     left = now;
+                    if codes != now_codes {
+                        codes = now_codes;
+                        waiting.push(json(&Say::Codes { codes: &codes }));
+                    }
                 }
                 _ = ping.tick() => {
                     if last.elapsed() > QUIET {
@@ -313,10 +340,16 @@ impl Mailbox {
 }
 
 /// What Director says to one device, or that it hangs up.
-fn relay(open: &HashMap<String, (u64, Seal)>, names: &HashMap<u64, String>, id: u64, text: Option<String>) -> Option<String> {
+fn relay(open: &HashMap<String, (u64, Option<Seal>)>, names: &HashMap<u64, String>, id: u64, text: Option<String>) -> Option<String> {
     let c = names.get(&id)?;
     Some(match text {
-        Some(text) => json(&Say::M { c, d: open.get(c)?.1.close(Purpose::ToRoom, &text) }),
+        Some(text) => {
+            let d = match &open.get(c)?.1 {
+                Some(seal) => seal.close(Purpose::ToRoom, &text),
+                None => text,
+            };
+            json(&Say::M { c, d })
+        }
         None => json(&Say::X { c }),
     })
 }

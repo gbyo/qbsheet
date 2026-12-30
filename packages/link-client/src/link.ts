@@ -48,7 +48,7 @@ const UNANSWERED_MS = 8000;
 const WAITS = [300, 800, 2000, 4000, 8000, 15_000];
 const VERSION = 1;
 
-function deviceName() {
+export function deviceName() {
   const ua = navigator.userAgent;
   const kind =
     /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
@@ -127,13 +127,22 @@ export class RoomLink {
     return link;
   }
 
-  /** Join the room on a card. Scanning another room's card moves this device there. */
-  async join(card: Card): Promise<void> {
+  /** What this device is called in a card's tournament. New each time for one it has never been in. */
+  who(card: Card): { device: string; key: string | null } {
+    const before = this.outbox.member(card.identity);
+    return { device: before?.device ?? newId(), key: before?.key ?? null };
+  }
+
+  /**
+   * Join the room on a card. Scanning another room's card moves this device there. `device` is the name it
+   * has already given Director, if it has.
+   */
+  async join(card: Card, device?: string): Promise<void> {
     const before = this.outbox.member(card.identity);
     const moved = before?.card.room !== card.room;
     this.member = {
       identity: card.identity,
-      device: before?.device ?? newId(),
+      device: before?.device ?? device ?? newId(),
       card,
       key: before?.key ?? null,
       room: moved ? null : (before?.room ?? null),

@@ -6,12 +6,13 @@ use qb_engine::Command;
 use qb_hub::core::{Core, Msg, Own, Reach};
 use qb_hub::import::*;
 use qb_hub::rooms::Way;
+use qb_link::asking::{Device as Typed, FromAsker, Me, ToAsker};
 use qb_link::join::Card;
 use qb_link::proto::*;
 use qb_link::result::{as_text, canonical, sha, Packed};
 use qb_link::routes::mailbox::Slots;
 use qb_link::routes::{Conn, Incoming};
-use qb_link::seal::Seal;
+use qb_link::seal::{Purpose, Seal};
 use qb_store::Store;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
@@ -677,4 +678,173 @@ fn a_long_game_and_half_a_game_arrive_whole() {
     let result = &history.state().results[&room.games[0].id];
     assert_eq!(result.qbj.as_ref(), Some(&last[0]["qbj"]));
     assert_eq!(serde_json::json!(result.points), last[0]["points"]);
+}
+
+/// A device that typed a code, up to the point where it shows a number.
+struct Asker {
+    id: u64,
+    core: UnboundedSender<Msg>,
+    got: UnboundedReceiver<(u64, Option<String>)>,
+}
+impl Asker {
+    fn new(hub: &Hub, id: u64, code: &str) -> Asker {
+        let (conn, got) = Conn::pair(id);
+        hub.core.send(Msg::Link(Incoming::Asked(conn, code.into()))).ok().unwrap();
+        Asker { id, core: hub.core.clone(), got }
+    }
+    fn say(&self, text: String) {
+        self.core.send(Msg::Link(Incoming::Text(self.id, text))).ok().unwrap();
+    }
+    fn hear(&mut self) -> Option<serde_json::Value> {
+        self.got.blocking_recv()?.1.map(|t| serde_json::from_str(&t).unwrap())
+    }
+    fn show(&mut self, code: &str) -> (Seal, String) {
+        let device = Typed::new();
+        self.say(device.ask());
+        let key: ToAsker = serde_json::from_value(self.hear().unwrap()).unwrap();
+        let (show, seal, number) = device.show(code, key);
+        self.say(show);
+        (seal, number)
+    }
+}
+fn with_codes(path: &Path) -> (Hub, watch::Receiver<Slots>, String) {
+    let (leave, slots) = watch::channel(Slots::default());
+    let hub = Hub::open_with(path, |c| c.with_mailbox([leave, watch::channel(Slots::default()).0]).unwrap());
+    hub.view("rooms");
+    let codes = slots.borrow().codes.clone();
+    hub.core.send(Msg::Link(Incoming::Codes { codes: codes.clone(), taken: vec![] })).ok().unwrap();
+    (hub, slots, codes[0].clone())
+}
+
+#[test]
+fn a_typed_code_asks_the_director_and_then_works_like_the_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    day(&path).close();
+    let (hub, _slots, code) = with_codes(&path);
+    assert_eq!(hub.view("rooms")["rooms"][0]["code"], code.as_str());
+    // The room already has a device, so a scanned card would have to ask.
+    let mut first = Phone::new(&hub, 1);
+    first.hello(hub.secret(0), None, vec![]);
+    first.hear_until(|m| matches!(m, FromDirector::Welcome { .. }));
+
+    let mut asker = Asker::new(&hub, 50, &code);
+    let (seal, number) = asker.show(&code);
+    let asking = hub.view("run")["joining"].clone();
+    assert_eq!((asking[0]["number"].as_str(), asking[0]["name"].as_str()), (Some(number.as_str()), Some("iPad (Safari)")));
+    assert_eq!(asking[0]["room_name"], "Room 1");
+    hub.let_in("typed-50");
+    let card = asker.hear().unwrap()["card"].as_str().unwrap().to_string();
+    let card = Card::decode(&seal.open(Purpose::Card, &card).unwrap()).unwrap();
+    assert_eq!((card.room, qb_link::join::hex(&card.secret)), hub.secret(0));
+    let me = serde_json::to_string(&Me { device: "device-2".into(), key: None }).unwrap();
+    asker.say(serde_json::to_string(&FromAsker::Me { me: seal.close(Purpose::Me, &me) }).unwrap());
+    assert_eq!(asker.hear().unwrap()["t"], "done");
+    assert!(asker.hear().is_none(), "Director hangs up");
+
+    let mut second = Phone::new(&hub, 2);
+    second.hello(hub.secret(0), None, vec![]);
+    second.hear_until(|m| matches!(m, FromDirector::Welcome { .. }));
+    assert!(hub.view("run")["joining"].as_array().unwrap().is_empty());
+    hub.close();
+}
+
+#[test]
+fn a_device_already_in_the_tournament_can_type_its_way_to_another_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    day(&path).close();
+    let (hub, slots, _) = with_codes(&path);
+    let code = slots.borrow().codes[1].clone();
+    let key_of = |p: &mut Phone| match p.hear_until(|m| matches!(m, FromDirector::Welcome { .. })) {
+        FromDirector::Welcome { key, .. } => key,
+        _ => unreachable!(),
+    };
+    let (mut one, mut two) = (Phone::new(&hub, 1), Phone::new(&hub, 2));
+    one.hello(hub.secret(0), None, vec![]);
+    two.hello(hub.secret(1), None, vec![]);
+    let key = key_of(&mut one);
+    key_of(&mut two);
+    let go = |id: u64, key: Option<String>| {
+        let mut asker = Asker::new(&hub, id, &code);
+        let (seal, _) = asker.show(&code);
+        hub.view("run");
+        hub.let_in(&format!("typed-{id}"));
+        asker.hear();
+        let me = serde_json::to_string(&Me { device: "device-1".into(), key }).unwrap();
+        asker.say(serde_json::to_string(&FromAsker::Me { me: seal.close(Purpose::Me, &me) }).unwrap());
+        assert_eq!(asker.hear().unwrap()["t"], "done");
+    };
+    // Saying it is device 1 is not enough to move device 1.
+    go(60, Some("0".repeat(32)));
+    let room_of = |hub: &Hub, room: usize| hub.view("rooms")["rooms"][room]["devices"].as_array().unwrap().len();
+    assert_eq!((room_of(&hub, 0), room_of(&hub, 1)), (1, 1));
+    go(61, Some(key.clone()));
+    assert_eq!((room_of(&hub, 0), room_of(&hub, 1)), (0, 2));
+    let mut again = Phone::new(&hub, 3);
+    again.device = "device-1".into();
+    again.hello(hub.secret(1), Some(key), vec![]);
+    key_of(&mut again);
+    hub.close();
+}
+
+#[test]
+fn a_typed_code_opens_nothing_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    day(&path).close();
+    let (hub, _slots, code) = with_codes(&path);
+    let why = |a: &mut Asker| a.hear().map(|m| m["why"].as_str().unwrap_or("").to_string());
+    let mut wrong = Asker::new(&hub, 40, "TTTTTT");
+    assert_eq!(why(&mut wrong).as_deref(), Some("gone"));
+
+    // Only three can wait for one room.
+    let mut askers: Vec<Asker> = (50..54).map(|id| Asker::new(&hub, id, &code)).collect();
+    assert_eq!(why(&mut askers[3]).as_deref(), Some("busy"));
+    // It has not shown a number yet, so there is nothing to allow.
+    let (reply, answer) = oneshot::channel();
+    hub.core.send(Msg::Device { id: "typed-50".into(), allow: true, reply }).ok().unwrap();
+    assert!(answer.blocking_recv().unwrap().is_err());
+    assert!(hub.view("run")["joining"].as_array().unwrap().is_empty());
+
+    askers[1].show(&code);
+    hub.view("run");
+    hub.device("typed-51", false);
+    assert_eq!(why(&mut askers[1]).as_deref(), Some("declined"));
+    assert!(askers[1].hear().is_none());
+    // Anything out of order ends it.
+    askers[2].say(r#"{"t":"me","me":"x"}"#.into());
+    assert!(askers[2].hear().is_none());
+
+    // Turning the mailbox off ends whatever is waiting, and hides the codes.
+    let mut last = Asker::new(&hub, 70, &code);
+    last.show(&code);
+    let (reply, answer) = oneshot::channel();
+    hub.core.send(Msg::UseMailbox { on: false, reply }).ok().unwrap();
+    answer.blocking_recv().unwrap().unwrap();
+    assert_eq!(why(&mut last).as_deref(), Some("gone"));
+    assert!(hub.view("rooms")["rooms"][0]["code"].is_null());
+    hub.close();
+}
+
+#[test]
+fn a_room_keeps_its_code_unless_another_tournament_has_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    day(&path).close();
+    let (hub, _slots, code) = with_codes(&path);
+    let shown = |hub: &Hub| hub.view("rooms")["rooms"][0]["code"].as_str().map(str::to_string);
+    assert_eq!(shown(&hub).as_ref(), Some(&code));
+    hub.close();
+
+    let (hub, slots, same) = with_codes(&path);
+    assert_eq!(same, code, "it is in the file");
+    hub.core.send(Msg::Link(Incoming::Codes { codes: vec![code.clone()], taken: vec![code.clone()] })).ok().unwrap();
+    assert_eq!(shown(&hub), None, "the new one is not shown until the mailbox has it");
+    let new = slots.borrow().codes[0].clone();
+    assert_ne!(new, code);
+    hub.core.send(Msg::Link(Incoming::Codes { codes: vec![new.clone()], taken: vec![] })).ok().unwrap();
+    assert_eq!(shown(&hub), Some(new));
+    assert!(hub.view("run")["notices"][0].as_str().unwrap().contains("Print its desk card again"));
+    hub.close();
 }

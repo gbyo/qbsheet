@@ -26,45 +26,53 @@ export interface Parcel {
  */
 export type WhileAway = (left: Left | null, renew: () => void) => Promise<Parcel | null>;
 
-type Purpose = 'to-director' | 'to-room' | 'state' | 'parcel';
+type Purpose = 'to-director' | 'to-room' | 'state' | 'parcel' | 'name' | 'card' | 'me';
 
 const utf8 = new TextEncoder();
 const bytesOf = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (h) => parseInt(h, 16));
 
-function toText(b: Uint8Array): string {
+export function toText(b: Uint8Array): string {
   let raw = '';
   // In pieces, because a call can only take so many arguments.
   for (let i = 0; i < b.length; i += 8192) raw += String.fromCharCode(...b.subarray(i, i + 8192));
   return btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-const fromText = (t: string) =>
+export const fromText = (t: string) =>
   Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
-export interface Seal {
-  slot: string;
+export interface Sealer {
   close(purpose: Purpose, text: string): Promise<string>;
   open(purpose: Purpose, sealed: string): Promise<string>;
+}
+export interface Seal extends Sealer {
+  slot: string;
 }
 
 export async function sealFor(secret: string): Promise<Seal> {
   const raw = bytesOf(secret);
+  const slotName = utf8.encode('qbsheet mailbox slot v1/');
+  const slot = await crypto.subtle.digest('SHA-256', new Uint8Array([...slotName, ...raw]));
+  return {
+    slot: Array.from(new Uint8Array(slot, 0, 16), (x) => x.toString(16).padStart(2, '0')).join(''),
+    ...(await sealWith(raw, new Uint8Array(), 'qbsheet mailbox key v1')),
+  };
+}
+
+export async function sealWith(raw: BufferSource, salt: BufferSource, info: string): Promise<Sealer> {
   const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: utf8.encode('qbsheet mailbox key v1') },
+    { name: 'HKDF', hash: 'SHA-256', salt, info: utf8.encode(info) },
     base,
     { name: 'AES-GCM', length: 256 },
     false,
     ['encrypt', 'decrypt'],
   );
-  const slotName = utf8.encode('qbsheet mailbox slot v1/');
-  const slot = await crypto.subtle.digest('SHA-256', new Uint8Array([...slotName, ...raw]));
   const how = (purpose: Purpose, iv: Uint8Array<ArrayBuffer>) => ({
     name: 'AES-GCM',
     iv,
     additionalData: utf8.encode(purpose),
   });
   return {
-    slot: Array.from(new Uint8Array(slot, 0, 16), (x) => x.toString(16).padStart(2, '0')).join(''),
     async close(purpose, text) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const sealed = new Uint8Array(await crypto.subtle.encrypt(how(purpose, iv), key, utf8.encode(text)));

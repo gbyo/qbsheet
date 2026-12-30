@@ -19,6 +19,10 @@ pub enum Purpose {
     State,
     /// The entries a room leaves.
     Parcel,
+    /// For a device that typed a code. See [`crate::asking`].
+    Name,
+    Card,
+    Me,
 }
 impl Purpose {
     fn name(self) -> &'static str {
@@ -27,6 +31,9 @@ impl Purpose {
             Purpose::ToRoom => "to-room",
             Purpose::State => "state",
             Purpose::Parcel => "parcel",
+            Purpose::Name => "name",
+            Purpose::Card => "card",
+            Purpose::Me => "me",
         }
     }
 }
@@ -55,6 +62,13 @@ impl Seal {
         let mut key = [0; 32];
         hkdf::Hkdf::<Sha256>::new(None, secret).expand(b"qbsheet mailbox key v1", &mut key).expect("32 bytes is a valid length");
         Seal { slot: hex(&half(&[b"qbsheet mailbox slot v1/", secret])), key: Aes256Gcm::new(&key.into()) }
+    }
+
+    /// For two sides that have just agreed on a key. It has no place in the mailbox.
+    pub fn agreed(shared: &[u8], said: &[u8]) -> Seal {
+        let mut key = [0; 32];
+        hkdf::Hkdf::<Sha256>::new(Some(said), shared).expand(b"qbsheet join key v1", &mut key).expect("32 bytes is a valid length");
+        Seal { slot: String::new(), key: Aes256Gcm::new(&key.into()) }
     }
 
     pub fn close(&self, purpose: Purpose, text: &str) -> String {

@@ -10,7 +10,14 @@
  *   service -> room   h                Director is here
  *                     a<sealed?>       Director is away; this is the room state it left, if any
  *                     m<sealed>        a message from Director
+ *
+ * A device that typed a room's code has no key yet, so its `m` frames are not sealed. Everything in them
+ * may be seen and even changed on the way: comparing the number is what makes them safe. See
+ * packages/link-client/src/join.ts.
  */
+
+/** What a room's code is made of: letters and digits that are not easily taken for one another. */
+export const CODE = /^[2346789BCDFGHJKMPQRTVWXY]{6}$/;
 
 export type FromDirector =
   /** `all` replaces every room; otherwise only those listed change. `state` is null where none is left. */
@@ -20,11 +27,16 @@ export type FromDirector =
   | { t: 'x'; c: string }
   /** Something kept for Director is on its disk now. */
   | { t: 'took'; id: number }
+  /** Every room's typed code. The answer says which of them another tournament has. */
+  | { t: 'codes'; codes: string[] }
   /** Erase this mailbox. */
   | { t: 'forget' };
 
 export type ToDirector =
   | { t: 'open'; c: string; slot: string }
+  /** Somebody typed a room's code and is asking to join. */
+  | { t: 'ask'; c: string; code: string }
+  | { t: 'codes'; codes: string[]; taken: string[] }
   | { t: 'm'; c: string; d: string }
   | { t: 'x'; c: string }
   | { t: 'kept'; id: number; slot: string; d: string }
@@ -34,3 +46,7 @@ export type ToDirector =
 export const REPLACED = 4001;
 export const NOT_YOURS = 4003;
 export const TOO_MUCH = 4009;
+/** For somebody who typed a code. */
+export const NO_SUCH_CODE = 4004;
+export const DIRECTOR_AWAY = 4010;
+export const BUSY = 4011;

@@ -108,6 +108,8 @@ export default function WelcomeScreen(
     onPractice: () => void;
     /** Into the hand-entered setup form. Creates nothing until that form is submitted. */
     onCreateGame: () => void;
+    /** Type the code on a room's desk card, on a device that cannot scan. */
+    onTypeCode?: () => void;
     /** Back into the room this device is already paired with. No address, no code. */
     onOpenRoom: () => void;
     onConnect: (baseUrl: string) => Promise<ControlOpenResult>;
@@ -147,6 +149,7 @@ export default function WelcomeScreen(
     practiceInProgress,
     onReadiness,
     recovery,
+    onTypeCode,
     onPractice,
     onCreateGame,
     onOpenRoom,
@@ -358,42 +361,49 @@ export default function WelcomeScreen(
                 </button>
               }
               more={
-                <details className="welcome-address" open={addressError !== '' || undefined}>
-                  <summary>Type an address instead</summary>
-                  <form className="connect-form" onSubmit={submitAddress}>
-                    <label className="shell-label" htmlFor="control-address">
-                      Address from the tournament director
-                    </label>
-                    <div className="welcome-connect-fields">
-                      <input
-                        id="control-address"
-                        className="shell-input"
-                        type="text"
-                        inputMode="url"
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder="192.168.1.50:8787"
-                        value={address}
-                        required
-                        disabled={addressBusy}
-                        onChange={(event) => {
-                          setAddress(event.target.value);
-                          if (event.target.value.trim() !== '') setAddressError('');
-                          setAddressUnreachable(false);
-                        }}
-                      />
-                      <button type="submit" className="shell-button" disabled={addressBusy || addressEmpty}>
-                        {addressBusy ? 'Connecting…' : 'Connect'}
-                      </button>
-                    </div>
-                    {addressError !== '' && (
-                      <div className="shell-errors" role="alert">
-                        <p>{addressError}</p>
-                        {addressUnreachable && <p>You can still score with a game file.</p>}
+                <>
+                  {onTypeCode && (
+                    <button type="button" className="welcome-type" onClick={onTypeCode}>
+                      No camera? Type your room’s code
+                    </button>
+                  )}
+                  <details className="welcome-address" open={addressError !== '' || undefined}>
+                    <summary>Type an address instead</summary>
+                    <form className="connect-form" onSubmit={submitAddress}>
+                      <label className="shell-label" htmlFor="control-address">
+                        Address from the tournament director
+                      </label>
+                      <div className="welcome-connect-fields">
+                        <input
+                          id="control-address"
+                          className="shell-input"
+                          type="text"
+                          inputMode="url"
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="192.168.1.50:8787"
+                          value={address}
+                          required
+                          disabled={addressBusy}
+                          onChange={(event) => {
+                            setAddress(event.target.value);
+                            if (event.target.value.trim() !== '') setAddressError('');
+                            setAddressUnreachable(false);
+                          }}
+                        />
+                        <button type="submit" className="shell-button" disabled={addressBusy || addressEmpty}>
+                          {addressBusy ? 'Connecting…' : 'Connect'}
+                        </button>
                       </div>
-                    )}
-                  </form>
-                </details>
+                      {addressError !== '' && (
+                        <div className="shell-errors" role="alert">
+                          <p>{addressError}</p>
+                          {addressUnreachable && <p>You can still score with a game file.</p>}
+                        </div>
+                      )}
+                    </form>
+                  </details>
+                </>
               }
             >
               Scan the code for your room. It gets the room’s games and sends the scores back.
@@ -493,6 +503,7 @@ export default function WelcomeScreen(
       {scanning && (
         <QrScannerDialog
           onClose={() => setScanning(false)}
+          onType={onTypeCode}
           onDecoded={(text) => readScannedQbsheetCode(text, setScanning, onPairingLaunch, setPortableInput)}
         />
       )}

@@ -24,3 +24,9 @@ export function longDate(date: string) {
     day: 'numeric',
   });
 }
+
+/** Where to type a room's code: the page its QR code opens, and `join`. */
+export function joinPage(link: string): string {
+  const { host, pathname } = new URL(link);
+  return `${host}${pathname.replace(/[^/]*$/, '')}join`;
+}

@@ -47,6 +47,7 @@ function show(
         ...rest,
       },
       leave: async () => {},
+      join: async () => null,
     },
     records: [],
     notice: '',
@@ -57,6 +58,7 @@ function show(
     onSend: vi.fn(),
     onSent: vi.fn(),
     onOther: vi.fn(),
+    onTypeCode: vi.fn(),
     onLeave: vi.fn(),
     ...props,
   };

@@ -61,7 +61,7 @@ impl Director {
     fn set(&self, states: Option<&[(u8, &str)]>, turn: u32) {
         let slot = |(secret, state): &(u8, &str)| Slot { seal: Seal::new(&[*secret; 16]), state: Some(Arc::from(*state)) };
         let place = self.place.clone();
-        self.slots.send_replace(Slots { rooms: states.map(|s| s.iter().map(slot).collect()), place, turn });
+        self.slots.send_replace(Slots { rooms: states.map(|s| s.iter().map(slot).collect()), place, turn, codes: vec![] });
     }
     fn latest(&self) -> MailboxStatus {
         *self.status.lock().unwrap().last().unwrap()
@@ -201,4 +201,32 @@ async fn moves_to_another_copy_and_empties_the_first() {
     let mut line = second.accept().await;
     assert_eq!(opened(&one, &line.hear().await["rooms"][0]), "one");
     assert_eq!(director.latest(), MailboxStatus::On);
+}
+
+#[tokio::test]
+async fn passes_on_somebody_who_typed_a_code() {
+    let (service, mut director) = start().await;
+    director.set(Some(&[(1, "one")]), 0);
+    let mut line = service.accept().await;
+    line.hear().await;
+    director.slots.send_modify(|s| s.codes = vec!["K7M4PX".into()]);
+    let mut said = line.hear().await;
+    if said["t"] == "rooms" {
+        said = line.hear().await;
+    }
+    assert_eq!(said, json!({ "t": "codes", "codes": ["K7M4PX"] }));
+    line.say(json!({ "t": "codes", "codes": ["K7M4PX"], "taken": [] })).await;
+    assert!(matches!(director.next().await, Incoming::Codes { codes, taken } if codes == ["K7M4PX"] && taken.is_empty()));
+
+    line.say(json!({ "t": "ask", "c": "y", "code": "K7M4PX" })).await;
+    let Incoming::Asked(conn, code) = director.next().await else { panic!() };
+    assert_eq!(code, "K7M4PX");
+    // Not sealed, because it has no key yet.
+    line.say(json!({ "t": "m", "c": "y", "d": "hello" })).await;
+    assert!(matches!(director.next().await, Incoming::Text(id, text) if id == conn.id && text == "hello"));
+    conn.send("key".into());
+    assert_eq!(line.hear().await, json!({ "t": "m", "c": "y", "d": "key" }));
+    conn.close();
+    assert_eq!(line.hear().await, json!({ "t": "x", "c": "y" }));
+    assert!(matches!(director.next().await, Incoming::Closed(id) if id == conn.id));
 }

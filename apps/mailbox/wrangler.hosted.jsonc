@@ -10,10 +10,16 @@
   // Open to any Director, so it has no setup secret.
   "vars": { "HOSTED": "yes" },
   "durable_objects": {
-    "bindings": [{ "name": "MAILBOX", "class_name": "Mailbox" }],
+    "bindings": [
+      { "name": "MAILBOX", "class_name": "Mailbox" },
+      { "name": "CODES", "class_name": "Code" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mailbox"] }],
-  // Only Director's connections make a mailbox, so only those are limited. A whole tournament's rooms can
-  // share one address.
-  "ratelimits": [{ "name": "DIRECTORS", "namespace_id": "4780", "simple": { "limit": 60, "period": 60 } }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mailbox", "Code"] }],
+  // For each network address. Only Director's connections make a mailbox, and only a typed code can be
+  // guessed at. A whole tournament's rooms can share one address, so scanned cards are not limited.
+  "ratelimits": [
+    { "name": "DIRECTORS", "namespace_id": "4780", "simple": { "limit": 60, "period": 60 } },
+    { "name": "JOINS", "namespace_id": "4781", "simple": { "limit": 60, "period": 60 } },
+  ],
 }

@@ -263,8 +263,10 @@ Each room gets a printed card with a QR code and a short address.
 
 - **iPad, phone:** point the camera at the code. It opens `https://qbsheet.com/j#…` already joined.
   Everything after `#` stays on the device and is never sent to our web server.
-- **No camera** _(step 3, not built)_**:** go to `qbsheet.com/join` and type the room's short code. Until then,
-  type Director's address, such as `192.168.7.137:4780`, and pick the room. Section 6.12.
+- **No camera:** go to `qbsheet.com/join`, type the room's short code and tell the director the number that
+  appears. Section 6.12.
+- **No camera and no internet:** Director's screen also shows its address, such as `192.168.7.137:4780`. Open
+  it on the same Wi-Fi and pick the room. It is not on the printed card, because it can change.
 
 The code holds Director's fingerprint, its addresses, its local name, the room and a one-time pairing
 secret. After joining, the device has its own secret, and the card can be reused only if Director allows
@@ -433,9 +435,12 @@ Scorer never says "sent" or "still trying". Those are what let V1 mislead people
 The threat is a bored student on the school Wi-Fi, not a government.
 
 - The QR code pins Director's identity, so nobody can pretend to be Director to a device that scanned it.
-  A typed address is weaker: that first page is plain HTTP, so Scorer and Director both show a
-  six-digit code to compare. Each side commits to its key before seeing the other's, so an attacker cannot
-  search for a key that gives the same code.
+- A typed code (6.12) is not a secret. Scorer and Director both show a six-digit number to compare. The device
+  commits to its key before it sees Director's, so somebody in the middle has one chance in a million and
+  cannot search for keys that give the same number.
+- A typed address is weaker than both. That first page is plain HTTP and shows no number, so somebody on the
+  same Wi-Fi could stand in for Director. The director still has to let the device in. It is only for
+  when there is no internet.
 - All traffic is encrypted. V1 sends results in plain text.
 - A device can write only its own logs and read only its own room.
 - Connection attempts are rate-limited, and rejected before memory is spent on them.
@@ -497,7 +502,7 @@ it. Directors are not asked for a second account. Instead:
 
 ### 6.12 Getting assignments into Scorer when the room code is not enough
 
-_Steps 3 and 5 of the plan of 2026-12-27. Not built yet._ This is one direction only. Results going back are
+_Steps 3 and 5 of the plan of 2026-12-27. Typed codes are built. Room links are not._ This is one direction only. Results going back are
 in 6.7, and the two never share a code or a link.
 
 | Way            | Carries                     | Needs                                     | Stays up to date        |
@@ -507,15 +512,40 @@ in 6.7, and the two never share a code or a link.
 | **Room link**  | The room's games, as a copy | Internet once, to open the page           | No, changes need a link |
 
 **Typed code.** The card says "No camera? Go to qbsheet.com/join and type K7M4PX". Each room has its own
-random code, which stays the same if Director's address changes.
+random code. It is kept in the tournament file, so it stays the same if Director's address or computer changes.
 
 1. The code only sends Director a request to join. It is not a key and unlocks nothing.
 2. The device and Director make fresh keys and both show the same six-digit number. The director compares
    them and presses Allow.
-3. The device receives, encrypted, what the room code holds, and from then on works the same way.
+3. The device receives, encrypted, what the room code holds, and from then on works the same way. It then says
+   which device it is, so that the director is not asked again when the room already has one.
 
-Lookups and waiting requests are limited. The IP address leaves the printed card and stays on Director's
-screen, for when there is no internet.
+The exchange, in `crates/qb-link/src/asking.rs` and `packages/link-client/src/join.ts`:
+
+| From     | Message | Holds                                                                 |
+| -------- | ------- | --------------------------------------------------------------------- |
+| Device   | `ask`   | SHA-256 of its fresh P-256 key and a random number                    |
+| Director | `key`   | Its own fresh P-256 key and a random number                           |
+| Device   | `show`  | The key and number it committed to, and its name, sealed              |
+| Director | `card`  | After Allow: the room card, sealed                                    |
+| Device   | `me`    | Its id in this tournament, and its key if it was there before, sealed |
+| Director | `done`  | Or `no` at any point, with a reason                                   |
+
+The number and the key both come from the room's code, both public keys and both random numbers.
+
+**Finding the right Director.** The hosted mailbox keeps, for each code, only which mailbox has it. Director
+claims its codes when it connects. A code another tournament already has is refused, and Director picks another
+before showing it to anyone. Turning the backup connection off gives the codes back, and a code that nobody has
+used for 30 days is free again. If one is taken by then, Director makes a new one and says to print that card
+again. A request to join is passed on and never stored, so Director has to be open and online.
+
+**Limits.** 60 codes a minute from one network address, 3 devices waiting for one room, 30 for one tournament and
+200 codes for one tournament. Director lets a request go after 5 minutes. There are 191 million codes, and
+guessing one only puts a request in front of the director.
+
+**When there is no code.** The backup connection is off, or the mailbox has not confirmed the code yet. The card
+and Director's screen then leave it out. A director's own copy of the mailbox does not take part, because
+`qbsheet.com/join` only asks the hosted one.
 
 **Room link.** For a room that cannot connect at all.
 

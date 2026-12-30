@@ -197,6 +197,11 @@
   .room-paper .empty td {
     color: #666;
   }
+  .desk-card .typed-code {
+    font: 600 15pt var(--qbs-font-mono, monospace);
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
   .desk-card .room-paper {
     font-size: 10pt;
   }

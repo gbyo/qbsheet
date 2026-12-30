@@ -156,6 +156,8 @@ pub struct Joining {
     pub device: String,
     pub name: String,
     pub room_name: String,
+    /// See [`super::LiveDevice::number`].
+    pub number: Option<String>,
 }
 
 fn round_state(t: &Tournament, live: &Live, round: u32) -> DayState {
@@ -233,6 +235,7 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
                 device: d.id.clone(),
                 name: d.name.clone(),
                 room_name: t.room(d.room).map_or(String::new(), |r| r.name.clone()),
+                number: d.number.clone(),
             })
             .collect(),
         notices: live.notices.clone(),
