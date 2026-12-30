@@ -4,7 +4,6 @@ import { Figures, Heads, Key, Missing, Tags, teamColumns, teamId, To, Wide, type
 
 const REASONS: Record<string, string> = {
   'Head to head': 'who beat whom',
-  'Points per game': 'points per game',
   Tiebreaker: 'a tiebreaker game',
   "Director's decision": 'the tournament director’s decision',
 };

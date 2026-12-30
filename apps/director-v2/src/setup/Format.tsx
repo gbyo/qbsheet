@@ -42,7 +42,7 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
         </PageHead>
         <div className="settings">
           {rooms}
-          <Scoring rules={view.rules} />
+          <Scoring rules={view.rules} ties={view.tie_order} />
         </div>
       </>
     );
@@ -75,7 +75,7 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
           max={30}
           onChange={(n) => void go({ do: 'set-rounds', count: n })}
         />
-        <Scoring rules={view.rules} />
+        <Scoring rules={view.rules} ties={view.tie_order} />
       </div>
       {view.chosen?.kind === 'file' && (
         <p>You are using the schedule from your file. Choosing a format below replaces it.</p>

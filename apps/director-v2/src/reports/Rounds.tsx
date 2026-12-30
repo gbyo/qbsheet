@@ -6,8 +6,10 @@ import type {
   ReportView,
   RoundReport,
 } from '@qbsheet/hub-types';
+import { list } from '../ui/words';
 import {
   answers,
+  shortPart,
   byRound,
   column,
   Figures,
@@ -118,7 +120,9 @@ function Game({
                       view.rules.bonuses &&
                         `Bonuses: ${s.bonuses_heard} heard, ${whole(s.bonus_points)} points, ${rate(s.per_bonus, 2)} each`,
                       view.rules.bouncebacks && `Bouncebacks: ${whole(s.bounceback_points)} points`,
-                      view.rules.lightning && `Lightning: ${whole(s.lightning)} points`,
+                      ...(view.parts.length
+                        ? view.parts.map((name, i) => `${name}: ${whole(s.parts[i] ?? 0)} points`)
+                        : [view.rules.lightning && `Lightning: ${whole(s.lightning)} points`]),
                     ]
                       .filter(Boolean)
                       .join('. ')}
@@ -164,7 +168,13 @@ export function Rounds({ view }: { view: ReportView }) {
         ]
       : []),
     ...(rules.lightning
-      ? [column<RoundReport>('Ltg', 'Lightning points per team', (r) => rate(r.lightning_per_team))]
+      ? [
+          column<RoundReport>(
+            view.parts.length === 1 ? shortPart(view.parts[0]) : view.parts.length ? 'Other' : 'Ltg',
+            `${view.parts.length ? list(view.parts) : 'Lightning'} points per team`,
+            (r) => rate(r.lightning_per_team),
+          ),
+        ]
       : []),
   ];
   return (
@@ -199,7 +209,7 @@ export function Rounds({ view }: { view: ReportView }) {
             {view.overall && (
               <tr className="total">
                 <th scope="row" colSpan={packets ? 3 : 2}>
-                  Whole tournament
+                  All of these rounds
                 </th>
                 <Figures columns={columns} row={view.overall} />
               </tr>

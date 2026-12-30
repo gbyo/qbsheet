@@ -210,8 +210,9 @@ In the code a format is written on one line, which the tests use (`crates/qb-eng
 | `16d`, `64s8`, `128k7` | Double elimination, 8 rounds of Swiss pairing, 7 rounds of cards              |
 | `6x2`, `F2`            | Everyone plays twice, a final where first place has an advantage              |
 
-Of wave 4, half-packet, timed and lightning games work through the scoring rules. Worksheet and relay rounds are
-not scored question by question: the director types the final score. **Three-sided games and individual events
+Of wave 4, half-packet and timed games work through the scoring rules, and lightning, worksheet, directed and
+teamwork rounds are parts of a game (5.5). Relay rounds are not scored: the director types the final score.
+**Three-sided games and individual events
 are not supported.** They need a different kind of game and new screens in Scorer.
 
 **Not covered:** Scobol Solo's nine-player final, and Knowledge Bowl's room-strength bonus. Those need
@@ -230,6 +231,44 @@ game. **Real published results are still missing.** They have to come from tourn
 Random tournaments are tested too. Whatever the format: nobody plays twice in a round, nobody hears a
 packet twice, every game has two different teams, every ranking is complete, and replaying the log gives
 the same state.
+
+### 5.5 Building rounds
+
+A game is a list of **parts**, played in order. Without one, it is tossups to the end.
+
+- **Tossups:** how many, and whether they have bonuses.
+- **Turns:** questions for one team at a time. It has a name, turns for each team, answers in a turn, points for
+  each, extra for a full turn, a time limit, and whether the other team may answer what is missed. Directed,
+  teamwork, lightning and worksheet rounds are all this with different numbers.
+- What comes after it: nothing, a break or halftime.
+
+Two parts with one name are one figure in every report. Totals such as the number of tossups come from the parts
+and are never typed twice. The same list drives Scorer's prompts, the typed box score, the paper scoresheet, the
+report columns and the exported files. QBJ and YellowFruit files have one lightning score, so the parts add up to
+it there, and QBSheet's own copy keeps each one.
+
+Timeouts, halves on a clock, substitutions only at breaks, overtime to a number of tossups, and games that stop
+at a score or a number of bonuses are rules of the game too, and Scorer follows them.
+
+**Templates** are named rules, with how to settle ties if the director wants that saved too. National and state
+sets come with the app. **State rules change and these were read in December 2026, so the app tells directors to
+check them;** Virginia's could not be read from an official source. The director's own templates are kept in one
+file beside the tournaments, so the next tournament on that computer has them.
+
+### 5.6 What goes wrong on the day
+
+- **A late team** takes over the games of a team that left, or joins a group and plays whoever has a bye. Its
+  missed games are not losses and its missed rounds are not byes. It gets a place in the next stage too, unless
+  that stage is a final or has no room, and then the director is told to add those games.
+- **Ties** are settled by the steps the director chose, in order. One of the steps can be a tiebreaker game.
+- **A wrong name** is fixed on the team, and finished games follow. Two names that become one are one player, even
+  in the same box score. A device that sends the old name later is corrected too.
+- **A wrong packet:** the director says what a game read. If a team is due to hear that packet later, Director
+  asks for another one, and offers a backup packet nobody in that game has heard.
+- **Running late:** rounds can have planned times. A late round pushes the rest back, except where the plan has
+  a gap to catch up in. This only informs: nothing starts by itself.
+- **Prelims and playoffs** each have every report, besides the reports over all games. Web pages and SQBS files
+  can be saved for one of them. QBJ and YellowFruit files always hold every game.
 
 ## 6. QBLink: how Scorer and Director talk
 
@@ -629,6 +668,14 @@ checksum catches a link that was cut short.
 message and GroupMe is reported to cut at 1,000, so Director suggests email for a link over 1,000. Tested in
 Chromium and WebKit with `apps/director-v2/e2e/links.mjs`, not in real messaging apps.
 
+### 6.13 Getting the director
+
+A room presses **Get the director** and says why. It is one message, `call`, named by the time it was pressed, and
+is sent again after every reconnect until the room or the director ends it. The director's screen shows it under
+"Needs you" with **On my way** and **Done**, and the room is told which. It is kept in the tournament, so closing
+Director does not lose it. Until Director has it, the room says so and to send someone. A device that only has a
+room link has no button, because nothing would hear it.
+
 ## 7. The app
 
 Three places. V1 has twelve.
@@ -731,7 +778,7 @@ managed Chromebook.
   responses, a pasted email, and files that are good, repeated, edited, cut short, unfinished or from another app. `codes.mjs`
   shows results as codes and scans them with a stand-in camera. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
   `links.mjs` scores a game from a room link with everything else unreachable. `paper.mjs` types a paper
-  scoresheet, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats, and
+  scoresheet, `saturday.mjs` has a late team, a wrong packet, a wrong name and a game in parts, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats, and
   `crash.mjs` kills the hub with 40 rooms connected.
 - **Installed app:** `app.mjs` drives the packaged program: it kills the hub, then the window, opens the app twice,
   and checks what the page may do. V1's allow list is missing 16 of its 47 native commands, and its browser-only

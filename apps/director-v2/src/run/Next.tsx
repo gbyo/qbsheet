@@ -7,11 +7,13 @@ import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import type { ByHand } from './Games';
 import { AddGame } from '../setup/ChangeGames';
-import { count, list } from '../ui/words';
+import { clock, count, lasting, list } from '../ui/words';
+import { LATE, type Expected } from './times';
 
 type StartRound = Extract<NextStep, { kind: 'start-round' }>;
 
 interface HeadProps {
+  times: Map<number, Expected>;
   byHand: ByHand;
   view: RunView;
   /** The round the day has reached, which may not be the one on screen. */
@@ -21,7 +23,7 @@ interface HeadProps {
 }
 
 /** The round on screen, how it is going, and the one thing to do next. */
-export function RunHead({ view, byHand, current, onShow, onStandings }: HeadProps) {
+export function RunHead({ view, times, byHand, current, onShow, onStandings }: HeadProps) {
   const { go } = useGo();
   const importing = useImport();
   const { round, next } = view;
@@ -67,10 +69,22 @@ export function RunHead({ view, byHand, current, onShow, onStandings }: HeadProp
       ) : view.finished ? (
         'Every game is finished.'
       ) : (
-        [progress(round), start && nextUp(start, round, byHand)].filter(Boolean).join(' ')
+        [progress(round), startsAt(view, times), start && nextUp(start, round, byHand)]
+          .filter(Boolean)
+          .join(' ')
       )}
     </PageHead>
   );
+}
+
+/** When the next round to start should start. */
+function startsAt(view: RunView, times: Map<number, Expected>) {
+  const next = view.day.find((d) => d.kind === 'round' && times.has(d.round));
+  const time = next?.kind === 'round' && times.get(next.round);
+  if (!next || next.kind !== 'round' || !time) return '';
+  return time.late >= LATE
+    ? `Round ${next.round} should start about ${clock(time.at)}, ${lasting(time.late)} late.`
+    : `Round ${next.round} starts at ${clock(time.at)}.`;
 }
 
 function progress(round: RoundView) {
@@ -111,26 +125,40 @@ function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
     [order[at], order[at + by]] = [order[at + by], order[at]];
     setTeams(order);
   };
+  const add = (
+    <Button variant={step.play ? 'primary' : undefined} onPress={() => setAdding(true)}>
+      <Icon name="add" /> Add a tiebreaker game
+    </Button>
+  );
+  const use = (
+    <Button
+      variant={step.play ? undefined : 'primary'}
+      onPress={() =>
+        void go({
+          do: 'break-tie',
+          stage: step.stage,
+          group: step.group,
+          order: teams.map((t) => t.team),
+        })
+      }
+    >
+      Use this order
+    </Button>
+  );
   return (
     <section className="decide" aria-labelledby="tie-title">
       <header>
         <div>
           <h2 id="tie-title">Break a tie in {step.group_name}</h2>
-          <p>{step.why} Have them play a tiebreaker, or put them in order yourself.</p>
+          <p>
+            {step.why}{' '}
+            {step.play
+              ? 'Your tie rules say to play it off, or you can put them in order yourself.'
+              : 'Have them play a tiebreaker, or put them in order yourself.'}
+          </p>
         </div>
-        <Button
-          variant="primary"
-          onPress={() =>
-            void go({
-              do: 'break-tie',
-              stage: step.stage,
-              group: step.group,
-              order: teams.map((t) => t.team),
-            })
-          }
-        >
-          Use this order
-        </Button>
+        {/* What the director's own tie rules ask for is the main button. */}
+        {step.play ? add : use}
       </header>
       <ol>
         {teams.map((t, i) => (
@@ -157,9 +185,7 @@ function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
           </li>
         ))}
       </ol>
-      <Button onPress={() => setAdding(true)}>
-        <Icon name="add" /> Add a tiebreaker game
-      </Button>
+      {step.play ? use : add}
       {adding && (
         <AddGame
           tiebreaker

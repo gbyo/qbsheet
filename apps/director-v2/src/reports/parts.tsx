@@ -58,6 +58,43 @@ export const Tags = ({ tags }: { tags: Tag[] }) => (
 );
 
 /** A column of figures: its short name, what that stands for, and how to fill it in. */
+/** What a part is called above a narrow column. Every name the app suggests fits whole. */
+export const shortPart = (name: string) => (name.length > 10 ? `${name.slice(0, 9).trim()}…` : name);
+
+/** A column for each part of the game that is not tossups, or one for lightning rounds. */
+export function extras<T>(
+  view: ReportView,
+  how: string,
+  all: (row: T) => ReactNode,
+  one: (row: T, part: number) => ReactNode,
+): Column<T>[] {
+  if (view.parts.length) {
+    return view.parts.map((name, i) => {
+      return column<T>(shortPart(name), `${name} ${how}`, (row) => one(row, i));
+    });
+  }
+  return view.rules.lightning ? [column<T>('Ltg', `Lightning ${how}`, all)] : [];
+}
+
+/** The same report over one part of the day, or over all of it. */
+export function within(view: ReportView, name: string | null): ReportView {
+  const section = view.sections.find((s) => s.name === name);
+  if (!section) return view;
+  const games = view.games.filter((g) => section.stages.includes(g.stage));
+  const rounds = new Set(games.map((g) => g.round));
+  return {
+    ...view,
+    ...section,
+    name: view.name,
+    stages: view.stages.filter((s) => section.stages.includes(s.name)),
+    games,
+    rounds: view.rounds.filter((r) => rounds.has(r.round)),
+    packets: view.packets.filter((p) => rounds.has(p.round)),
+    swaps: [],
+    sections: [],
+  };
+}
+
 export interface Column<T> {
   short: string;
   long: string;
@@ -110,7 +147,12 @@ export function teamColumns(view: ReportView, ties: boolean): Column<TeamLine>[]
       column('BB%', 'Share of the other team’s missed bonus parts answered', (l) =>
         percent(l.bounceback_rate),
       ),
-    rules.lightning && column('Ltg', 'Lightning points per game', (l) => rate(l.lightning_per_game)),
+    ...extras<TeamLine>(
+      view,
+      'points per game',
+      (l) => rate(l.lightning_per_game),
+      (l, i) => rate(l.parts[i] ?? null),
+    ),
   ];
   return all.filter((c) => c !== false);
 }

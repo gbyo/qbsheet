@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
 import type { RunGame, Way } from '@qbsheet/hub-types';
 import { Icon, type IconName } from '../ui/Icon';
+import { useNow } from '../ui/useNow';
 import { ago, count, list, points } from '../ui/words';
 
 const ICONS: Record<RunGame['state'], IconName> = {
@@ -112,15 +112,7 @@ function detail(g: RunGame, now: number, started: boolean) {
   if (g.state === 'no-contact') return g.last_heard ? `${ago(g.last_heard, now)} ago` : '';
   if (g.state === 'final' && g.typed) return 'Typed by you';
   if (g.state === 'waiting' && g.device) return started ? 'Has not started' : 'Connected';
-  if (g.state === 'playing' && g.behind) return 'Behind the other rooms';
+  if (g.state === 'playing' && g.behind) return `${count(g.behind, 'tossup')} behind the other rooms`;
+  if (g.packet) return g.packet;
   return '';
-}
-
-function useNow() {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 20_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }

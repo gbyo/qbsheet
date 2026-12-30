@@ -1586,3 +1586,209 @@ textarea.import-paste {
     flex-basis: 60%;
   }
 }
+
+/* Scoring rules, and building a round in parts. */
+.fields.rules {
+  gap: 24px;
+}
+.rules-section {
+  display: grid;
+  gap: 8px;
+}
+.fields .part-fields label,
+.fields .rules-section .rule-grid > label {
+  font-weight: 400;
+}
+.with-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.with-unit small {
+  flex: none;
+}
+.keep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.keep:empty {
+  display: none;
+}
+.keep label {
+  flex: 1 1 200px;
+}
+.parts {
+  display: grid;
+  gap: 12px;
+}
+.parts ol {
+  display: grid;
+  gap: 8px;
+}
+.parts li {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  border-radius: var(--qbs-radius);
+  background: var(--qbs-surface-sunken);
+}
+.parts li header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+}
+.parts li header .input {
+  width: 160px;
+}
+.parts li header small {
+  margin: 0 auto 0 8px;
+}
+.part-number {
+  width: 20px;
+  color: var(--qbs-text-muted);
+}
+.part-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.fields .part-fields label:not(.check) {
+  gap: 4px;
+  font: var(--small);
+}
+.fields .part-then {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+.part-then .input {
+  width: auto;
+}
+.part-fields .check {
+  white-space: nowrap;
+}
+.parts + .rule-grid {
+  margin-top: 12px;
+}
+.parts-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.parts-add button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--qbs-border-strong);
+  border-radius: var(--qbs-radius);
+  background: var(--qbs-surface);
+}
+.parts-add button:hover {
+  background: var(--qbs-surface-hover);
+}
+.steps-list {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+  counter-reset: step;
+}
+.steps-list li {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
+.steps-list li::before {
+  counter-increment: step;
+  content: counter(step);
+  width: 24px;
+  color: var(--qbs-text-muted);
+}
+.steps-list li span {
+  flex: 1;
+}
+/* Which games a report counts. */
+.report-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.report-scope button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--qbs-border-strong);
+  border-radius: var(--qbs-radius);
+  background: var(--qbs-surface);
+}
+.report-scope button:hover {
+  background: var(--qbs-surface-hover);
+}
+.report-scope button[aria-pressed='true'] {
+  border-color: var(--qbs-accent);
+  background: var(--qbs-accent-bg, var(--qbs-surface-sunken));
+  font-weight: var(--strong);
+}
+.export-scope {
+  margin-bottom: 16px;
+}
+.renames {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.late-spots {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.late-spots legend {
+  margin-bottom: 4px;
+  font-weight: var(--strong);
+}
+.fields label > small {
+  font-weight: 400;
+}
+.needs li p small {
+  display: block;
+}
+.times-list {
+  margin-top: 8px;
+}
+.times-list .input.set {
+  border-color: var(--qbs-accent);
+}
+@media (width < 640px) {
+  .needs .actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .fields.rules,
+  .rules-section,
+  .parts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rule-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .parts li header {
+    flex-wrap: wrap;
+  }
+  .parts li header b,
+  .parts li header .input {
+    flex: 1;
+    min-width: 0;
+  }
+  /* Under the name, so the buttons keep their place. */
+  .parts li header small {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0 0 0 24px;
+  }
+}

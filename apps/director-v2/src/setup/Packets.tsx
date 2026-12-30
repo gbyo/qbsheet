@@ -3,13 +3,14 @@ import type { SetupView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Sheet } from '../ui/Sheet';
-import { longDate } from '../ui/words';
+import { count, longDate } from '../ui/words';
 
 /** Which packet each round reads. Scorekeepers see it before every game. */
 export function Packets({ view }: { view: SetupView }) {
   const [open, setOpen] = useState(false);
   const named = view.schedule.map((s) => s.packet);
   const first = named.filter(Boolean);
+  const spares = view.spare_packets.length;
   return (
     <div className="setting">
       <span>Packets</span>
@@ -20,9 +21,10 @@ export function Packets({ view }: { view: SetupView }) {
             ? first.length > 1
               ? `${first[0]} to ${first[first.length - 1]}`
               : first[0]
-            : `${first.length} of ${named.length} rounds`}{' '}
+            : `${first.length} of ${named.length} rounds`}
+        {spares > 0 && `, ${count(spares, 'backup')}`}{' '}
         <button type="button" className="link" aria-label="Change packets" onClick={() => setOpen(true)}>
-          {first.length ? 'Change' : 'Choose'}
+          {first.length || spares ? 'Change' : 'Choose'}
         </button>
       </p>
       {open && <PacketSheet view={view} onClose={() => setOpen(false)} />}
@@ -33,9 +35,10 @@ export function Packets({ view }: { view: SetupView }) {
 function PacketSheet({ view, onClose }: { view: SetupView; onClose: () => void }) {
   const { go } = useGo();
   const [names, setNames] = useState(() => view.schedule.map((s) => s.packet));
+  const [spare, setSpare] = useState(view.spare_packets.join('\n'));
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (await go({ do: 'set-packets', names })) onClose();
+    if (await go({ do: 'set-packets', names, spare: spare.split('\n') })) onClose();
   };
   return (
     <Sheet title="Packets" onClose={onClose}>
@@ -65,6 +68,18 @@ function PacketSheet({ view, onClose }: { view: SetupView; onClose: () => void }
             </label>
           ))}
         </div>
+        <label>
+          Backup packets, one per line
+          <textarea
+            className="input"
+            rows={2}
+            spellCheck={false}
+            placeholder="Packet 13"
+            value={spare}
+            onChange={(e) => setSpare(e.target.value)}
+          />
+          <small>For tiebreakers, and for rooms that read the wrong packet.</small>
+        </label>
         <footer>
           <Button type="submit" variant="primary">
             Save

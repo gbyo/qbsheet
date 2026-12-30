@@ -42,6 +42,8 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
   const place = chosen ?? (started ? 'run' : 'setup');
   const needs = day.view
     ? day.view.joining.length +
+      day.view.calls.length +
+      day.view.packets.length +
       day.view.strays.length +
       day.view.notices.length +
       day.view.day.reduce((n, d) => n + (d.kind === 'round' ? d.needs_you : 0), 0)

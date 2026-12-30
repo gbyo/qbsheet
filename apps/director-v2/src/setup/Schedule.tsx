@@ -4,10 +4,11 @@ import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
-import { count } from '../ui/words';
+import { clock, count } from '../ui/words';
 import { SchedulePaper } from '../print/SchedulePaper';
 import { AddGame, ChangeGame } from './ChangeGames';
 import { About, Packets } from './Packets';
+import { Times } from './Times';
 
 export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void }) {
   const { go } = useGo();
@@ -15,9 +16,10 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
   const used = view.rooms.filter((r) => view.schedule.some((s) => s.games.some((g) => g.room === r.id)));
   const byes = view.schedule.some((s) => s.byes.length > 0);
   const lunch = view.schedule.find((s) => s.then)?.round ?? 0;
+  const length = view.schedule.find((s) => s.then)?.then_minutes || 45;
   const setLunch = async (after: number) => {
-    if (lunch && !(await go({ do: 'set-break', after_round: lunch, name: null }))) return;
-    if (after) await go({ do: 'set-break', after_round: after, name: 'Lunch' });
+    if (lunch && !(await go({ do: 'set-break', after_round: lunch, name: null, minutes: 0 }))) return;
+    if (after) await go({ do: 'set-break', after_round: after, name: 'Lunch', minutes: length });
   };
   return (
     <>
@@ -57,6 +59,7 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
             ))}
           </select>
         </label>
+        <Times view={view} />
         <Packets view={view} />
         <About view={view} />
       </div>
@@ -88,6 +91,7 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
                 <tr>
                   <th scope="row">
                     {s.round}
+                    {s.planned !== null && <small>{clock(s.planned)}</small>}
                     {s.packet && <small>{s.packet}</small>}
                   </th>
                   {used.map((r) => {
@@ -100,6 +104,7 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
                               {g.names.map((n, k) => (
                                 <span key={k}>{n}</span>
                               ))}
+                              {g.reading?.packet && <small>{g.reading.packet}</small>}
                               {g.tiebreaker && <small>Tiebreaker</small>}
                               {g.if_needed && <small>If needed</small>}
                             </>

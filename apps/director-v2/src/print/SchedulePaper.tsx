@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import type { SetupView } from '@qbsheet/hub-types';
-import { longDate } from '../ui/words';
+import { clock, longDate } from '../ui/words';
 import { Letterhead, Paper } from './Paper';
 
 /** The whole schedule: a table while every room fits across a page, and a block for each round after that. */
@@ -29,6 +29,7 @@ export function SchedulePaper({ view }: { view: SetupView }) {
             <section className="round-block">
               <h3>
                 Round {s.round}
+                {s.planned !== null && <small>{clock(s.planned)}</small>}
                 {s.packet && <small>{s.packet}</small>}
               </h3>
               <ul>
@@ -76,6 +77,7 @@ export function SchedulePaper({ view }: { view: SetupView }) {
               <tr>
                 <th scope="row">
                   {s.round}
+                  {s.planned !== null && <small>{clock(s.planned)}</small>}
                   {packets && s.packet && <small>{s.packet}</small>}
                 </th>
                 {used.map((r) => (

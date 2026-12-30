@@ -8,6 +8,7 @@ import { PageHead } from '../ui/PageHead';
 import { useFocus } from '../ui/useFocus';
 import { count } from '../ui/words';
 import { ImportTeams } from './ImportTeams';
+import { LateTeam } from './LateTeam';
 import { TeamPanel } from './TeamPanel';
 
 /** The list of teams, with the chosen team's players beside it so both can be filled in one pass. */
@@ -15,6 +16,7 @@ export function Teams({ view, onNext }: { view: SetupView; onNext: () => void })
   const [picked, setPicked] = useState<number | null>(null);
   /** Set when the director is moving through teams by typing, so the cursor follows. */
   const [typing, setTyping] = useState(false);
+  const [late, setLate] = useState(false);
   const playing = view.teams.filter((t) => !t.dropped);
   if (view.teams.length === 0) {
     return (
@@ -46,6 +48,11 @@ export function Teams({ view, onNext }: { view: SetupView; onNext: () => void })
         actions={
           <>
             <ImportTeams view={view} />
+            {view.in_play && (
+              <Button onPress={() => setLate(true)}>
+                <Icon name="add" /> Add a late team
+              </Button>
+            )}
             {!view.locked && (
               <Button variant="primary" isDisabled={playing.length < 2} onPress={onNext}>
                 Next: Format
@@ -74,7 +81,7 @@ export function Teams({ view, onNext }: { view: SetupView; onNext: () => void })
               setPicked(id);
             }}
           />
-          {!view.locked && <AddTeams rows={2} />}
+          {!view.in_play && !view.locked && <AddTeams rows={2} />}
         </div>
         <TeamPanel
           key={team.id}
@@ -88,6 +95,7 @@ export function Teams({ view, onNext }: { view: SetupView; onNext: () => void })
           }}
         />
       </div>
+      {late && <LateTeam view={view} onClose={() => setLate(false)} />}
     </>
   );
 }

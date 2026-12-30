@@ -12,6 +12,7 @@ import type {
   SendTo,
   SetupView,
   SheetView,
+  Template,
   Way,
   Offer,
   Shape,
@@ -90,6 +91,13 @@ export const hub = {
   gaveLinks: (rooms: [number, number][]) => request('/links', { rooms }),
   /** Read one file of results, and say what became of each game in it. */
   import: (file: ImportFile) => request('/import', file) as Promise<Imported[]>,
+  /** The director is on the way to a room, or the room no longer needs anyone. */
+  answerCall: (room: number, coming: boolean) => request('/calls', { room, coming }),
+  /** Rules the director saved, on this computer, for any tournament. */
+  templates: () => request('/templates') as Promise<Template[]>,
+  /** Save one under a name, or delete the one with that name. Answers with them all. */
+  keepTemplate: (name: string, template: Template | null) =>
+    request('/templates', { name, template }) as Promise<Template[]>,
   /** The id makes a repeated request harmless. */
   do: (command: Command) => request('/commands', { id: crypto.randomUUID(), command }),
 };

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
-import type { Player, SetupTeam, Tag } from '@qbsheet/hub-types';
+import type { SetupTeam, Tag } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Icon } from '../ui/Icon';
+import { count } from '../ui/words';
 import { player } from './readFile';
+import { putRight, same, type Line } from './renames';
 
 const TEAM_TAGS: [Tag, string][] = [
   ['small-school', 'Small school'],
@@ -15,10 +17,10 @@ const PLAYER_TAGS: [Tag, string][] = [
   ['undergraduate', 'UG'],
   ['division-two', 'D2'],
 ];
-const NOBODY: Player = { name: '', grade: '', tags: [] };
+const NOBODY: Line = { name: '', grade: '', tags: [] };
 
 /** The players, then empty lines to type in: always one, and at least four in all. */
-function lines(players: Player[]) {
+function lines(players: Line[]): Line[] {
   const filled = players.filter((p) => p.name || p.grade);
   return [...filled, ...Array.from({ length: Math.max(1, 4 - filled.length) }, () => NOBODY)];
 }
@@ -44,7 +46,8 @@ export function TeamPanel({
   const { go } = useGo();
   const [name, setName] = useState(team.name);
   const [tags, setTags] = useState(team.tags);
-  const [players, setPlayers] = useState(() => lines(team.players));
+  const opened = () => team.players.map((p) => ({ ...p, was: p.name }));
+  const [players, setPlayers] = useState(() => lines(opened()));
   const [awards, setAwards] = useState(
     () => team.tags.length > 0 || team.players.some((p) => p.tags.length > 0),
   );
@@ -59,15 +62,19 @@ export function TeamPanel({
     if (!changed) {
       setName(team.name);
       setTags(team.tags);
-      setPlayers(lines(team.players));
+      setPlayers(lines(opened()));
     }
   }
+
+  const games = (p: Line) => team.played.find((x) => p.was && same(x.name, p.was))?.games ?? 0;
+  /** Players with statistics whose names were changed. Their games change too. */
+  const renamed = players.filter((p) => p.name.trim() && p.was && p.name.trim() !== p.was && games(p) > 0);
 
   const save = () => {
     if (!changed) return;
     setChanged(false);
-    const filled = players.filter((p) => p.name.trim());
-    void go({ do: 'set-team', team: team.id, name, players: filled, tags }).then((ok) => {
+    const right = putRight(players, renamed);
+    void go({ do: 'set-team', team: team.id, name, tags, ...right }).then((ok) => {
       // Keep what was typed, so it can be put right.
       if (!ok) setChanged(true);
     });
@@ -86,7 +93,7 @@ export function TeamPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
-  const change = (at: number, to: Partial<Player>) => {
+  const change = (at: number, to: Partial<Line>) => {
     setChanged(true);
     const all = players.map((p, i) => (i === at ? { ...p, ...to } : p));
     setPlayers(all[all.length - 1].name ? [...all, NOBODY] : all);
@@ -187,6 +194,21 @@ export function TeamPanel({
           ))}
         </tbody>
       </table>
+      {renamed.length > 0 && (
+        <ul className="renames" role="status">
+          {renamed.map((p) => {
+            const twin = players.find((x) => x !== p && same(x.name, p.name));
+            return (
+              <li key={p.was}>
+                {twin
+                  ? `${p.was} and ${twin.name.trim()} will count as one player`
+                  : `${p.was} becomes ${p.name.trim()}`}
+                , in {count(games(p), 'finished game')} too.
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {awards ? (
         <fieldset className="awards">
           <legend>This team counts as</legend>
