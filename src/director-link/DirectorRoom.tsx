@@ -159,7 +159,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
       teams: [g.teams[0].name, g.teams[1].name],
       points: score ? [score.left, score.right] : (g.points ?? undefined),
       note: todo.length
-        ? `${words}. Still to do: ${todo.map((w) => WAY_NAMES[w]).join(' and ')}`.replace('..', '.')
+        ? `${words.replace(/\.$/, '')}. Still to do: ${todo.map((w) => WAY_NAMES[w]).join(' and ')}`
         : words,
       settled: words === HAS && !todo.length,
       actions: record ? actions(record) : [],
