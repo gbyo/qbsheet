@@ -1,6 +1,8 @@
-import type { FromDirector, FromScorer, Op, RoomState } from '@qbsheet/hub-types';
+import type { FromDirector, FromScorer, Left, Op, RoomState } from '@qbsheet/hub-types';
 import type { Card } from './card';
+import type { WhileAway } from './mailbox';
 import { newId, Outbox, type Membership } from './outbox';
+import { pack, type Labels, type Packed } from './result';
 import { openAny, type Pipe, type RouteName } from './routes';
 
 export type LinkStatus =
@@ -30,17 +32,23 @@ export interface LinkState {
 
 export interface LinkOptions {
   outbox?: Outbox;
-  open?: (card: Card, first: RouteName) => Promise<Pipe>;
+  open?: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>;
 }
 
 const PING_MS = 4000;
 const QUIET_MS = 11_000;
+/**
+ * The mailbox says at once when Director goes, and may be counting messages, so an idle device only checks
+ * now and then that the connection has not died without a word.
+ */
+const MAILBOX_PING_MS = 60_000;
+const MAILBOX_QUIET_MS = 70_000;
 /** Director answers a push at once, so this much silence means something went wrong with it. */
 const UNANSWERED_MS = 8000;
 const WAITS = [300, 800, 2000, 4000, 8000, 15_000];
 const VERSION = 1;
 
-function deviceName() {
+export function deviceName() {
   const ua = navigator.userAgent;
   const kind =
     /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
@@ -75,6 +83,8 @@ export class RoomLink {
   private status: LinkStatus = 'none';
   private route: RouteName = 'webrtc';
   private attempt = 0;
+  /** Updates what this device left in the mailbox. Set once the mailbox has said Director is away. */
+  private renew: (() => void) | null = null;
   private trying = false;
   private closed = false;
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -92,7 +102,7 @@ export class RoomLink {
 
   private constructor(
     private outbox: Outbox,
-    private open: (card: Card, first: RouteName) => Promise<Pipe>,
+    private open: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>,
   ) {
     this.snapshot = { status: 'none', room: null, unsent: 0, durable: outbox.durable };
   }
@@ -117,16 +127,26 @@ export class RoomLink {
     return link;
   }
 
-  /** Join the room on a card. Scanning another room's card moves this device there. */
-  async join(card: Card): Promise<void> {
+  /** What this device is called in a card's tournament. New each time for one it has never been in. */
+  who(card: Card): { device: string; key: string | null } {
+    const before = this.outbox.member(card.identity);
+    return { device: before?.device ?? newId(), key: before?.key ?? null };
+  }
+
+  /**
+   * Join the room on a card. Scanning another room's card moves this device there. `device` is the name it
+   * has already given Director, if it has.
+   */
+  async join(card: Card, device?: string): Promise<void> {
     const before = this.outbox.member(card.identity);
     const moved = before?.card.room !== card.room;
     this.member = {
       identity: card.identity,
-      device: before?.device ?? newId(),
+      device: before?.device ?? device ?? newId(),
       card,
       key: before?.key ?? null,
       room: moved ? null : (before?.room ?? null),
+      roomAt: moved ? 0 : (before?.roomAt ?? 0),
       joined: Date.now(),
     };
     await this.outbox.saveMember(this.member);
@@ -167,6 +187,8 @@ export class RoomLink {
       await this.outbox.append(log.id, ops);
       this.publish();
       void this.pump();
+      // The device may be switched off as soon as the game ends.
+      this.renew?.();
     });
     this.writes = saved.catch(() => {});
     return saved;
@@ -179,6 +201,21 @@ export class RoomLink {
     if (!log) return [];
     const entries = await this.outbox.entries(log.id, 0, 100_000);
     return entries.flatMap((e) => JSON.parse(e.body) as Op[]);
+  }
+
+  /**
+   * Put everything recorded for a game together, signed if Director has let this device in. With a file, it
+   * is marked as belonging in that one. Null when this device has recorded nothing for the game.
+   */
+  async pack(game: number, labels: Labels, file?: object): Promise<Packed | null> {
+    await this.writes;
+    const { member } = this;
+    const log = member && this.outbox.current(member.identity, game);
+    if (!log) return null;
+    const entries = (await this.outbox.entries(log.id, 0, 100_000)).map((e) => e.body);
+    if (!entries.length) return null;
+    const { identity: tournament, device, key } = member;
+    return pack({ tournament, game, log: log.id, device, ...labels, entries }, key, file);
   }
 
   /**
@@ -274,23 +311,29 @@ export class RoomLink {
     const member = this.member;
     if (this.trying || this.closed || this.pipe || !member) return;
     this.trying = true;
+    this.renew = null;
     this.tabs?.postMessage(this.tab);
     this.set(this.attempt === 0 ? 'connecting' : 'offline');
-    this.open(member.card, this.route)
+    // The room's state may arrive from the mailbox meanwhile, which leaves the card as it was.
+    const same = () => this.member?.card === member.card;
+    this.open(member.card, this.route, (left, renew) => {
+      this.renew = renew;
+      return this.whileAway(member, left);
+    })
       .then(
         (pipe) => {
           this.trying = false;
           // Something changed while this was opening.
-          if (this.closed || this.member !== member || this.status === 'elsewhere') {
+          if (this.closed || !this.member || !same() || this.status === 'elsewhere') {
             pipe.close();
             if (this.status !== 'elsewhere') this.connect();
             return;
           }
-          this.opened(pipe, member);
+          this.opened(pipe, this.member);
         },
         () => {
           this.trying = false;
-          if (this.member !== member) this.connect();
+          if (!same()) this.connect();
           else if (this.status !== 'elsewhere') this.later();
         },
       )
@@ -300,7 +343,8 @@ export class RoomLink {
   private later() {
     if (this.closed || !this.member) return;
     this.set('offline');
-    const wait = WAITS[Math.min(this.attempt, WAITS.length - 1)];
+    // The mailbox works, so go straight back to waiting in it.
+    const wait = this.renew ? 1000 : WAITS[Math.min(this.attempt, WAITS.length - 1)];
     this.attempt += 1;
     // Spread out, so forty rooms do not all return at the same moment.
     this.retry = setTimeout(() => this.connect(), wait * (0.7 + Math.random() * 0.6));
@@ -327,7 +371,11 @@ export class RoomLink {
       this.heard = Date.now();
       void this.hear(JSON.parse(text) as FromDirector).catch(() => this.pipe === pipe && this.lost());
     };
-    this.say({
+    this.say(this.hello(member));
+  }
+
+  private hello(member: Membership): FromScorer {
+    return {
       t: 'hello',
       v: VERSION,
       device: member.device,
@@ -337,7 +385,43 @@ export class RoomLink {
       key: member.key,
       // Every log, not only unsent ones: Director may have come back from an older copy of its file.
       logs: this.outbox.logsOf(member.identity).map((l) => ({ log: l.id, seq: l.seq, hash: l.hash })),
-    });
+    };
+  }
+
+  /**
+   * The internet mailbox answered, but Director is not there. Use what Director left for this room, and
+   * leave what Director does not have yet. That is only a copy: it stays unsent here until Director says
+   * it has it.
+   */
+  private async whileAway(asked: Membership, left: Left | null) {
+    if (this.member?.card !== asked.card || this.pipe) return null;
+    this.route = 'mailbox';
+    // It is known now, so do not leave the page saying it is connecting.
+    this.status = 'offline';
+    if (left) {
+      await this.use(left.room, left.at);
+    }
+    this.publish();
+    const member = this.member;
+    await this.writes;
+    const logs = this.outbox.unsent(member.identity);
+    if (!logs.length) return null;
+    // A device with a key says nothing about its card, so that a parcel opened late cannot move it back
+    // to a room it has left.
+    const hello = { ...this.hello(member), ...(member.key ? { secret: null } : {}) } as FromScorer;
+    const parcel = [hello];
+    for (const log of logs) {
+      const entries = await this.outbox.entries(log.id, log.acked, 100_000);
+      if (entries.length) parcel.push({ t: 'push', log: log.id, game: log.game, entries });
+    }
+    return { from: member.device, texts: parcel.map((m) => JSON.stringify(m)) };
+  }
+
+  /** Take a room's state, unless this device has seen a newer one. */
+  private async use(room: RoomState, at: number) {
+    const member = this.member;
+    if (member && (!member.room || at >= (member.roomAt ?? 0)))
+      await this.remember({ ...member, room, roomAt: at });
   }
 
   private say(m: FromScorer) {
@@ -354,9 +438,9 @@ export class RoomLink {
     switch (m.t) {
       case 'welcome': {
         this.attempt = 0;
-        const card = { ...member.card, certificate: m.certificate };
+        const card = { ...member.card, certificate: m.certificate, host: m.host };
         if (m.addresses.length) card.addresses = m.addresses;
-        await this.remember({ ...member, key: m.key, card, room: m.room });
+        await this.remember({ ...member, key: m.key, card, room: m.room, roomAt: m.at });
         for (const h of m.logs) await this.resume(h.log, h.seq, h.hash);
         this.set('connected');
         void this.pump();
@@ -378,7 +462,10 @@ export class RoomLink {
         void this.pump();
         return;
       case 'room':
-        await this.remember({ ...member, room: m.room });
+        if (m.host !== member.card.host) {
+          await this.remember({ ...member, card: { ...member.card, host: m.host } });
+        }
+        await this.use(m.room, m.at);
         this.publish();
         return;
       case 'copy':
@@ -437,7 +524,9 @@ export class RoomLink {
   private tick() {
     if (!this.pipe) return;
     const now = Date.now();
-    if (now - this.heard > QUIET_MS || (this.asked && now - this.asked > UNANSWERED_MS)) return this.lost();
-    if (now - this.heard > PING_MS) this.say({ t: 'ping' });
+    const slow = this.pipe.route === 'mailbox';
+    const quiet = slow ? MAILBOX_QUIET_MS : QUIET_MS;
+    if (now - this.heard > quiet || (this.asked && now - this.asked > UNANSWERED_MS)) return this.lost();
+    if (now - this.heard > (slow ? MAILBOX_PING_MS : PING_MS)) this.say({ t: 'ping' });
   }
 }

@@ -209,8 +209,8 @@ export default function ScoringRulesCorrectionDialog(props: {
   return (
     <ScorerDialog title="Correct the scoring rules" onClose={onClose} wide>
       <p className="scorer-dialog-note">
-        For a tournament that has corrected its own rules mid-round. The questions already scored are kept and
-        recalculated; nothing is re-entered.
+        For a tournament that has corrected its own rules mid-round. The questions already scored are
+        recalculated.
       </p>
 
       <ScoringRulesEditor value={input} onChange={setInput} idPrefix="rules-correction" />

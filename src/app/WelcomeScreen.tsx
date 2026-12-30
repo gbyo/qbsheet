@@ -108,6 +108,8 @@ export default function WelcomeScreen(
     onPractice: () => void;
     /** Into the hand-entered setup form. Creates nothing until that form is submitted. */
     onCreateGame: () => void;
+    /** Type the code on a room's desk card, on a device that cannot scan. */
+    onTypeCode?: () => void;
     /** Back into the room this device is already paired with. No address, no code. */
     onOpenRoom: () => void;
     onConnect: (baseUrl: string) => Promise<ControlOpenResult>;
@@ -122,6 +124,8 @@ export default function WelcomeScreen(
     onOpenBackup: (backup: IQbsheetBackup) => void | Promise<void>;
     onOpenRecord: (record: IStoredGameRecord) => void | Promise<void>;
     /** Remove an unfinished game nobody wants, such as one started by mistake. */
+    /** Save a finished game some other way than as a plain download. */
+    onDownload?: (record: IStoredGameRecord) => boolean;
     onDeleteGame?: (record: IStoredGameRecord) => Promise<void>;
     onRetryResult: (recordId: string) => void | Promise<void>;
     canRetryResult: (record: IStoredGameRecord) => boolean;
@@ -145,6 +149,7 @@ export default function WelcomeScreen(
     practiceInProgress,
     onReadiness,
     recovery,
+    onTypeCode,
     onPractice,
     onCreateGame,
     onOpenRoom,
@@ -153,6 +158,7 @@ export default function WelcomeScreen(
     onOpenPackage,
     onOpenBackup,
     onOpenRecord,
+    onDownload,
     onDeleteGame,
     onRetryResult,
     canRetryResult,
@@ -355,45 +361,52 @@ export default function WelcomeScreen(
                 </button>
               }
               more={
-                <details className="welcome-address" open={addressError !== '' || undefined}>
-                  <summary>Type an address instead</summary>
-                  <form className="connect-form" onSubmit={submitAddress}>
-                    <label className="shell-label" htmlFor="control-address">
-                      Address from the tournament director
-                    </label>
-                    <div className="welcome-connect-fields">
-                      <input
-                        id="control-address"
-                        className="shell-input"
-                        type="text"
-                        inputMode="url"
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder="192.168.1.50:8787"
-                        value={address}
-                        required
-                        disabled={addressBusy}
-                        onChange={(event) => {
-                          setAddress(event.target.value);
-                          if (event.target.value.trim() !== '') setAddressError('');
-                          setAddressUnreachable(false);
-                        }}
-                      />
-                      <button type="submit" className="shell-button" disabled={addressBusy || addressEmpty}>
-                        {addressBusy ? 'Connecting…' : 'Connect'}
-                      </button>
-                    </div>
-                    {addressError !== '' && (
-                      <div className="shell-errors" role="alert">
-                        <p>{addressError}</p>
-                        {addressUnreachable && <p>You can still score with a game file.</p>}
+                <>
+                  {onTypeCode && (
+                    <button type="button" className="welcome-type" onClick={onTypeCode}>
+                      No camera? Type your room’s code
+                    </button>
+                  )}
+                  <details className="welcome-address" open={addressError !== '' || undefined}>
+                    <summary>Type an address instead</summary>
+                    <form className="connect-form" onSubmit={submitAddress}>
+                      <label className="shell-label" htmlFor="control-address">
+                        Address from the tournament director
+                      </label>
+                      <div className="welcome-connect-fields">
+                        <input
+                          id="control-address"
+                          className="shell-input"
+                          type="text"
+                          inputMode="url"
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="192.168.1.50:8787"
+                          value={address}
+                          required
+                          disabled={addressBusy}
+                          onChange={(event) => {
+                            setAddress(event.target.value);
+                            if (event.target.value.trim() !== '') setAddressError('');
+                            setAddressUnreachable(false);
+                          }}
+                        />
+                        <button type="submit" className="shell-button" disabled={addressBusy || addressEmpty}>
+                          {addressBusy ? 'Connecting…' : 'Connect'}
+                        </button>
                       </div>
-                    )}
-                  </form>
-                </details>
+                      {addressError !== '' && (
+                        <div className="shell-errors" role="alert">
+                          <p>{addressError}</p>
+                          {addressUnreachable && <p>You can still score with a game file.</p>}
+                        </div>
+                      )}
+                    </form>
+                  </details>
+                </>
               }
             >
-              Scan the code for your room. Its games appear by themselves, and the scores are sent back.
+              Scan the code for your room. It gets the room’s games and sends the scores back.
             </Choice>
           )}
           <Choice
@@ -422,7 +435,7 @@ export default function WelcomeScreen(
           >
             {practiceInProgress
               ? 'Carry on where you left off.'
-              : 'A short guided game on the real scoresheet. Nothing is sent anywhere.'}
+              : 'A short guided game on the real scoresheet.'}
           </Choice>
         </ul>
       </section>
@@ -430,7 +443,7 @@ export default function WelcomeScreen(
       <RecentGames
         records={completed}
         onOpen={(record) => void onOpenRecord(record)}
-        onDownload={(record) => downloadStoredGameQbj(record)}
+        onDownload={onDownload ?? downloadStoredGameQbj}
         onRetry={(record) => onRetryResult(record.id)}
         canRetry={canRetryResult}
       />
@@ -490,6 +503,7 @@ export default function WelcomeScreen(
       {scanning && (
         <QrScannerDialog
           onClose={() => setScanning(false)}
+          onType={onTypeCode}
           onDecoded={(text) => readScannedQbsheetCode(text, setScanning, onPairingLaunch, setPortableInput)}
         />
       )}

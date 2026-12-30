@@ -58,6 +58,7 @@ export function readScannedQbsheetCode(
 export function watchForScannedLinks(target: Window = window): void {
   target.addEventListener('hashchange', () => {
     const { kind } = parseScannedQbsheetCode(target.location.href);
-    if (kind === 'room-card' || kind === 'pairing') target.location.reload();
+    if (kind === 'room-card' || kind === 'pairing' || target.location.hash === '#join')
+      target.location.reload();
   });
 }

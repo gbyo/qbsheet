@@ -1,6 +1,6 @@
 [package]
 name = "qb-link"
-description = "QBLink: how a scoring device in a browser reaches Director on the same network, and never loses an entry."
+description = "QBLink: how a scoring device in a browser reaches Director, and never loses an entry."
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -11,13 +11,25 @@ version.workspace = true
 types = ["dep:ts-rs"]
 
 [dependencies]
+aes-gcm = "0.10"
 base64 = "0.22"
+flate2 = "1.1"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+getrandom = "0.3"
+hkdf = "0.12"
+hmac = "0.12"
 if-addrs = "0.13.4"
 mdns-sd = "0.13"
+# Already here for rustls. The keys of a device that typed a code.
+ring = "0.17"
+# The same version and cryptography as wtransport brings.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
 serde.workspace = true
 serde_json.workspace = true
 ts-rs = { workspace = true, optional = true }
 sha2 = "0.10"
 str0m = "0.26.0"
 tokio = { version = "1", features = ["net", "rt", "macros", "sync", "time"] }
+tokio-tungstenite = { version = "0.29", features = ["__rustls-tls"] }
 wtransport = "0.7.2"

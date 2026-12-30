@@ -20,16 +20,16 @@ complexity should be caused by the tournament, not by QBSheet.
 
 ## 2. Decisions
 
-| #   | Decision                                                                                                            | Why                                                                                                   |
-| --- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1   | The engine is a separate Rust program, `qbsheet-hub`.                                                               | It owns the tournament. A web page that can be suspended or reloaded must not.                        |
-| 2   | Tauri 2 stays, only as a window that starts the hub and shows the UI.                                               | It has no tournament logic, so replacing it later is cheap.                                           |
-| 3   | The UI stays React and TypeScript.                                                                                  | The existing components carry over.                                                                   |
-| 4   | QBTCP is dropped from Director. **QBLink** (section 6) replaces it.                                                 | QBTCP is plain HTTP polling. Browsers block that from `https://qbsheet.com`, and it can lose a final. |
-| 5   | Scorer reaches Director over WebRTC first and WebTransport second, on the local network, with no server in between. | Tested: section 6.2.                                                                                  |
-| 6   | A QR code can carry a whole finished game.                                                                          | It needs no network at all.                                                                           |
-| 7   | An internet mailbox is optional, off by default and built last.                                                     | It covers Wi-Fi that isolates devices. The old relay was removed on purpose; this must stay small.    |
-| 8   | Every change is an event in an append-only log.                                                                     | Undo, history, crash recovery and sync all come from one mechanism.                                   |
+| #   | Decision                                                                                                            | Why                                                                                                                                                                                                                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The engine is a separate Rust program, `qbsheet-hub`.                                                               | It owns the tournament. A web page that can be suspended or reloaded must not.                                                                                                                                                           |
+| 2   | Tauri 2 stays, only as a window that starts the hub and shows the UI.                                               | It has no tournament logic, so replacing it later is cheap.                                                                                                                                                                              |
+| 3   | The UI stays React and TypeScript.                                                                                  | The existing components carry over.                                                                                                                                                                                                      |
+| 4   | QBTCP is dropped from Director. **QBLink** (section 6) replaces it.                                                 | QBTCP is plain HTTP polling. Browsers block that from `https://qbsheet.com`, and it can lose a final.                                                                                                                                    |
+| 5   | Scorer reaches Director over WebRTC first and WebTransport second, on the local network, with no server in between. | Tested: section 6.2.                                                                                                                                                                                                                     |
+| 6   | A QR code can carry a whole finished game.                                                                          | It needs no network at all.                                                                                                                                                                                                              |
+| 7   | An internet mailbox is on by default and can be turned off. The local network is always tried first.                | It covers Wi-Fi that isolates devices, separate networks and a changed address, without anyone having to notice first. The old relay was removed on purpose; this must stay small. _Changed 2026-12-27; it was off by default and last._ |
+| 8   | Every change is an event in an append-only log.                                                                     | Undo, history, crash recovery and sync all come from one mechanism.                                                                                                                                                                      |
 
 ### One consequence to know about
 
@@ -221,14 +221,14 @@ delivered an entry, or how many times.**
 
 Scorer tries these at the same time and uses whatever works:
 
-| #   | Route                                              | Needs                  | Covers                                     |
-| --- | -------------------------------------------------- | ---------------------- | ------------------------------------------ |
-| 1   | **WebRTC direct**                                  | Same network           | Normal case, all modern browsers           |
-| 2   | **WebTransport** with a pinned certificate         | Same network           | Browsers where route 1 fails               |
-| 3   | **Scorer served by Director** at `http://<laptop>` | Same network           | No internet and Scorer never opened before |
-| 4   | **QR hand-in**                                     | A camera               | No network at all                          |
-| 5   | **File**                                           | USB or AirDrop         | Broken camera                              |
-| 6   | **Internet mailbox** (optional, last)              | Internet on both sides | Wi-Fi that blocks device-to-device traffic |
+| #   | Route                                              | Needs                  | Covers                                                            |
+| --- | -------------------------------------------------- | ---------------------- | ----------------------------------------------------------------- |
+| 1   | **WebRTC direct**                                  | Same network           | Normal case, all modern browsers                                  |
+| 2   | **WebTransport** with a pinned certificate         | Same network           | Browsers where route 1 fails                                      |
+| 3   | **Scorer served by Director** at `http://<laptop>` | Same network           | No internet and Scorer never opened before                        |
+| 4   | **Result code or Copy result** (6.7)               | A camera, or any app   | No network at all, or no way to reach Director                    |
+| 5   | **Send file** (6.7)                                | Any way to share it    | Results too long for the others                                   |
+| 6   | **Internet mailbox** (on by default)               | Internet on both sides | Wi-Fi that blocks device-to-device traffic, and separate networks |
 
 **Route 1** follows the design libp2p calls
 [WebRTC Direct v2](https://github.com/libp2p/specs/blob/master/webrtc/webrtc-direct.md). A browser
@@ -269,8 +269,10 @@ Each room gets a printed card with a QR code and a short address.
 
 - **iPad, phone:** point the camera at the code. It opens `https://qbsheet.com/j#…` already joined.
   Everything after `#` stays on the device and is never sent to our web server.
-- **Chromebook, laptop:** type the short address, such as `192.168.7.137:4780`, and pick the room. That
-  page then opens the same `qbsheet.com/j#…` link.
+- **No camera:** go to `qbsheet.com/join`, type the room's short code and tell the director the number that
+  appears. Section 6.12.
+- **No camera and no internet:** Director's screen also shows its address, such as `192.168.7.137:4780`. Open
+  it on the same Wi-Fi and pick the room. It is not on the printed card, because it can change.
 
 The code holds Director's fingerprint, its addresses, its local name, the room and a one-time pairing
 secret. After joining, the device has its own secret, and the card can be reused only if Director allows
@@ -339,15 +341,82 @@ Sending later games in advance matters. In a round robin the room has its whole 
 Round 6 even if the network died in Round 5. If the next game was not known, the scorekeeper starts it by
 hand, and Director matches it by teams and round afterwards.
 
-### 6.7 QR hand-in
+### 6.7 Getting results back when a room can't connect
 
-When a final is not acknowledged after 20 seconds, Scorer shows **"Show code to Director"**. The code
-holds the complete game. Director scans it with the laptop camera, or **any connected Scorer can scan it
-and pass it on**, so a runner with a phone can clear a whole hallway.
+_Send file, Copy result, the form and the Import box are built (step 2 of the plan of 2026-12-27). Result codes
+are step 4, and scans go through the same Import box._
 
-A simulated 28-tossup game with names, teams and an authentication code compresses to about 630 bytes, which fits a
-mid-size code. Longer games use a few codes that alternate. The bundle is authenticated with the device's
-secret, and goes through the same rules as any other entry, so scanning it twice is harmless.
+Normally results send themselves. When a finished game has not reached Director, Scorer packs it into one
+**result**: tournament and game ids, device id, log id, players, every scoring event, the final score, and a
+signature if the device has paired. Every way below carries that same result, and the full QBJ is rebuilt
+from it.
+
+| Way             | How                                                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Result code** | One QR, or several that alternate for a long game. Director scans it with the laptop camera, or a connected scorer scans it and passes it on.                                         |
+| **Copy result** | One block of text with a clear start, end and checksum. It is pasted into a text, email, shared document or form. Director finds every result in what is pasted and ignores the rest. |
+| **Google Form** | A form the director made. It takes a pasted Copy result, an uploaded Send file, or both. The responses are downloaded as a CSV, and uploads as a folder from Google Drive.            |
+| **Send file**   | A `.qbj` with the full QBJ and a QBSheet section holding the same result. Shared or downloaded. Unfinished games work too. Other programs must ignore the section.                    |
+
+**The director chooses.** Results always send themselves. Under "How results reach you" the director can add a
+Google Form, an email address and a shared folder. Each is for after every game, or only if a result hasn't
+arrived. They can also write a message to scorekeepers, up to 300 characters. Connected rooms keep all of this,
+so it works with the connection down. Room links will carry it too (6.9). It shows in two places:
+
+- **After a game**, Scorer has a screen of its own: the score, whether Director has the result, one row for
+  each thing the director asked for after every game, and a button to the next round. "Only if a result hasn't
+  arrived" shows when Director does not have the result and is out of reach. If the director added nothing,
+  there is no such screen. Anything skipped is listed beside the game as "Still to do".
+- **On the printed desk card**, under "After each game" and "If QBSheet can't reach the director".
+
+**The form.** Director gives short instructions for making it: Room, Round, a paragraph question for pasting, and
+a file upload question if the director wants uploads. Room and Round are only for people to read. Google makes
+people sign in to upload a file, and Director says so beside that choice. Pasting needs no sign-in. QBSheet
+itself uses no Google sign-in and no Google API. Director turns away a form's edit link, because scorekeepers
+could change the form with it.
+
+**The text.** A line naming the game, a line with the score, and `[[QBSHEET1:…]]`. Inside the brackets is the
+file's QBSheet section, without the checksum of the rest of the file, compressed with zlib and written in
+standard base64, because apps change `_`, `*` and `--`. A long overtime game is about 3,600 characters. Over
+45,000, Scorer offers only the file. Director ignores line breaks and `>` marks inside the brackets. It looks in
+every cell of a CSV, so the names and order of columns do not matter. It also opens zips, which is how Google
+downloads responses and folders.
+
+**The file.** An ordinary QBJ 2.1.1 file with one more key, `_qbsheet`, beside `version` and `objects`. Its
+section has the ids, the room, round and team names, every log entry exactly as it was recorded, a checksum of
+the section, a checksum of the rest of the file, and a signature. The signature is an HMAC with the key
+Director gave the device when it joined. There is never a `null` or a key called `id` inside it, because
+YellowFruit stops at the first and other readers can trip over the second. `packages/link-client/src/result.ts`
+writes it and `crates/qb-link/src/result.rs` reads it. Chrome will not share a `.qbj` from a web page, so there
+the file is shared as `.qbj.txt`. Director goes by what is inside a file and ignores its name.
+
+**Files from other apps** have no section. Director finds the game by teams and round, asks which game it is
+when that is not enough, and always asks before counting the score.
+
+**One Import box** takes scans, pasted text, CSVs and files, through one code path:
+
+1. Check that the result is complete and undamaged. If not, name the room and round if they can be read, and
+   say to send it again.
+2. Match it to a game by tournament and game id.
+3. If the same result is already here, ignore it and say so.
+4. If it is signed by a device paired with this tournament and nothing conflicts, count it.
+5. If it came from a room link only, is unsigned or altered, or differs from a result already here, it goes
+   to "Needs you". Nothing is ever overwritten silently.
+6. Show a summary: counted, already had, need review, couldn't read.
+
+A signed file goes through the same code as the live connection, so the two can arrive in any order, and a
+finished game counts once. A signed unfinished game is kept, and another device in the room can carry on from
+it. If the rest of a file was edited, the director is offered the score Scorer recorded. Files can be dropped
+anywhere on Director's window. "Use all" covers only results that replace nothing and were not edited.
+
+Director cannot tell an offline device that its result arrived. Scorer says "Copied" or "Shared", never
+"Director has it", until it reconnects and Director confirms. The game stays on the device either way.
+
+**The test that decides it.** Director makes a room link. A device that has never paired opens it and scores
+a whole game with Director and the mailbox unreachable, then copies the result into a real Google Form. The
+director imports the CSV. The score, player stats and history match the original, and the game waits in
+"Needs you" until the director accepts it. Also: long games, overtime, substitutions, protests, corrections,
+long names and unfinished games, and long links in real browsers and messaging apps.
 
 ### 6.8 What the scorekeeper sees
 
@@ -375,28 +444,135 @@ Scorer never says "sent" or "still trying". Those are what let V1 mislead people
 | Result arrives for a game that was moved   | Counted. It is the same game in another room.                                                                                        |
 | Result arrives for a replaced schedule     | Kept, and shown as "Needs you": use it for the same matchup, or leave it out.                                                        |
 | Director turns a score down                | The room is told the director needs a new score.                                                                                     |
-| Whole network fails                        | QR hand-in.                                                                                                                          |
+| Whole network fails                        | Section 6.7. The game stays on the device either way.                                                                                |
 
 ### 6.10 Security
 
 The threat is a bored student on the school Wi-Fi, not a government.
 
 - The QR code pins Director's identity, so nobody can pretend to be Director to a device that scanned it.
-  A typed address is weaker: that first page is plain HTTP, so Scorer and Director both show a
-  six-digit code to compare. Each side commits to its key before seeing the other's, so an attacker cannot
-  search for a key that gives the same code.
+- A typed code (6.12) is not a secret. Scorer and Director both show a six-digit number to compare. The device
+  commits to its key before it sees Director's, so somebody in the middle has one chance in a million and
+  cannot search for keys that give the same number.
+- A typed address is weaker than both. That first page is plain HTTP and shows no number, so somebody on the
+  same Wi-Fi could stand in for Director. The director still has to let the device in. It is only for
+  when there is no internet.
 - All traffic is encrypted. V1 sends results in plain text.
 - A device can write only its own logs and read only its own room.
 - Connection attempts are rate-limited, and rejected before memory is spent on them.
 - Director can remove a device. Its earlier results remain.
 - Packet text is never sent over QBLink.
 
-### 6.11 The optional mailbox
+### 6.11 The internet mailbox
 
-A small Cloudflare service that stores encrypted entries it cannot read. Director's QR code holds the key.
-It has two jobs: pass entries when devices cannot see each other, and introduce the two sides so that a
-direct connection can form through a firewall. Its database is never the truth, and only a real `ack` from
-Director counts. If it needs accounts, tournament logic or more than about 500 lines, we stop.
+A small Cloudflare service, `apps/mailbox`, that Director and the rooms both connect **out** to. It is one
+more route: the messages in 6.5 and 6.6 go through it unchanged, sealed so that the service cannot read
+them. Only a real `ack` from Director counts, whichever way it came.
+
+- **Assignments go out through it.** Director leaves each room's current state (6.6) in the mailbox and
+  replaces it whenever it changes. A device that scans a desk card gets its room's games from there, even
+  while Director is away.
+- **Results come back through it.** While Director is connected, they arrive live. While it is not, a
+  device leaves its unconfirmed entries in the mailbox, again after every change, and Director takes them
+  when it returns. So a device can be switched off as soon as its game ends. It still keeps its own copy
+  until Director acknowledges them.
+- **Local first.** A device tries WebRTC at once and the mailbox 2.5 seconds later. WebTransport waits
+  longer, because some browsers ask for permission.
+- **Newest wins.** State carries the time Director wrote it, by Director's clock, so an old copy in the
+  mailbox never replaces something newer that arrived locally.
+
+| Thing                     | Made from                           | Lets you                                          |
+| ------------------------- | ----------------------------------- | ------------------------------------------------- |
+| Director's token          | Random, kept in the tournament file | Be Director in this mailbox                       |
+| Mailbox id, on every card | A hash of the token                 | Find the mailbox                                  |
+| Slot, one per room card   | A hash of the room's secret         | Connect as a device in that room                  |
+| Key, one per room card    | HKDF of the room's secret           | Read and write that room's messages (AES-256-GCM) |
+
+The service sees the ids, message sizes and times, and network addresses. It never sees names or scores.
+A room opened from the typed address uses its own slot, and nothing is left there, because that card is
+handed out before the director has let the device in.
+
+Turning it off erases the mailbox. A mailbox nobody has directed for 30 days erases itself. The id stays
+on the cards when it is off, so turning it on in the middle of an outage works without new cards.
+
+It holds no accounts and no tournament logic. If it needs either, or more than about 500 lines, we stop.
+
+**Quiet when nothing happens.** The service says at once when either side hangs up. An idle device therefore
+checks in only once a minute, in case a connection died without a word.
+
+**A director's own copy.** Director can also use a copy the director deployed to their own Cloudflare
+account. It needs a setup secret, so strangers cannot use it. Its address is on the desk cards. Rooms try it
+first and the hosted one 2 seconds later, and Director stays connected to both and leaves the same things in
+both. So one copy failing changes nothing, and cards printed before the change still work.
+
+**QBSheet Live can never stop a tournament.** Live is a separate choice, off by default, and only for
+spectators. Cloudflare counts its free allowance for a whole account, and has no limit for one service in
+it. Directors are not asked for a second account. Instead:
+
+- If Live uses up the account, rooms carry on through the hosted mailbox, which is in a different account.
+- Live runs on its own thread in Director. It reads the newest state, skips what it missed, sends at most
+  every 10 seconds, and waits 5 minutes after "over the limit".
+- Nothing in scoring, starting a round or saving waits for it.
+
+`apps/director-v2/e2e/services.mjs` tests all of this with Live down, slow and over its limit.
+
+### 6.12 Getting assignments into Scorer when the room code is not enough
+
+_Steps 3 and 5 of the plan of 2026-12-27. Typed codes are built. Room links are not._ This is one direction only. Results going back are
+in 6.7, and the two never share a code or a link.
+
+| Way            | Carries                     | Needs                                     | Stays up to date        |
+| -------------- | --------------------------- | ----------------------------------------- | ----------------------- |
+| **Room code**  | Pairing details, not games  | A camera, and a way to reach Director     | Yes                     |
+| **Typed code** | A request to join           | Internet, and the director pressing Allow | Yes                     |
+| **Room link**  | The room's games, as a copy | Internet once, to open the page           | No, changes need a link |
+
+**Typed code.** The card says "No camera? Go to qbsheet.com/join and type K7M4PX". Each room has its own
+random code. It is kept in the tournament file, so it stays the same if Director's address or computer changes.
+
+1. The code only sends Director a request to join. It is not a key and unlocks nothing.
+2. The device and Director make fresh keys and both show the same six-digit number. The director compares
+   them and presses Allow.
+3. The device receives, encrypted, what the room code holds, and from then on works the same way. It then says
+   which device it is, so that the director is not asked again when the room already has one.
+
+The exchange, in `crates/qb-link/src/asking.rs` and `packages/link-client/src/join.ts`:
+
+| From     | Message | Holds                                                                 |
+| -------- | ------- | --------------------------------------------------------------------- |
+| Device   | `ask`   | SHA-256 of its fresh P-256 key and a random number                    |
+| Director | `key`   | Its own fresh P-256 key and a random number                           |
+| Device   | `show`  | The key and number it committed to, and its name, sealed              |
+| Director | `card`  | After Allow: the room card, sealed                                    |
+| Device   | `me`    | Its id in this tournament, and its key if it was there before, sealed |
+| Director | `done`  | Or `no` at any point, with a reason                                   |
+
+The number and the key both come from the room's code, both public keys and both random numbers.
+
+**Finding the right Director.** The hosted mailbox keeps, for each code, only which mailbox has it. Director
+claims its codes when it connects. A code another tournament already has is refused, and Director picks another
+before showing it to anyone. Turning the backup connection off gives the codes back, and a code that nobody has
+used for 30 days is free again. If one is taken by then, Director makes a new one and says to print that card
+again. A request to join is passed on and never stored, so Director has to be open and online.
+
+**Limits.** 60 codes a minute from one network address, 3 devices waiting for one room, 30 for one tournament and
+200 codes for one tournament. Director lets a request go after 5 minutes. There are 191 million codes, and
+guessing one only puts a request in front of the director.
+
+**When there is no code.** The backup connection is off, or the mailbox has not confirmed the code yet. The card
+and Director's screen then leave it out. A director's own copy of the mailbox does not take part, because
+`qbsheet.com/join` only asks the hosted one.
+
+**Room link.** For a room that cannot connect at all.
+
+1. The link holds, after the `#`: the tournament and game ids, that room's known games, teams, players and
+   rules, how the director wants results sent (6.7), and a version number. It must not hold the pairing secret, because
+   links get forwarded.
+2. The director texts, emails or posts it, after a warning that anyone with it can see the player names.
+3. Scorer reads the games from the link and saves them on the device. It never contacts Director or the
+   mailbox. The page needs internet to open unless Scorer is already saved on that device.
+4. Scorer shows the version, and an older link never replaces newer assignments. Director says when a room
+   needs a new link, after rebracketing or a room change.
 
 ## 7. The app
 
@@ -408,7 +584,17 @@ Three places. V1 has twelve.
    "Greenwood B" become one school automatically. No dialogs.
 2. **How many rounds and rooms?** Two numbers, already filled in with a sensible guess.
 3. **Pick a plan** (section 5.2).
-4. **Print** the schedule and the room cards.
+4. **How will rooms keep score?** QBSheet (already chosen), Paper or Another app. It applies to every room,
+   and any room can be changed at any time, including during a round. It only changes what Director shows and
+   prints: a device with the room's code can always connect.
+   - **QBSheet:** desk cards, how results reach the director (6.7), and the backup connection. What to do if a
+     room can't connect is folded away: Send file, Copy as text, and Import results.
+   - **Paper:** a scoresheet for each game and a blank one. Scores are typed on the Run screen.
+   - **Another app:** how to export QBJ and where to import it. Name an app here only after testing a real
+     export from it.
+   - **QBSheet Live** is below this and separate, because it is for spectators.
+5. **Print** the schedule, desk cards or scoresheets, and door signs. A desk card has the room's code, its games
+   and what to do after each game. A door sign never has the code.
 
 Rosters, packets, staff and times can be added now, later or never. Nothing is red because it is empty.
 
@@ -421,7 +607,8 @@ the bottom.
   Needs you, No contact.
 - **"Needs you" is the only red**, and each one has its answer on the same row.
 - A round still being played is normal and looks normal.
-- **Start Round 6** is one button. If Round 5 still has games, it says which rooms and what that affects.
+- **Start Round 6** is one button. If Round 5 still has games, it says which rooms and what that affects. A
+  result that arrives early does not take the button away while other rooms are waiting.
 - "No contact" is grey, with the time last heard. The room is probably fine.
 - Typing a score by hand is always available on the row.
 
@@ -437,17 +624,17 @@ person who has run a tournament but never seen Director finishes setup without h
 
 ## 8. Moving from V1
 
-| V1                                                      | V2                                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------------------- |
-| `packages/tournament-formats` (YFT, SQBS, QBJ, reports) | Kept. Called from the UI at first, ported only if needed            |
-| `packages/ui`                                           | Kept                                                                |
-| QBSheet Live                                            | Kept. Gets a new adapter from hub views                             |
-| `src/director`, `apps/director`                         | Frozen now except for lost-data bugs. Deleted at the end of phase 4 |
-| `crates/qbtcp-server`                                   | Deleted with V1                                                     |
-| `crates/tournament-store`                               | Not reused; only its own tests use it                               |
-| Scorer's scoring code                                   | Unchanged                                                           |
-| Scorer's `useConnectedRuntime`, `ResultDelivery`        | Replaced by `link-client`; the old path stays for the current Director  |
-| V1 tournament files                                     | Opened once by an importer. The original is never modified          |
+| V1                                                      | V2                                                                     |
+| ------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `packages/tournament-formats` (YFT, SQBS, QBJ, reports) | Kept. Called from the UI at first, ported only if needed               |
+| `packages/ui`                                           | Kept                                                                   |
+| QBSheet Live                                            | Kept. Gets a new adapter from hub views                                |
+| `src/director`, `apps/director`                         | Frozen now except for lost-data bugs. Deleted at the end of phase 4    |
+| `crates/qbtcp-server`                                   | Deleted with V1                                                        |
+| `crates/tournament-store`                               | Not reused; only its own tests use it                                  |
+| Scorer's scoring code                                   | Unchanged                                                              |
+| Scorer's `useConnectedRuntime`, `ResultDelivery`        | Replaced by `link-client`; the old path stays for the current Director |
+| V1 tournament files                                     | Opened once by an importer. The original is never modified             |
 
 ## 9. Build order
 
@@ -460,7 +647,7 @@ Each phase ends with something a person can use.
 | **2. The normal Saturday**   | Setup, Run, Standings, printing, QR hand-in, wave 1 formats           | An outside director sets up ten teams in two minutes and runs a mock day                                             |
 | **3. Real brackets**         | Wave 2 formats, manual repair, V1 import, reports                     | Every wave 1–2 golden tournament matches exactly                                                                     |
 | **4. Replace V1**            | Signed installers for Mac and Windows, QBSheet Live, a full rehearsal | It runs a real tournament with V1 beside it. Then V1 is deleted                                                      |
-| **5. Everything else**       | Waves 3 and 4, the mailbox                                            | Per format                                                                                                           |
+| **5. Everything else**       | Waves 3 and 4                                                         | Per format                                                                                                           |
 
 Phase 1 comes before the rich engine because the connection is the largest unknown. Its test list
 includes the things a lab cannot fake: Windows Firewall, real school Wi-Fi, iPad sleep, Firefox, and a
@@ -473,7 +660,9 @@ managed Chromebook.
   at random. Afterwards every scored event must be on Director exactly once.
 - **Whole days:** `apps/director-v2/e2e/day.mjs` plays a ten-team tournament through the real programs, and
   `trouble.mjs` breaks a room mid-game: a dead device, two tabs, a removed device, a moved game.
-  `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
+  `internet.mjs` plays with local connections blocked, `services.mjs` breaks the services around it, and
+  `rooms.mjs` changes how rooms keep score. `files.mjs` finishes a round with no connection and imports a form's
+  responses, a pasted email, and files that are good, repeated, edited, cut short, unfinished or from another app. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
 - **Real browsers:** Chrome, WebKit and Firefox on every pull request; real devices before each release.
 - **Load:** 60 rooms for eight hours with the window minimised.
 - **Installed app:** tests run against the packaged program, not only a dev server. V1's allow list is

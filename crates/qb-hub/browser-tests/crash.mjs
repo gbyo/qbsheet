@@ -39,7 +39,18 @@ await new Promise((ok) => site.listen(0, ok));
 let hub;
 const startHub = (file) =>
   new Promise((ok, no) => {
-    const args = ['--dir', dir, '--token', TOKEN, '--port', String(PORT), '--link-port', String(PORT + 100)];
+    const args = [
+      '--dir',
+      dir,
+      '--mailbox',
+      'none',
+      '--token',
+      TOKEN,
+      '--port',
+      String(PORT),
+      '--link-port',
+      String(PORT + 100),
+    ];
     if (file) args.push('--file', file);
     hub = spawn(path.join(root, 'crates/target/debug/qbsheet-hub'), args, {
       stdio: ['ignore', 'pipe', 'inherit'],

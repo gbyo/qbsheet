@@ -252,7 +252,7 @@ describe('the established room', () => {
     expect(assignmentCalls).toBe(1);
     expect(screen.getByText('Waiting for the next assignment.')).toBeInTheDocument();
     expect(screen.getByText('Connected')).toBeInTheDocument();
-    expect(screen.queryByText(/QBSheet checks automatically/)).toBeNull();
+    expect(screen.queryByText(/^Checked /)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start scoring' })).toBeNull();
 
@@ -421,7 +421,7 @@ describe('the established room', () => {
         'Tournament control could not start this game. Tournament control did not answer. No scoring has started. Try Start scoring again.',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText('QBSheet will keep trying automatically.')).toBeNull();
+    expect(screen.queryByText('Trying again…')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try now' })).toBeNull();
   });
 
@@ -488,7 +488,7 @@ describe('room recovery', () => {
     await settle();
 
     expect(screen.getByText('Tournament control did not answer.')).toBeInTheDocument();
-    expect(screen.getByText('QBSheet will keep trying automatically.')).toBeInTheDocument();
+    expect(screen.getByText('Trying again…')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try now' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Pairing code')).toBeNull();
 
@@ -527,7 +527,7 @@ describe('room recovery', () => {
 
     expect(screen.getByText(/no longer recognizes Room 204/)).toBeInTheDocument();
     expect(screen.getByText('Automatic checks are paused.')).toBeInTheDocument();
-    expect(screen.queryByText('QBSheet will keep trying automatically.')).toBeNull();
+    expect(screen.queryByText('Trying again…')).toBeNull();
     expect(screen.getByRole('button', { name: 'Pair Room 204 again' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Pairing code')).toBeNull();
 

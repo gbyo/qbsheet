@@ -255,7 +255,7 @@ describe('a submission that has not arrived yet', () => {
     show(pending(), { continueLabel: 'Back to Room 204' });
 
     expect(screen.getByText('Sending result…')).toBeInTheDocument();
-    expect(screen.getByText('QBSheet is still trying automatically.')).toBeInTheDocument();
+    expect(screen.getByText('Still trying to send it.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
     expect(screen.queryByRole('button', { name: 'Back to Room 204' })).toBeNull();
   });

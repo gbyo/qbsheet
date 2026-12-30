@@ -46,7 +46,7 @@ const stages = [
     name: 'Pair',
     idea: 'The room joins the tournament.',
     detail:
-      'A scorekeeper enters the server address and the pairing code for the room. QBSheet exchanges the code for a credential scoped to that room. There are no user accounts and nothing to sign in to.',
+      'A scorekeeper enters the server address and the pairing code for the room. QBSheet exchanges the code for a credential scoped to that room. There are no user accounts.',
   },
   {
     number: '02',
@@ -220,8 +220,8 @@ export default function Tournaments() {
             <div>
               <dt>A browser per room</dt>
               <dd>
-                A current browser on any device. Nothing is installed, and a room that has loaded QBSheet once
-                can score without a network connection.
+                A current browser on any device. A room that has loaded QBSheet once can score without a
+                network connection.
               </dd>
             </div>
             <div>

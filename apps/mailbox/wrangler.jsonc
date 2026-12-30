@@ -1,0 +1,15 @@
+{
+  // The copy a director deploys to their own account. QBSheet's own is in wrangler.hosted.jsonc.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "qbsheet-mailbox",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  // Off, so that request addresses, which carry mailbox ids, are not kept in logs.
+  "observability": { "enabled": false },
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "MAILBOX", "class_name": "Mailbox" }],
+  },
+  // SQLite storage is the only kind the free plan has.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mailbox"] }],
+}

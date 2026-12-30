@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { RunGame } from '@qbsheet/hub-types';
+import type { RunGame, Way } from '@qbsheet/hub-types';
 import { Icon, type IconName } from '../ui/Icon';
 import { ago, count, list, points } from '../ui/words';
 
@@ -14,14 +14,19 @@ const ICONS: Record<RunGame['state'], IconName> = {
   off: 'off',
 };
 
+/** The rooms that do not keep score with QBSheet, so nothing arrives from them by itself. */
+export type ByHand = ReadonlyMap<number, Way>;
+
 /** One line per room, always in room order so each stays where you last saw it. */
 export function Games({
   games,
+  byHand,
   byes,
   started,
   onOpen,
 }: {
   games: RunGame[];
+  byHand: ByHand;
   byes: string[];
   started: boolean;
   onOpen: (id: number) => void;
@@ -53,7 +58,7 @@ export function Games({
             <span className="game-state">
               <Icon name={ICONS[g.state]} />
               <span>
-                {status(g)}
+                {status(g, byHand)}
                 <small>{detail(g, now, started)}</small>
               </span>
             </span>
@@ -77,12 +82,15 @@ export function Games({
   );
 }
 
-function status(g: RunGame) {
+function status(g: RunGame, byHand: ByHand) {
   switch (g.state) {
     case 'undecided':
       return 'Teams not decided';
     case 'waiting':
-      return g.device ? 'Ready' : 'No device';
+      if (g.device) return 'Ready';
+      return { qbsheet: 'No device', paper: 'On paper', app: 'In another app' }[
+        byHand.get(g.room ?? -1) ?? 'qbsheet'
+      ];
     case 'playing':
       if (!g.question) return 'Playing';
       if (g.tossups === null) return `${count(g.question, 'tossup')} played`;
@@ -101,8 +109,7 @@ function status(g: RunGame) {
 }
 
 function detail(g: RunGame, now: number, started: boolean) {
-  if (g.state === 'no-contact')
-    return g.last_heard ? `${ago(g.last_heard, now)} ago. Scores are safe.` : 'Scores are safe in the room.';
+  if (g.state === 'no-contact') return g.last_heard ? `${ago(g.last_heard, now)} ago` : '';
   if (g.state === 'final' && g.typed) return 'Typed by you';
   if (g.state === 'waiting' && g.device) return started ? 'Has not started' : 'Connected';
   if (g.state === 'playing' && g.behind) return 'Behind the other rooms';

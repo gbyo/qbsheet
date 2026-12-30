@@ -5,7 +5,10 @@
 //! what disagrees, and does not know which route an entry used.
 
 pub mod address;
+pub mod asking;
 pub mod join;
 pub mod proto;
+pub mod result;
 pub mod routes;
+pub mod seal;
 pub mod sync;

@@ -248,8 +248,7 @@ export default function SettingsDialog(props: {
   const externalBackup = effectiveExternalBackupStatus(supportsExternalBackup(), recovery?.externalBackup);
   const localCheckpoints = recovery?.localCheckpoints ?? {
     state: 'protected' as const,
-    message:
-      'QBSheet keeps the instant journal and durable game copy automatically. Rolling checkpoint details appear here when the recovery core reports them.',
+    message: 'Games are saved on this device.',
   };
 
   useEffect(() => {
@@ -467,8 +466,8 @@ export default function SettingsDialog(props: {
         {view === 'recovery' && (
           <div className="settings-detail-view">
             <p className="settings-detail-intro">
-              QBSheet keeps local protection on automatically. An external backup is optional and stores a
-              normal, credential-free <code>.qbsheet</code> file outside browser storage.
+              Games are always saved in this browser. An external backup also stores a <code>.qbsheet</code>{' '}
+              file outside browser storage.
             </p>
 
             <dl className="settings-facts">
@@ -492,13 +491,13 @@ export default function SettingsDialog(props: {
             <p className="settings-detail-note">
               {externalBackup.message ??
                 (externalBackup.state === 'unsupported'
-                  ? 'This browser does not support external backup folders. Local QBSheet recovery still works.'
+                  ? 'This browser does not support external backup folders.'
                   : externalBackup.state === 'not-configured'
                     ? 'Choose a folder once to keep a live backup for each game. This is optional.'
                     : externalBackup.state === 'ready'
-                      ? 'The live file updates in the background after scoring changes. A write failure never blocks scoring.'
+                      ? 'The live file updates in the background after scoring changes.'
                       : externalBackup.state === 'needs-permission'
-                        ? 'The folder is remembered, but access needs to be allowed again. QBSheet has not requested permission automatically.'
+                        ? 'The folder is remembered, but access needs to be allowed again.'
                         : externalBackup.state === 'folder-unavailable'
                           ? 'Reconnect the folder to continue. Removing this configuration never deletes existing .qbsheet files.'
                           : 'The last external write failed. Local protection remains active while it is repaired.')}

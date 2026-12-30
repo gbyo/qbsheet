@@ -1,12 +1,49 @@
 //! What each room is told, and what the Rooms screen shows.
 
+use std::collections::BTreeMap;
+
 use qb_engine::view::Live;
 use qb_engine::{Game, RoomId, Rules, Tournament};
-use qb_link::proto::{RoomGame, RoomGameState, RoomRules, RoomState, RoomTeam};
+use qb_link::routes::mailbox::MailboxStatus;
+use qb_link::proto::{RoomGame, RoomGameState, RoomRules, RoomState, RoomTeam, SendTo};
 use serde::{Deserialize, Serialize};
 
+use crate::live::LiveView;
+
+/// How a room keeps score. It only decides what Director shows for the room: a device with a door card can
+/// always connect, so changing this in the middle of the day breaks nothing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(rename_all = "kebab-case")]
+pub enum Way {
+    #[default]
+    Qbsheet,
+    Paper,
+    /// Another program that exports QBJ.
+    App,
+}
+
+/// The way for every room, and the rooms that differ.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ways {
+    pub all: Way,
+    pub rooms: BTreeMap<RoomId, Way>,
+}
+impl Ways {
+    pub fn of(&self, room: RoomId) -> Way {
+        self.rooms.get(&room).copied().unwrap_or(self.all)
+    }
+    pub fn set(&mut self, room: Option<RoomId>, way: Way) {
+        match room {
+            None => *self = Ways { all: way, rooms: BTreeMap::new() },
+            Some(r) if way == self.all => drop(self.rooms.remove(&r)),
+            Some(r) => drop(self.rooms.insert(r, way)),
+        }
+    }
+}
+
 /// The room's whole day as far as it is known, so it can keep going if it loses contact.
-pub fn state(t: &Tournament, live: &Live, room: RoomId) -> RoomState {
+pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomState {
     let mut games: Vec<&Game> = t.games.iter().filter(|g| g.room == Some(room)).collect();
     games.sort_by_key(|g| g.round);
     let rules = |r: &Rules| RoomRules {
@@ -63,6 +100,7 @@ pub fn state(t: &Tournament, live: &Live, room: RoomId) -> RoomState {
                 })
             })
             .collect(),
+        send: (*send != SendTo::default()).then(|| send.clone()),
     }
 }
 
@@ -70,9 +108,25 @@ pub fn state(t: &Tournament, live: &Live, room: RoomId) -> RoomState {
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct RoomsView {
     pub name: String,
-    /// What to type on a device without a camera, such as `192.168.7.137:4780`.
+    /// What to type on a device without a camera when there is no internet, such as `192.168.7.137:4780`.
     pub address: Option<String>,
+    /// The internet mailbox. `None` if this Director was started without one.
+    pub mailbox: Option<MailboxStatus>,
+    /// The director's own copy of it, if they deployed one. The hosted one stays as a spare.
+    pub own_mailbox: Option<OwnMailbox>,
+    pub live: LiveView,
+    /// Where rooms are told to send files.
+    pub send: SendTo,
+    /// How rooms keep score, unless a room says otherwise.
+    pub way: Way,
     pub rooms: Vec<RoomCard>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct OwnMailbox {
+    pub host: String,
+    pub status: MailboxStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -82,7 +136,12 @@ pub struct RoomCard {
     pub name: String,
     /// The QR code's contents.
     pub link: String,
+    /// What to type at qbsheet.com/join. `None` while that cannot work.
+    pub code: Option<String>,
     pub devices: Vec<RoomDevice>,
+    pub way: Way,
+    /// What to print on its scoresheets, for a room that uses paper.
+    pub paper: Option<RoomState>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -93,4 +152,6 @@ pub struct RoomDevice {
     pub connected: bool,
     pub last_heard: Option<i64>,
     pub waiting: bool,
+    /// See [`qb_engine::view::LiveDevice::number`].
+    pub number: Option<String>,
 }

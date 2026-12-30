@@ -47,6 +47,15 @@ export const cameraFailedMessage =
 export const decoderMissingMessage =
   'This browser cannot read QR codes. Close this and type the address tournament control gave you.';
 
+/** The same, where there is a button for typing the room's code. */
+const orType: Record<string, string> = {
+  [cameraDeniedMessage]:
+    'This browser did not allow QBSheet to use the camera. Allow it in the browser’s site settings, or type the code instead.',
+  [cameraMissingMessage]: 'No camera is available on this device. Type the code instead.',
+  [cameraFailedMessage]: 'The camera could not be started. Type the code instead.',
+  [decoderMissingMessage]: 'This browser cannot read QR codes. Type the code instead.',
+};
+
 /** What went wrong with the camera, in words for the person holding the device. */
 export function cameraFailureMessage(thrown: unknown): string {
   const name = thrown instanceof Error ? thrown.name : '';
@@ -66,8 +75,10 @@ export default function QrScannerDialog(props: {
    * next, including closing this — or the sentence to show when it was not.
    */
   onDecoded: (text: string) => string | null;
+  /** Go and type the code instead, where that is possible. */
+  onType?: () => void;
 }) {
-  const { onClose, onDecoded } = props;
+  const { onClose, onDecoded, onType } = props;
   const video = useRef<HTMLVideoElement>(null);
   /** Whether the camera is up. Drives the quiet status line, not an error. */
   const [scanning, setScanning] = useState(false);
@@ -219,10 +230,15 @@ export default function QrScannerDialog(props: {
       </p>
       {failure !== '' && (
         <p className="shell-errors" role="alert">
-          {failure}
+          {(onType && orType[failure]) ?? failure}
         </p>
       )}
       <div className="shell-modal-actions">
+        {onType && (
+          <button type="button" className="shell-button" onClick={onType}>
+            Type the code
+          </button>
+        )}
         <button type="button" className="shell-button" data-dialog-autofocus onClick={onClose}>
           Cancel
         </button>

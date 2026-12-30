@@ -3,10 +3,11 @@
  *
  * # A description, not a policy
  *
- * Standalone QBSheet transmits nothing: the whole application is a static site, and the only module in
- * this repository that makes a network request is `QbtcpClient`, which talks to the tournament
- * server the reader operates. There is no service here to make undertakings on behalf of, so the page
- * describes behaviour and storage rather than stating a policy. Every sentence can be checked against
+ * Standalone QBSheet transmits nothing: the whole application is a static site. Two things make network
+ * requests, both only for a connected room: `QbtcpClient`, which talks to the tournament server the
+ * reader operates, and `packages/link-client`, which talks to Director on the local network or through
+ * the mailbox in `apps/mailbox`. This project runs that mailbox, so what it holds and what it can see are
+ * stated here. The page describes behaviour and storage rather than stating a policy. Every sentence can be checked against
  * the source, which is what the last section says.
  *
  * # The transmissions are stated, not only the absences
@@ -14,8 +15,8 @@
  * A page listing only what does not happen would be incomplete about the one case where data leaves
  * the device. A connected room sends the scorekeeper's name and an opaque per-device identifier to the
  * tournament server, and both are documented here in a section of their own rather than left in
- * `docs/QBTCP.md` for somebody to find. The recipient is named as well, because it is the reader's own
- * server rather than anything this project runs.
+ * `docs/QBTCP.md` for somebody to find. The recipient is named as well: the reader's own server, and the
+ * mailbox where one is used.
  *
  * The section on web-server requests is deliberately general. Serving a file means a server receives a
  * request for it, and this page cannot describe the log configuration of a host it does not control —
@@ -45,8 +46,8 @@ const absences = [
     body: 'No tracking, telemetry, tag manager, or third-party scripts. A loaded page makes no request to a third-party service, and the webfont is served with the site rather than from a CDN.',
   },
   {
-    title: 'No application server',
-    body: 'QBSheet is a static site. Standalone scoring makes no network requests, and this project runs no back end for game data to be sent to.',
+    title: 'No readable game data',
+    body: 'Standalone scoring makes no network requests. The one service this project runs passes encrypted messages between a tournament’s own devices, and it cannot read them.',
   },
   {
     title: 'No cookies',
@@ -63,8 +64,8 @@ export default function Privacy() {
         <section className="about-hero" aria-labelledby="privacy-title">
           <h1 id="privacy-title">Privacy</h1>
           <p className="about-hero-copy">
-            QBSheet has no user accounts, no analytics, and no application server. This page describes what
-            the software stores on a device and what a connected room transmits.
+            QBSheet has no user accounts and no analytics, and this project cannot read anyone’s games. This
+            page describes what the software stores on a device and what a connected room transmits.
           </p>
           <ActionLinks slug={slug} />
         </section>
@@ -146,6 +147,31 @@ export default function Privacy() {
               carries no access to the tournament.{' '}
               <a href={qbtcpDocsUrl}>The protocol&apos;s security model</a> states these rules in full.
             </p>
+            <p>
+              A room that joined with a door code, and cannot reach Director over the local network, connects
+              through a mailbox on the internet instead. This project runs that mailbox, on Cloudflare. What
+              passes through it is encrypted with a key that is only in the door code and in Director, so it
+              cannot be read there. The mailbox does see network addresses, and when and how much each side
+              sends. It keeps the encrypted schedule for each room, and results Director has not collected
+              yet. They are erased when the director turns the mailbox off, or 30 days after Director last
+              used it. A director can also use their own copy of the mailbox, in their own Cloudflare account,
+              with this project&apos;s kept as a spare.
+            </p>
+            <p>
+              Typing a room&apos;s code at qbsheet.com/join sends the code to this project&apos;s mailbox. The
+              mailbox knows which encrypted mailbox each code belongs to, not which tournament or room. It
+              passes the request to Director and does not store it. The kind of device and browser is
+              encrypted, and is shown to the director. Codes are given up when the director turns the mailbox
+              off, or 30 days after Director last used it.
+            </p>
+            <p>
+              A director can ask for results by Google Form, email or shared folder, and can write a message
+              to scorekeepers. Rooms in that tournament receive the form&apos;s link, the email address, the
+              folder link and the message, and keep them on the device. Copying a result or sending a file
+              uses the device&apos;s own clipboard, email or sharing. What is put in a form or a folder is
+              held by the service that runs it, and includes player names and the score. QBSheet does not see
+              where it goes.
+            </p>
             <p>A room that is not connected transmits none of this.</p>
           </div>
         </section>
@@ -176,7 +202,7 @@ export default function Privacy() {
           <div className="about-prose">
             <p>
               QBSheet is open source. Each statement above describes code that can be read: what is stored,
-              what is transmitted, and the single module that makes network requests at all.{' '}
+              what is transmitted, and the few modules that make network requests at all.{' '}
               <a href={githubUrl}>Read the source</a>.
             </p>
             <p>Report anything on this page that the code does not support.</p>

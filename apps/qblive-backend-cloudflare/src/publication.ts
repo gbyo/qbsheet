@@ -681,11 +681,7 @@ export function json(body: unknown, status = 200, headers: Record<string, string
   });
 }
 
-import {
-  clampPage as clamp,
-  randomToken,
-  sha256Hex,
-  timingSafeEqual,
-} from '@qbsheet/cloudflare-runtime-core';
+import { randomToken, sha256Hex, timingSafeEqual } from './runtime/credentials';
+import { clampPage as clamp } from './runtime/replay';
 
 export { clamp, randomToken, sha256Hex, timingSafeEqual };

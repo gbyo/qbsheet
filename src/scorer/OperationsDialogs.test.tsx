@@ -29,4 +29,14 @@ describe('ExportDialog', () => {
     expect(partial).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  test('puts sending to the director first, without the forms its file already holds', () => {
+    const send = vi.fn();
+    const more = { onDownloadPartialQbj: vi.fn(), onDownloadLegacyQbj: vi.fn() };
+    render(<ExportDialog onSendFile={send} onDownloadQbjBackup={vi.fn()} {...more} onClose={vi.fn()} />);
+    const names = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(names.slice(-2)).toEqual(['Send file to the director', 'Download a backup']);
+    fireEvent.click(screen.getByRole('button', { name: 'Send file to the director' }));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });

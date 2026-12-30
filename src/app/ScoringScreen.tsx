@@ -126,7 +126,12 @@ export default function ScoringScreen(props: {
   /** Said once over the scoresheet, when the game came from somewhere other than this device. */
   openingNotice?: string;
   /** Present for a game Director sent. It keeps its own copy and delivers it whenever it can. */
-  director?: { writer: GameWriter; status: string; news: IScorerAlert | null } | null;
+  director?: {
+    writer: GameWriter;
+    status: string;
+    news: IScorerAlert | null;
+    onSendFile: () => void;
+  } | null;
 }) {
   const {
     record,
@@ -667,6 +672,7 @@ export default function ScoringScreen(props: {
         onCorrectGame={correctGame}
         onLeave={() => void onLeave()}
         onDownload={write}
+        onSendFile={director?.onSendFile}
         onDownloadQbsheetBackup={writeQbsheetBackup}
         onDownloadForm={(game, form) => downloadForm(game, form)}
         onProgress={
@@ -784,7 +790,7 @@ function RepairConnectionDialog(props: {
     <ScorerDialog title={`Repair the connection for ${roomName}`} onClose={onClose}>
       <p className="scorer-dialog-note">
         Tournament control no longer recognizes this room. Ask for this room&apos;s pairing code and enter it
-        here. The game on screen is not affected, and scoring continues either way.
+        here. You can keep scoring.
       </p>
       <form className="connect-form" onSubmit={(event) => void submit(event)}>
         <label className="shell-label" htmlFor="repair-code">

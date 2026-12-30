@@ -1,7 +1,8 @@
 import { Fragment } from 'react';
 import type { RoomCard, RoomsView, ScheduleRound, SetupView } from '@qbsheet/hub-types';
+import { AfterEachGame } from '../setup/ResultsIn';
 import { Code } from '../ui/Code';
-import { longDate } from '../ui/words';
+import { joinPage, longDate } from '../ui/words';
 import { Paper } from './Paper';
 
 interface Props {
@@ -10,14 +11,15 @@ interface Props {
 }
 
 /** For the scorekeeper's desk: the code that opens the scoresheet, and this room's games. */
-export function DeskCards({ rooms, setup }: Props) {
+export function DeskCards({ view, rooms, setup }: { view: RoomsView; rooms: RoomCard[]; setup: SetupView }) {
+  const asked = Object.values(view.send).some(Boolean);
   return (
     <Paper>
-      {rooms.rooms.map((r) => (
+      {rooms.map((r) => (
         <article key={r.id} className="desk-card">
           <header>
             <h1>{r.name}</h1>
-            <p>{rooms.name}</p>
+            <p>{view.name}</p>
           </header>
           <div className="desk-code">
             <Code link={r.link} />
@@ -26,17 +28,17 @@ export function DeskCards({ rooms, setup }: Props) {
               <ol>
                 <li>Point your device’s camera at this code and open the link.</li>
                 <li>Check that it says {r.name}. When the director starts a round, press Start.</li>
-                <li>Submit the result after each game. The next one appears by itself.</li>
+                {!asked && <li>Submit the result after each game. Then the next one appears.</li>}
               </ol>
-              {rooms.address && (
+              {r.code && (
                 <p>
-                  No camera? Join the same Wi-Fi, go to <b>{rooms.address}</b> in a browser and choose{' '}
-                  {r.name}.
+                  No camera? Go to <b>{joinPage(r.link)}</b> and type <b className="typed-code">{r.code}</b>
                 </p>
               )}
-              <p>If the Wi-Fi drops, keep scoring. Your results are sent when it comes back.</p>
+              {!asked && <p>If the Wi-Fi drops, keep scoring. Your results are sent when it comes back.</p>}
             </div>
           </div>
+          {asked && <AfterEachGame send={view.send} />}
           <RoomTable room={r} schedule={setup.schedule} packets />
         </article>
       ))}

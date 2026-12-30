@@ -314,6 +314,10 @@ textarea.input {
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
 }
+.sheet.wide {
+  width: min(680px, 100vw - 32px);
+  max-width: none;
+}
 .sheet-body {
   padding: 24px;
   outline: none;
@@ -433,6 +437,6 @@ textarea.input {
     flex-wrap: wrap;
   }
   .page-head .actions > * {
-    flex: 1 1 auto;
+    flex: 1 1 40%;
   }
 }

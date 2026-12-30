@@ -13,9 +13,9 @@ const JOINED: Record<LinkStatus, Said> = {
   connecting: { text: 'Connecting to Director…' },
   connected: { text: 'Connected to Director' },
   waiting: {
-    text: 'Another device already scores this room. Ask the director to let this one in. This page changes by itself.',
+    text: 'Another device already scores this room. Ask the director to let this one in.',
   },
-  offline: { text: 'Director is out of reach. Keep scoring. Everything is saved here and sent later.' },
+  offline: { text: 'Director is out of reach. Keep scoring. Your scores will be sent when it is back.' },
   refused: { text: 'Director turned this device away. Scan the code for your room again.', action: 'scan' },
   version: {
     text: 'This page and Director are different versions. Reload the page. If that does not help, tell the director. You can keep scoring.',
@@ -25,7 +25,7 @@ const JOINED: Record<LinkStatus, Said> = {
 };
 const JOINING: Partial<Record<LinkStatus, Said>> = {
   offline: {
-    text: 'This device cannot reach Director. Check that it is on the tournament’s Wi-Fi. It keeps trying by itself.',
+    text: 'This device cannot reach Director. Check that it is on the tournament’s Wi-Fi or has internet.',
     action: 'scan',
   },
   version: {

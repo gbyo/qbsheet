@@ -119,7 +119,7 @@ try {
   await finish(two);
   await director.getByText(/that game is not on the schedule/).waitFor();
   killHub();
-  await startHub(undefined, elsewhere);
+  await startHub(undefined, [], elsewhere);
   await director.goto('about:blank');
   await director.goto(`http://127.0.0.1:${PORT}/#token=test`);
   await shot(director, 'changes-new-computer');

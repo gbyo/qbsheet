@@ -64,7 +64,7 @@ You can leave the screen in all three cases.
 
 ```
 Sending result…
-QBSheet is still trying automatically.
+Still trying to send it.
 ```
 
 QBSheet repeats the request by itself. Do not wait for it.
@@ -95,7 +95,7 @@ staff what to do.
 2. Hand the file over as your room instructs.
 3. Select **I handed off the result**.
 
-The game stays on this device. Nothing is lost.
+The game stays on this device.
 
 ### A file-only game
 

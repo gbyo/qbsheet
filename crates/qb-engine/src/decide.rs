@@ -137,6 +137,12 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             };
             record_final(t, *game, log, *teams, result, *protest)
         }
+        Command::RecordImport { game, log, points, tossups, protest, qbj, why } => {
+            let source = Source::Room { log: log.clone() };
+            let result =
+                GameResult { points: *points, outcome: Outcome::Played, source, tossups: *tossups, qbj: qbj.clone() };
+            record_import(t, *game, result, *protest, *why)
+        }
         Command::SettleHeld { game, take } => {
             let mut waiting = t.held.iter().filter(|h| h.game == *game).peekable();
             if waiting.peek().is_none() {
@@ -144,9 +150,20 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             }
             let Some(log) = take else { return ok(Event::HeldDropped { game: *game }) };
             match waiting.find(|h| h.result.source == Source::Room { log: log.clone() }) {
-                Some(h) => ok(Event::ResultSet { game: *game, result: h.result.clone() }),
+                Some(h) => Ok(vec![Event::ResultSet { game: *game, result: h.result.clone() }, Event::HeldDropped { game: *game }]),
                 None => no("That score has changed. Look again."),
             }
+        }
+        Command::RefuseHeld { game, log } => {
+            let source = Source::Room { log: log.clone() };
+            let mut waiting = t.held.iter().filter(|h| h.game == *game);
+            if !waiting.clone().any(|h| h.result.source == source) {
+                return no("That result has already been dealt with.");
+            }
+            ok(match waiting.nth(1) {
+                None => Event::HeldDropped { game: *game },
+                Some(_) => Event::HeldWithdrawn { game: *game, log: log.clone() },
+            })
         }
         Command::PlaceStray { log, game } => {
             let Some(stray) = t.strays.iter().find(|s| s.log == *log) else {
@@ -472,7 +489,7 @@ fn enter_result(t: &Tournament, game: GameId, points: [i32; 2], outcome: Outcome
     if t.sides(g).is_none() {
         return no("This game does not have its teams yet.");
     }
-    if points.iter().any(|p| !(-2000..=5000).contains(p)) {
+    if !real(points) {
         return no("Check the score. It is outside anything a real game reaches.");
     }
     let points = if outcome == Outcome::Played { points } else { [0, 0] };
@@ -487,6 +504,27 @@ fn enter_result(t: &Tournament, game: GameId, points: [i32; 2], outcome: Outcome
         }
     }
     ok(Event::ResultSet { game, result })
+}
+
+fn real(points: [i32; 2]) -> bool {
+    points.iter().all(|p| (-2000..=5000).contains(p))
+}
+
+/// A file says a game is over, but nobody vouches for it. Always ask, unless it says nothing new.
+fn record_import(t: &Tournament, game: GameId, result: GameResult, protest: bool, why: HoldReason) -> Decision {
+    let g = find(t, game)?;
+    if t.sides(g).is_none() {
+        return no("This game does not have its teams yet.");
+    }
+    if !real(result.points) {
+        return no("Its score is outside anything a real game reaches.");
+    }
+    let says_more = |r: &GameResult| !r.agrees_with(&result) || (r.qbj.is_none() && result.qbj.is_some());
+    let known = t.results.get(&game).into_iter().chain(t.held.iter().filter(|h| h.game == game).map(|h| &h.result));
+    if !known.into_iter().all(says_more) {
+        return Ok(vec![]);
+    }
+    ok(Event::ResultHeld { held: Held { game, reason: why, result, protest } })
 }
 
 /// Where a room's final belongs: its own game, or the one this scoresheet's score went to before.
@@ -527,7 +565,7 @@ fn record_final(
     };
     let game = g.id;
     let result = if flip { result.flipped() } else { result };
-    let hold = |reason| ok(Event::ResultHeld { held: Held { game, reason, result: result.clone() } });
+    let hold = |reason| ok(Event::ResultHeld { held: Held { game, reason, result: result.clone(), protest } });
     // What this scoresheet sent before, if a person still has to look at it.
     let waiting = t.held.iter().find(|h| h.game == game && h.result.source == result.source);
     let withdraw = || Ok(waiting.map(|_| Event::HeldWithdrawn { game, log: log.into() }).into_iter().collect());
@@ -549,7 +587,11 @@ fn record_final(
         }
     }
     // Another device's score is already waiting for a person, so this one waits beside it.
-    let mut rivals = t.held.iter().filter(|h| h.game == game && h.result.source != result.source).peekable();
+    let mut rivals = t
+        .held
+        .iter()
+        .filter(|h| h.game == game && h.result.source != result.source && !h.reason.is_imported())
+        .peekable();
     if rivals.peek().is_some() {
         // A second device saying the same adds nothing, unless it said something else before.
         let repeats = waiting.is_none() && rivals.any(|h| h.result.agrees_with(&result));

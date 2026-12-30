@@ -278,6 +278,19 @@ pub enum HoldReason {
     LateChange,
     /// The room sent an unresolved protest.
     Protest,
+    /// A file nobody here can vouch for: no signature, or one from a device that never joined.
+    Unknown,
+    /// A file that was changed after Scorer saved it.
+    Altered,
+    /// A file from another scoring app.
+    OtherApp,
+}
+
+impl HoldReason {
+    /// It came in a file that no device here vouches for.
+    pub fn is_imported(self) -> bool {
+        matches!(self, HoldReason::Unknown | HoldReason::Altered | HoldReason::OtherApp)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -286,6 +299,9 @@ pub struct Held {
     pub game: GameId,
     pub reason: HoldReason,
     pub result: GameResult,
+    /// The room left a protest open.
+    #[serde(default)]
+    pub protest: bool,
 }
 
 /// What a room had in front of it when it opened a game's scoresheet. Later changes do not reach that game.
@@ -447,7 +463,7 @@ impl Tournament {
         let [a, b] = stray.teams?;
         self.games
             .iter()
-            .filter(|g| !self.results.contains_key(&g.id) && !self.held.iter().any(|h| h.game == g.id))
+            .filter(|g| !self.results.contains_key(&g.id) && !self.held.iter().any(|h| h.game == g.id && !h.reason.is_imported()))
             .filter_map(|g| match self.sides(g)? {
                 s if s == [a, b] => Some((g, false)),
                 s if s == [b, a] => Some((g, true)),

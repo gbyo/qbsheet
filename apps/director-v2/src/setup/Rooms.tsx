@@ -1,17 +1,35 @@
 import { useState, type FormEvent } from 'react';
-import type { RoomCard, RoomsView, SetupView } from '@qbsheet/hub-types';
+import { Label, Radio, RadioGroup, Text } from 'react-aria-components';
+import type { RoomCard, RoomsView, SetupView, Way } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
-import { usePrint } from '../print/Paper';
+import { useImport } from '../import/Import';
+import { Paper, usePrint } from '../print/Paper';
 import { DeskCards, DoorSigns } from '../print/RoomPaper';
 import { Code } from '../ui/Code';
-import { Icon } from '../ui/Icon';
+import { NeedLettingIn } from '../run/NeedsYou';
+import { Icon, type IconName } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
+import { count, joinPage } from '../ui/words';
+import { ResultsIn } from './ResultsIn';
+import { ScoreSheets } from './ScoreSheets';
+import { BackupConnection, LivePage } from './Services';
 
-/** How a room gets its scoresheet: a big code to scan here, or a printed card for each desk. */
+const WAYS: { way: Way; name: string; icon: IconName; about: string }[] = [
+  {
+    way: 'qbsheet',
+    name: 'QBSheet',
+    icon: 'device',
+    about: 'Score on an iPad, phone or laptop. Results are sent here.',
+  },
+  { way: 'paper', name: 'Paper', icon: 'paper', about: 'Print scoresheets, then type in each final score.' },
+  { way: 'app', name: 'Another app', icon: 'app', about: 'Any app that exports QBJ.' },
+];
+
+/** How each room keeps score, and everything that room needs to do it. */
 export function Rooms({
   view,
   setup,
@@ -23,32 +41,74 @@ export function Rooms({
   first: number | null;
   onNext: () => void;
 }) {
+  const { run } = useGo();
   const [picked, setPicked] = useState(first);
   const [renaming, setRenaming] = useState(false);
-  const [paper, print] = usePrint<'desk' | 'door'>('desk');
+  const [printing, print] = usePrint<'desk' | 'door' | 'sheets'>('desk');
   const room = view.rooms.find((r) => r.id === picked) ?? view.rooms[0];
   if (!room) return <PageHead title="No rooms yet">Choose how many rooms you have under Format.</PageHead>;
+  const using = (way: Way) => view.rooms.filter((r) => r.way === way);
+  const mixed = view.rooms.some((r) => r.way !== view.way);
   return (
     <>
       <PageHead
         title="Rooms"
         actions={
           <>
-            <Button onPress={() => print('desk')}>
-              <Icon name="print" /> Print desk cards
-            </Button>
+            {using('qbsheet').length > 0 && (
+              <Button onPress={() => print('desk')}>
+                <Icon name="print" /> Desk cards
+              </Button>
+            )}
+            {using('paper').length > 0 && (
+              <Button onPress={() => print('sheets')}>
+                <Icon name="print" /> Scoresheets
+              </Button>
+            )}
             <Button onPress={() => print('door')}>
-              <Icon name="print" /> Print door signs
+              <Icon name="print" /> Door signs
             </Button>
             <Button variant="primary" onPress={onNext}>
               Next: Run the day
             </Button>
           </>
         }
+      />
+      <NeedLettingIn
+        joining={view.rooms.flatMap((r) =>
+          r.devices.filter((d) => d.waiting).map((d) => ({ ...d, device: d.id, room_name: r.name })),
+        )}
+      />
+      <RadioGroup
+        className="ways"
+        value={view.way}
+        onChange={(way) => void run(() => hub.keepScore(null, way as Way))}
       >
-        Each room needs one iPad, phone or laptop to keep score. A desk card has the room’s code and games for
-        its scorekeeper. A door sign goes outside and has only the games.
-      </PageHead>
+        <Label>How will rooms keep score?</Label>
+        <Text slot="description">
+          {mixed
+            ? 'Some rooms below are different. Choosing here changes every room.'
+            : 'This applies to every room. You can change one room below.'}
+        </Text>
+        <div>
+          {WAYS.map(({ way, name, icon, about }) => (
+            <Radio key={way} value={way} className="way">
+              <Icon name={icon} />
+              <span className="way-name">
+                {name}
+                {way === 'qbsheet' && <em>Recommended</em>}
+              </span>
+              <span className="way-about">{about}</span>
+            </Radio>
+          ))}
+        </div>
+      </RadioGroup>
+      {using('qbsheet').length > 0 && (
+        <>
+          <ResultsIn view={view} />
+          <BackupConnection view={view} />
+        </>
+      )}
       <div className="rooms">
         <ul className="rooms-list" aria-label="Rooms">
           {view.rooms.map((r) => (
@@ -64,30 +124,123 @@ export function Rooms({
             </li>
           ))}
         </ul>
-        <section className="room-code" aria-labelledby="room-title">
-          <Code link={room.link} />
-          <div>
+        <section className="room" aria-labelledby="room-title">
+          <header>
             <h2 id="room-title">{room.name}</h2>
             <button type="button" className="link" onClick={() => setRenaming(true)}>
               Rename
             </button>
-            <ol className="how">
-              <li>Open the camera on the device that will keep score.</li>
-              <li>Point it at this code and open the link.</li>
-              <li>The scoresheet for {room.name} appears. There is nothing to install.</li>
-            </ol>
-            {view.address && (
-              <p>
-                No camera? Open a browser on the same Wi-Fi, go to <b>{view.address}</b> and choose{' '}
-                {room.name}.
-              </p>
-            )}
-            <Devices room={room} />
-          </div>
+            <label>
+              Keeps score with
+              <select
+                className="input"
+                value={room.way}
+                onChange={(e) => void run(() => hub.keepScore(room.id, e.target.value as Way))}
+              >
+                {WAYS.map(({ way, name }) => (
+                  <option key={way} value={way}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </header>
+          {room.way === 'qbsheet' && <WithQbsheet view={view} room={room} />}
+          {room.way === 'paper' && <OnPaper room={room} />}
+          {room.way === 'app' && <WithAnotherApp />}
+          <Devices room={room} />
         </section>
       </div>
+      <LivePage view={view} />
       {renaming && <Rename key={room.id} room={room} onClose={() => setRenaming(false)} />}
-      {paper === 'desk' ? <DeskCards rooms={view} setup={setup} /> : <DoorSigns rooms={view} setup={setup} />}
+      {printing === 'desk' && <DeskCards view={view} rooms={using('qbsheet')} setup={setup} />}
+      {printing === 'door' && <DoorSigns rooms={view} setup={setup} />}
+      {printing === 'sheets' && (
+        <Paper>
+          <ScoreSheets rooms={using('paper')} />
+        </Paper>
+      )}
+    </>
+  );
+}
+
+function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
+  const importing = useImport();
+  return (
+    <>
+      <div className="room-code">
+        <Code link={room.link} />
+        <div>
+          <ol className="how">
+            <li>Open the camera on the device that will keep score.</li>
+            <li>Point it at this code and open the link.</li>
+            <li>The scoresheet for {room.name} appears.</li>
+          </ol>
+          {room.code && (
+            <p>
+              No camera? Go to <b>{joinPage(room.link)}</b> and type <b>{room.code}</b>
+            </p>
+          )}
+          {view.address && (
+            <p>
+              No internet? On this Wi-Fi, go to <b>{view.address}</b> and choose {room.name}.
+            </p>
+          )}
+        </div>
+      </div>
+      <details className="cannot-connect">
+        <summary>If a room can’t connect</summary>
+        <h3>During a game</h3>
+        <p>Keep scoring. The device saves every tossup and sends it all when it reconnects.</p>
+        <h3>After a game</h3>
+        <ol className="how">
+          <li>
+            In QBSheet, the scorekeeper presses <b>Send file</b> beside the game.
+          </li>
+          <li>They send it to you by email, AirDrop or any way that works.</li>
+          <li>
+            Drop the file anywhere on this window, or paste a result they copied. You can also press{' '}
+            <button type="button" className="link" onClick={importing.open}>
+              Import results
+            </button>
+            .
+          </li>
+        </ol>
+        <h3>No device at all</h3>
+        <p>Change this room to Paper above, and print its scoresheets.</p>
+      </details>
+    </>
+  );
+}
+
+function OnPaper({ room }: { room: RoomCard }) {
+  const games = room.paper?.games.filter((g) => g.state === 'later' || g.state === 'ready').length ?? 0;
+  return (
+    <ol className="how">
+      <li>
+        Press <b>Print scoresheets</b> above. {room.name} gets {count(games, 'game')} and one blank sheet.
+      </li>
+      <li>The scorekeeper writes down each tossup and bonus, then brings you the sheet.</li>
+      <li>
+        On the <b>Run</b> screen, choose {room.name}’s game and type in the final score.
+      </li>
+    </ol>
+  );
+}
+
+function WithAnotherApp() {
+  const importing = useImport();
+  return (
+    <>
+      <ol className="how">
+        <li>Set up the game in the other app with the same team names as here.</li>
+        <li>After the game, choose Export and then QBJ. The file’s name ends in .qbj.</li>
+        <li>The scorekeeper sends you that file.</li>
+        <li>Drop it anywhere on this window, then check the score and accept it.</li>
+      </ol>
+      <Button onPress={importing.open}>
+        <Icon name="import" /> Import results
+      </Button>
     </>
   );
 }
@@ -95,6 +248,7 @@ export function Rooms({
 function status(r: RoomCard): { words: string; tone?: string } {
   if (r.devices.some((d) => d.waiting)) return { words: 'Asking to join', tone: 'danger' };
   if (r.devices.some((d) => d.connected)) return { words: 'Connected', tone: 'good' };
+  if (r.way !== 'qbsheet') return { words: r.way === 'paper' ? 'Paper' : 'Another app' };
   return { words: r.devices.length ? 'Lost connection' : 'No device yet' };
 }
 
@@ -125,20 +279,21 @@ function Rename({ room, onClose }: { room: RoomCard; onClose: () => void }) {
 
 function Devices({ room }: { room: RoomCard }) {
   const { run } = useGo();
-  if (!room.devices.length) return null;
+  // Those still asking are at the top of the screen.
+  const devices = room.devices.filter((d) => !d.waiting);
+  if (!devices.length) return null;
   return (
     <>
       <h3>Devices in this room</h3>
       <ul className="devices">
-        {room.devices.map((d) => (
+        {devices.map((d) => (
           <li key={d.id}>
             <span>
               {d.name}
-              <small>{d.waiting ? 'Asking to join' : d.connected ? 'Connected' : 'Lost connection'}</small>
+              <small>{d.connected ? 'Connected' : 'Lost connection'}</small>
             </span>
-            {d.waiting && <Button onPress={() => void run(() => hub.device(d.id, true))}>Allow</Button>}
             <Button variant="quiet" onPress={() => void run(() => hub.device(d.id, false))}>
-              {d.waiting ? 'Don’t allow' : 'Remove'}
+              Remove
             </Button>
           </li>
         ))}

@@ -6,7 +6,9 @@ use std::net::Ipv4Addr;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
+/// Everything before the mailbox's own address.
+const FIXED: usize = 122;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Card {
@@ -20,6 +22,12 @@ pub struct Card {
     pub name: [u8; 16],
     pub room: u32,
     pub secret: [u8; 16],
+    /// Where to find Director over the internet. It is here even when the mailbox is off, so turning it on
+    /// in the middle of an outage needs no new cards.
+    pub mailbox: [u8; 16],
+    /// The director's own copy of the mailbox, such as `mail.example.com`, to try before the one QBSheet
+    /// hosts. Usually empty.
+    pub host: String,
     pub addresses: Vec<Ipv4Addr>,
 }
 
@@ -33,6 +41,9 @@ impl Card {
         b.extend(self.name);
         b.extend(self.room.to_be_bytes());
         b.extend(self.secret);
+        b.extend(self.mailbox);
+        b.push(self.host.len() as u8);
+        b.extend(self.host.as_bytes());
         for ip in self.addresses.iter().take(4) {
             b.extend(ip.octets());
         }
@@ -41,7 +52,11 @@ impl Card {
 
     pub fn decode(text: &str) -> Option<Card> {
         let b = URL_SAFE_NO_PAD.decode(text).ok()?;
-        if b.first() != Some(&VERSION) || b.len() < 105 || (b.len() - 105) % 4 != 0 {
+        if b.first() != Some(&VERSION) || b.len() < FIXED {
+            return None;
+        }
+        let (host, addresses) = b[FIXED..].split_at_checked(b[FIXED - 1] as usize)?;
+        if addresses.len() % 4 != 0 {
             return None;
         }
         Some(Card {
@@ -52,7 +67,9 @@ impl Card {
             name: b[69..85].try_into().ok()?,
             room: u32::from_be_bytes(b[85..89].try_into().ok()?),
             secret: b[89..105].try_into().ok()?,
-            addresses: b[105..].chunks(4).map(|c| Ipv4Addr::new(c[0], c[1], c[2], c[3])).collect(),
+            mailbox: b[105..121].try_into().ok()?,
+            host: String::from_utf8(host.to_vec()).ok()?,
+            addresses: addresses.chunks(4).map(|c| Ipv4Addr::new(c[0], c[1], c[2], c[3])).collect(),
         })
     }
 }
@@ -73,7 +90,7 @@ mod tests {
 
     #[test]
     fn a_card_reads_back_and_fits_a_small_code() {
-        let card = Card {
+        let mut card = Card {
             identity: [7; 32],
             certificate: [9; 32],
             rtc_port: 4781,
@@ -81,11 +98,15 @@ mod tests {
             name: [3; 16],
             room: 12,
             secret: [5; 16],
+            mailbox: [6; 16],
+            host: String::new(),
             addresses: vec![Ipv4Addr::new(192, 168, 7, 137), Ipv4Addr::new(10, 0, 0, 4)],
         };
         let text = card.encode();
-        assert!(text.len() < 170, "{}", text.len());
-        assert_eq!(Card::decode(&text), Some(card));
+        assert!(text.len() < 175, "{}", text.len());
+        assert_eq!(Card::decode(&text), Some(card.clone()));
+        card.host = "qbsheet-mailbox.greenwood.workers.dev".into();
+        assert_eq!(Card::decode(&card.encode()), Some(card));
         assert_eq!(Card::decode("nonsense"), None);
     }
 }

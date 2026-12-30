@@ -1,0 +1,25 @@
+{
+  // The copy at mailbox.qbsheet.com, which every Director uses unless it is told otherwise.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "qbsheet-mailbox-hosted",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "observability": { "enabled": false },
+  "workers_dev": false,
+  "routes": [{ "pattern": "mailbox.qbsheet.com", "custom_domain": true }],
+  // Open to any Director, so it has no setup secret.
+  "vars": { "HOSTED": "yes" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "MAILBOX", "class_name": "Mailbox" },
+      { "name": "CODES", "class_name": "Code" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mailbox", "Code"] }],
+  // For each network address. Only Director's connections make a mailbox, and only a typed code can be
+  // guessed at. A whole tournament's rooms can share one address, so scanned cards are not limited.
+  "ratelimits": [
+    { "name": "DIRECTORS", "namespace_id": "4780", "simple": { "limit": 60, "period": 60 } },
+    { "name": "JOINS", "namespace_id": "4781", "simple": { "limit": 60, "period": 60 } },
+  ],
+}

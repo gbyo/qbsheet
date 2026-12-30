@@ -306,14 +306,22 @@ export function FlagDialog(props: {
  * always present because it is the local recovery escape hatch.
  */
 export function ExportDialog(props: {
+  /** For a game Director sent: hand it back with its whole log. */
+  onSendFile?: () => void;
   onDownloadQbjBackup: () => void;
   onDownloadQbsheetBackup?: () => void;
   onDownloadPartialQbj?: () => void;
   onDownloadLegacyQbj?: () => void;
   onClose: () => void;
 }) {
-  const { onDownloadQbjBackup, onDownloadQbsheetBackup, onDownloadPartialQbj, onDownloadLegacyQbj, onClose } =
-    props;
+  const {
+    onSendFile,
+    onDownloadQbjBackup,
+    onDownloadQbsheetBackup,
+    onDownloadPartialQbj,
+    onDownloadLegacyQbj,
+    onClose,
+  } = props;
   const choose = (action: () => void) => {
     action();
     onClose();
@@ -325,6 +333,11 @@ export function ExportDialog(props: {
         Save a portable copy of this game. Keep the QBJ backup until the result has been received and checked.
       </p>
       <div className="scorer-export-options">
+        {onSendFile && (
+          <button type="button" className="shell-button is-primary" onClick={() => choose(onSendFile)}>
+            Send file to the director
+          </button>
+        )}
         {onDownloadQbsheetBackup && (
           <button type="button" className="scorer-choice" onClick={() => choose(onDownloadQbsheetBackup)}>
             Download QBSheet backup
@@ -333,12 +346,13 @@ export function ExportDialog(props: {
         <button type="button" className="scorer-choice" onClick={() => choose(onDownloadQbjBackup)}>
           Download a backup
         </button>
-        {onDownloadPartialQbj && (
+        {/* The director's file already holds both of these. */}
+        {onDownloadPartialQbj && !onSendFile && (
           <button type="button" className="scorer-choice" onClick={() => choose(onDownloadPartialQbj)}>
             Download current QBJ
           </button>
         )}
-        {onDownloadLegacyQbj && (
+        {onDownloadLegacyQbj && !onSendFile && (
           <button type="button" className="scorer-choice" onClick={() => choose(onDownloadLegacyQbj)}>
             Download legacy match-only QBJ
           </button>

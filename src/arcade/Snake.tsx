@@ -540,9 +540,7 @@ export default function Snake() {
         board has focus, by swiping on a touchscreen, or with the pad above. Each tossup card is one point.
         Walls and your own tail end the run.
       </p>
-      {!bestSaved && (
-        <p className="arcade-note">This device is not saving a best score. The game still works.</p>
-      )}
+      {!bestSaved && <p className="arcade-note">This device is not saving a best score.</p>}
     </div>
   );
 }

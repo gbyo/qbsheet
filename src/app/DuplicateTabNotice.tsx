@@ -31,10 +31,7 @@ export default function DuplicateTabNotice(props: {
       <p className="shell-hint">
         {gamePackageLabel(record.package)} · {gamePackageMatchup(record.package)}
       </p>
-      <p>
-        Score it in that tab. If you cannot find that tab, score here instead. Nothing is lost, and the other
-        tab stops.
-      </p>
+      <p>Score it in that tab. If you cannot find that tab, score here instead. The other tab stops.</p>
 
       <div className="shell-actions">
         <button type="button" className="shell-button is-primary" onClick={() => void onTakeOver()}>

@@ -36,7 +36,7 @@ describe('the privacy page', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Privacy' })).toBeInTheDocument();
     const hero = words(container.querySelector('.about-hero'));
-    expect(hero).toContain('no user accounts, no analytics, and no application server');
+    expect(hero).toContain('no user accounts and no analytics, and this project cannot read anyone’s games');
     expect(hero).toContain('what the software stores on a device and what a connected room transmits');
   });
 
@@ -44,7 +44,7 @@ describe('the privacy page', () => {
     const { container } = render(<Privacy />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Data not collected' })).toBeInTheDocument();
-    for (const title of ['No accounts', 'No analytics', 'No application server', 'No cookies']) {
+    for (const title of ['No accounts', 'No analytics', 'No readable game data', 'No cookies']) {
       expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
     }
 
@@ -91,6 +91,10 @@ describe('the privacy page', () => {
     expect(connected).toContain('an opaque per-device identifier');
     // The recipient, which is the reader's own server.
     expect(connected).toContain('That server is not run by this project');
+    // The mailbox, which this project does run: what it holds, what it can see, and when it is erased.
+    expect(connected).toContain('This project runs that mailbox');
+    expect(connected).toContain('The mailbox does see network addresses');
+    expect(connected).toContain('30 days after Director last used it');
     expect(connected).toContain('A room that is not connected transmits none of this');
     // The rule that makes an exported scoresheet safe to send on.
     expect(connected).toContain('are not written into QBJ documents, log lines, or error messages');
@@ -112,7 +116,7 @@ describe('the privacy page', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Verifying this page' })).toBeInTheDocument();
     const verify = words(container.querySelector('.about-verify'));
-    expect(verify).toContain('the single module that makes network requests at all');
+    expect(verify).toContain('the few modules that make network requests at all');
     expect(verify).toContain('Report anything on this page that the code does not support');
     expect(screen.getByRole('link', { name: 'Read the source' })).toHaveAttribute(
       'href',

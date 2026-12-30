@@ -132,11 +132,7 @@ export default function KeyboardDrill(props: { onBack: () => void; onHome: () =>
       <main className="shell practice-drill practice-complete">
         <p className="practice-label">Keyboard drill</p>
         <h1 className="shell-title">You have pressed every key the layout has.</h1>
-        <p>
-          The seats, the four rulings, no buzz, a bonus total, undo and redo. Nothing else is bound — which is
-          the other half of knowing the layout, because a key you are sure does nothing is a key you will not
-          hunt for during a round.
-        </p>
+        <p>The seats, the four rulings, no buzz, a bonus total, undo and redo.</p>
 
         <section className="shell-section">
           <h2 className="shell-heading">The map, as the scoresheet shows it</h2>

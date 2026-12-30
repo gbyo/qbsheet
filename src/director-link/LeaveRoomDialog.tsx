@@ -16,7 +16,7 @@ export default function LeaveRoomDialog(props: {
       {unsent && (
         <p className="shell-warning">
           Director does not have everything scored here yet. If you leave now, it will not be sent. Wait until
-          Director is in reach, or save a copy of each game and give it to the director.
+          Director is in reach, or press Send file beside each game first.
         </p>
       )}
       {unfinished > 0 && (

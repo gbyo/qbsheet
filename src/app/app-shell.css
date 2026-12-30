@@ -539,6 +539,16 @@ body:has(.welcome-shell .update-notice-hero) {
   grid-column: 1 / -1;
 }
 
+.welcome-type {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--room-accent);
+  font: inherit;
+  cursor: pointer;
+}
 .welcome-address > summary {
   width: max-content;
   padding: 4px 0;

@@ -1,25 +1,30 @@
 //! The one thread that owns a tournament.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use qb_engine::history::{Actor, Recorded};
 use qb_engine::view::{self, Live, LiveDevice, LiveGame};
 use qb_engine::{Command, History, Refusal, RoomId, Rules};
 use qb_link::join::Card;
-use qb_link::proto::{FromDirector, FromScorer, Head, Op, Refused, RoomRules, VERSION};
+use qb_link::proto::{FromDirector, FromScorer, Head, Left, Op, Refused, RoomRules, RoomState, SendTo, WireEntry, VERSION};
+use qb_link::routes::mailbox::{MailboxStatus, Place, Slot, Slots};
 use qb_link::routes::{Conn, Incoming};
+use qb_link::seal::Seal;
 use qb_link::sync::{judge, Verdict};
 use qb_store::{Device, Entry, Log, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
-use crate::rooms::{self, RoomCard, RoomDevice, RoomsView};
+use crate::asks::{Asks, Codes, LetIn};
+use crate::import::{ImportFile, Imported};
+use crate::live::{self, Feed, LiveStatus, LiveView};
+use crate::rooms::{self, OwnMailbox, RoomCard, RoomDevice, RoomsView, Way, Ways};
+use crate::web::host;
 use crate::{now, random};
 
-/// A device says something at least every five seconds.
-const QUIET_MS: i64 = 12_000;
 /// While anything is changing, the latest copy is never older than this.
 const BACK_UP_MS: i64 = 60_000;
 
@@ -55,6 +60,21 @@ pub enum Msg {
     Unwatch { watcher: u64 },
     /// The link a typed address leads to, by room. These always ask the director first.
     TypedRooms { reply: oneshot::Sender<Vec<(String, String)>> },
+    /// Turn the internet mailbox on or off for this tournament.
+    UseMailbox { on: bool, reply: oneshot::Sender<Answer> },
+    /// How a copy of the mailbox is doing: the director's own, or the one QBSheet hosts.
+    Mailbox { own: bool, status: MailboxStatus },
+    /// Also use a copy of the mailbox that the director deployed, or stop using it.
+    OwnMailbox { own: Option<Own>, reply: oneshot::Sender<Answer> },
+    UseLive { saved: live::Saved, reply: oneshot::Sender<Answer> },
+    ShowLive { on: bool, reply: oneshot::Sender<Answer> },
+    Live(LiveStatus),
+    /// How one room keeps score, or every room.
+    KeepScore { room: Option<RoomId>, way: Way, reply: oneshot::Sender<Answer> },
+    /// Read one file of results. The answer says what became of each game in it.
+    Import { file: ImportFile, reply: oneshot::Sender<Vec<Imported>> },
+    /// Where rooms should send files when they cannot connect.
+    SendTo { to: SendTo, reply: oneshot::Sender<Answer> },
     /// The whole tournament as one file, to keep somewhere else.
     Copy { reply: oneshot::Sender<Result<Vec<u8>, String>> },
     /// This tournament was just opened from such a file.
@@ -75,7 +95,7 @@ struct Talking {
     device: Option<String>,
     allowed: bool,
     heard: i64,
-    told: Option<FromDirector>,
+    told: Option<(RoomState, Option<String>)>,
 }
 
 struct Watching {
@@ -84,10 +104,61 @@ struct Watching {
     last: String,
 }
 
+/// As many as the mailbox keeps for one tournament.
+const MAX_CODES: usize = 200;
+
+fn slots_place(s: &watch::Sender<Slots>) -> Place {
+    s.borrow().place.clone()
+}
+
+/// The director's own copy of the mailbox.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Own {
+    pub origin: String,
+    pub secret: String,
+}
+impl Own {
+    fn place(&self) -> Place {
+        Place { url: self.origin.replacen("http", "ws", 1), secret: Some(self.secret.clone()) }
+    }
+}
+
+/// The internet mailbox, as the tournament sees it. Both copies hold the same things, so either is enough.
+/// That is what makes it safe to put one in the same Cloudflare account as QBSheet Live, whose visitors can
+/// use up that account's allowance for the day.
+struct Post {
+    /// The one QBSheet hosts, then the director's own.
+    slots: [watch::Sender<Slots>; 2],
+    own: Option<Own>,
+    on: bool,
+    turn: u32,
+    /// See [`Slots::decided`].
+    decided: u32,
+    status: [MailboxStatus; 2],
+    /// What was last left for each room.
+    left: BTreeMap<RoomId, (RoomState, [Slot; 2])>,
+}
+
+/// QBSheet Live, as the tournament sees it. See [`live`] for why it is only a slot.
+struct Page {
+    feed: watch::Sender<Feed>,
+    saved: Option<live::Saved>,
+    status: LiveStatus,
+}
+
+/// What became of entries a device offered.
+pub(crate) enum Taken {
+    /// Everything up to here is on the disk.
+    Upto { seq: u64, hash: String },
+    Fork(u64),
+    Broken,
+    NotSaved(String),
+}
+
 pub struct Core {
-    store: Store,
-    history: History,
-    devices: Vec<Device>,
+    pub(crate) store: Store,
+    pub(crate) history: History,
+    pub(crate) devices: Vec<Device>,
     heard: HashMap<String, i64>,
     games: BTreeMap<u32, LiveGame>,
     /// For each game, when its latest attempt began and that attempt's log. Its score is on screen, and
@@ -96,16 +167,24 @@ pub struct Core {
     notices: Vec<String>,
     talking: HashMap<u64, Talking>,
     watching: HashMap<u64, Watching>,
-    reach: Reach,
+    pub(crate) reach: Reach,
     secret: Vec<u8>,
     backups: Option<PathBuf>,
     /// Rounds that have a copy of their own.
     backed_up: BTreeSet<u32>,
-    changed: bool,
+    pub(crate) changed: bool,
     tried_at: i64,
     /// When the latest copy was made, as the Run screen shows it.
     copied_at: i64,
     ticks: u64,
+    post: Option<Post>,
+    page: Option<Page>,
+    ways: Ways,
+    send: SendTo,
+    codes: Codes,
+    asks: Asks,
+    /// Devices waiting to be let in that left scores in the mailbox. They may be switched off.
+    left_behind: HashSet<String>,
 }
 
 impl Core {
@@ -122,7 +201,7 @@ impl Core {
         let mut games = BTreeMap::new();
         let mut scoring = HashMap::new();
         // Logs come in the order they first arrived, which settles attempts that began at the same time.
-        for log in store.logs()? {
+        for log in store.logs()?.into_iter().filter(|l| !l.device.is_empty()) {
             let began = store.entries(&log.id)?.iter().flat_map(|e| ops(&e.body)).find_map(begin).map_or(0, |b| b.2);
             if scoring.get(&log.game).is_none_or(|(at, _)| began >= *at) {
                 scoring.insert(log.game, (began, log.id));
@@ -137,6 +216,9 @@ impl Core {
             }
         }
         let backed_up = finished_rounds(&history);
+        let ways = store.fact("ways")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let send = store.fact("send-to")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let codes = store.fact("codes")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let devices = store.devices()?;
         Ok(Core {
             store,
@@ -156,7 +238,32 @@ impl Core {
             tried_at: 0,
             copied_at: 0,
             ticks: 0,
+            post: None,
+            page: None,
+            ways,
+            send,
+            codes,
+            asks: Asks::default(),
+            left_behind: HashSet::new(),
         })
+    }
+
+    /// Keep each room's state in the internet mailbox. On unless the director turned it off. `slots` are
+    /// for the copy QBSheet hosts, then for the director's own.
+    pub fn with_mailbox(mut self, slots: [watch::Sender<Slots>; 2]) -> Result<Core, StoreError> {
+        let on = self.store.fact("mailbox")?.as_deref() != Some(b"off");
+        let own = self.store.fact("mailbox-own")?.and_then(|b| serde_json::from_slice(&b).ok());
+        self.post = Some(Post { slots, own, on, turn: 0, decided: 0, status: [MailboxStatus::Off; 2], left: BTreeMap::new() });
+        self.leave_state();
+        Ok(self)
+    }
+
+    /// Give QBSheet Live the public facts, if the director set it up.
+    pub fn with_live(mut self, feed: watch::Sender<Feed>) -> Result<Core, StoreError> {
+        let saved = self.store.fact("live")?.and_then(|b| serde_json::from_slice(&b).ok());
+        self.page = Some(Page { feed, saved, status: LiveStatus::Off });
+        self.feed_live();
+        Ok(self)
     }
 
     pub fn run(mut self, mut inbox: UnboundedReceiver<Msg>) {
@@ -174,6 +281,8 @@ impl Core {
                 next = if handled < 200 { inbox.try_recv().ok() } else { None };
             }
             self.tell_rooms();
+            self.leave_state();
+            self.feed_live();
             self.tell_watchers();
             self.back_up();
         }
@@ -184,10 +293,25 @@ impl Core {
             Msg::Link(Incoming::Open(conn)) => {
                 self.talking.insert(conn.id, Talking { conn, device: None, allowed: false, heard: now(), told: None });
             }
+            Msg::Link(Incoming::Asked(conn, code)) => {
+                let on = self.post.as_ref().is_some_and(|p| p.on);
+                let room = self.codes.room(&code).filter(|r| on && self.history.state().room(*r).is_some());
+                self.asks.open(conn, code, room, now());
+            }
+            Msg::Link(Incoming::Codes { codes, taken }) => self.settle_codes(&codes, &taken),
             Msg::Link(Incoming::Closed(id)) => {
                 self.talking.remove(&id);
+                self.asks.close(id);
             }
-            Msg::Link(Incoming::Text(id, text)) => self.hear(id, &text),
+            Msg::Link(Incoming::Text(id, text)) => match self.asks.hear(id, &text, now()) {
+                None => self.hear(id, &text),
+                Some(Some(new)) => {
+                    // If it could not be saved, the device asks again the way a scanned one does.
+                    let _ = self.let_in(new);
+                    self.asks.done(id);
+                }
+                Some(None) => {}
+            },
             Msg::Do { id, command, reply } => {
                 let _ = reply.send(self.act(&id, &command));
             }
@@ -211,6 +335,53 @@ impl Core {
                 let rooms = &self.history.state().rooms;
                 let _ = reply.send(rooms.iter().map(|r| (r.name.clone(), self.card(r.id, "typed").encode())).collect());
             }
+            Msg::UseMailbox { on, reply } => {
+                let _ = reply.send(self.use_mailbox(on));
+            }
+            Msg::Mailbox { own, status } => {
+                if let Some(p) = &mut self.post {
+                    p.status[usize::from(own)] = status;
+                }
+            }
+            Msg::OwnMailbox { own, reply } => {
+                let _ = reply.send(self.own_mailbox(own));
+            }
+            Msg::UseLive { saved, reply } => {
+                let _ = reply.send(self.save_live(saved));
+            }
+            Msg::ShowLive { on, reply } => {
+                let saved = self.page.as_ref().and_then(|p| p.saved.clone());
+                let _ = reply.send(match saved {
+                    Some(s) => self.save_live(live::Saved { on, ..s }),
+                    None => Err(Refusal::new("Set up QBSheet Live first.")),
+                });
+            }
+            Msg::KeepScore { room, way, reply } => {
+                let mut ways = self.ways.clone();
+                ways.set(room, way);
+                let saved = self.store.set_fact("ways", &serde_json::to_vec(&ways).unwrap_or_default());
+                if saved.is_ok() {
+                    self.ways = ways;
+                    self.changed = true;
+                }
+                let _ = reply.send(saved.map_err(broken));
+            }
+            Msg::Import { file, reply } => {
+                let _ = reply.send(self.import(file));
+            }
+            Msg::SendTo { to, reply } => {
+                let saved = self.store.set_fact("send-to", &serde_json::to_vec(&to).unwrap_or_default());
+                if saved.is_ok() {
+                    self.send = to;
+                    self.changed = true;
+                }
+                let _ = reply.send(saved.map_err(broken));
+            }
+            Msg::Live(status) => {
+                if let Some(p) = &mut self.page {
+                    p.status = status;
+                }
+            }
             Msg::Copy { reply } => {
                 let _ = reply.send(self.copy());
             }
@@ -224,12 +395,13 @@ impl Core {
             }
             Msg::Tick => {
                 let late: Vec<u64> =
-                    self.talking.iter().filter(|(_, t)| now() - t.heard > QUIET_MS).map(|(id, _)| *id).collect();
+                    self.talking.iter().filter(|(_, t)| now() - t.heard > t.conn.quiet).map(|(id, _)| *id).collect();
                 for id in late {
                     if let Some(t) = self.talking.remove(&id) {
                         t.conn.close();
                     }
                 }
+                self.asks.tick(now());
                 self.ticks += 1;
                 if self.ticks.is_multiple_of(5) {
                     self.reach.card.addresses = qb_link::address::local();
@@ -259,6 +431,12 @@ impl Core {
     }
 
     fn decide_device(&mut self, id: &str, allow: bool) -> Answer {
+        let mut asks = std::mem::take(&mut self.asks);
+        let decided = asks.decide(id, allow, |room| self.card(room, "card"), now());
+        self.asks = asks;
+        if let Some(there) = decided {
+            return if there { Ok(()) } else { Err(Refusal::new("That device stopped asking.")) };
+        }
         let Some(at) = self.devices.iter().position(|d| d.id == id) else {
             return Err(Refusal::new("That device is gone."));
         };
@@ -270,6 +448,10 @@ impl Core {
             self.devices.remove(at);
         }
         self.changed = true;
+        self.left_behind.remove(id);
+        if let Some(post) = &mut self.post {
+            post.decided += 1;
+        }
         let conns: Vec<u64> = self.talking.iter().filter(|(_, t)| t.device.as_deref() == Some(id)).map(|(c, _)| *c).collect();
         for c in conns {
             if allow {
@@ -279,6 +461,70 @@ impl Core {
                 say(&t.conn, &FromDirector::No { why: Refused::NotAllowed });
             }
         }
+        Ok(())
+    }
+
+    /// A device that typed a code. The director compared the numbers, so this is really from it.
+    fn let_in(&mut self, LetIn { room, name, me }: LetIn) -> Answer {
+        let known = self.devices.iter().position(|d| d.id == me.device);
+        let device = match known {
+            Some(at) if me.key.as_deref() == Some(&self.devices[at].key) => Device { room, allowed: true, ..self.devices[at].clone() },
+            // It only says that it is a device we know.
+            Some(_) => return Ok(()),
+            None if !(8..=64).contains(&me.device.len()) => return Ok(()),
+            // It gets its key when it says hello.
+            None => Device { id: clip(&me.device, 64), name, room, key: qb_link::join::hex(&random::<16>()), allowed: true },
+        };
+        self.store.save_device(&device).map_err(broken)?;
+        self.changed = true;
+        self.devices.retain(|d| d.id != device.id);
+        self.devices.push(device);
+        Ok(())
+    }
+
+    fn settle_codes(&mut self, codes: &[String], taken: &[String]) {
+        let (changed, wrong) = self.codes.settle(codes, taken);
+        if changed {
+            let _ = self.store.set_fact("codes", &serde_json::to_vec(&self.codes).unwrap_or_default());
+        }
+        for room in wrong {
+            let name = self.history.state().room(room).map_or(String::new(), |r| r.name.clone());
+            self.note(format!("{name} has a new code to type at qbsheet.com/join. Print its desk card again."));
+        }
+    }
+
+    fn use_mailbox(&mut self, on: bool) -> Answer {
+        let Some(post) = &mut self.post else {
+            return Err(Refusal::new("This Director was started without internet connections."));
+        };
+        self.store.set_fact("mailbox", if on { b"on" } else { b"off" }).map_err(broken)?;
+        post.on = on;
+        post.turn += 1;
+        self.changed = true;
+        if !on {
+            self.asks.end_all();
+        }
+        Ok(())
+    }
+
+    fn own_mailbox(&mut self, own: Option<Own>) -> Answer {
+        let Some(post) = &mut self.post else {
+            return Err(Refusal::new("This Director was started without internet connections."));
+        };
+        let text = serde_json::to_vec(&own).unwrap_or_default();
+        self.store.set_fact("mailbox-own", &text).map_err(broken)?;
+        post.own = own;
+        self.use_mailbox(true)
+    }
+
+    fn save_live(&mut self, mut saved: live::Saved) -> Answer {
+        let Some(page) = &mut self.page else { return Err(Refusal::new("QBSheet Live is not available here.")) };
+        if let Some(old) = page.saved.clone() {
+            saved = saved.after(old);
+        }
+        self.store.set_fact("live", &serde_json::to_vec(&saved).unwrap_or_default()).map_err(broken)?;
+        page.saved = Some(saved);
+        self.changed = true;
         Ok(())
     }
 
@@ -299,7 +545,11 @@ impl Core {
                 self.hello(id, device, name, room, secret, key, logs);
             }
             Ok(FromScorer::Push { log, game, entries }) => {
-                let Some(device) = t.device.clone().filter(|_| t.allowed) else { return };
+                let Some(device) = t.device.clone().filter(|_| t.allowed) else {
+                    // Only a parcel from the mailbox sends scores without being let in. Show the director who.
+                    self.left_behind.extend(t.device.clone());
+                    return;
+                };
                 let conn = t.conn.clone();
                 if let Some(answer) = self.push(&device, log, game, entries) {
                     say(&conn, &answer);
@@ -329,20 +579,20 @@ impl Core {
         let real_room = self.history.state().room(room).is_some();
         let taken = self.devices.iter().any(|d| d.room == room && d.allowed && d.id != device);
         let let_in = self.devices.iter().any(|d| d.id == device && d.room == room && d.allowed);
-        let clip = |s: String, n: usize| s.chars().filter(|c| !c.is_control()).take(n).collect::<String>();
+        let name = clip(&name, 40);
 
         let entry = match known {
             // Back again, in the same room.
             Some(at) if self.devices[at].room == room || !(scanned || typed) => {
                 // It was waiting for the device before it, which has gone since.
                 let allowed = self.devices[at].allowed || (self.devices[at].room == room && scanned && !taken);
-                Some(Device { name: clip(name, 40), allowed, ..self.devices[at].clone() })
+                Some(Device { name, allowed, ..self.devices[at].clone() })
             }
             // A device that is already in moves to another room.
-            Some(at) if real_room => Some(Device { room, allowed: scanned && !taken, name: clip(name, 40), ..self.devices[at].clone() }),
+            Some(at) if real_room => Some(Device { room, allowed: scanned && !taken, name, ..self.devices[at].clone() }),
             None if real_room && (scanned || typed) && (8..=64).contains(&device.len()) => Some(Device {
-                id: clip(device, 64),
-                name: clip(name, 40),
+                id: clip(&device, 64),
+                name,
                 room,
                 key: qb_link::join::hex(&random::<16>()),
                 // It may have been let in while it was away, before it could be given its key.
@@ -382,7 +632,7 @@ impl Core {
         else {
             return;
         };
-        let room = rooms::state(self.history.state(), &self.live(), device.room);
+        let room = rooms::state(self.history.state(), &self.live(), &self.send, device.room);
         let heads = asked
             .into_iter()
             .map(|h| match self.store.head(&h.log) {
@@ -396,16 +646,19 @@ impl Core {
             addresses: self.reach.card.addresses.iter().map(|a| a.to_string()).collect(),
             certificate: qb_link::join::hex(&self.reach.card.certificate),
             room: room.clone(),
+            at: now(),
+            host: self.own_host(),
         };
+        let own = self.own_host();
         if let Some(t) = self.talking.get_mut(&id) {
             t.allowed = true;
-            t.told = Some(FromDirector::Room { room });
+            t.told = Some((room, own));
             say(&t.conn, &hello);
         }
     }
 
     /// Store what is new, count a final if there is one, and only then acknowledge.
-    fn push(&mut self, device: &str, id: String, game: u32, offered: Vec<qb_link::proto::WireEntry>) -> Option<FromDirector> {
+    fn push(&mut self, device: &str, id: String, game: u32, offered: Vec<WireEntry>) -> Option<FromDirector> {
         if !(8..=64).contains(&id.len()) {
             return None;
         }
@@ -413,24 +666,44 @@ impl Core {
         if log.device != device {
             return Some(FromDirector::Fork { log: id, seq: 1 });
         }
-        let head = self.store.head(&id).ok()?;
-        let new = match judge(&id, head.clone(), |seq| self.store.hash_at(&id, seq).ok().flatten(), &offered) {
+        match self.take(&log, &offered) {
+            Taken::Upto { seq, hash } => Some(FromDirector::Ack { log: id, seq, hash }),
+            Taken::Fork(seq) => Some(FromDirector::Fork { log: id, seq }),
+            Taken::Broken => None,
+            // Not saved, so not acknowledged. The room keeps it and tries again.
+            Taken::NotSaved(why) => {
+                self.note(why);
+                None
+            }
+        }
+    }
+
+    /// Store what a device's log adds and do what it says, however it got here.
+    pub(crate) fn take(&mut self, log: &Log, offered: &[WireEntry]) -> Taken {
+        let head = match self.store.head(&log.id) {
+            Ok(head) => head,
+            Err(e) => return Taken::NotSaved(e.to_string()),
+        };
+        let new = match judge(&log.id, head.clone(), |seq| self.store.hash_at(&log.id, seq).ok().flatten(), offered) {
             Verdict::Take(new) => new,
-            Verdict::Fork(seq) => return Some(FromDirector::Fork { log: id, seq }),
-            Verdict::Broken => return None,
+            Verdict::Fork(seq) => return Taken::Fork(seq),
+            Verdict::Broken => return Taken::Broken,
         };
         let entries: Vec<Entry> = new.into_iter().map(|e| Entry { seq: e.seq, hash: e.hash, body: e.body }).collect();
         if !entries.is_empty() {
             // Work on a copy, so that nothing is counted unless it is also saved.
             let mut after: Option<History> = None;
             let mut changes: Vec<Recorded> = vec![];
-            let played = self.store.entries(&id).ok()?;
+            let played = match self.store.entries(&log.id) {
+                Ok(played) => played,
+                Err(e) => return Taken::NotSaved(e.to_string()),
+            };
             let began = played.iter().chain(&entries).flat_map(|e| ops(&e.body)).find_map(begin);
             let teams = began.as_ref().map(|b| b.0);
             let at = began.map_or(0, |b| b.2);
             // Resending an abandoned attempt must not make it the game again.
             let chosen = match self.scoring.get(&log.game) {
-                Some((best, current)) => *current == id || at > *best || (head.is_none() && at == *best),
+                Some((best, current)) => *current == log.id || at > *best || (head.is_none() && at == *best),
                 None => true,
             };
             for op in entries.iter().flat_map(|e| ops(&e.body)) {
@@ -446,7 +719,7 @@ impl Core {
                     }
                     Op::Roster { team, players } => Command::RecordPlayers { team, players },
                     Op::Final { points, tossups, protest, qbj } => {
-                        Command::RecordFinal { game: log.game, log: id.clone(), teams, points, tossups, protest, qbj: Some(qbj) }
+                        Command::RecordFinal { game: log.game, log: log.id.clone(), teams, points, tossups, protest, qbj: Some(qbj) }
                     }
                     _ => continue,
                 };
@@ -457,21 +730,19 @@ impl Core {
                     changes.push(record);
                 }
             }
-            if let Err(e) = self.store.add_entries(&log, &entries, &changes) {
-                // Not saved, so not acknowledged. The room keeps it and tries again.
-                self.note(e.to_string());
-                return None;
+            if let Err(e) = self.store.add_entries(log, &entries, &changes) {
+                return Taken::NotSaved(e.to_string());
             }
             if let Some(after) = after {
                 self.history = after;
             }
             if chosen {
-                self.scoring.insert(log.game, (at, id.clone()));
+                self.scoring.insert(log.game, (at, log.id.clone()));
             }
             self.changed = true;
         }
         let (seq, hash) = entries.last().map(|e| (e.seq, e.hash.clone())).or(head).unwrap_or_default();
-        Some(FromDirector::Ack { log: id, seq, hash })
+        Taken::Upto { seq, hash }
     }
 
     fn note(&mut self, text: String) {
@@ -489,7 +760,7 @@ impl Core {
             devices: self
                 .devices
                 .iter()
-                .filter(|d| d.allowed || online(&d.id))
+                .filter(|d| d.allowed || online(&d.id) || self.left_behind.contains(&d.id))
                 .map(|d| LiveDevice {
                     id: d.id.clone(),
                     name: d.name.clone(),
@@ -497,7 +768,9 @@ impl Core {
                     connected: online(&d.id),
                     last_heard: self.heard.get(&d.id).copied(),
                     waiting: !d.allowed,
+                    number: None,
                 })
+                .chain(self.asks.devices())
                 .collect(),
             notices: self.notices.clone(),
         }
@@ -505,13 +778,96 @@ impl Core {
 
     fn tell_rooms(&mut self) {
         let live = self.live();
+        let own = self.own_host();
         for t in self.talking.values_mut().filter(|t| t.allowed) {
             let Some(d) = self.devices.iter().find(|d| Some(&d.id) == t.device.as_ref()) else { continue };
-            let news = FromDirector::Room { room: rooms::state(self.history.state(), &live, d.room) };
+            let news = (rooms::state(self.history.state(), &live, &self.send, d.room), own.clone());
             if t.told.as_ref() != Some(&news) {
-                say(&t.conn, &news);
+                say(&t.conn, &FromDirector::Room { room: news.0.clone(), at: now(), host: own.clone() });
                 t.told = Some(news);
             }
+        }
+    }
+
+    /// Leave each room's state in the mailbox, for a device that connects while Director is away.
+    fn leave_state(&mut self) {
+        let Some(mut post) = self.post.take() else { return };
+        let ids = || self.history.state().rooms.iter().map(|r| r.id);
+        if post.on && self.codes.cover(ids()) {
+            let _ = self.store.set_fact("codes", &serde_json::to_vec(&self.codes).unwrap_or_default());
+        }
+        let codes = self.codes.list(ids().take(MAX_CODES));
+        if post.on {
+            let (t, live) = (self.history.state(), self.live());
+            let before = std::mem::take(&mut post.left);
+            for room in t.rooms.iter().map(|r| r.id) {
+                let state = rooms::state(t, &live, &self.send, room);
+                let kept = before.get(&room).filter(|(s, _)| *s == state).cloned();
+                let left = kept.unwrap_or_else(|| {
+                    let text = serde_json::to_string(&Left { at: now(), room: state.clone() }).unwrap_or_default();
+                    let slot = |kind, state| Slot { seal: Seal::new(&self.room_secret(room, kind)), state };
+                    // A typed address hands out its card before the director has let the device in.
+                    (state, [slot("card", Some(Arc::from(text))), slot("typed", None)])
+                });
+                post.left.insert(room, left);
+            }
+        } else {
+            post.left.clear();
+        }
+        let same = |a: &Slot, b: &Slot| a.seal.slot == b.seal.slot && a.state == b.state;
+        let now: Vec<Slot> = post.left.values().flat_map(|(_, s)| s.clone()).collect();
+        let own = post.own.as_ref().map(Own::place);
+        for (slots, place) in post.slots.iter().zip([Some(slots_place(&post.slots[0])), own]) {
+            let rooms = place.as_ref().filter(|_| post.on).map(|_| now.clone());
+            // Nobody types a code at the director's own copy.
+            let hosted = place.as_ref().is_some_and(|p| p.secret.is_none());
+            let codes = if post.on && hosted { codes.clone() } else { vec![] };
+            slots.send_if_modified(|was| {
+                let unchanged = match (&was.rooms, &rooms) {
+                    (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
+                    (None, None) => true,
+                    _ => false,
+                };
+                if unchanged && was.codes == codes && was.turn == post.turn && was.decided == post.decided {
+                    return false;
+                }
+                *was = Slots { rooms, codes, place: place.unwrap_or_else(|| was.place.clone()), turn: post.turn, decided: post.decided };
+                true
+            });
+        }
+        self.post = Some(post);
+    }
+
+    /// Never waits, and never fails. See [`live`].
+    fn feed_live(&mut self) {
+        let Some(page) = &self.page else { return };
+        let to = page.saved.clone().filter(|s| s.on);
+        let replaced = page.saved.as_ref().map(|s| s.replaced.clone()).unwrap_or_default();
+        if to.is_none() && page.feed.borrow().to.is_none() && page.feed.borrow().replaced == replaced {
+            return;
+        }
+        let public = live::public(self.history.state());
+        page.feed.send_if_modified(|was| {
+            let changed = was.to != to || was.replaced != replaced || *was.public != public;
+            if changed {
+                *was = Feed { to, public: Arc::new(public), replaced };
+            }
+            changed
+        });
+    }
+
+    /// The copy of the mailbox that devices try first, if the director has one.
+    fn own_host(&self) -> Option<String> {
+        self.post.as_ref()?.own.as_ref().map(|o| host(&o.origin).to_string())
+    }
+
+    fn live_view(&self) -> LiveView {
+        let page = self.page.as_ref();
+        let saved = page.and_then(|p| p.saved.as_ref());
+        LiveView {
+            status: page.filter(|_| saved.is_some_and(|s| s.on)).map_or(LiveStatus::Off, |p| p.status),
+            host: saved.map(|s| host(&s.origin).to_string()),
+            link: saved.map(live::link),
         }
     }
 
@@ -549,12 +905,27 @@ impl Core {
         RoomsView {
             name: t.name.clone(),
             address: self.reach.card.addresses.first().map(|a| format!("{a}:{}", self.reach.lan_port)),
+            mailbox: self.post.as_ref().map(|p| match p.status {
+                _ if !p.on => MailboxStatus::Off,
+                [MailboxStatus::On, _] | [_, MailboxStatus::On] => MailboxStatus::On,
+                [hosted, _] => hosted,
+            }),
+            own_mailbox: self.post.as_ref().and_then(|p| {
+                let host = host(&p.own.as_ref()?.origin).to_string();
+                Some(OwnMailbox { host, status: p.status[1] })
+            }),
+            live: self.live_view(),
+            send: self.send.clone(),
+            way: self.ways.all,
             rooms: t
                 .rooms
                 .iter()
                 .map(|r| RoomCard {
                     id: r.id,
                     name: r.name.clone(),
+                    way: self.ways.of(r.id),
+                    paper: (self.ways.of(r.id) == Way::Paper).then(|| rooms::state(t, live, &self.send, r.id)),
+                    code: self.codes.of(r.id).filter(|_| self.post.as_ref().is_some_and(|p| p.on)),
                     link: format!("{}#j={}", self.reach.scorer_url, self.card(r.id, "card").encode()),
                     devices: live
                         .devices
@@ -566,6 +937,7 @@ impl Core {
                             connected: d.connected,
                             last_heard: d.last_heard.filter(|_| !d.connected),
                             waiting: d.waiting,
+                            number: d.number.clone(),
                         })
                         .collect(),
                 })
@@ -581,7 +953,8 @@ impl Core {
         h.finalize()[..16].try_into().expect("a digest is longer than 16 bytes")
     }
     fn card(&self, room: RoomId, kind: &str) -> Card {
-        Card { room, secret: self.room_secret(room, kind), ..self.reach.card.clone() }
+        let host = self.own_host().unwrap_or_default();
+        Card { room, host, secret: self.room_secret(room, kind), ..self.reach.card.clone() }
     }
 
     /// Keep one copy as each round finishes, and one that is never far behind.
@@ -651,7 +1024,12 @@ fn begin(op: Op) -> Option<([u32; 2], RoomRules, u64)> {
     }
 }
 
-fn ops(body: &str) -> Vec<Op> {
+/// Text from a device, fit to store and show.
+pub(crate) fn clip(s: &str, n: usize) -> String {
+    s.chars().filter(|c| !c.is_control()).take(n).collect()
+}
+
+pub(crate) fn ops(body: &str) -> Vec<Op> {
     // One op this version cannot read must not hide the others.
     let list: Vec<serde_json::Value> = serde_json::from_str(body).unwrap_or_default();
     list.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect()

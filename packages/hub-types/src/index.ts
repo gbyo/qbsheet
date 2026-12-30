@@ -34,8 +34,8 @@ school: string, players: Array<Player>,
 dropped: boolean, tags: Array<Tag>, };
 export type Room = { id: number, name: string, };
 export type Outcome = "played" | "first-forfeits" | "second-forfeits";
-export type HoldReason = "conflict" | "tied" | "late-change" | "protest";
-export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, } | { "do": "import-teams", teams: Array<NewTeam>, rules: Rules | null, details: Details | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", names: Array<string>, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, };
+export type HoldReason = "conflict" | "tied" | "late-change" | "protest" | "unknown" | "altered" | "other-app";
+export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, } | { "do": "import-teams", teams: Array<NewTeam>, rules: Rules | null, details: Details | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", names: Array<string>, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, };
 export type Refusal = { message: string, 
 /**
  * Sending the same command with `force` would work.
@@ -148,18 +148,52 @@ export type BracketSeat = { team: number, name: string,
  */
 from: string, };
 export type Elsewhere = { round: number, text: string, };
-export type Joining = { device: string, name: string, room_name: string, };
+export type Joining = { device: string, name: string, room_name: string, 
+/**
+ * See [`super::LiveDevice::number`].
+ */
+number: string | null, };
 export type RoomsView = { name: string, 
 /**
- * What to type on a device without a camera, such as `192.168.7.137:4780`.
+ * What to type on a device without a camera when there is no internet, such as `192.168.7.137:4780`.
  */
-address: string | null, rooms: Array<RoomCard>, };
+address: string | null, 
+/**
+ * The internet mailbox. `None` if this Director was started without one.
+ */
+mailbox: MailboxStatus | null, 
+/**
+ * The director's own copy of it, if they deployed one. The hosted one stays as a spare.
+ */
+own_mailbox: OwnMailbox | null, live: LiveView, 
+/**
+ * Where rooms are told to send files.
+ */
+send: SendTo, 
+/**
+ * How rooms keep score, unless a room says otherwise.
+ */
+way: Way, rooms: Array<RoomCard>, };
+export type OwnMailbox = { host: string, status: MailboxStatus, };
+export type Way = "qbsheet" | "paper" | "app";
 export type RoomCard = { id: number, name: string, 
 /**
  * The QR code's contents.
  */
-link: string, devices: Array<RoomDevice>, };
-export type RoomDevice = { id: string, name: string, connected: boolean, last_heard: number | null, waiting: boolean, };
+link: string, 
+/**
+ * What to type at qbsheet.com/join. `None` while that cannot work.
+ */
+code: string | null, devices: Array<RoomDevice>, way: Way, 
+/**
+ * What to print on its scoresheets, for a room that uses paper.
+ */
+paper: RoomState | null, };
+export type RoomDevice = { id: string, name: string, connected: boolean, last_heard: number | null, waiting: boolean, 
+/**
+ * See [`qb_engine::view::LiveDevice::number`].
+ */
+number: string | null, };
 export type Screen = "setup" | "run" | "reports" | "rooms";
 export type Watch = { screen: Screen, 
 /**
@@ -189,8 +223,8 @@ secret: string | null,
  */
 key: string | null, logs: Array<Head>, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "ping" };
 export type Refused = "not-allowed" | "version";
-export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, } | { "t": "wait" } | { "t": "no", why: Refused, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "pong" };
-export type RoomState = { tournament: string, room: string, rules: RoomRules, games: Array<RoomGame>, };
+export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, } | { "t": "wait" } | { "t": "no", why: Refused, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "pong" };
+export type RoomState = { tournament: string, room: string, rules: RoomRules, games: Array<RoomGame>, send?: SendTo, };
 export type RoomGameState = "later" | "ready" | "accepted" | "checking" | "again" | "off";
 export type RoomGame = { id: number, round: number, 
 /**
@@ -210,6 +244,65 @@ begun: boolean,
  */
 rules: RoomRules | null, };
 export type RoomTeam = { id: number, name: string, players: Array<string>, };
+export type Left = { at: number, room: RoomState, };
+export type MailboxStatus = "off" | "connecting" | "on" | "unreachable" | "elsewhere";
+export type LiveStatus = "off" | "connecting" | "on" | "behind" | "over-limit" | "refused";
+export type LiveView = { status: LiveStatus, 
+/**
+ * Where it is, once it has been set up.
+ */
+host: string | null, 
+/**
+ * The page to share.
+ */
+link: string | null, };
+export type SendTo = { form: SendForm | null, email: SendWay | null, 
+/**
+ * A shared folder.
+ */
+folder: SendWay | null, 
+/**
+ * Shown after every game, in the director's own words.
+ */
+note: string | null, };
+export type SendForm = { to: string, always: boolean, 
+/**
+ * It has a question to paste the copied result into.
+ */
+paste: boolean, 
+/**
+ * It has a question that takes the file.
+ */
+upload: boolean, };
+export type SendWay = { 
+/**
+ * The address to send to.
+ */
+to: string, 
+/**
+ * After every game, rather than only when Director has not confirmed the result.
+ */
+always: boolean, };
+export type ImportFile = { name: string, text: string, 
+/**
+ * The director's answer when a file did not say which game it was.
+ */
+pick: ImportChoice | null, };
+export type ImportChoice = { game: number, 
+/**
+ * The file's first team is this game's second.
+ */
+swapped: boolean, label: string, };
+export type ImportedAs = "counted" | "had" | "review" | "unfinished" | "choose" | "unread";
+export type Imported = { 
+/**
+ * The round and room, or the file's name if it does not lead to a game.
+ */
+title: string, score: string | null, as: ImportedAs, text: string, game: number | null, ask: Ask | null, 
+/**
+ * Saying yes to `ask` changes no score and trusts no edited file, so many can be accepted at once.
+ */
+easy: boolean, choices: Array<ImportChoice>, };
 export type Player = { name: string, 
 /**
  * "11", "Sophomore" or whatever the director's list says. Empty when nobody said.

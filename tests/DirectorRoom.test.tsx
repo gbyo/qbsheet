@@ -1,5 +1,5 @@
 /** Every state a scoring device can rest in says what is happening and offers a way on. */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { LinkState, LinkStatus, RoomLink } from '@qbsheet/link-client';
 import type { Op, RoomGame, RoomState } from '@qbsheet/hub-types';
 import { describe, expect, it, vi } from 'vitest';
@@ -47,6 +47,7 @@ function show(
         ...rest,
       },
       leave: async () => {},
+      join: async () => null,
     },
     records: [],
     notice: '',
@@ -54,8 +55,10 @@ function show(
     onOpen: vi.fn(async () => {}),
     onCarryOn: vi.fn(async () => true),
     onFix: vi.fn(async () => {}),
-    onDownload: vi.fn(),
+    onSend: vi.fn(),
+    onSent: vi.fn(),
     onOther: vi.fn(),
+    onTypeCode: vi.fn(),
     onLeave: vi.fn(),
     ...props,
   };
@@ -206,5 +209,73 @@ describe('carrying on from another device', () => {
       // The device carrying on begins its own attempt later than this.
       began: 77,
     });
+  });
+});
+
+describe('after a game', () => {
+  const send = {
+    form: { to: 'https://forms.example/1', always: true, paste: true, upload: true },
+    email: { to: 'td@example.org', always: false },
+    folder: null,
+    note: 'Bring the packet back.',
+  };
+  const pack = async () => null;
+  const games = [at(1), at(2)];
+  const done = recordOf(at(1), finished);
+  const inRoom = (more: Partial<RoomState>) => ({ ...room, games, ...more }) as RoomState;
+
+  const panel = () => screen.queryByRole('region', { name: 'Round 1 is finished' });
+
+  it('asks only for what the director wants every time, then goes on to the next round', () => {
+    show({ room: inRoom({ send }) }, { records: [done] }, { pack });
+    expect(panel()).toHaveTextContent('Director has this result');
+    expect(panel()).toHaveTextContent('Google Form');
+    expect(panel()).toHaveTextContent('Bring the packet back.');
+    expect(screen.queryByRole('button', { name: /^Send file/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Round 2' })).toBeNull();
+    fireEvent.click(button('Go to round 2'));
+    expect(panel()).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Round 2' })).toBeInTheDocument();
+    expect(screen.getByText('Still to do: Google Form')).toBeInTheDocument();
+  });
+  it('adds the other ways when Director is out of reach', () => {
+    const state = { status: 'offline' as const, room: inRoom({ send }) };
+    const { onSend } = show(state, { records: [done] }, { pack, delivered: () => false });
+    fireEvent.click(button('Send file another way'));
+    expect(onSend).toHaveBeenCalledWith(done, 'email');
+  });
+  it('remembers what was done until the result is fixed', () => {
+    const sent = { how: 'copied' as const, at: '2026-01-06', to: ['form' as const] };
+    show({ room: inRoom({ send }) }, { records: [{ ...done, fileSent: sent }] }, { pack });
+    fireEvent.click(button('Go to round 2'));
+    expect(screen.queryByText(/Still to do/)).toBeNull();
+    cleanup();
+    const fixed = { ...done, completedAt: '2026-01-07', fileSent: sent };
+    show({ room: inRoom({ send }) }, { records: [fixed] }, { pack });
+    fireEvent.click(button('Go to round 2'));
+    expect(screen.getByText('Still to do: Google Form')).toBeInTheDocument();
+  });
+  it('gets back to the finished games after the last one', () => {
+    show({ room: inRoom({ send, games: [at(1)] }) }, { records: [done] }, { pack });
+    expect(screen.queryByText('Finished')).toBeNull();
+    fireEvent.click(button('Done'));
+    expect(panel()).toBeNull();
+    expect(screen.getByText('Finished')).toBeInTheDocument();
+    expect(button('Fix round 1')).toBeInTheDocument();
+  });
+  it('does not ask for an upload the form cannot take', async () => {
+    // A result only this device can pack has nothing to paste.
+    const form = { ...send.form, upload: false };
+    const side = (name: string) => ({ name, players: [] });
+    const played = { ...done, setup: { left: side('Greenwood'), right: side('Riverton') } };
+    const { onSent } = show({ room: inRoom({ send: { ...send, form } }) }, { records: [played] }, { pack });
+    await waitFor(() => expect(panel()).toHaveTextContent('too long to paste'));
+    expect(screen.queryByRole('button', { name: /open form/ })).toBeNull();
+    expect(button('Download file')).toBeInTheDocument();
+    expect(onSent).not.toHaveBeenCalled();
+  });
+  it('says nothing more when the director asked for nothing', () => {
+    show({}, { records: [done] });
+    expect(screen.queryByRole('region', { name: 'Round 1 is finished' })).toBeNull();
   });
 });

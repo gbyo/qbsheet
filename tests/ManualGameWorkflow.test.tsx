@@ -186,9 +186,7 @@ describe('the front door', () => {
     await openApp();
 
     expect(screen.getByText(/You type in the teams\./)).toBeInTheDocument();
-    expect(
-      screen.getByText('A short guided game on the real scoresheet. Nothing is sent anywhere.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('A short guided game on the real scoresheet.')).toBeInTheDocument();
   });
 
   test('Create game opens the setup form and nothing else', async () => {
