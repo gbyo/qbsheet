@@ -88,15 +88,13 @@ export default function AfterGame(props: {
         )}
         {send.note && <WayRow name="From the director" about={send.note} />}
       </ul>
-      {next !== undefined && (
-        <button
-          type="button"
-          className={`shell-button after-next${first ? '' : ' is-primary'}`}
-          onClick={onNext}
-        >
-          Go to round {next}
-        </button>
-      )}
+      <button
+        type="button"
+        className={`shell-button after-next${first ? '' : ' is-primary'}`}
+        onClick={onNext}
+      >
+        {next === undefined ? 'Done' : `Go to round ${next}`}
+      </button>
     </section>
   );
 }

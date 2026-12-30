@@ -35,6 +35,23 @@ export default function FormWay(props: {
     else setProblem('This browser would not save the file.');
   };
   const pasting = form.paste && file?.copy !== null;
+  // The result cannot be pasted, and this form takes nothing else.
+  if (!pasting && !form.upload) {
+    return (
+      <WayRow
+        name="Google Form"
+        done={done}
+        about="This result is too long to paste into the form. Download the file and give it to the director."
+        action="Download file"
+        disabled={!file}
+        problem={problem}
+        onPress={() => {
+          if (file && downloadFile(file.text, file.name)) setProblem('');
+          else setProblem('This browser would not save the file.');
+        }}
+      />
+    );
+  }
   const words = {
     copied: 'Result copied. Paste it into the form, then submit the form.',
     downloaded: 'File downloaded. Add it to the form, then submit the form.',

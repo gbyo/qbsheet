@@ -255,6 +255,25 @@ describe('after a game', () => {
     fireEvent.click(button('Go to round 2'));
     expect(screen.getByText('Still to do: Google Form')).toBeInTheDocument();
   });
+  it('gets back to the finished games after the last one', () => {
+    show({ room: inRoom({ send, games: [at(1)] }) }, { records: [done] }, { pack });
+    expect(screen.queryByText('Finished')).toBeNull();
+    fireEvent.click(button('Done'));
+    expect(panel()).toBeNull();
+    expect(screen.getByText('Finished')).toBeInTheDocument();
+    expect(button('Fix round 1')).toBeInTheDocument();
+  });
+  it('does not ask for an upload the form cannot take', async () => {
+    // A result only this device can pack has nothing to paste.
+    const form = { ...send.form, upload: false };
+    const side = (name: string) => ({ name, players: [] });
+    const played = { ...done, setup: { left: side('Greenwood'), right: side('Riverton') } };
+    const { onSent } = show({ room: inRoom({ send: { ...send, form } }) }, { records: [played] }, { pack });
+    await waitFor(() => expect(panel()).toHaveTextContent('too long to paste'));
+    expect(screen.queryByRole('button', { name: /open form/ })).toBeNull();
+    expect(button('Download file')).toBeInTheDocument();
+    expect(onSent).not.toHaveBeenCalled();
+  });
   it('says nothing more when the director asked for nothing', () => {
     show({}, { records: [done] });
     expect(screen.queryByRole('region', { name: 'Round 1 is finished' })).toBeNull();
