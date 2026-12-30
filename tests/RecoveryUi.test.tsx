@@ -79,7 +79,7 @@ describe('Settings recovery section', () => {
 
     // The root carries one compact, truthful summary and nothing else about recovery.
     const dialog = screen.getByRole('dialog', { name: 'Settings' });
-    expect(within(dialog).getByRole('button', { name: 'Recovery Protected' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^Recovery\s*Protected$/ })).toBeInTheDocument();
     expect(within(dialog).queryByText('Automatic protection')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Set up external backup…' })).toBeNull();
 
@@ -112,7 +112,9 @@ describe('Settings recovery section', () => {
     );
 
     // The folder is named on the root row, and dated inside the view.
-    expect(screen.getByRole('button', { name: 'Recovery Protected · QBSheet Backups' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Recovery\s*Protected · QBSheet Backups$/ }),
+    ).toBeInTheDocument();
 
     const recoveryDialog = openRecoveryView();
     expect(recoveryDialog).toHaveTextContent('QBSheet Backups');

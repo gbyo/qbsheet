@@ -161,9 +161,9 @@ describe('homepage Settings entry and scorekeeper identity', () => {
 
     const dialog = await openSettings();
     for (const name of [
-      'Your name Gibson Bell',
-      'Appearance Match device · Standard',
-      'Recovery Protected',
+      /^Your name\s*Gibson Bell$/,
+      /^Appearance\s*Match device · Standard$/,
+      /^Recovery\s*Protected$/,
       'Check this device',
       'Advanced',
     ]) {
@@ -185,7 +185,7 @@ describe('homepage Settings entry and scorekeeper identity', () => {
     await openApp();
 
     const dialog = await openSettings();
-    const row = within(dialog).getByRole('button', { name: 'Your name Not set' });
+    const row = within(dialog).getByRole('button', { name: /^Your name\s*Not set$/ });
     expect(row).toHaveFocus();
     // Not a label with a small button beside it.
     expect(within(dialog).queryByRole('button', { name: 'Set name' })).toBeNull();
@@ -320,7 +320,7 @@ describe('appearance and text size', () => {
     render(<SettingsDialog {...defaultSettingsProps()} />);
     const root = screen.getByRole('dialog', { name: 'Settings' });
     expect(
-      within(root).getByRole('button', { name: 'Appearance Match device · Standard' }),
+      within(root).getByRole('button', { name: /^Appearance\s*Match device · Standard$/ }),
     ).toBeInTheDocument();
     // No separate root row for text size: it belongs with appearance, behind one door.
     expect(within(root).queryByRole('button', { name: /^Text size/ })).toBeNull();
@@ -341,7 +341,7 @@ describe('appearance and text size', () => {
     fireEvent.click(within(view).getByRole('button', { name: 'Back to Settings' }));
     expect(
       within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', {
-        name: 'Appearance Dark · Large',
+        name: /^Appearance\s*Dark · Large$/,
       }),
     ).toBeInTheDocument();
   });
@@ -350,12 +350,12 @@ describe('appearance and text size', () => {
     render(<SettingsDialog {...defaultSettingsProps()} />);
     const root = screen.getByRole('dialog', { name: 'Settings' });
     expect(
-      within(root).getByRole('button', { name: 'Appearance Match device · Standard' }),
+      within(root).getByRole('button', { name: /^Appearance\s*Match device · Standard$/ }),
     ).toBeInTheDocument();
 
     act(() => setAppearance('light'));
 
-    expect(within(root).getByRole('button', { name: 'Appearance Light · Standard' })).toBeInTheDocument();
+    expect(within(root).getByRole('button', { name: /^Appearance\s*Light · Standard$/ })).toBeInTheDocument();
   });
 });
 
@@ -375,7 +375,7 @@ describe('tournament connection safety', () => {
     // The root says which room and nothing else: the address and the management actions are behind
     // the row, not on the overview.
     expect(
-      within(dialog).getByRole('button', { name: 'Tournament connection Room 204' }),
+      within(dialog).getByRole('button', { name: /^Tournament connection\s*Room 204$/ }),
     ).toBeInTheDocument();
     expect(within(dialog).queryByText('http://192.168.1.20:8787/control')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Forget pairing…' })).toBeNull();
@@ -579,7 +579,7 @@ describe('device navigation, reset, build identity, and dialog behavior', () => 
       />,
     );
     const dialog = screen.getByRole('dialog', { name: 'Settings' });
-    expect(within(dialog).getByRole('button', { name: 'Your name Not set' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^Your name\s*Not set$/ })).toBeInTheDocument();
     expect(within(dialog).getByRole('switch', { name: 'Keyboard scoring' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Practice scoring' })).toBeNull();

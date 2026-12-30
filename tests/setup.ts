@@ -16,6 +16,10 @@ import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { IDBFactory } from 'fake-indexeddb';
 
+// jsdom implements pointer capture, and refuses a pointer id that no real device is holding. The
+// tests send made-up ids, so stand in for a browser that is holding them.
+if (typeof Element !== 'undefined') Element.prototype.setPointerCapture = () => {};
+
 afterEach(() => {
   cleanup();
   // A journal or a database left behind would make a recovery test pass for the wrong reason.

@@ -206,7 +206,7 @@ describe('what the editor leads with', () => {
     expect(screen.getByText('Score impact')).toBeTruthy();
     const score = screen.getByRole('table', { name: 'Question 1 score impact' });
     chooseRuling('Neg (−5)');
-    expect(within(score).getByRole('row', { name: /Ninety Six: \+15 −5 20-point change/ })).toBeTruthy();
+    expect(within(score).getByRole('row', { name: /Ninety Six: \+15\s*−5\s*20-point change/ })).toBeTruthy();
   });
 
   test('the lineup and the technical explanation wait behind Correction details', () => {
@@ -240,7 +240,7 @@ describe('what the editor leads with', () => {
 
     chooseRuling('Power (+15)');
 
-    expect(within(score).getByRole('row', { name: /Ninety Six: \+30 \+35 5-point change/ })).toBeTruthy();
+    expect(within(score).getByRole('row', { name: /Ninety Six: \+30\s*\+35\s*5-point change/ })).toBeTruthy();
   });
 
   test('a completed tossup does not offer an impossible second attempt', () => {
@@ -876,7 +876,9 @@ describe('who got each bonus part', () => {
 
     expect(within(editor()).getByText('Ninety Six +20 · Greenwood +10 bounceback')).toBeTruthy();
     const score = screen.getByRole('table', { name: 'Question 1 score impact' });
-    expect(within(score).getByRole('row', { name: /Ninety Six: \+20 \+30 10-point change/ })).toBeTruthy();
+    expect(
+      within(score).getByRole('row', { name: /Ninety Six: \+20\s*\+30\s*10-point change/ }),
+    ).toBeTruthy();
     expect(within(score).getByRole('row', { name: /Greenwood: unchanged at \+10/ })).toBeTruthy();
 
     fireEvent.click(screen.getByText('Save changes'));

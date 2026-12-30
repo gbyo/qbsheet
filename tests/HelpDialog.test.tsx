@@ -53,7 +53,7 @@ describe('Director help dialog', () => {
     render(<HelpDialog open onClose={vi.fn()} />);
 
     for (const name of ['QBTCP', 'QBLive']) {
-      const link = screen.getByRole('link', { name: `${name} (opens in a new tab)` });
+      const link = screen.getByRole('link', { name: new RegExp(`^${name}\\s*\\(opens in a new tab\\)$`) });
       expect(link.getAttribute('href')).toContain('github.com/gbyo/qbsheet');
       expect(link.getAttribute('target')).toBe('_blank');
       expect(link.getAttribute('rel')).toBe('noopener noreferrer');

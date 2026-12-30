@@ -40,7 +40,7 @@ The tests also defend two invariants:
 
 ## Getting set up
 
-Use Node 24 or a later version. CI runs Node 24, so develop against that version.
+Use Node 24.15 or a later version. CI runs Node 24, so develop against that version.
 
 ```sh
 git clone https://github.com/gbyo/qbsheet.git

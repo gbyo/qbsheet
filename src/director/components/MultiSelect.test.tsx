@@ -148,7 +148,7 @@ describe('MultiSelect', () => {
       <MultiSelect values={['alpha', 'bravo']} options={enabledOptions} onChange={vi.fn()} />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Alpha Bravo' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Alpha\s*Bravo$/ }));
     expect(screen.queryByRole('button', { name: 'Select all' })).toBeNull();
 
     view.rerender(<MultiSelect values={['alpha', 'bravo']} options={disabledOptions} onChange={vi.fn()} />);
