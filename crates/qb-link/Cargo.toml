@@ -11,15 +11,15 @@ version.workspace = true
 types = ["dep:ts-rs"]
 
 [dependencies]
-aes-gcm = "0.10"
-base64 = "0.22"
+aes-gcm = "0.11"
+base64 = "0.23"
 flate2 = "1.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-getrandom = "0.3"
-hkdf = "0.12"
-hmac = "0.12"
-if-addrs = "0.13.4"
-mdns-sd = "0.13"
+getrandom = "0.4"
+hkdf = "0.13"
+hmac = "0.13"
+if-addrs = "0.16"
+mdns-sd = "0.23"
 # Already here for rustls. The keys of a device that typed a code.
 ring = "0.17"
 # The same version and cryptography as wtransport brings.
@@ -28,8 +28,8 @@ rustls-native-certs = "0.8"
 serde.workspace = true
 serde_json.workspace = true
 ts-rs = { workspace = true, optional = true }
-sha2 = "0.10"
+sha2 = "0.11"
 str0m = "0.26.0"
 tokio = { version = "1", features = ["net", "rt", "macros", "sync", "time"] }
-tokio-tungstenite = { version = "0.29", features = ["__rustls-tls"] }
+tokio-tungstenite = { version = "0.30", features = ["__rustls-tls"] }
 wtransport = "0.7.2"

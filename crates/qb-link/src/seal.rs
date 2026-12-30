@@ -89,7 +89,7 @@ impl Seal {
         let b = URL_SAFE_NO_PAD.decode(sealed).ok()?;
         let (nonce, msg) = b.split_at_checked(12)?;
         let payload = Payload { msg, aad: purpose.name().as_bytes() };
-        String::from_utf8(self.key.decrypt(nonce.into(), payload).ok()?).ok()
+        String::from_utf8(self.key.decrypt(nonce.try_into().ok()?, payload).ok()?).ok()
     }
 }
 

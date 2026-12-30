@@ -261,6 +261,8 @@ pub struct Times {
     /// From the start of one round to the start of the next.
     pub each: u32,
     /// Rounds that start at a time of their own. Later rounds follow on from it.
+    // ts-rs 12 would call every round's entry required.
+    #[cfg_attr(feature = "types", ts(type = "{ [key in number]?: number }"))]
     pub fixed: BTreeMap<u32, u32>,
 }
 
