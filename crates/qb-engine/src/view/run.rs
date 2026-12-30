@@ -11,6 +11,8 @@ use crate::standings::{staying, table, wild_cards, wild_group, Row};
 pub struct RunView {
     pub name: String,
     pub day: Vec<DayItem>,
+    /// How long a round is planned to take, in minutes, from one start to the next.
+    pub each: u32,
     /// The round the day has reached, whichever one is on screen.
     pub current: Option<u32>,
     /// The round on screen.
@@ -284,6 +286,7 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
     RunView {
         name: t.name.clone(),
         day,
+        each: t.times.each,
         current,
         round: shown.map(|r| round_view(t, live, r)),
         next,
@@ -674,18 +677,21 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
             stage.groups.iter().position(|b| b.slots.contains(&seat))
         };
         for i in 0..rows.len() {
-            let level: Vec<usize> = (0..rows.len()).filter(|k| rows[*k].level && rows[*k].rank == rows[i].rank).collect();
-            if level.len() > 1 && level[0] == i && level.iter().any(|k| to(k + 1) != to(i + 1)) {
-                return Some(NextStep::SettleTie {
-                    stage: *s,
-                    group: wild_group(t.stage(*s)?, *place),
-                    group_name: format!("{}-place teams", ordinal(*place)),
-                    teams: level.iter().map(|k| TiedTeam { team: rows[*k].team, name: team_name(t, rows[*k].team) }).collect(),
-                    last_round: t.stage(*s)?.rounds.1,
-                    why: "These teams are competing for a wild card, and their numbers are exactly the same.".into(),
-                    play: false,
-                });
+            let Some(tied) = tied_from(&rows, i) else { continue };
+            if tied.clone().all(|k| to(k + 1) == to(i + 1)) {
+                continue;
             }
+            let play = rows[i].play.is_some();
+            let same = if play { "have the same record" } else { "are level on everything you compare" };
+            return Some(NextStep::SettleTie {
+                stage: *s,
+                group: wild_group(t.stage(*s)?, *place),
+                group_name: format!("{}-place teams", ordinal(*place)),
+                teams: rows[tied].iter().map(|r| TiedTeam { team: r.team, name: team_name(t, r.team) }).collect(),
+                last_round: t.stage(*s)?.rounds.1,
+                why: format!("These teams {same}, and are competing for a wild card."),
+                play,
+            });
         }
     }
 

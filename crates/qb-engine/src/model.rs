@@ -144,12 +144,15 @@ pub struct Group {
 }
 
 /// From `round` on, `new` plays every game that `old` would have. What `old` already played stays its own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct StandIn {
     pub round: u32,
     pub old: TeamId,
     pub new: TeamId,
+    /// Games from that round on that had already been played or begun. They stay `old`'s.
+    #[serde(default)]
+    pub kept: Vec<GameId>,
 }
 
 impl Group {
@@ -760,6 +763,15 @@ impl Tournament {
 
     /// Who plays a game, or `None` while its bracket is not settled.
     pub fn sides(&self, game: &Game) -> Option<[TeamId; 2]> {
+        let seated = self.seated(game)?;
+        let Some(stage) = self.stage(game.stage) else { return Some(seated) };
+        // A team that took over does not take over what was already under way.
+        let stand_ins = stage.groups.iter().flat_map(|g| &g.stand_ins);
+        Some(seated.map(|id| stand_ins.clone().rev().fold(id, |id, s| if s.new == id && s.kept.contains(&game.id) { s.old } else { id })))
+    }
+
+    /// Who is in a game's seats now, counting everyone who has taken over from somebody.
+    fn seated(&self, game: &Game) -> Option<[TeamId; 2]> {
         let took_over = |sides: [TeamId; 2]| match self.stage(game.stage) {
             Some(s) => sides.map(|id| s.groups.iter().fold(id, |id, g| g.holder(id, game.round))),
             None => sides,

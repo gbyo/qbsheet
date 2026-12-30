@@ -52,9 +52,12 @@ pub struct ReportSection {
     pub name: String,
     /// The stages it covers, by name. A final belongs with the playoffs before it.
     pub stages: Vec<String>,
-    /// Best record first, then most points per game.
+    /// The part that ends the day is in finishing order. An earlier one has the best record first, then most
+    /// points per game.
     pub teams: Vec<TeamReport>,
     pub players: Vec<PlayerReport>,
+    /// From the games of this part only, whichever round each packet was meant for.
+    pub packets: Vec<PacketReport>,
     pub overall: Option<RoundReport>,
     pub bests: Vec<BestList>,
     pub typed: u32,
@@ -372,7 +375,12 @@ fn sections(t: &Tournament, counted: &[&Done], values: &[i32]) -> Vec<ReportSect
         }
         let playing = |id: &TeamId| games.iter().any(|d| d.side(*id).is_some());
         let mut all: Vec<TeamReport> = teams(t, &games, values).into_iter().filter(|x| playing(&x.line.team)).collect();
-        let measure = |x: &TeamReport| (x.line.win_rate.unwrap_or(0.0), x.line.points_per_game.unwrap_or(0.0));
+        // `teams` lists them in finishing order, which the part that ends the day decides.
+        let ends = stages.iter().any(|s| t.stages.last().is_some_and(|x| x.id == s.id));
+        let measure = |x: &TeamReport| match ends {
+            true => (-(x.rank as f64), 0.0),
+            false => (x.line.win_rate.unwrap_or(0.0), x.line.points_per_game.unwrap_or(0.0)),
+        };
         all.sort_by(|a, b| {
             let (a, b) = (measure(a), measure(b));
             b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1))
@@ -388,6 +396,7 @@ fn sections(t: &Tournament, counted: &[&Done], values: &[i32]) -> Vec<ReportSect
             stages: stages.iter().map(|s| s.name.clone()).collect(),
             teams: all,
             players: players(t, &games, values),
+            packets: packets(t, &games, values),
             overall: Some(round(t, &games, 0, name.clone())),
             bests: bests(t, &games),
             typed: typed(&games),

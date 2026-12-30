@@ -86,7 +86,11 @@ also: Array<string>,
  * The director knows that a team has heard it before.
  */
 agreed: boolean, };
-export type StandIn = { round: number, old: number, new: number, };
+export type StandIn = { round: number, old: number, new: number, 
+/**
+ * Games from that round on that had already been played or begun. They stay `old`'s.
+ */
+kept: Array<number>, };
 export type LatePlace = { "into": "team", team: number, round: number, } | { "into": "group", stage: number, group: number, round: number, };
 export type LateSpot = { title: string, place: LatePlace, 
 /**
@@ -118,9 +122,14 @@ name: string,
  */
 stages: Array<string>, 
 /**
- * Best record first, then most points per game.
+ * The part that ends the day is in finishing order. An earlier one has the best record first, then most
+ * points per game.
  */
-teams: Array<TeamReport>, players: Array<PlayerReport>, overall: RoundReport | null, bests: Array<BestList>, typed: number, };
+teams: Array<TeamReport>, players: Array<PlayerReport>, 
+/**
+ * From the games of this part only, whichever round each packet was meant for.
+ */
+packets: Array<PacketReport>, overall: RoundReport | null, bests: Array<BestList>, typed: number, };
 export type Template = { name: string, rules: Rules, 
 /**
  * How ties are settled, if the director saved that too.
@@ -410,6 +419,10 @@ fixed: boolean,
  */
 reading: Reading | null, };
 export type RunView = { name: string, day: Array<DayItem>, 
+/**
+ * How long a round is planned to take, in minutes, from one start to the next.
+ */
+each: number, 
 /**
  * The round the day has reached, whichever one is on screen.
  */

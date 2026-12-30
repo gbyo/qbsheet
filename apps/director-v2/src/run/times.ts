@@ -16,9 +16,10 @@ const minutes = (at: number) => {
 
 /**
  * Every round that has a planned time and has not started. A late round pushes the ones after it back,
- * except where the plan leaves a gap to catch up in.
+ * except where the plan leaves a gap to catch up in. `each` is how long a round takes, without its breaks.
+ * A time the director fixed for one round says nothing about how long the others are.
  */
-export function expected(day: DayItem[], now: number): Map<number, Expected> {
+export function expected(day: DayItem[], each: number, now: number): Map<number, Expected> {
   const out = new Map<number, Expected>();
   const rounds: (Round & { rest: number })[] = [];
   let rest = 0;
@@ -31,9 +32,6 @@ export function expected(day: DayItem[], now: number): Map<number, Expected> {
   }
   if (rounds.some((r) => r.planned === null)) return out;
   const plan = rounds.map((r) => r.planned as number);
-  const gaps = rounds.slice(1).map((r, i) => plan[i + 1] - plan[i] - r.rest);
-  /** How long a round takes, without the breaks or a gap left on purpose. */
-  const each = Math.min(...gaps.filter((g) => g > 0));
   let before: number | null = null;
   let waiting = false;
   rounds.forEach((r, i) => {
@@ -43,7 +41,7 @@ export function expected(day: DayItem[], now: number): Map<number, Expected> {
     }
     if (r.state === 'done' || r.state === 'playing') return;
     let at = plan[i];
-    if (before !== null && Number.isFinite(each)) at = Math.max(at, before + each + r.rest);
+    if (before !== null) at = Math.max(at, before + each + r.rest);
     // Only the round everyone is waiting for can be overdue. A plan for another day says nothing.
     if (!waiting && before !== null) at = Math.max(at, minutes(now));
     waiting = true;

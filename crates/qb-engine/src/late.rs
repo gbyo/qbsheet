@@ -37,7 +37,8 @@ fn open_rounds(t: &Tournament, stage: &Stage) -> Vec<u32> {
     (stage.rounds.0..=stage.rounds.1).filter(|r| *r >= now && !(t.round_done(*r) && t.started.contains(r))).collect()
 }
 
-fn untouched(t: &Tournament, g: &Game) -> bool {
+/// Nothing has been scored or begun.
+pub(crate) fn untouched(t: &Tournament, g: &Game) -> bool {
     !(t.results.contains_key(&g.id) || t.begun.contains_key(&g.id) || t.held.iter().any(|h| h.game == g.id))
 }
 

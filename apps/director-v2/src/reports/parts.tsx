@@ -89,8 +89,8 @@ export function within(view: ReportView, name: string | null): ReportView {
     stages: view.stages.filter((s) => section.stages.includes(s.name)),
     games,
     rounds: view.rounds.filter((r) => rounds.has(r.round)),
-    packets: view.packets.filter((p) => rounds.has(p.round)),
-    swaps: [],
+    // Places traded by the director are final places, which only the last part of the day has.
+    swaps: section === view.sections[view.sections.length - 1] ? view.swaps : [],
     sections: [],
   };
 }

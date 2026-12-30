@@ -47,7 +47,7 @@ export function Run({ onSetup, onRoom, onStandings }: RunProps) {
     );
   }
   const now = view.round;
-  const times = expected(view.day, time);
+  const times = expected(view.day, view.each, time);
   const byHand = new Map(
     rooms?.rooms.flatMap(({ id, way }) => (way === 'qbsheet' ? [] : [[id, way] as const])),
   );

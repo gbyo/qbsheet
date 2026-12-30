@@ -125,6 +125,10 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             t.results.insert(game, result);
         }
         Event::ResultCleared { game } => {
+            // It is to be played after all, so a team that has taken over plays it.
+            for s in t.stages.iter_mut().flat_map(|s| &mut s.groups).flat_map(|g| &mut g.stand_ins) {
+                s.kept.retain(|g| *g != game);
+            }
             t.held.retain(|h| h.game != game);
             t.results.remove(&game);
             t.placed.retain(|_, g| *g != game);

@@ -67,8 +67,10 @@ export function TeamPanel({
   }
 
   const games = (p: Line) => team.played.find((x) => p.was && same(x.name, p.was))?.games ?? 0;
-  /** Players with statistics whose names were changed. Their games change too. */
-  const renamed = players.filter((p) => p.name.trim() && p.was && p.name.trim() !== p.was && games(p) > 0);
+  // Every changed name is sent: a player's first game may still be on its way from a room.
+  const renamed = players.filter((p) => p.name.trim() && p.was && p.name.trim() !== p.was);
+  /** Those with finished games, which change too. */
+  const played = renamed.filter((p) => games(p) > 0);
 
   const save = () => {
     if (!changed) return;
@@ -194,9 +196,9 @@ export function TeamPanel({
           ))}
         </tbody>
       </table>
-      {renamed.length > 0 && (
+      {played.length > 0 && (
         <ul className="renames" role="status">
-          {renamed.map((p) => {
+          {played.map((p) => {
             const twin = players.find((x) => x !== p && same(x.name, p.name));
             return (
               <li key={p.was}>

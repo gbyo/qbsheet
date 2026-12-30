@@ -85,48 +85,45 @@ pub fn wild_group(stage: &Stage, place: usize) -> usize {
     stage.groups.len() + place
 }
 
-/// The teams that finished `place` in each of these groups, best first: by record, then by points per
-/// bonus, or by points per game when any of them has no box scores.
+/// The teams that finished `place` in each of these groups, best first: by record, then by the director's
+/// steps, the same ones that order a group. Teams from different groups have mostly not met, so the steps
+/// about games between them seldom say anything.
 pub fn wild_cards(t: &Tournament, stage: StageId, groups: &[usize], place: usize) -> Option<Vec<Row>> {
     let s = t.stage(stage)?;
     let mut rows = vec![];
     for g in groups {
         let row = staying(t, stage, *g)?.get(place.checked_sub(1)?)?.clone();
-        let (mut heard, mut points) = (0, 0);
-        for game in t.games.iter().filter(|x| x.stage == stage && !x.tiebreaker) {
-            let sides = t.sides(game)?;
-            let Some(me) = sides.iter().position(|x| *x == row.team) else { continue };
-            if let Some(sheet) = t.results.get(&game.id).and_then(crate::boxes::read) {
-                heard += sheet.teams[me].bonuses_heard;
-                points += sheet.teams[me].bonus_points;
-            }
-        }
-        rows.push((row, (heard > 0).then(|| points as f64 / heard as f64)));
+        rows.push(Row { rank: 0, because: None, level: false, play: None, ..row });
     }
-    let bonuses = rows.iter().all(|(_, b)| b.is_some());
-    let measure = |r: &(Row, Option<f64>)| (record(&r.0), if bonuses { r.1 } else { r.0.points_per_game() }.unwrap_or(0.0));
-    let compare = |a: &(Row, Option<f64>), b: &(Row, Option<f64>)| {
-        let (a, b) = (measure(a), measure(b));
-        b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1))
-    };
-    rows.sort_by(compare);
+    let members: Vec<(usize, Vec<TeamId>)> = groups.iter().filter_map(|g| Some((*g, s.groups.get(*g)?.members()?))).collect();
+    let games: Vec<Met> = t
+        .games
+        .iter()
+        .filter_map(|g| {
+            let result = t.results.get(&g.id)?.clone();
+            let sides = t.sides(g)?;
+            members.iter().any(|(n, m)| counts_in(s, *n, g, &sides, m)).then_some(Met { sides, result })
+        })
+        .collect();
     let decided: Vec<&TieDecision> = t.ties.iter().filter(|d| d.stage == stage && d.group == wild_group(s, place)).collect();
+    Some(order(t, stage, rows, &Measures { t, games: &games, decided: &decided }))
+}
+
+/// Put rows in order: by record, then by whatever separates teams with the same record.
+fn order(t: &Tournament, stage: StageId, mut rows: Vec<Row>, by: &Measures) -> Vec<Row> {
+    rows.sort_by(|a, b| record(b).total_cmp(&record(a)));
     let mut out: Vec<Row> = vec![];
-    let mut i = 0;
-    while i < rows.len() {
-        let same = rows[i..].iter().take_while(|r| compare(r, &rows[i]).is_eq()).count();
-        let level: Vec<Row> = rows[i..i + same].iter().map(|r| r.0.clone()).collect();
-        if let Err(level) = by_decision(level, &decided, i + 1, &mut out) {
-            let from = out.len();
-            for mut row in level {
-                (row.rank, row.level) = (i + 1, same > 1);
-                out.push(row);
-            }
-            play_off(t, stage, &mut out[from..], i + 1);
-        }
-        i += same;
+    for cluster in split(rows, |a, b| record(a) == record(b)) {
+        let from = out.len();
+        separate(cluster, by, &mut out);
+        play_off(t, stage, &mut out[from..], 1_000 + from);
     }
-    Some(out)
+    // `separate` leaves equal markers on rows it could not split; turn the markers into places.
+    let markers: Vec<usize> = out.iter().map(|r| r.rank).collect();
+    for i in 0..out.len() {
+        out[i].rank = if i > 0 && markers[i] == markers[i - 1] { out[i - 1].rank } else { i + 1 };
+    }
+    out
 }
 
 /// `None` while the group has no teams yet.
@@ -139,22 +136,8 @@ pub fn table(t: &Tournament, stage: StageId, group: usize) -> Option<Vec<Row>> {
     if stage.groups[group].style.is_bracket() {
         return Some(bracket(t, stage, group, &games, &decided));
     }
-    let mut rows: Vec<Row> = members.iter().map(|m| tally(*m, &games)).collect();
-    rows.sort_by(|a, b| record(b).total_cmp(&record(a)));
-
-    let mut out: Vec<Row> = vec![];
-    for cluster in split(rows, |a, b| record(a) == record(b)) {
-        let from = out.len();
-        let by = Measures { t, stage, group, games: &games, decided: &decided };
-        separate(cluster, &by, &mut out);
-        play_off(t, stage.id, &mut out[from..], 1_000 + from);
-    }
-    // `separate` leaves equal markers on rows it could not split; turn the markers into places.
-    let markers: Vec<usize> = out.iter().map(|r| r.rank).collect();
-    for i in 0..out.len() {
-        out[i].rank = if i > 0 && markers[i] == markers[i - 1] { out[i - 1].rank } else { i + 1 };
-    }
-    Some(out)
+    let rows: Vec<Row> = members.iter().map(|m| tally(*m, &games)).collect();
+    Some(order(t, stage.id, rows, &Measures { t, games: &games, decided: &decided }))
 }
 
 /// Places in an elimination bracket: how far each team got.
@@ -324,8 +307,6 @@ fn order_level(rows: &mut [Row], wins: &[(TeamId, TeamId)]) {
 /// What teams can be separated by.
 struct Measures<'a> {
     t: &'a Tournament,
-    stage: &'a Stage,
-    group: usize,
     games: &'a [Met],
     decided: &'a [&'a TieDecision],
 }
@@ -374,17 +355,11 @@ impl Measures<'_> {
 
     /// This team's side of every counted game that has a box score.
     fn sheets(&self, team: TeamId) -> Vec<TeamBox> {
-        let Some(members) = self.stage.groups[self.group].members() else { return vec![] };
-        self.t
-            .games
+        self.games
             .iter()
             .filter_map(|g| {
-                let sides = self.t.sides(g)?;
-                let me = sides.iter().position(|s| *s == team)?;
-                if !counts_in(self.stage, self.group, g, &sides, &members) {
-                    return None;
-                }
-                let [a, b] = crate::boxes::read(self.t.results.get(&g.id)?)?.teams;
+                let me = g.sides.iter().position(|s| *s == team)?;
+                let [a, b] = crate::boxes::read(&g.result)?.teams;
                 Some(if me == 0 { a } else { b })
             })
             .collect()

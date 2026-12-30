@@ -45,6 +45,10 @@ class FakeDirector {
   /** Chance that any message, either way, kills the connection instead of arriving. */
   drop = 0;
   pipes: Pipe[] = [];
+  /** Whether this Director takes calls, and the one it has from this room. */
+  takesCalls = false;
+  calling: RoomState['call'];
+  private seen = () => (this.takesCalls ? { ...room, calls: true, call: this.calling } : room);
   open = async (): Promise<Pipe> => {
     await wait(0);
     if (!this.up) throw new Error('down');
@@ -79,8 +83,18 @@ class FakeDirector {
     }
     if (m.t === 'hello') {
       const logs = m.logs.map((h) => this.head(h.log));
-      say({ t: 'welcome', key: 'k', logs, addresses: [], certificate: card.certificate, room, at: 10 });
+      say({
+        t: 'welcome',
+        key: 'k',
+        logs,
+        addresses: [],
+        certificate: card.certificate,
+        room: this.seen(),
+        at: 10,
+      });
     }
+    if (m.t === 'call') this.calling = { reason: m.reason, at: m.at, coming: false };
+    if (m.t === 'call-off') this.calling = undefined;
     if (m.t === 'push') {
       const l = this.logs.get(m.log) ?? [];
       this.logs.set(m.log, l);
@@ -470,6 +484,30 @@ describe('RoomLink', () => {
     await link.record(7, [{ op: 'remove', id: 'e1' }]);
     await settle(link);
     expect(link.delivered(7)).toBe(false);
+    link.close();
+  });
+
+  it('takes back a call made before the connection was lost', async () => {
+    const director = new FakeDirector();
+    director.takesCalls = true;
+    const name = fresh();
+    let link = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+    await link.join(card);
+    await settle(link);
+    await link.call('A protest', { packet: false, game: 7 });
+    for (let i = 0; i < 200 && !director.calling; i++) await wait(5);
+    director.up = false;
+    director.pipes.at(-1)?.onClose();
+    await link.callOff();
+    link.close();
+    expect(director.calling?.reason).toBe('A protest');
+
+    // It is kept on the device, so a reload does not lose it.
+    director.up = true;
+    link = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+    for (let i = 0; i < 200 && director.calling; i++) await wait(5);
+    expect(director.calling).toBeUndefined();
+    expect(link.getState().call).toBeNull();
     link.close();
   });
 
