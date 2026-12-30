@@ -131,7 +131,7 @@ pub fn seats(t: &Tournament, stage: &Stage, g: usize) -> (Vec<Vec<Option<TeamId>
         return (swiss_seats(t, stage, g, teams), vec![]);
     }
     let (first, last) = stage.rounds;
-    let mut hands: Vec<Vec<Option<TeamId>>> = vec![teams.iter().map(|x| Some(*x)).collect()];
+    let mut hands: Vec<Vec<Option<TeamId>>> = vec![teams.iter().map(|x| Some(group.holder(*x, first))).collect()];
     let mut spare = vec![];
     let games = |round: u32| t.games.iter().filter(move |x| x.stage == stage.id && x.group == g && x.round == round && !x.tiebreaker);
     let lead = if group.style == Style::AdvantageFinal { lead(t, group, teams) } else { 0 };
@@ -172,7 +172,7 @@ pub fn seats(t: &Tournament, stage: &Stage, g: usize) -> (Vec<Vec<Option<TeamId>
                 }
             }
         }
-        hands.push(then);
+        hands.push(then.into_iter().map(|x| x.map(|id| group.holder(id, round + 1))).collect());
     }
     (hands, spare)
 }
@@ -207,10 +207,16 @@ fn lead(t: &Tournament, group: &Group, teams: &[TeamId]) -> i64 {
 fn swiss_seats(t: &Tournament, stage: &Stage, g: usize, teams: &[TeamId]) -> Vec<Vec<Option<TeamId>>> {
     let n = teams.len();
     let half = n / 2;
+    let group = &stage.groups[g];
+    // Everything here is counted for the team a seat was dealt to, whoever plays for it now.
+    let dealt = |id: TeamId, round: u32| teams.iter().copied().find(|x| group.holder(*x, round) == id).unwrap_or(id);
+    let took_over = |hand: Vec<Option<TeamId>>, round: u32| -> Vec<Option<TeamId>> {
+        hand.into_iter().map(|x| x.map(|id| group.holder(id, round))).collect()
+    };
     // To begin with, the best of the top half plays the best of the bottom half.
     let mut first: Vec<Option<TeamId>> = (0..half).flat_map(|i| [Some(teams[i]), Some(teams[half + i])]).collect();
     first.extend((n % 2 == 1).then(|| Some(teams[n - 1])));
-    let mut hands = vec![first];
+    let mut hands = vec![took_over(first, stage.rounds.0)];
     let mut met: HashSet<(TeamId, TeamId)> = HashSet::new();
     let mut byes: HashSet<TeamId> = HashSet::new();
     let mut score: Vec<(TeamId, i32, i32)> = teams.iter().map(|x| (*x, 0, 0)).collect();
@@ -223,6 +229,7 @@ fn swiss_seats(t: &Tournament, stage: &Stage, g: usize, teams: &[TeamId]) -> Vec
                 done = false;
                 continue;
             };
+            let [a, b] = [a, b].map(|id| dealt(id, round));
             met.extend([(a, b), (b, a)]);
             match t.results.get(&game.id) {
                 Some(r) => {
@@ -236,12 +243,15 @@ fn swiss_seats(t: &Tournament, stage: &Stage, g: usize, teams: &[TeamId]) -> Vec
             }
         }
         if n % 2 == 1 {
-            byes.extend(now[n - 1]);
+            byes.extend(now[n - 1].map(|id| dealt(id, round)));
         }
         let old = stage.groups[g].hands.get(hands.len()).filter(|h| h.len() == n && t.round_begun(round + 1) && h.iter().all(Option::is_some));
         hands.push(match old {
-            Some(kept) => kept.clone(),
-            None if done => pair_up(t, &score, &met, &byes),
+            Some(kept) => took_over(kept.clone(), round + 1),
+            None if done => {
+                let left = |id: &TeamId| t.team(group.holder(*id, round + 1)).is_none_or(|x| x.dropped);
+                took_over(pair_up(left, &score, &met, &byes), round + 1)
+            }
             None => vec![None; n],
         });
     }
@@ -249,14 +259,18 @@ fn swiss_seats(t: &Tournament, stage: &Stage, g: usize, teams: &[TeamId]) -> Vec
 }
 
 /// Best record first, each against the closest record they have not met. Teams that left go last.
-fn pair_up(t: &Tournament, score: &[(TeamId, i32, i32)], met: &HashSet<(TeamId, TeamId)>, byes: &HashSet<TeamId>) -> Vec<Option<TeamId>> {
-    let left = |id: &TeamId| t.team(*id).is_none_or(|x| x.dropped);
+fn pair_up(
+    left: impl Fn(&TeamId) -> bool,
+    score: &[(TeamId, i32, i32)],
+    met: &HashSet<(TeamId, TeamId)>,
+    byes: &HashSet<TeamId>,
+) -> Vec<Option<TeamId>> {
     let mut order: Vec<(TeamId, i32, i32)> = score.to_vec();
     order.sort_by_key(|(id, wins, points)| (left(id), -wins, -points));
     let mut order: Vec<TeamId> = order.into_iter().map(|x| x.0).collect();
     let mut bye = None;
     if order.len() % 2 == 1 {
-        let at = order.iter().position(left).or_else(|| order.iter().rposition(|x| !byes.contains(x))).unwrap_or(order.len() - 1);
+        let at = order.iter().position(&left).or_else(|| order.iter().rposition(|x| !byes.contains(x))).unwrap_or(order.len() - 1);
         bye = Some(order.remove(at));
     }
     let mut out = vec![];
@@ -292,7 +306,7 @@ pub fn standing(t: &Tournament, stage: &Stage, g: usize) -> Vec<(TeamId, usize)>
     let games: Vec<&Game> = t.games.iter().filter(|x| x.stage == stage.id && x.group == g && !x.tiebreaker).collect();
     let settled = |x: &&Game| t.is_settled(x);
     let mut rows: Vec<(TeamId, bool, u32, bool, usize)> = vec![];
-    for (seed, id) in group.teams.iter().flatten().enumerate() {
+    for (seed, id) in group.members().iter().flatten().enumerate() {
         let (at, seat) = group
             .hands
             .iter()
@@ -300,7 +314,8 @@ pub fn standing(t: &Tournament, stage: &Stage, g: usize) -> Vec<(TeamId, usize)>
             .rev()
             .find_map(|(i, h)| Some((i as u32, h.iter().position(|x| x == &Some(*id))?)))
             .unwrap_or((0, seed));
-        let alive = games.iter().any(|x| x.round >= stage.rounds.0 + at && x.seats.contains(&seat) && !settled(x));
+        let replaced = group.stand_ins.iter().any(|x| x.old == *id);
+        let alive = !replaced && games.iter().any(|x| x.round >= stage.rounds.0 + at && x.seats.contains(&seat) && !settled(x));
         let last = games.iter().filter(|x| t.results.contains_key(&x.id) && t.sides(x).is_some_and(|s| s.contains(id))).max_by_key(|x| x.round);
         let won = last.is_some_and(|x| {
             t.results.get(&x.id).and_then(GameResult::winner).is_some_and(|w| t.sides(x).is_some_and(|s| s[w] == *id))

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::day::NewDay;
+use crate::late::LatePlace;
 use crate::model::*;
 use crate::plan::Shape;
 use crate::sheet::Scoresheet;
@@ -14,7 +15,19 @@ pub enum Command {
     Rename { name: String },
     /// A pasted list, one team per line.
     AddTeams { text: String, #[serde(default)] force: bool },
-    SetTeam { team: TeamId, name: String, players: Vec<Player>, #[serde(default)] tags: Vec<Tag> },
+    SetTeam {
+        team: TeamId,
+        name: String,
+        players: Vec<Player>,
+        #[serde(default)]
+        tags: Vec<Tag>,
+        /// Names that were wrong, each with the right one. Finished games change too, and two names that
+        /// were one player become one.
+        #[serde(default)]
+        fixed: Vec<[String; 2]>,
+    },
+    /// A team that arrives after games have started.
+    JoinLate { name: String, players: Vec<Player>, place: LatePlace },
     /// Teams read from a file. One already on the list gets the file's players added to it.
     ImportTeams {
         teams: Vec<NewTeam>,
@@ -30,7 +43,7 @@ pub enum Command {
     },
     SetDetails { details: Details },
     /// One name for each round, in order. An empty name means nobody has said.
-    SetPackets { names: Vec<String> },
+    SetPackets { names: Vec<String>, #[serde(default)] spare: Option<Vec<String>> },
     /// The whole list in its new seed order.
     OrderTeams { order: Vec<TeamId>, #[serde(default)] force: bool },
     /// Before play this deletes the team. Afterwards it leaves, and its remaining games are off.
@@ -41,7 +54,12 @@ pub enum Command {
     SetRules { rules: Rules, #[serde(default)] force: bool },
     ChoosePlan { shape: Shape, #[serde(default)] force: bool },
     /// `name: None` removes the break.
-    SetBreak { after_round: u32, name: Option<String> },
+    SetBreak { after_round: u32, name: Option<String>, #[serde(default)] minutes: u32 },
+    SetTimes { times: Times },
+    /// How to separate teams with the same record.
+    SetTieOrder { order: Vec<TieStep> },
+    /// What one game reads. Everything about it each time; `None` puts it back to its round's packet.
+    SetReading { game: GameId, reading: Option<Reading>, #[serde(default)] force: bool },
     StartRound { round: u32 },
     EnterResult {
         game: GameId,
@@ -144,7 +162,13 @@ pub enum Event {
     TeamsAdded { teams: Vec<Team> },
     TeamChanged { team: TeamId, name: String, school: String, players: Vec<Player>, #[serde(default)] tags: Vec<Tag> },
     DetailsSet { details: Details },
-    PacketsSet { names: Vec<String> },
+    PacketsSet { names: Vec<String>, #[serde(default)] spare: Option<Vec<String>> },
+    ReadingSet { game: GameId, reading: Option<Reading> },
+    PlayerFixed { fix: NameFix },
+    StoodIn { stage: StageId, group: usize, stand_in: StandIn },
+    SeatAdded { stage: StageId, group: usize, slot: Slot, team: Option<TeamId>, games: Vec<Game> },
+    TimesSet { times: Times },
+    TieOrderSet { order: Vec<TieStep> },
     TeamsOrdered { order: Vec<TeamId> },
     TeamRemoved { team: TeamId },
     TeamDropped { team: TeamId },
@@ -153,7 +177,7 @@ pub enum Event {
     RulesSet { rules: Rules },
     PlanSet { shape: Shape, stages: Vec<Stage>, games: Vec<Game> },
     PlanCleared,
-    BreakSet { after_round: u32, name: Option<String> },
+    BreakSet { after_round: u32, name: Option<String>, #[serde(default)] minutes: u32 },
     RoundStarted { round: u32 },
     ResultSet { game: GameId, result: GameResult },
     ResultCleared { game: GameId },

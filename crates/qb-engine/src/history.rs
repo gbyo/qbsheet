@@ -44,6 +44,15 @@ impl History {
         &self.records
     }
 
+    /// When each round was started, in milliseconds since 1970.
+    pub fn began(&self) -> std::collections::BTreeMap<u32, i64> {
+        let cancelled = self.cancelled();
+        let kept = self.records.iter().filter(|r| !cancelled.contains(&r.seq));
+        kept.flat_map(|r| r.events.iter().map(move |e| (e, r.at)))
+            .filter_map(|(e, at)| if let Event::RoundStarted { round } = e { Some((*round, at)) } else { None })
+            .collect()
+    }
+
     /// Work out what a command does without doing it. Store the entry, then call [`History::commit`].
     pub fn prepare(&self, command: &Command, actor: Actor, at: i64) -> Result<Option<Recorded>, Refusal> {
         let events = decide(&self.state, command)?;
@@ -143,6 +152,10 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::Rename { .. } => "Rename tournament".into(),
         Command::AddTeams { .. } => "Add teams".into(),
         Command::SetTeam { team: id, .. } => format!("Edit {}", team(id)),
+        Command::JoinLate { name, .. } => format!("Add {}", name.trim()),
+        Command::SetTimes { .. } => "Change round times".into(),
+        Command::SetTieOrder { .. } => "Change how ties are settled".into(),
+        Command::SetReading { game: id, .. } => format!("Packet for {}", game(id)),
         Command::ImportTeams { day: Some(_), .. } => "Open a file".into(),
         Command::ImportTeams { .. } => "Import teams".into(),
         Command::SetDetails { .. } => "Change tournament details".into(),

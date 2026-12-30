@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use qb_engine::history::{Actor, Recorded};
-use qb_engine::view::{self, Live, LiveDevice, LiveGame};
-use qb_engine::{Command, History, HoldReason, Refusal, RoomId, Rules};
+use qb_engine::view::{self, Live, LiveCall, LiveDevice, LiveGame};
+use qb_engine::{Command, History, HoldReason, Refusal, RoomId};
 use qb_link::join::Card;
 use qb_link::proto::{FromDirector, FromScorer, Head, Left, Op, Refused, RoomRules, RoomState, SendTo, WireEntry, VERSION};
 use qb_link::room_link::{self, RoomCopy};
@@ -92,6 +92,8 @@ pub enum Msg {
     GaveLinks { rooms: Vec<(RoomId, i64)>, reply: oneshot::Sender<Answer> },
     /// Read one file of results. The answer says what became of each game in it.
     Import { file: ImportFile, reply: oneshot::Sender<Vec<Imported>> },
+    /// The director answered a room's call: on the way, or dealt with.
+    AnswerCall { room: RoomId, coming: bool, reply: oneshot::Sender<Answer> },
     /// Where rooms should send files when they cannot connect.
     SendTo { to: SendTo, reply: oneshot::Sender<Answer> },
     /// The whole tournament as one file, to keep somewhere else.
@@ -213,6 +215,8 @@ pub struct Core {
     codes: Codes,
     links: Links,
     asks: Asks,
+    /// Rooms that asked for the director. Kept in the file, because the rooms do not ask again.
+    calls: Vec<LiveCall>,
     /// Devices waiting to be let in that left scores in the mailbox. They may be switched off.
     left_behind: HashSet<String>,
     awake: Awake,
@@ -259,6 +263,7 @@ impl Core {
         let send = store.fact("send-to")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let codes = store.fact("codes")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let links = store.fact("links")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let calls = store.fact("calls")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let devices = store.devices()?;
         let mut core = Core {
             store,
@@ -285,6 +290,7 @@ impl Core {
             codes,
             links,
             asks: Asks::default(),
+            calls,
             left_behind: HashSet::new(),
             awake: Awake::default(),
             connected: Arc::default(),
@@ -455,6 +461,15 @@ impl Core {
             }
             Msg::Import { file, reply } => {
                 let _ = reply.send(self.import(file));
+            }
+            Msg::AnswerCall { room, coming, reply } => {
+                let mut calls = self.calls.clone();
+                if coming {
+                    calls.iter_mut().filter(|c| c.room == room).for_each(|c| c.coming = true);
+                } else {
+                    calls.retain(|c| c.room != room);
+                }
+                let _ = reply.send(self.keep_calls(calls));
             }
             Msg::SendTo { to, reply } => {
                 let saved = self.store.set_fact("send-to", &serde_json::to_vec(&to).unwrap_or_default());
@@ -658,8 +673,37 @@ impl Core {
                     say(&conn, &self.import_handed(text));
                 }
             }
+            Ok(FromScorer::Call { reason, packet, game, at }) => {
+                let Some(room) = self.caller(id) else { return };
+                let mut calls = self.calls.clone();
+                // Sent again after a lost connection, it is still the same call.
+                if calls.iter().any(|c| c.room == room && c.at == at) {
+                    return;
+                }
+                calls.retain(|c| c.room != room);
+                calls.push(LiveCall { room, reason: clip(&reason, 200), packet, game, at, coming: false });
+                calls.sort_by_key(|c| c.at);
+                let _ = self.keep_calls(calls);
+            }
+            Ok(FromScorer::CallOff) => {
+                let Some(room) = self.caller(id) else { return };
+                let calls = self.calls.iter().filter(|c| c.room != room).cloned().collect();
+                let _ = self.keep_calls(calls);
+            }
             Err(_) => t.conn.close(),
         }
+    }
+
+    /// The room a device that was let in is in.
+    fn caller(&self, conn: u64) -> Option<RoomId> {
+        let device = self.talking.get(&conn).filter(|t| t.allowed)?.device.as_ref()?;
+        self.devices.iter().find(|d| d.id == *device).map(|d| d.room)
+    }
+    fn keep_calls(&mut self, calls: Vec<LiveCall>) -> Answer {
+        self.store.set_fact("calls", &serde_json::to_vec(&calls).unwrap_or_default()).map_err(broken)?;
+        self.calls = calls;
+        self.changed = true;
+        Ok(())
     }
 
     /// What was recorded for a game, from the device last heard from. Its score is the one on screen.
@@ -809,7 +853,7 @@ impl Core {
             for op in entries.iter().flat_map(|e| ops(&e.body)) {
                 let command = match op {
                     Op::Begin { teams, rules, .. } if chosen => {
-                        Command::RecordBegun { game: log.game, teams, rules: engine_rules(rules) }
+                        Command::RecordBegun { game: log.game, teams, rules: rooms::engine_rules(&rules) }
                     }
                     Op::Summary { points, question } => {
                         if chosen {
@@ -878,6 +922,8 @@ impl Core {
     fn live(&self) -> Live {
         let online = |id: &str| self.talking.values().any(|t| t.device.as_deref() == Some(id));
         Live {
+            calls: self.calls.iter().filter(|c| self.history.state().room(c.room).is_some()).cloned().collect(),
+            began: self.history.began(),
             games: self.games.clone(),
             devices: self
                 .devices
@@ -1176,27 +1222,6 @@ impl Core {
 fn finished_rounds(h: &History) -> BTreeSet<u32> {
     let t = h.state();
     (1..=t.last_round()).filter(|r| t.round_done(*r)).collect()
-}
-
-fn engine_rules(r: RoomRules) -> Rules {
-    Rules {
-        tossups: r.tossups,
-        tossup: r.tossup,
-        power: r.power,
-        super_power: r.super_power,
-        more: r.more,
-        neg: r.neg,
-        bonuses: r.bonuses,
-        bouncebacks: r.bouncebacks,
-        bonus_parts: r.bonus_parts,
-        bonus_part: r.bonus_part,
-        bonus_total: r.bonus_total,
-        overtime: r.overtime,
-        overtime_bonuses: r.overtime_bonuses,
-        lightning: r.lightning,
-        players: r.players,
-        timed: r.timed,
-    }
 }
 
 /// Who is playing, by which rules, and when the attempt began.

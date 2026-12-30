@@ -238,7 +238,7 @@ fn a_card_system_pairs_equal_records_and_keeps_rounds_that_began() {
 fn reports_come_from_the_box_scores() {
     let mut day = Day::new(2, 1, 1);
     day.go(Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
-    day.go(Command::SetPackets { names: vec!["Packet 1".into()] });
+    day.go(Command::SetPackets { names: vec!["Packet 1".into()], spare: None });
     let g = day.t().games[0].clone();
     let [a, b] = day.t().sides(&g).unwrap();
     let count = |n: u32, v: i32| serde_json::json!({ "number": n, "answer_type": { "value": v } });
@@ -293,7 +293,7 @@ fn a_file_adds_teams_and_fills_in_rosters() {
     let named = |n: &str, g: &str| Player { grade: g.into(), ..Player::named(n) };
     let team = |name: &str, players: Vec<Player>| NewTeam { name: name.into(), school: String::new(), players, tags: vec![] };
     let (a, name) = (day.t().teams[0].id, day.t().teams[0].name.clone());
-    day.go(Command::SetTeam { team: a, name: name.clone(), players: vec![named("Ana Ruiz", "")], tags: vec![] });
+    day.go(Command::SetTeam { team: a, name: name.clone(), players: vec![named("Ana Ruiz", "")], tags: vec![], fixed: vec![] });
     let file = vec![team(&name, vec![named("ana ruiz", "11"), named("Bo Chen", "9")]), team("New School", vec![])];
     let import = Command::ImportTeams { day: None, teams: file, rules: None, details: None, force: false };
     day.go(import.clone());
@@ -536,7 +536,7 @@ fn a_room_far_behind_the_others_is_pointed_out() {
     let games: Vec<GameId> = day.t().games.iter().filter(|g| g.round == 1).map(|g| g.id).collect();
     let mut live = Live::default();
     let behind = |live: &Live| -> Vec<bool> {
-        view::run(day.t(), live, None).round.unwrap().games.iter().map(|g| g.behind).collect()
+        view::run(day.t(), live, None).round.unwrap().games.iter().map(|g| g.behind.is_some()).collect()
     };
     assert_eq!(behind(&live), [false; 4], "nobody is behind before anyone has begun");
     for (i, room) in day.t().rooms.iter().enumerate() {

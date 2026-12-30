@@ -12,6 +12,7 @@ pub fn next_id_after(event: &Event) -> u32 {
         Event::PlanSet { stages, games, .. } => stages.iter().map(|s| s.id).chain(games.iter().map(|g| g.id)).max(),
         // A room may send numbers this file has never made, if the file is an older copy.
         Event::GameAdded { game } => Some(game.id),
+        Event::SeatAdded { games, .. } => games.iter().map(|g| g.id).max(),
         Event::GameBegun { game, begun } => begun.teams.into_iter().chain([*game]).max(),
         Event::ResultStray { stray } => stray.teams.and_then(|t| t.into_iter().max()),
         Event::NumbersSkipped { to } => return *to,
@@ -28,10 +29,47 @@ pub fn apply(t: &mut Tournament, event: &Event) {
         Event::TeamChanged { team, name, school, players, tags } => {
             if let Some(x) = t.teams.iter_mut().find(|x| x.id == team) {
                 (x.name, x.school, x.players, x.tags) = (name, school, players, tags);
+                // Somebody really has that name after all.
+                let has = |n: &str| x.players.iter().any(|p| p.name.eq_ignore_ascii_case(n));
+                t.fixes.retain(|f| f.team != team || f.from.eq_ignore_ascii_case(&f.to) || !has(&f.from));
             }
         }
         Event::DetailsSet { details } => t.details = details,
-        Event::PacketsSet { names } => t.packets = names,
+        Event::PacketsSet { names, spare } => {
+            t.packets = names;
+            if let Some(spare) = spare {
+                t.spare_packets = spare;
+            }
+        }
+        Event::ReadingSet { game, reading } => {
+            t.read.remove(&game);
+            t.read.extend(reading.map(|r| (game, r)));
+        }
+        Event::PlayerFixed { fix } => fix_player(t, fix),
+        Event::StoodIn { stage, group, stand_in } => {
+            t.arranged = true;
+            t.came_late.insert(stand_in.new, stand_in.round);
+            if let Some(g) = t.stages.iter_mut().find(|s| s.id == stage).and_then(|s| s.groups.get_mut(group)) {
+                g.stand_ins.push(stand_in);
+            }
+        }
+        Event::SeatAdded { stage, group, slot, team, games } => {
+            t.arranged = true;
+            if let Some(team) = team {
+                let next = (1..=t.last_round()).find(|r| !t.round_begun(*r));
+                let first = games.iter().map(|g| g.round).min().or(next);
+                t.came_late.insert(team, first.unwrap_or(u32::MAX));
+            }
+            if let Some(g) = t.stages.iter_mut().find(|s| s.id == stage).and_then(|s| s.groups.get_mut(group)) {
+                g.slots.push(slot);
+                if let (Some(teams), Some(team)) = (&mut g.teams, team) {
+                    teams.push(team);
+                }
+            }
+            t.games.extend(games);
+        }
+        Event::TimesSet { times } => t.times = times,
+        Event::TieOrderSet { order } => t.tie_order = order,
         Event::TeamsOrdered { order } => {
             t.teams.sort_by_key(|x| order.iter().position(|id| *id == x.id).unwrap_or(usize::MAX));
         }
@@ -61,10 +99,10 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             forget_play(t);
             (t.plan, t.stages, t.games) = (None, vec![], vec![]);
         }
-        Event::BreakSet { after_round, name } => {
+        Event::BreakSet { after_round, name, minutes } => {
             t.breaks.retain(|b| b.after_round != after_round);
             if let Some(name) = name {
-                t.breaks.push(Break { after_round, name });
+                t.breaks.push(Break { after_round, name, minutes });
                 t.breaks.sort_by_key(|b| b.after_round);
             }
         }
@@ -193,6 +231,47 @@ pub fn apply(t: &mut Tournament, event: &Event) {
     t.deal_cards();
 }
 
+/// Put a player's name right on the team, in every score so far, and in any that still arrive with the old one.
+fn fix_player(t: &mut Tournament, fix: NameFix) {
+    if let Some(x) = t.teams.iter_mut().find(|x| x.id == fix.team) {
+        let is = |p: &Player, name: &str| p.name.eq_ignore_ascii_case(name);
+        let other = x.players.iter().position(|p| is(p, &fix.to) && !is(p, &fix.from));
+        if let Some(at) = x.players.iter().position(|p| is(p, &fix.from)) {
+            if let Some(other) = other {
+                let old = x.players[at].clone();
+                let kept = &mut x.players[other];
+                if kept.grade.is_empty() {
+                    kept.grade = old.grade;
+                }
+                if kept.tags.is_empty() {
+                    kept.tags = old.tags;
+                }
+                x.players.remove(at);
+            } else {
+                x.players[at].name.clone_from(&fix.to);
+            }
+        }
+    }
+    let sides: std::collections::BTreeMap<GameId, [TeamId; 2]> =
+        t.games.iter().filter_map(|g| Some((g.id, t.sides(g)?))).collect();
+    for (game, result) in &mut t.results {
+        if let Some(sides) = sides.get(game) {
+            crate::fix::fix(result, *sides, &fix);
+        }
+    }
+    for h in &mut t.held {
+        if let Some(sides) = sides.get(&h.game) {
+            crate::fix::fix(&mut h.result, *sides, &fix);
+        }
+    }
+    for s in &mut t.strays {
+        if let Some(sides) = s.teams {
+            crate::fix::fix(&mut s.result, sides, &fix);
+        }
+    }
+    t.fixes.push(fix);
+}
+
 fn forget_play(t: &mut Tournament) {
     t.started.clear();
     t.results.clear();
@@ -202,6 +281,7 @@ fn forget_play(t: &mut Tournament) {
     t.arranged = false;
     t.again.clear();
     t.placed.clear();
+    t.read.clear();
 }
 
 /// Remember which game a scoresheet's score went to, even if the director edits that score later.

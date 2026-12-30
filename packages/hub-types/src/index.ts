@@ -1,5 +1,131 @@
 // Generated from the Rust types. See crates/qb-hub/tests/types.rs.
 type JsonValue = unknown;
+export type Part = { "kind": "tossups", count: number, bonuses: boolean, 
+/**
+ * The break after it, such as "Halftime". Empty to go straight on.
+ */
+then: string, } | { "kind": "turns", name: string, 
+/**
+ * How many turns each team gets.
+ */
+each: number, 
+/**
+ * Answers in one turn.
+ */
+answers: number, 
+/**
+ * Points for each answer.
+ */
+points: number, 
+/**
+ * The other team may answer what the first one missed.
+ */
+rebound: boolean, 
+/**
+ * Extra points for getting a whole turn right.
+ */
+sweep: number, 
+/**
+ * Time for one turn.
+ */
+seconds: number | null, then: string, };
+export type RoomPart = { "kind": "tossups", count: number, bonuses: boolean, 
+/**
+ * The break after it. Empty to go straight on.
+ */
+then: string, } | { "kind": "turns", name: string, 
+/**
+ * Turns for each team.
+ */
+each: number, 
+/**
+ * Answers in one turn.
+ */
+answers: number, 
+/**
+ * Points for each answer.
+ */
+points: number, 
+/**
+ * The other team may answer what the first one missed.
+ */
+rebound: boolean, 
+/**
+ * Extra points for a whole turn right.
+ */
+sweep: number, seconds: number | null, then: string, };
+export type RoomCalling = { reason: string, at: number, 
+/**
+ * Somebody is on the way.
+ */
+coming: boolean, };
+export type TieStep = "head-to-head" | "play-off" | "points-per-game" | "points-per-bonus" | "points-among-tied" | "correct-tossups" | "points-allowed";
+export type Times = { 
+/**
+ * `None` when nobody planned any times.
+ */
+start: number | null, 
+/**
+ * From the start of one round to the start of the next.
+ */
+each: number, 
+/**
+ * Rounds that start at a time of their own. Later rounds follow on from it.
+ */
+fixed: { [key in number]?: number }, };
+export type Reading = { 
+/**
+ * Read instead of the round's packet.
+ */
+packet: string | null, 
+/**
+ * Also read from, by mistake.
+ */
+also: Array<string>, 
+/**
+ * The director knows that a team has heard it before.
+ */
+agreed: boolean, };
+export type StandIn = { round: number, old: number, new: number, };
+export type LatePlace = { "into": "team", team: number, round: number, } | { "into": "group", stage: number, group: number, round: number, };
+export type LateSpot = { title: string, place: LatePlace, 
+/**
+ * Rounds it could start in, soonest first. The place names the one to suggest.
+ */
+rounds: Array<number>, 
+/**
+ * The rounds it would play in, if it starts in the first of those.
+ */
+plays: Array<number>, 
+/**
+ * The next stage has no room for one more, so the director adds those games.
+ */
+by_hand: boolean, };
+export type PlayerGames = { name: string, games: number, };
+export type PacketAsk = { game: number, round: number, room_name: string, ask: Ask, };
+export type RoomCall = { room: number, room_name: string, reason: string, 
+/**
+ * The game to change the packet of, when that is what it is about.
+ */
+packet: number | null, at: number, coming: boolean, };
+export type ReportSection = { 
+/**
+ * "Prelims"
+ */
+name: string, 
+/**
+ * The stages it covers, by name. A final belongs with the playoffs before it.
+ */
+stages: Array<string>, 
+/**
+ * Best record first, then most points per game.
+ */
+teams: Array<TeamReport>, players: Array<PlayerReport>, overall: RoundReport | null, bests: Array<BestList>, typed: number, };
+export type Template = { name: string, rules: Rules, 
+/**
+ * How ties are settled, if the director saved that too.
+ */
+ties: Array<TieStep> | null, };
 export type NewDay = { stages: Array<NewStage>, games: Array<NewGame>, 
 /**
  * One for each round, or empty.
@@ -52,6 +178,14 @@ export type Scoresheet = {
 tossups: number, overtime: number, teams: [SheetTeam, SheetTeam], moderator: string, scorekeeper: string, notes: string, };
 export type SheetTeam = { players: Array<SheetPlayer>, bonus_points: number, bounceback_points: number, lightning: number, 
 /**
+ * Points in each part of the game that is not tossups, in order. They make up `lightning`.
+ */
+parts: Array<number>, 
+/**
+ * Bonuses heard, where counting correct tossups does not say.
+ */
+bonuses: number | null, 
+/**
  * Which of the answers above came in overtime.
  */
 overtime: Array<[number, number]>, };
@@ -74,7 +208,11 @@ filled: boolean,
  */
 questions: boolean, };
 export type OfferStage = { rounds: number, groups: Array<number>, };
-export type Rules = { tossups: number, tossup: number, power: number | null, 
+export type Rules = { 
+/**
+ * In all of its parts together, when it is played in parts.
+ */
+tossups: number, tossup: number, power: number | null, 
 /**
  * Worth more than a power, for sets that mark two early points.
  */
@@ -103,7 +241,39 @@ overtime: number, overtime_bonuses: boolean, lightning: boolean,
 /**
  * Players a team may have in at once.
  */
-players: number, timed: boolean, };
+players: number, timed: boolean, 
+/**
+ * Stop for halftime halfway through the tossups. A game in parts says where it stops itself.
+ */
+halves: boolean, 
+/**
+ * The length of a half on the clock.
+ */
+half_minutes: number | null, 
+/**
+ * How many each team may call in a game.
+ */
+timeouts: number, timeout_seconds: number | null, 
+/**
+ * Players may only change at a break, in a timeout or before overtime.
+ */
+subs_at_breaks: boolean, 
+/**
+ * The parts of a game, in order. Empty for an ordinary game of tossups.
+ */
+parts: Array<Part>, 
+/**
+ * Overtime goes to the first team with this many correct answers.
+ */
+overtime_first_to: number | null, 
+/**
+ * The game ends once a team has more than this many points.
+ */
+ends_above: number | null, 
+/**
+ * The game ends once this many bonuses have been read.
+ */
+bonus_limit: number | null, };
 export type RoomRules = { tossups: number, tossup: number, power: number | null, super_power: number | null, neg: number | null, 
 /**
  * Any other values a tossup answer can have.
@@ -112,7 +282,23 @@ more?: Array<number>, bonuses: boolean, bouncebacks: boolean, bonus_parts: numbe
 /**
  * The most a bonus is worth, when its parts are worth different amounts.
  */
-bonus_total?: number, overtime: number, overtime_bonuses: boolean, lightning: boolean, players: number, timed: boolean, };
+bonus_total?: number, overtime: number, overtime_bonuses: boolean, lightning: boolean, players: number, timed: boolean, 
+/**
+ * Stop for halftime halfway through the tossups.
+ */
+halves?: boolean, half_minutes?: number, 
+/**
+ * How many each team may call in a game.
+ */
+timeouts?: number, timeout_seconds?: number, 
+/**
+ * Players may only change at a break, in a timeout or before overtime.
+ */
+subs_at_breaks?: boolean, 
+/**
+ * The parts of a game, in order. Empty for an ordinary game of tossups.
+ */
+parts?: Array<RoomPart>, overtime_first_to?: number, ends_above?: number, bonus_limit?: number, };
 export type Team = { id: number, name: string, 
 /**
  * "Greenwood" for both Greenwood A and Greenwood B.
@@ -125,11 +311,16 @@ dropped: boolean, tags: Array<Tag>, };
 export type Room = { id: number, name: string, };
 export type Outcome = "played" | "first-forfeits" | "second-forfeits";
 export type HoldReason = "conflict" | "tied" | "late-change" | "protest" | "unknown" | "altered" | "other-app" | "other-room";
-export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, } | { "do": "import-teams", teams: Array<NewTeam>, rules: Rules | null, details: Details | null, 
+export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, 
+/**
+ * Names that were wrong, each with the right one. Finished games change too, and two names that
+ * were one player become one.
+ */
+fixed: Array<[string, string]>, } | { "do": "join-late", name: string, players: Array<Player>, place: LatePlace, } | { "do": "import-teams", teams: Array<NewTeam>, rules: Rules | null, details: Details | null, 
 /**
  * The file's schedule and results too. Only a tournament with nothing in it can take them.
  */
-day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", names: Array<string>, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, force: boolean, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, 
+day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", names: Array<string>, spare: Array<string> | null, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, force: boolean, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, minutes: number, } | { "do": "set-times", times: Times, } | { "do": "set-tie-order", order: Array<TieStep>, } | { "do": "set-reading", game: number, reading: Reading | null, force: boolean, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, 
 /**
  * The players and bonuses too, if the director typed them.
  */
@@ -170,17 +361,33 @@ arranged: boolean, details: Details,
 /**
  * Games exist, so the plan can no longer change.
  */
-locked: boolean, };
-export type SetupTeam = { id: number, name: string, school: string, players: Array<Player>, dropped: boolean, tags: Array<Tag>, };
+locked: boolean, 
+/**
+ * Rounds have started, so a new team is late.
+ */
+in_play: boolean, 
+/**
+ * Where a late team could go.
+ */
+late: Array<LateSpot>, spare_packets: Array<string>, times: Times, tie_order: Array<TieStep>, };
+export type SetupTeam = { id: number, name: string, school: string, players: Array<Player>, dropped: boolean, tags: Array<Tag>, 
+/**
+ * Players with statistics, and how many finished games they are in.
+ */
+played: Array<PlayerGames>, };
 export type ScheduleRound = { round: number, stage: string, 
 /**
  * Empty when nobody has said which packet this round uses.
  */
-packet: string, games: Array<ScheduleGame>, byes: Array<string>, 
+packet: string, 
+/**
+ * Minutes after midnight.
+ */
+planned: number | null, games: Array<ScheduleGame>, byes: Array<string>, 
 /**
  * "Lunch", when a break follows this round.
  */
-then: string | null, };
+then: string | null, then_minutes: number, };
 export type ScheduleGame = { id: number, room: number | null, room_name: string, names: [string, string], 
 /**
  * `None` until earlier results decide them.
@@ -197,7 +404,11 @@ if_needed: boolean,
 /**
  * It has a score, or results decide who plays it, so it stays as it is.
  */
-fixed: boolean, };
+fixed: boolean, 
+/**
+ * What it reads, when that is not its round's packet.
+ */
+reading: Reading | null, };
 export type RunView = { name: string, day: Array<DayItem>, 
 /**
  * The round the day has reached, whichever one is on screen.
@@ -222,9 +433,25 @@ joining: Array<Joining>,
 /**
  * Finished games that are not on the schedule.
  */
-strays: Array<Ask>, notices: Array<string>, finished: boolean, };
+strays: Array<Ask>, 
+/**
+ * Games whose packet a team has already heard.
+ */
+packets: Array<PacketAsk>, 
+/**
+ * Rooms that asked for the director, oldest first.
+ */
+calls: Array<RoomCall>, notices: Array<string>, finished: boolean, };
 export type DayState = "done" | "playing" | "next" | "later";
-export type DayItem = { "kind": "round", round: number, state: DayState, finals: number, games: number, needs_you: number, } | { "kind": "break", name: string, after_round: number, done: boolean, };
+export type DayItem = { "kind": "round", round: number, state: DayState, finals: number, games: number, needs_you: number, 
+/**
+ * Minutes after midnight.
+ */
+planned: number | null, 
+/**
+ * When it was started, in milliseconds since 1970.
+ */
+began: number | null, } | { "kind": "break", name: string, after_round: number, done: boolean, minutes: number, };
 export type RoundView = { round: number, stage: string, packet: string | null, state: DayState, games: Array<RunGame>, 
 /**
  * Rooms with no game this round, so one can be moved there.
@@ -241,9 +468,13 @@ question: number | null,
  */
 tossups: number | null, 
 /**
- * Well behind the other rooms, so the next round may have to wait for this one.
+ * Tossups behind the other rooms, when that is enough for the next round to have to wait for this one.
  */
-behind: boolean, 
+behind: number | null, 
+/**
+ * What it reads, when that is not its round's packet.
+ */
+packet: string | null, 
 /**
  * Only when the device has gone quiet. Milliseconds since 1970.
  */
@@ -258,7 +489,15 @@ device: boolean,
 typed: boolean, ask: Ask | null, };
 export type Ask = { question: string, choices: Array<Choice>, };
 export type Choice = { label: string, command: Command, };
-export type NextStep = { "kind": "start-round", round: number, after: string | null, open: Array<string>, } | { "kind": "settle-tie", stage: number, group: number, group_name: string, teams: Array<TiedTeam>, why: string, last_round: number, } | { "kind": "confirm-brackets", stage: number, name: string, first_round: number, groups: Array<BracketGroup>, };
+export type NextStep = { "kind": "start-round", round: number, after: string | null, open: Array<string>, } | { "kind": "settle-tie", stage: number, group: number, group_name: string, 
+/**
+ * In the order the numbers put them.
+ */
+teams: Array<TiedTeam>, why: string, last_round: number, 
+/**
+ * The director's order says to play this one off.
+ */
+play: boolean, } | { "kind": "confirm-brackets", stage: number, name: string, first_round: number, groups: Array<BracketGroup>, };
 export type TiedTeam = { team: number, name: string, };
 export type BracketGroup = { name: string, seats: Array<BracketSeat>, };
 export type BracketSeat = { team: number, name: string, 
@@ -370,10 +609,14 @@ secret: string | null,
 /**
  * Given to this device when it joined.
  */
-key: string | null, logs: Array<Head>, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "ping" };
+key: string | null, logs: Array<Head>, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "ping" };
 export type Refused = "not-allowed" | "version";
 export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, } | { "t": "wait" } | { "t": "no", why: Refused, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "pong" };
-export type RoomState = { tournament: string, room: string, rules: RoomRules, games: Array<RoomGame>, send?: SendTo, };
+export type RoomState = { tournament: string, room: string, rules: RoomRules, games: Array<RoomGame>, send?: SendTo, 
+/**
+ * This Director shows calls from rooms, so the button can be offered.
+ */
+calls?: boolean, call?: RoomCalling, };
 export type RoomGameState = "later" | "ready" | "accepted" | "checking" | "again" | "off";
 export type RoomGame = { id: number, round: number, 
 /**
@@ -392,6 +635,10 @@ points: [number, number] | null,
  * Some device has scored at least one tossup of it.
  */
 begun: boolean, 
+/**
+ * When its round is planned to start, in minutes after midnight.
+ */
+planned?: number, 
 /**
  * The rules it began with, when the tournament's have changed since.
  */
@@ -483,6 +730,18 @@ export type ReportView = { name: string, details: Details, rules: Rules,
  */
 values: Array<number>, 
 /**
+ * The parts of a game that are not tossups, by name. A column in every table.
+ */
+parts: Array<string>, 
+/**
+ * How teams with the same record are separated.
+ */
+tie_order: Array<TieStep>, 
+/**
+ * The same figures for one part of the day, such as the prelims. Empty when the day has only one.
+ */
+sections: Array<ReportSection>, 
+/**
  * Latest stage first.
  */
 stages: Array<ReportStage>, 
@@ -522,7 +781,11 @@ counts: Array<number>, heard: number, bonuses_heard: number, bonus_points: numbe
 /**
  * Share of the opponents' missed bonus parts that this team picked up, between 0 and 1.
  */
-bounceback_rate: number | null, lightning_per_game: number | null, };
+bounceback_rate: number | null, lightning_per_game: number | null, 
+/**
+ * Points a game in each of `ReportView::parts`.
+ */
+parts: Array<number | null>, };
 export type ReportStage = { name: string, carries_over: boolean, groups: Array<ReportGroup>, };
 export type ReportGroup = { name: string, rows: Array<StandingRow>, };
 export type StandingRow = { rank: number, shared: boolean, line: TeamLine, because: string | null, 
@@ -557,7 +820,11 @@ winner: number | null, forfeit: boolean, tossups: number | null, overtime: boole
  * Whether the room sent a box score.
  */
 detailed: boolean, };
-export type SideReport = { team: number, name: string, points: number, counts: Array<number>, bonuses_heard: number, bonus_points: number, per_bonus: number | null, bounceback_points: number, bouncebacks_heard: number, lightning: number, players: Array<PlayerGame>, };
+export type SideReport = { team: number, name: string, points: number, counts: Array<number>, bonuses_heard: number, bonus_points: number, per_bonus: number | null, bounceback_points: number, bouncebacks_heard: number, lightning: number, 
+/**
+ * Points in each of `ReportView::parts`.
+ */
+parts: Array<number>, players: Array<PlayerGame>, };
 export type PlayerGame = { name: string, heard: number, counts: Array<number>, points: number, };
 export type RoundReport = { round: number, stage: string, packet: string, games: number, points_per_team: number | null, 
 /**

@@ -40,6 +40,8 @@ pub fn for_link(mut room: RoomState) -> RoomState {
         }
         g.begun = false;
     }
+    // Nobody can answer a call from a device that only has a link.
+    (room.calls, room.call) = (false, None);
     room
 }
 
@@ -117,6 +119,15 @@ mod tests {
                 lightning: false,
                 players: 4,
                 timed: false,
+                halves: false,
+                half_minutes: None,
+                timeouts: 0,
+                timeout_seconds: None,
+                subs_at_breaks: false,
+                parts: vec![],
+                overtime_first_to: None,
+                ends_above: None,
+                bonus_limit: None,
             },
             games: (1..=rounds)
                 .map(|r| RoomGame {
@@ -128,10 +139,13 @@ mod tests {
                     state: RoomGameState::Later,
                     points: None,
                     begun: false,
+                    planned: None,
                     rules: None,
                 })
                 .collect(),
             send: None,
+            calls: false,
+            call: None,
         }
     }
 
