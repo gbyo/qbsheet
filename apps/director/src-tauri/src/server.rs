@@ -3511,7 +3511,8 @@ mod tests {
             if !status.running {
                 break;
             }
-            tokio::task::yield_now().await;
+            // The task runs on Tauri's own threads, so it needs real time and not only a turn here.
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             status = runtime.status();
         }
         assert!(!status.running);
