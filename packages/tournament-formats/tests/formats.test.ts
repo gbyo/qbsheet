@@ -124,6 +124,18 @@ function rewriteCentralUncompressedSizes(bytes: Uint8Array, size: number): Uint8
 
 const tournament = sampleTournament as unknown as DirectorTournamentInput;
 
+/**
+ * Bytes that barely compress. fflate refuses a deflate entry that claims to expand more than 1032 to
+ * one, so a forged size has to sit on enough real data to get as far as the importer's own limits.
+ */
+function incompressible(length = 64 * 1024): Uint8Array {
+  let state = 1;
+  return Uint8Array.from({ length }, () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state >>> 24;
+  });
+}
+
 describe('portable Director archives', () => {
   test('round-trips structured tournament JSON and optional assets', () => {
     const exported = exportDirectorArchiveReport(tournament, {
@@ -199,11 +211,11 @@ describe('portable Director archives', () => {
       ]),
     );
 
-    // Leave the local payload tiny but advertise the hostile size only in the central directory.
+    // Leave the local payload small but advertise the hostile size only in the central directory.
     // An importer that inflates before checking metadata sees a corrupt stream instead of the
     // specific safety error below.
     const metadataOnlyOversized = rewriteCentralUncompressedSizes(
-      zipSync({ 'future/metadata-only.bin': new Uint8Array([1]) }),
+      zipSync({ 'future/metadata-only.bin': incompressible() }),
       maxDirectorArchiveEntryBytes + 1,
     );
     const metadataImport = importDirectorArchive(metadataOnlyOversized);
@@ -228,9 +240,9 @@ describe('portable Director archives', () => {
     if (!tooMany.ok) expect(tooMany.errors[0].code).toBe('archive-too-many-entries');
 
     const smallArchive = zipSync({
-      'future/one.bin': new Uint8Array([1]),
-      'future/two.bin': new Uint8Array([2]),
-      'future/three.bin': new Uint8Array([3]),
+      'future/one.bin': incompressible(),
+      'future/two.bin': incompressible(),
+      'future/three.bin': incompressible(),
     });
     const tooMuch = importDirectorArchive(
       rewriteCentralUncompressedSizes(smallArchive, Math.floor(maxDirectorArchiveTotalUncompressedBytes / 2)),
