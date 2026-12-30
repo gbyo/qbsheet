@@ -75,14 +75,18 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
                     Some(RoomTeam { id: x.id, name: x.name.clone(), players: x.players.iter().map(|p| p.name.clone()).collect() })
                 };
                 let result = t.results.get(&g.id);
-                let state = if t.held.iter().any(|h| h.game == g.id) {
+                let held = || t.held.iter().filter(|h| h.game == g.id);
+                let state = if held().any(|h| !h.reason.is_imported()) {
+                    RoomGameState::Checking
+                } else if result.is_none() && !t.is_off(g) && t.again.contains(&g.id) {
+                    // The room's own score was turned down. A file still waiting does not change that.
+                    RoomGameState::Again
+                } else if held().next().is_some() {
                     RoomGameState::Checking
                 } else if result.is_some() {
                     RoomGameState::Accepted
                 } else if t.is_off(g) {
                     RoomGameState::Off
-                } else if t.again.contains(&g.id) {
-                    RoomGameState::Again
                 } else if t.started.contains(&g.round) || live.games.contains_key(&g.id) {
                     RoomGameState::Ready
                 } else {

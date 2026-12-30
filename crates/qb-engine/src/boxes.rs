@@ -110,3 +110,19 @@ fn question(of: &Value) -> Question {
         bonus: of.get("bonus_points").and_then(Value::as_f64).map(|v| v as i32),
     }
 }
+
+impl GameResult {
+    /// Whether `new` credits anyone with something this result does not, or the other way round.
+    /// A result without player statistics has nothing to say about them.
+    pub fn changes_stats(&self, new: &GameResult) -> bool {
+        let credit = |r: &GameResult| {
+            let mut teams = read(r)?.teams;
+            teams.iter_mut().for_each(|t| t.players.sort_by(|a, b| a.name.cmp(&b.name)));
+            Some(teams.map(|t| (t.players, t.bonuses_heard, t.bonus_points, t.bounceback_points, t.lightning)))
+        };
+        match (credit(self), credit(new)) {
+            (Some(old), Some(new)) => old != new && new.iter().any(|t| !t.0.is_empty()),
+            _ => false,
+        }
+    }
+}

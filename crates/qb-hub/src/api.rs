@@ -15,7 +15,7 @@ use axum::{Json, Router};
 use qb_engine::{Command, Refusal};
 use qb_link::proto::SendTo;
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::sync::{oneshot, Mutex, Notify};
 
 use crate::core::{Answer, Msg, Own, Watch};
@@ -53,10 +53,20 @@ impl Hub {
     }
 
     async fn ask(&self, make: impl FnOnce(oneshot::Sender<Answer>) -> Msg) -> Answer {
+        let open = self.open_now().await;
+        Self::ask_that(open, make).await
+    }
+
+    /// The tournament that is open now. Ask it later and another one can never answer for it.
+    async fn open_now(&self) -> Option<UnboundedSender<Msg>> {
+        self.session.lock().await.as_ref().map(|s| s.core.clone())
+    }
+
+    async fn ask_that(open: Option<UnboundedSender<Msg>>, make: impl FnOnce(oneshot::Sender<Answer>) -> Msg) -> Answer {
         let (reply, answer) = oneshot::channel();
-        match self.session.lock().await.as_ref() {
-            Some(s) => {
-                let _ = s.core.send(make(reply));
+        match open {
+            Some(core) => {
+                let _ = core.send(make(reply));
             }
             None => return Err(Refusal::new("No tournament is open.")),
         }
@@ -303,11 +313,13 @@ async fn own_mailbox(State(hub): State<Arc<Hub>>, Json(asked): Json<Option<Deplo
     let Some(Deployed { address, secret }) = asked else {
         return answer(hub.ask(|reply| Msg::OwnMailbox { own: None, reply }).await);
     };
+    // The check takes a while, and the answer belongs to the tournament that asked.
+    let open = hub.open_now().await;
     let own = match check(&address, secret.trim()).await {
         Ok(origin) => Own { origin, secret: secret.trim().into() },
         Err(why) => return answer(Err(Refusal::new(why))),
     };
-    answer(hub.ask(|reply| Msg::OwnMailbox { own: Some(own), reply }).await)
+    answer(Hub::ask_that(open, |reply| Msg::OwnMailbox { own: Some(own), reply }).await)
 }
 
 const NOT_AN_ADDRESS: &str = "That is not a web address. Copy the one Cloudflare shows after it deploys. It usually ends in workers.dev.";
@@ -395,8 +407,9 @@ async fn show_live(State(hub): State<Arc<Hub>>, Json(Switch { on }): Json<Switch
 async fn set_up_live(State(hub): State<Arc<Hub>>, Json(Deployed { address, secret }): Json<Deployed>) -> Response {
     let Some(origin) = origin(&address) else { return answer(Err(Refusal::new(NOT_AN_ADDRESS))) };
     // Asked from here, so that the tournament never waits for it.
+    let open = hub.open_now().await;
     match live::claim(&origin, secret.trim()).await {
-        Ok(saved) => answer(hub.ask(|reply| Msg::UseLive { saved, reply }).await),
+        Ok(saved) => answer(Hub::ask_that(open, |reply| Msg::UseLive { saved, reply }).await),
         Err(why) => answer(Err(Refusal::new(why))),
     }
 }

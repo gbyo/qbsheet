@@ -156,14 +156,10 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
         }
         Command::RefuseHeld { game, log } => {
             let source = Source::Room { log: log.clone() };
-            let mut waiting = t.held.iter().filter(|h| h.game == *game);
-            if !waiting.clone().any(|h| h.result.source == source) {
+            if !t.held.iter().any(|h| h.game == *game && h.result.source == source) {
                 return no("That result has already been dealt with.");
             }
-            ok(match waiting.nth(1) {
-                None => Event::HeldDropped { game: *game },
-                Some(_) => Event::HeldWithdrawn { game: *game, log: log.clone() },
-            })
+            ok(Event::HeldRefused { game: *game, log: log.clone() })
         }
         Command::PlaceStray { log, game } => {
             let Some(stray) = t.strays.iter().find(|s| s.log == *log) else {
@@ -519,7 +515,8 @@ fn record_import(t: &Tournament, game: GameId, result: GameResult, protest: bool
     if !real(result.points) {
         return no("Its score is outside anything a real game reaches.");
     }
-    let says_more = |r: &GameResult| !r.agrees_with(&result) || (r.qbj.is_none() && result.qbj.is_some());
+    let says_more =
+        |r: &GameResult| !r.agrees_with(&result) || (r.qbj.is_none() && result.qbj.is_some()) || r.changes_stats(&result);
     let known = t.results.get(&game).into_iter().chain(t.held.iter().filter(|h| h.game == game).map(|h| &h.result));
     if !known.into_iter().all(says_more) {
         return Ok(vec![]);

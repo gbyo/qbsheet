@@ -83,6 +83,8 @@ pub struct Feed {
     pub public: Arc<Tournament>,
     /// Pages to take down, whether Live is on or off.
     pub replaced: Vec<Saved>,
+    /// The page of a Live that is turned off. It stays here until it is turned on again.
+    pub hide: Option<Saved>,
 }
 
 /// A copy with only what a public page may use. It is built from named parts, so something added to a
@@ -121,8 +123,6 @@ pub fn start(feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus) + Send + '
 
 async fn serve(mut feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus)) {
     let mut sent: Option<Feed> = None;
-    // Where a page may be showing, including one whose first try was cut short.
-    let mut shown: Option<Saved> = None;
     let mut revision = 0;
     let mut failures = 0;
     let mut taking_down = HashSet::new();
@@ -138,10 +138,10 @@ async fn serve(mut feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus)) {
             status(LiveStatus::Off);
             failures = 0;
             sent = None;
-            // One try is enough: turning it on and off again is another.
-            if let Some(old) = shown.take() {
+            // Asked until the page says it is hidden. Being off is saved, so this goes on after a restart.
+            if let Some(old) = &now.hide {
                 tokio::select! {
-                    _ = manage(&old, "POST", "/unpublish", "{}".into()) => {}
+                    () = take_down(old.clone()) => {}
                     () = changed(feed.clone(), None) => {}
                 }
             }
@@ -161,7 +161,6 @@ async fn serve(mut feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus)) {
             status(LiveStatus::Connecting);
             revision = 0;
         }
-        shown = Some(to.clone());
         let said = tokio::select! {
             said = publish(&to, &now.public, &mut revision) => said,
             // The director's switch works at once, however slow the page is.
@@ -194,7 +193,7 @@ async fn serve(mut feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus)) {
     }
 }
 
-/// Unpublish a page that has been replaced, however long it takes to reach.
+/// Unpublish a page nobody should see any more, however long it takes to reach.
 async fn take_down(old: Saved) {
     for wait in WAITS.iter().chain(std::iter::repeat(&OVER_LIMIT_WAIT)) {
         // Refused or not found means there is nothing of ours left there to hide.
@@ -384,6 +383,31 @@ mod tests {
         let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, force: false });
         let scores = snapshot(&t, "p", 1)["results"][0]["scores"].clone();
         assert_eq!((&scores[0]["score"], &scores[1]["score"]), (&json!(0), &json!(1)));
+    }
+
+    #[test]
+    fn a_page_turned_off_is_asked_again_until_it_is_hidden() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let old = Saved { origin, publication: "p".into(), credential: "c".into(), on: false, replaced: vec![] };
+        let (feed, to_serve) = watch::channel(Feed { hide: Some(old), ..Feed::default() });
+        start(to_serve, |_| {}).unwrap();
+        let (heard, said) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for (stream, answer) in listener.incoming().zip(["503 Busy", "200 OK"]) {
+                let mut stream = stream.unwrap();
+                let mut request = [0; 2048];
+                let read = stream.read(&mut request).unwrap();
+                write!(stream, "HTTP/1.1 {answer}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").unwrap();
+                heard.send(String::from_utf8_lossy(&request[..read]).into_owned()).unwrap();
+            }
+        });
+        for _ in 0..2 {
+            let request = said.recv_timeout(Duration::from_secs(20)).unwrap();
+            assert!(request.starts_with("POST /qblive/v1/manage/tournaments/p/unpublish"), "{request}");
+        }
+        drop(feed);
     }
 
     #[test]
