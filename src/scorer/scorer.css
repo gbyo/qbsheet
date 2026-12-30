@@ -608,6 +608,20 @@ div.scorer-banner .scorer-banner-message {
   overflow: visible;
 }
 
+/* Six buttons still fit beside a name if none is wider than it has to be. */
+.has-more-answers .scorer-answers {
+  grid-template-columns: repeat(var(--scorer-answer-columns), 46px);
+}
+
+/* More than that go under the name, so none is ever out of sight. */
+.has-most-answers .scorer-answers {
+  grid-column: 1 / -1;
+  width: 0;
+  min-width: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 62px));
+  justify-content: start;
+}
+
 .scorer-empty-roster {
   padding: 8px 0;
   font-size: 0.8125rem;
@@ -1308,6 +1322,15 @@ div.scorer-banner .scorer-banner-message {
 
   .scorer-answer {
     min-width: 44px;
+  }
+
+  .has-more-answers .scorer-answers {
+    grid-column: 1 / -1;
+    /* As wide as the row, and never the reason the row is wide. */
+    width: 0;
+    min-width: 100%;
+    grid-template-columns: repeat(var(--scorer-answer-columns), minmax(44px, 62px));
+    justify-content: start;
   }
 
   .scorer-footer {

@@ -43,6 +43,16 @@ try {
   await room.getByText('Connected', { exact: true }).waitFor({ timeout: 40_000 });
   const { teams } = await begin(room);
   await shot(room, 'paper-room');
+  // Every button is in sight, on an iPad and on a phone.
+  const hidden = () =>
+    room
+      .locator('.scorer-roster')
+      .evaluateAll((all) => all.filter((x) => x.scrollWidth > x.clientWidth).length);
+  assert.equal(await hidden(), 0);
+  await room.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await hidden(), 0);
+  await shot(room, 'paper-room-phone');
+  await room.setViewportSize({ width: 1080, height: 810 });
   await firstTossup(room, teams[0], 20);
   await room.getByRole('button', { name: 'No buzz' }).click();
   await finish(room);

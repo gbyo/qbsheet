@@ -253,7 +253,10 @@ export default function TeamPanel(props: ITeamPanelProps) {
        * row should not have to look: on a real scoresheet that column is in the same place all the
        * way down, and ragged flex rows are what stop it being.
        */}
-      <ul className="scorer-roster" style={{ '--scorer-answer-columns': columns } as CSSProperties}>
+      <ul
+        className={`scorer-roster${columns > 6 ? ' has-most-answers' : columns > 5 ? ' has-more-answers' : ''}`}
+        style={{ '--scorer-answer-columns': columns } as CSSProperties}
+      >
         {active.map((player, seat) => (
           <li
             key={player.name}

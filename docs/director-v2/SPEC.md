@@ -1,7 +1,7 @@
 # Director V2
 
-Status: draft for review, 2026-12-26. Nothing here is built except the
-[link prototype](link-prototype/README.md).
+Status, 2026-12-30: phases 0 to 3 and most of 4 and 5 are built. Section 9 says what is left, and most of that
+needs real devices, a signing certificate or a real tournament.
 
 Director V2 is a new program, not a refactor. V1 keeps working until V2 can run a real tournament.
 
@@ -62,28 +62,35 @@ crates/
   qb-link/      QBLink: WebRTC, WebTransport, sync rules, QR bundles.
   qb-hub/       The program. Wires the three together and serves the local API.
 apps/director-v2/
-  src-tauri/    Starts and supervises the hub. File dialogs, printing, updates. Nothing else.
+  src-tauri/    The installed app. Starts the hub again if it stops, and shows its page. Nothing else.
   src/          React UI.
 packages/
   link-client/  QBLink for Scorer. Used by nothing else.
   hub-types/    TypeScript types generated from Rust. Never edited by hand.
 ```
 
-Rules that keep this from becoming the old mess, each enforced in CI:
+Rules that keep this from becoming the old mess:
 
 - `qb-engine` may not depend on tokio, SQLite, Tauri, `std::time` or `rand`. Seeds and times arrive as inputs.
 - The UI never calculates standings, readiness or eligibility. It draws what the hub sends.
 - The UI changes things only by sending a command.
-- Tauri exposes no tournament commands.
-- No source file over 800 lines. `useDirectorController.ts` is about 9,000.
+- Tauri exposes no tournament commands. The page may ask it to print, and nothing else.
+- Keep source files short. `useDirectorController.ts` in V1 is about 9,000 lines; the longest here is 1,200.
 
 ### 3.2 Hub and window are separate processes
 
-The Tauri app starts `qbsheet-hub` and restarts it if it dies. If the window closes during a live round,
-the hub keeps running and shows a tray icon. The hub can also run with no window, for example on a spare
-laptop.
+The app starts `qbsheet-hub` and starts it again if it stops, at the same address and with the same tournament
+open. Closing the window or quitting while rooms are connected asks whether to keep Director running. If it
+does, a tray icon stays. The hub outlives a window that crashes: it writes its address, token and process to
+`.hub.json` in its folder, and the next window finds it there. Opening the app twice shows the first window.
+
+The computer is kept awake while a room is connected and for 30 minutes after. The hub can also run with no
+window, for example on a spare laptop.
 
 One hub holds one tournament file. A lock file stops a second hub from opening it.
+
+The app is called **QBSheet Director 2**, so it can be installed beside V1. To build it, run
+`npm run app:build --workspace=@qbsheet/director-v2`. It is not signed, and it does not update itself.
 
 ### 3.3 Local API
 
@@ -190,8 +197,22 @@ checks every plan before it is offered: each team's game count, byes, rooms, pac
 | 3    | Superplayoffs, single and double elimination, NAQT-style cards, Swiss                                                      |
 | 4    | Half-packet and timed games, lightning, worksheet, relay, three-sided games, individual events                             |
 
-Wave 4 needs new screens in Scorer as well. Until those exist, Director can schedule and rank such games
-with the score typed in.
+Waves 1 to 3 are built. A director starts from a ready-made format and changes it, or builds one: pools, any
+number of regroupings, and for each bracket a round robin (one to four times), single or double elimination,
+Swiss pairing, or no more games. A final can be one game, or give first place an advantage.
+
+In the code a format is written on one line, which the tests use (`crates/qb-engine/src/formats.rs`):
+
+| Written                | Meaning                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| `6+6 > 6c / 6c > F`    | Two pools of 6, two brackets where earlier games carry over, a one-game final |
+| `6+6 > 4e / 8o`        | The top 4 play single elimination, and the other 8 are finished               |
+| `16d`, `64s8`, `128k7` | Double elimination, 8 rounds of Swiss pairing, 7 rounds of cards              |
+| `6x2`, `F2`            | Everyone plays twice, a final where first place has an advantage              |
+
+Of wave 4, half-packet, timed and lightning games work through the scoring rules. Worksheet and relay rounds are
+not scored question by question: the director types the final score. **Three-sided games and individual events
+are not supported.** They need a different kind of game and new screens in Scorer.
 
 **Not covered:** Scobol Solo's nine-player final, and Knowledge Bowl's room-strength bonus. Those need
 hand-entered results. Any schedule can also be repaired by hand, because real tournaments break.
@@ -201,9 +222,10 @@ hand-entered results. Any schedule can also be repaired by hand, because real to
 Real published tournaments are the test suite. Each is a file with the teams, the results and the known
 final standings. The engine must reproduce it exactly.
 
-Wave 1–2: ACF schedules for 5, 10, 12, 14, 17, 21 and 24 teams; YellowFruit 21-team schedules in 12 and
-14 rounds; a PACE five-way tie. Wave 3: PACE NSC (72 teams), HSNCT and MSNCT cards, a 16-team double
-elimination. Wave 4: one state-association game format each.
+What exists today: every ready-made format for 4 to 36, 41, 48, 54 and 64 teams is played to the end, and so are
+72 teams in twelve pools with two regroupings, 128 teams on cards then double elimination, Swiss pairing for 64,
+a 16-team double elimination and a 21-team double regrouping. A sample YellowFruit tournament opens with every
+game. **Real published results are still missing.** They have to come from tournaments whose files we may use.
 
 Random tournaments are tested too. Whatever the format: nobody plays twice in a round, nobody hears a
 packet twice, every game has two different teams, every ranking is complete, and replaying the log gives
@@ -657,17 +679,17 @@ person who has run a tournament but never seen Director finishes setup without h
 
 ## 8. Moving from V1
 
-| V1                                                      | V2                                                                     |
-| ------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `packages/tournament-formats` (YFT, SQBS, QBJ, reports) | Kept. Called from the UI at first, ported only if needed               |
-| `packages/ui`                                           | Kept                                                                   |
-| QBSheet Live                                            | Kept. Gets a new adapter from hub views                                |
-| `src/director`, `apps/director`                         | Frozen now except for lost-data bugs. Deleted at the end of phase 4    |
-| `crates/qbtcp-server`                                   | Deleted with V1                                                        |
-| `crates/tournament-store`                               | Not reused; only its own tests use it                                  |
-| Scorer's scoring code                                   | Unchanged                                                              |
-| Scorer's `useConnectedRuntime`, `ResultDelivery`        | Replaced by `link-client`; the old path stays for the current Director |
-| V1 tournament files                                     | Opened once by an importer. The original is never modified             |
+| V1                                                      | V2                                                                                                                                               |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/tournament-formats` (YFT, SQBS, QBJ, reports) | Kept. Called from the UI at first, ported only if needed                                                                                         |
+| `packages/ui`                                           | Kept                                                                                                                                             |
+| QBSheet Live                                            | Kept. Gets a new adapter from hub views                                                                                                          |
+| `src/director`, `apps/director`                         | Frozen now except for lost-data bugs. Deleted at the end of phase 4                                                                              |
+| `crates/qbtcp-server`                                   | Deleted with V1                                                                                                                                  |
+| `crates/tournament-store`                               | Not reused; only its own tests use it                                                                                                            |
+| Scorer's scoring code                                   | Unchanged                                                                                                                                        |
+| Scorer's `useConnectedRuntime`, `ResultDelivery`        | Replaced by `link-client`; the old path stays for the current Director                                                                           |
+| V1 tournament files                                     | Opened by an importer (`setup/readOld.ts`), with teams, games and box scores. The original is not changed. V1's raw `.json` backups are not read |
 
 ## 9. Build order
 
@@ -681,6 +703,17 @@ Each phase ends with something a person can use.
 | **3. Real brackets**         | Wave 2 formats, manual repair, V1 import, reports                     | Every wave 1–2 golden tournament matches exactly                                                                     |
 | **4. Replace V1**            | Signed installers for Mac and Windows, QBSheet Live, a full rehearsal | It runs a real tournament with V1 beside it. Then V1 is deleted                                                      |
 | **5. Everything else**       | Waves 3 and 4                                                         | Per format                                                                                                           |
+
+Where each phase stands:
+
+| Phase | Built                                                                                                       | Still needed                                                                                  |
+| ----- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 0     | All of it                                                                                                   | Nothing                                                                                       |
+| 1     | All of it, plus the backup connection, joining with a code, results as codes, text or files, and room links | The ten-team day on real iPads, a Chromebook, a phone and Windows, and the mailbox put online |
+| 2     | All of it                                                                                                   | An outside director trying it                                                                 |
+| 3     | All of it, plus building a format, box scores, tiebreakers and saving `.yft`                                | Real published tournaments to compare with (5.4)                                              |
+| 4     | Installers for Mac, Windows and Linux, and QBSheet Live                                                     | Signing certificates, updates, a rehearsal and a real tournament. V1 stays until then         |
+| 5     | Wave 3, and the parts of wave 4 that are only scoring rules                                                 | Three-sided games and individual events                                                       |
 
 Phase 1 comes before the rich engine because the connection is the largest unknown. Its test list
 includes the things a lab cannot fake: Windows Firewall, real school Wi-Fi, iPad sleep, Firefox, and a
@@ -697,10 +730,16 @@ managed Chromebook.
   `rooms.mjs` changes how rooms keep score. `files.mjs` finishes a round with no connection and imports a form's
   responses, a pasted email, and files that are good, repeated, edited, cut short, unfinished or from another app. `codes.mjs`
   shows results as codes and scans them with a stand-in camera. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
-- **Real browsers:** Chrome, WebKit and Firefox on every pull request; real devices before each release.
-- **Load:** 60 rooms for eight hours with the window minimised.
-- **Installed app:** tests run against the packaged program, not only a dev server. V1's allow list is
-  missing 16 of its 47 native commands, and its browser-only tests could not notice.
+  `links.mjs` scores a game from a room link with everything else unreachable. `paper.mjs` types a paper
+  scoresheet, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats, and
+  `crash.mjs` kills the hub with 40 rooms connected.
+- **Installed app:** `app.mjs` drives the packaged program: it kills the hub, then the window, opens the app twice,
+  and checks what the page may do. V1's allow list is missing 16 of its 47 native commands, and its browser-only
+  tests could not notice.
+- **On every pull request:** `.github/workflows/director-v2.yml` plays every whole day in Chromium, and builds,
+  installs and runs the app on Mac, Windows and Linux. The installers can be downloaded from that run. The days
+  have been played in WebKit by hand and are not yet part of CI.
+- **Still by hand:** real devices before each release, and 60 rooms for eight hours with the window minimised.
 
 ## 11. Still open
 
