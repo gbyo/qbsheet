@@ -14,7 +14,7 @@ version = "0.1.0"
 serde = { version = "1.0.229", features = ["derive"] }
 # `float_roundtrip` so a file's numbers read back exactly as they were written.
 serde_json = { version = "1.0.145", features = ["float_roundtrip"] }
-ts-rs = { version = "11", features = ["serde-json-impl"] }
+ts-rs = { version = "12", features = ["serde-json-impl"] }
 
 [profile.release]
 strip = true

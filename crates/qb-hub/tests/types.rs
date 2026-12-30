@@ -13,7 +13,7 @@ use qb_link::routes::mailbox::MailboxStatus;
 use ts_rs::TS;
 
 macro_rules! all {
-    ($($t:ty),* $(,)?) => { vec![$(<$t as TS>::decl()),*] };
+    ($($t:ty),* $(,)?) => {{ let config = ts_rs::Config::default(); vec![$(<$t as TS>::decl(&config)),*] }};
 }
 
 #[test]
