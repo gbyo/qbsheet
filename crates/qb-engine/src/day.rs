@@ -115,10 +115,9 @@ pub fn build(day: &NewDay, teams: &[TeamId], next: &mut impl FnMut() -> u32) -> 
             let group = |(g, slots): (&NewGroup, Vec<Slot>)| Group {
                 name: g.name.clone(),
                 slots,
-                teams: None,
                 tier: g.tier,
                 fresh: !g.carry,
-                hands: vec![],
+                ..Group::default()
             };
             s.groups.iter().zip(slots).map(group).collect()
         };
@@ -147,6 +146,7 @@ pub fn build(day: &NewDay, teams: &[TeamId], next: &mut impl FnMut() -> u32) -> 
                 seats,
                 teams: own.is_none().then_some(sides),
                 tiebreaker: g.tiebreaker,
+                if_needed: false,
             };
             if !g.room.trim().is_empty() {
                 named.insert(game.id, g.room.trim());
@@ -285,7 +285,7 @@ fn to_play(day: &NewDay, n: usize, stage: &mut Stage, games: &mut Vec<Game>, nex
         }
         for ((a, b), round) in found {
             stage.rounds.1 = stage.rounds.1.max(round);
-            games.push(Game { id: next(), stage: stage.id, group: g, round, room: None, seats: [a, b], teams: None, tiebreaker: false });
+            games.push(Game { id: next(), stage: stage.id, group: g, round, room: None, seats: [a, b], teams: None, tiebreaker: false, if_needed: false });
         }
     }
 }

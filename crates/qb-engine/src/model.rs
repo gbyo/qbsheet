@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::swaps::{self, Style};
+
 pub type TeamId = u32;
 pub type RoomId = u32;
 pub type GameId = u32;
@@ -114,7 +116,7 @@ impl Slot {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct Group {
     pub name: String,
@@ -127,9 +129,15 @@ pub struct Group {
     /// Starts from nothing even in a stage that carries results over.
     #[serde(default)]
     pub fresh: bool,
-    /// Card system only: which team holds each card in each round. `None` until that is decided.
+    #[serde(default)]
+    pub style: Style,
+    /// Where results decide who plays: which team holds each card or seat in each round. `None` until that is
+    /// decided.
     #[serde(default)]
     pub hands: Vec<Vec<Option<TeamId>>>,
+    /// Games in the bracket that turned out not to be needed.
+    #[serde(default)]
+    pub spare: Vec<GameId>,
 }
 
 impl Group {
@@ -138,10 +146,8 @@ impl Group {
         Group {
             name: name.into(),
             slots: teams.iter().map(|t| Slot::Team { team: *t }).collect(),
-            hands: vec![],
             teams: Some(teams),
-            tier: 0,
-            fresh: false,
+            ..Group::default()
         }
     }
 }
@@ -173,8 +179,13 @@ pub struct Stage {
 }
 
 impl Stage {
+    /// Results in this group decide who plays its next round.
+    pub fn decides(&self, group: usize) -> bool {
+        self.cards || self.groups.get(group).is_some_and(|g| g.style.decides())
+    }
+
     pub fn final_game(id: StageId, slots: Vec<Slot>, round: u32) -> Self {
-        let group = Group { name: "Final".into(), slots, teams: None, tier: 0, fresh: true, hands: vec![] };
+        let group = Group { name: "Final".into(), slots, fresh: true, ..Group::default() };
         Stage { id, name: "Final".into(), groups: vec![group], ledger: Ledger::Fresh, rounds: (round, round), cards: false }
     }
 }
@@ -195,6 +206,9 @@ pub struct Game {
     /// Played to separate two teams that are level. It counts for that and nothing else in the standings.
     #[serde(default)]
     pub tiebreaker: bool,
+    /// A second final, played only if the first does not settle it.
+    #[serde(default)]
+    pub if_needed: bool,
 }
 
 /// Lunch, or anything else between rounds.
@@ -485,7 +499,7 @@ impl Tournament {
         }
         let stage = self.stage(game.stage)?;
         let group = stage.groups.get(game.group)?;
-        if stage.cards {
+        if stage.decides(game.group) {
             let hand = group.hands.get((game.round - stage.rounds.0) as usize)?;
             return Some([(*hand.get(game.seats[0])?)?, (*hand.get(game.seats[1])?)?]);
         }
@@ -517,12 +531,11 @@ impl Tournament {
             .min_by_key(|(g, _)| g.round)
     }
 
-    /// A game nobody will play, because a team left before it started.
+    /// A game nobody will play, because a team left before it started or the bracket was settled without it.
     pub fn is_off(&self, game: &Game) -> bool {
+        let spare = || self.stage(game.stage).and_then(|s| s.groups.get(game.group)).is_some_and(|g| g.spare.contains(&game.id));
         !self.results.contains_key(&game.id)
-            && self
-                .sides(game)
-                .is_some_and(|s| s.iter().any(|id| self.team(*id).is_none_or(|t| t.dropped)))
+            && (spare() || self.sides(game).is_some_and(|s| s.iter().any(|id| self.team(*id).is_none_or(|t| t.dropped))))
     }
 
     /// Whether nobody is using, or about to use, this room in this round.
@@ -561,11 +574,21 @@ impl Tournament {
     /// Whether something has already been arranged using this game's result.
     pub fn relied_on(&self, game: &Game) -> bool {
         self.built_on(game.stage)
-            || self.stage(game.stage).is_some_and(|s| s.cards && game.round < s.rounds.1 && self.round_begun(game.round + 1))
+            || self.stage(game.stage).is_some_and(|s| s.decides(game.group) && game.round < s.rounds.1 && self.round_begun(game.round + 1))
     }
 
     /// Work out who holds which card. A round that has begun keeps the teams it began with.
     pub fn deal_cards(&mut self) {
+        // An earlier stage first, because a final looks at the standings before it.
+        for s in 0..self.stages.len() {
+            for g in 0..self.stages[s].groups.len() {
+                if self.stages[s].groups[g].style.decides() {
+                    let (hands, spare) = swaps::seats(self, &self.stages[s], g);
+                    let group = &mut self.stages[s].groups[g];
+                    (group.hands, group.spare) = (hands, spare);
+                }
+            }
+        }
         let Some(at) = self.stages.iter().position(|s| s.cards) else { return };
         let (stage, rounds) = (self.stages[at].id, self.stages[at].rounds);
         for g in 0..self.stages[at].groups.len() {

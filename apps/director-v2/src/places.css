@@ -471,6 +471,130 @@
   font-weight: 400;
 }
 
+/* Building a format */
+.format-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.own-format {
+  display: grid;
+  gap: 2px;
+  padding: 14px 0;
+}
+.own-format span {
+  color: var(--qbs-text-muted);
+}
+.builder {
+  display: grid;
+  gap: 32px;
+  max-height: calc(100vh - 330px);
+  margin: 0 -4px;
+  padding: 0 4px 4px;
+  overflow-y: auto;
+}
+.builder section {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.builder section > header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.builder label,
+.labelled {
+  display: grid;
+  gap: 6px;
+  font-weight: var(--strong);
+}
+.builder h3 {
+  font: var(--heading);
+}
+.builder .narrow {
+  width: min(460px, 100%);
+}
+.builder-first {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px 24px;
+}
+.add-part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+}
+.builder-scroll {
+  width: 100%;
+  overflow-x: auto;
+  padding: 0 4px 4px;
+  margin: 0 -4px;
+}
+.builder-brackets {
+  width: 100%;
+  border-collapse: collapse;
+}
+.builder-brackets th {
+  padding: 0 14px 8px 0;
+  color: var(--qbs-text-muted);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+.builder-brackets tbody th {
+  color: inherit;
+}
+.builder-brackets td {
+  padding: 0 14px 8px 0;
+}
+.builder-brackets td:last-child {
+  padding-right: 0;
+}
+.builder-brackets input {
+  width: 76px;
+}
+.builder-brackets td:nth-child(4) {
+  display: flex;
+  gap: 8px;
+}
+.builder-brackets select {
+  min-width: 130px;
+}
+.builder-result {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--qbs-border);
+}
+.builder-result p {
+  display: grid;
+  flex: 1;
+  max-width: none;
+  gap: 2px;
+}
+.builder-result p.builder-problem,
+.builder-problem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (width < 640px) {
+  .builder-result {
+    flex-wrap: wrap;
+  }
+  .builder-result .plan-drawing {
+    display: none;
+  }
+  .builder-result p {
+    flex-basis: 100%;
+  }
+}
+
 /* Rooms */
 .ways {
   display: grid;

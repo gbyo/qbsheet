@@ -75,6 +75,8 @@ pub enum Msg {
     KeepScore { room: Option<RoomId>, way: Way, reply: oneshot::Sender<Answer> },
     /// One game's scoresheet, to type into. `None` if the game is gone or has no teams yet.
     Sheet { game: u32, reply: oneshot::Sender<Option<qb_engine::sheet::SheetView>> },
+    /// What a format somebody is building would be like, without choosing it.
+    TryFormat { shape: qb_engine::plan::Shape, reply: oneshot::Sender<Result<qb_engine::plan::Offer, String>> },
     /// The director copied these rooms' links, so somebody has them.
     /// Each comes with the time the link says it last changed.
     GaveLinks { rooms: Vec<(RoomId, i64)>, reply: oneshot::Sender<Answer> },
@@ -335,6 +337,9 @@ impl Core {
             }
             Msg::Sheet { game, reply } => {
                 let _ = reply.send(qb_engine::sheet::sheet(self.history.state(), game));
+            }
+            Msg::TryFormat { shape, reply } => {
+                let _ = reply.send(qb_engine::view::try_format(self.history.state(), &shape));
             }
             Msg::Device { id, allow, reply } => {
                 let _ = reply.send(self.decide_device(&id, allow));

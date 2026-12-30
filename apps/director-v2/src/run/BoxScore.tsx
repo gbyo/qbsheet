@@ -50,7 +50,9 @@ export function BoxScore({
   const team = (i: number, to: Partial<BoxTeam>) =>
     set({ teams: box.teams.map((t, k) => (k === i ? { ...t, ...to } : t)) });
   return (
-    <div className="box-score" ref={all} onKeyDown={down}>
+    // Enter pressed in any box moves down to the next player.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <div className="box-score" role="group" aria-label="Scoresheet" ref={all} onKeyDown={down}>
       <div className="box-line">
         <Small label="Tossups read" value={box.tossups} onChange={(tossups) => set({ tossups })} />
         <Small label="In overtime" value={box.overtime} onChange={(overtime) => set({ overtime })} />

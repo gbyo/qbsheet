@@ -4,8 +4,11 @@ import type { Offer, SetupView, Shape } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Counter } from '../ui/Counter';
+import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import { count } from '../ui/words';
+import { BuildFormat } from './BuildFormat';
+import { Drawing } from './Drawing';
 import { Scoring } from './Scoring';
 
 const key = (s: Shape) => JSON.stringify(s);
@@ -13,12 +16,15 @@ const key = (s: Shape) => JSON.stringify(s);
 export function Format({ view, onNext }: { view: SetupView; onNext: () => void }) {
   const { go } = useGo();
   const [all, setAll] = useState(false);
+  const [building, setBuilding] = useState(false);
   const chosen = view.chosen && key(view.chosen);
   const shown = view.offers.filter((o) => all || o.best || key(o.shape) === chosen);
   const hidden = view.offers.length - shown.length;
   const fits = shown.filter((o) => o.fits);
   const others = shown.filter((o) => !o.fits);
   const choose = (o: Offer) => go({ do: 'choose-plan', shape: o.shape, force: false });
+  /** Chosen, but not one of the ready-made ones. */
+  const own = view.chosen?.kind === 'stages' && !view.offers.some((o) => key(o.shape) === chosen);
   const rooms = (
     <Counter
       label="Rooms you can use"
@@ -90,6 +96,12 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
             Nothing fits yet. Add rooms or rounds above to see formats you can choose.
           </p>
         )}
+        {own && (
+          <p className="own-format">
+            <b>{view.chosen_title}</b>
+            <span>You built this format. Choosing one below replaces it.</span>
+          </p>
+        )}
         {fits.map((o, i) => (
           <Plan key={key(o.shape)} offer={o} suggested={i === 0 && o.best} />
         ))}
@@ -98,13 +110,19 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
           <Plan key={key(o.shape)} offer={o} />
         ))}
       </RadioGroup>
-      {(hidden > 0 || all) && (
-        <div>
-          <Button onPress={() => setAll(!all)}>
-            {all ? 'Show fewer formats' : `Show ${count(hidden, 'more format')}`}
+      {view.teams.length > 1 && (
+        <div className="format-more">
+          {(hidden > 0 || all) && (
+            <Button onPress={() => setAll(!all)}>
+              {all ? 'Show fewer formats' : `Show ${count(hidden, 'more format')}`}
+            </Button>
+          )}
+          <Button onPress={() => setBuilding(true)}>
+            <Icon name="edit" /> {chosen ? 'Change this format' : 'Build a format'}
           </Button>
         </div>
       )}
+      {building && <BuildFormat view={view} onClose={() => setBuilding(false)} />}
     </>
   );
 }
@@ -131,34 +149,5 @@ function Plan({ offer: o, suggested }: { offer: Offer; suggested?: boolean }) {
         )}
       </span>
     </Radio>
-  );
-}
-
-/** The day from left to right: a box for each pool or bracket, as wide as the rounds it takes. */
-function Drawing({ offer }: { offer: Offer }) {
-  const [width, height, gap] = [132, 44, 8];
-  const rounds = offer.stages.reduce((n, s) => n + s.rounds, 0);
-  const room = width - gap * (offer.stages.length - 1);
-  const wide = offer.stages.map((s) => Math.max((room * s.rounds) / rounds, 10));
-  const over = wide.reduce((a, b) => a + b, 0) / room;
-  return (
-    <svg className="plan-drawing" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-      {offer.stages.map((s, i) => {
-        const x = wide.slice(0, i).reduce((a, b) => a + b / over + gap, 0);
-        const between = s.groups.length > 6 ? 1.5 : 3;
-        const tall = (height - 2 - between * (s.groups.length - 1)) / s.groups.length;
-        return s.groups.map((_, g) => (
-          <rect
-            key={`${i}/${g}`}
-            className={i > 0 && g === 0 ? 'title-group' : undefined}
-            x={x + 0.75}
-            y={1 + g * (tall + between)}
-            width={wide[i] / over - 1.5}
-            height={tall}
-            rx={1.5}
-          />
-        ));
-      })}
-    </svg>
   );
 }

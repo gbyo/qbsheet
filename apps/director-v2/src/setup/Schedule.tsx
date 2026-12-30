@@ -41,7 +41,7 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
           </>
         }
       >
-        {view.schedule.some((s) => s.stage !== view.schedule[0].stage) &&
+        {view.schedule.some((s) => s.games.some((g) => !g.teams)) &&
           'The later rounds fill in as results arrive. '}
         Select a game to change its teams, round or room.
       </PageHead>
@@ -101,6 +101,7 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
                                 <span key={k}>{n}</span>
                               ))}
                               {g.tiebreaker && <small>Tiebreaker</small>}
+                              {g.if_needed && <small>If needed</small>}
                             </>
                           );
                           return g.fixed ? (

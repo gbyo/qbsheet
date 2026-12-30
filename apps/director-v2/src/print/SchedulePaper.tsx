@@ -81,7 +81,10 @@ export function SchedulePaper({ view }: { view: SetupView }) {
                   <td key={r.id}>
                     {s.games
                       .filter((g) => g.room === r.id)
-                      .flatMap((g) => (g.tiebreaker ? ['Tiebreaker:', ...g.names] : g.names))
+                      .flatMap((g) => [
+                        ...(g.tiebreaker ? ['Tiebreaker:'] : g.if_needed ? ['If needed:'] : []),
+                        ...g.names,
+                      ])
                       .map((n, k) => (
                         <span key={k}>{n}</span>
                       ))}

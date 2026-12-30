@@ -8,7 +8,7 @@ use crate::command::{Command, Event, NewTeam, Refusal};
 use crate::model::*;
 use crate::names::{parse_teams, school_of};
 use crate::sheet::Scoresheet;
-use crate::plan::{give_rooms, lay_out, offers, Shape};
+use crate::plan::{check, give_rooms, lay_out, offers, Shape};
 use crate::view::{finishing_order, side_names, suggested_rounds};
 
 type Decision = Result<Vec<Event>, Refusal>;
@@ -235,12 +235,13 @@ fn plan_event(t: &Tournament, shape: &Shape) -> Result<Event, Refusal> {
     let ids: Vec<TeamId> = teams.iter().map(|x| x.id).collect();
     let schools: Vec<String> = teams.iter().map(|x| x.school.clone()).collect();
     let Some(mut built) = lay_out(shape, &ids, &schools, t.next_id) else {
-        return no("That plan does not work with this many teams.");
+        let why = check(shape, teams.len(), 0, 0).err();
+        return no(why.unwrap_or_else(|| "That format does not work with this many teams.".into()));
     };
     if give_rooms(&mut built.games, &t.rooms).is_none() {
         let last = built.games.iter().map(|g| g.round).max().unwrap_or(0);
         let need = (1..=last).map(|r| built.games.iter().filter(|g| g.round == r).count()).max().unwrap_or(0);
-        return no(format!("That plan needs {need} rooms and you have {}.", t.rooms.len()));
+        return no(format!("That format needs {need} rooms and you have {}.", t.rooms.len()));
     }
     Ok(Event::PlanSet { shape: shape.clone(), stages: built.stages, games: built.games })
 }
@@ -554,7 +555,7 @@ fn start_round(t: &Tournament, round: u32) -> Decision {
         return Ok(vec![]);
     }
     if games.iter().any(|g| t.sides(g).is_none()) {
-        return no(if t.stage(games[0].stage).is_some_and(|s| s.cards) {
+        return no(if games.iter().any(|g| t.stage(g.stage).is_some_and(|s| s.decides(g.group) && s.groups[g.group].teams.is_some())) {
             "Finish the round before this one first. Its results decide who plays."
         } else {
             "Confirm the brackets first, so this round knows who is playing."
@@ -778,8 +779,8 @@ fn move_game(t: &Tournament, game: GameId, room: RoomId) -> Decision {
 /// A game that can still be changed: on the schedule, not from a card system, and with no score.
 fn not_played(t: &Tournament, game: GameId, force: bool) -> Result<&Game, Refusal> {
     let g = find(t, game)?;
-    if t.stage(g.stage).is_some_and(|s| s.cards) && !g.tiebreaker {
-        return no("In a card system the results decide who plays whom, so its games cannot be moved.");
+    if t.stage(g.stage).is_some_and(|s| s.decides(g.group)) && !g.tiebreaker {
+        return no("Results decide who plays whom here, so its games cannot be moved or removed.");
     }
     if t.results.contains_key(&game) || t.held.iter().any(|h| h.game == game) {
         return no("This game already has a score. Erase it first.");
@@ -836,8 +837,8 @@ fn add_game(
     if round == 0 || round > last + 1 || round > MAX_ROUNDS || round > last && tiebreaker {
         return no(format!("There is no round {round}."));
     }
-    if stage.cards && !tiebreaker {
-        return no("In a card system the results decide who plays whom, so a game cannot be added.");
+    if !tiebreaker && (0..stage.groups.len()).any(|g| stage.decides(g)) {
+        return no("Results decide who plays whom in this stage, so a game cannot be added.");
     }
     if stage.groups.iter().any(|g| g.teams.is_none()) {
         return no("Confirm the brackets first, so this round knows who is playing.");
@@ -851,7 +852,7 @@ fn add_game(
     let inside = |x: TeamId| stage.groups.iter().position(|g| g.teams.as_ref().is_some_and(|m| m.contains(&x)));
     let group = inside(teams[0]).or(inside(teams[1])).unwrap_or(0);
     let room = Some(free_room(t, round, room)?);
-    let game = Game { id: t.next_id, stage: stage.id, group, round, room, seats: [0, 0], teams: Some(teams), tiebreaker };
+    let game = Game { id: t.next_id, stage: stage.id, group, round, room, seats: [0, 0], teams: Some(teams), tiebreaker, if_needed: false };
     let mut events = vec![Event::GameAdded { game }];
     // A round that is over would otherwise never be started for it.
     if round <= last && t.round_done(round) && !t.started.contains(&round) {

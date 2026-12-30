@@ -135,8 +135,13 @@ export type Refusal = { message: string,
  * Sending the same command with `force` would work.
  */
 can_force: boolean, };
-export type Shape = { "kind": "round-robin", legs: number, last_game: boolean, } | { "kind": "some-rounds", rounds: number, } | { "kind": "pools", pools: number, per_tier: number, } | { "kind": "stages", first: Tier, cards: number, then: Array<Array<Tier>>, last_game: boolean, } | { "kind": "file" };
-export type Offer = { shape: Shape, title: string, detail: string, rounds: number, rooms: number, stages: Array<OfferStage>, 
+export type Style = "round-robin" | "elimination" | "double-elimination" | "swiss" | "advantage-final";
+export type Shape = { "kind": "round-robin", legs: number, last_game: boolean, } | { "kind": "some-rounds", rounds: number, } | { "kind": "pools", pools: number, per_tier: number, } | { "kind": "stages", first: Tier, cards: number, then: Array<Array<Tier>>, last_game: boolean, advantage: boolean, } | { "kind": "file" };
+export type Offer = { shape: Shape, 
+/**
+ * The same format as separate parts, to start from when building another.
+ */
+parts: Shape, title: string, detail: string, rounds: number, rooms: number, stages: Array<OfferStage>, 
 /**
  * Fewest and most games any team is sure to play.
  */
@@ -181,6 +186,10 @@ teams: [number, number] | null,
  * "Pool A", when more than one group plays at once.
  */
 group: string, tiebreaker: boolean, 
+/**
+ * A second final, played only if the first does not settle it.
+ */
+if_needed: boolean, 
 /**
  * It has a score, or results decide who plays it, so it stays as it is.
  */
@@ -453,13 +462,13 @@ export type NewTeam = { name: string,
 school: string, players: Array<Player>, tags: Array<Tag>, };
 export type Tier = { groups: Array<number>, 
 /**
- * How many times everyone in a group plays everyone else in it.
+ * How many times everyone in a group plays everyone else in it. For Swiss pairing, how many rounds.
  */
 legs: number, 
 /**
  * Teams that have already met keep that result and do not play again.
  */
-carry: boolean, };
+carry: boolean, style: Style, };
 export type ReportView = { name: string, details: Details, rules: Rules, 
 /**
  * Every tossup value in use, highest first. The answer columns of every table.

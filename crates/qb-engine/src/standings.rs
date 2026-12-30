@@ -121,6 +121,9 @@ pub fn table(t: &Tournament, stage: StageId, group: usize) -> Option<Vec<Row>> {
     let games = ledger(t, stage, &members, group);
     let decided: Vec<&TieDecision> = t.ties.iter().filter(|d| d.stage == stage.id && d.group == group).collect();
 
+    if stage.groups[group].style.is_bracket() {
+        return Some(bracket(t, stage, group, &games, &decided));
+    }
     let mut rows: Vec<Row> = members.iter().map(|m| tally(*m, &games)).collect();
     rows.sort_by(|a, b| record(b).total_cmp(&record(a)));
 
@@ -136,6 +139,23 @@ pub fn table(t: &Tournament, stage: StageId, group: usize) -> Option<Vec<Row>> {
         out[i].rank = if i > 0 && markers[i] == markers[i - 1] { out[i - 1].rank } else { i + 1 };
     }
     Some(out)
+}
+
+/// Places in an elimination bracket: how far each team got.
+fn bracket(t: &Tournament, stage: &Stage, group: usize, games: &[Met], decided: &[&TieDecision]) -> Vec<Row> {
+    let places = crate::swaps::standing(t, stage, group);
+    let done = t.stage_done(stage.id);
+    let mut out: Vec<Row> = vec![];
+    for same in places.chunk_by(|a, b| a.1 == b.1) {
+        let rows: Vec<Row> = same.iter().map(|(id, _)| tally(*id, games)).collect();
+        if let Err(rows) = by_decision(rows, decided, out.len() + 1, &mut out) {
+            let rank = out.len() + 1;
+            let from = out.len();
+            out.extend(rows.into_iter().map(|r| Row { rank, level: done && same.len() > 1, ..r }));
+            play_off(t, stage.id, &mut out[from..], rank);
+        }
+    }
+    out
 }
 
 fn tally(team: TeamId, games: &[Met]) -> Row {

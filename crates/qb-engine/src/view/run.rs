@@ -327,6 +327,7 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
         room_name: g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),
         group: match stage {
             _ if g.tiebreaker => "Tiebreaker".into(),
+            _ if g.if_needed => "If needed".into(),
             Some(s) if s.groups.len() > 1 => s.groups[g.group].name.clone(),
             _ => String::new(),
         },

@@ -84,6 +84,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/undo", post(undo))
         .route("/qbj", get(qbj))
         .route("/sheet/{game}", get(sheet))
+        .route("/format", post(try_format))
         .route("/devices", post(device))
         .route("/mailbox", post(mailbox))
         .route("/mailbox/own", post(own_mailbox))
@@ -293,6 +294,18 @@ async fn sheet(State(hub): State<Arc<Hub>>, extract::Path(game): extract::Path<u
     match found.await {
         Ok(Some(sheet)) => Json(sheet).into_response(),
         _ => answer(Err(Refusal::new("That game is no longer on the schedule."))),
+    }
+}
+
+async fn try_format(State(hub): State<Arc<Hub>>, Json(shape): Json<qb_engine::plan::Shape>) -> Response {
+    let (reply, found) = oneshot::channel();
+    if let Some(s) = hub.session.lock().await.as_ref() {
+        let _ = s.core.send(Msg::TryFormat { shape, reply });
+    }
+    match found.await {
+        Ok(Ok(offer)) => Json(offer).into_response(),
+        Ok(Err(why)) => answer(Err(Refusal::new(why))),
+        Err(_) => answer(Err(Refusal::new("No tournament is open."))),
     }
 }
 

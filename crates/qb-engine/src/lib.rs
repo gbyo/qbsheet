@@ -18,6 +18,7 @@ pub mod plan;
 pub mod schedule;
 pub mod sheet;
 pub mod standings;
+pub mod swaps;
 pub mod view;
 
 pub use apply::apply;
