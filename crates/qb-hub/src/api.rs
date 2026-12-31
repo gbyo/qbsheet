@@ -373,11 +373,20 @@ async fn answer_heir(State(hub): State<Arc<Hub>>, Json(Answered { yes }): Json<A
     answer(hub.ask(|reply| Msg::AnswerHeir { yes, reply }).await)
 }
 
-async fn export(State(hub): State<Arc<Hub>>, extract::Path(kind): extract::Path<crate::core::Export>) -> Response {
+#[derive(Deserialize)]
+struct Of {
+    division: Option<u32>,
+}
+
+async fn export(
+    State(hub): State<Arc<Hub>>,
+    extract::Path(kind): extract::Path<crate::core::Export>,
+    Query(Of { division }): Query<Of>,
+) -> Response {
     let (reply, file) = oneshot::channel();
     match hub.session.lock().await.as_ref() {
         Some(s) => {
-            let _ = s.core.send(Msg::Export { kind, reply });
+            let _ = s.core.send(Msg::Export { kind, division, reply });
         }
         None => return answer(Err(Refusal::new("No tournament is open."))),
     }
@@ -398,10 +407,16 @@ async fn sheet(State(hub): State<Arc<Hub>>, extract::Path(game): extract::Path<u
     }
 }
 
-async fn try_format(State(hub): State<Arc<Hub>>, Json(shape): Json<qb_engine::plan::Shape>) -> Response {
+#[derive(Deserialize)]
+pub(crate) struct Trying {
+    pub(crate) division: Option<u32>,
+    pub(crate) shape: qb_engine::plan::Shape,
+}
+
+async fn try_format(State(hub): State<Arc<Hub>>, Json(Trying { division, shape }): Json<Trying>) -> Response {
     let (reply, found) = oneshot::channel();
     if let Some(s) = hub.session.lock().await.as_ref() {
-        let _ = s.core.send(Msg::TryFormat { shape, reply });
+        let _ = s.core.send(Msg::TryFormat { division, shape, reply });
     }
     match found.await {
         Ok(Ok(offer)) => Json(offer).into_response(),

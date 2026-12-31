@@ -347,7 +347,7 @@ export type StaffBuzzers = { id: number, name: string, room: number | null, };
 export type StaffGame = { id: number, round: number, room_name: string, teams: [string, string], };
 export type StaffAsk = { device: string, name: string, room_name: string, number: string | null, };
 export type DutyRound = { round: number, stage: string, done: boolean, rooms: Array<DutyRoom>, };
-export type DutyRoom = { room: number, names: [string, string], moderator: number | null, scorekeeper: number | null, };
+export type DutyRoom = { room: number, division: DivisionName | null, names: [string, string], moderator: number | null, scorekeeper: number | null, };
 export type Clash = { round: number, room: number, room_name: string, text: string, 
 /**
  * Trade rooms with somebody for that round.
@@ -373,9 +373,9 @@ export type NewDay = { stages: Array<NewStage>, games: Array<NewGame>,
  */
 packets: Array<string>, 
 /**
- * Final places, best first, if the file has them.
+ * Each team's final place, if the file has them. Teams can share one.
  */
-order: Array<number>, 
+places: Array<number>, 
 /**
  * Teams that left during the day.
  */
@@ -548,11 +548,15 @@ school: string, players: Array<Player>,
 /**
  * Left the tournament. Games already played still count.
  */
-dropped: boolean, tags: Array<Tag>, };
+dropped: boolean, tags: Array<Tag>, 
+/**
+ * `None` in a tournament without divisions.
+ */
+division: number | null, };
 export type Room = { id: number, name: string, };
 export type Outcome = "played" | "first-forfeits" | "second-forfeits";
 export type HoldReason = "conflict" | "tied" | "late-change" | "protest" | "unknown" | "altered" | "other-app" | "other-room";
-export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, 
+export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, division: number | null, force: boolean, } | { "do": "set-divisions", divisions: Array<WantedDivision>, force: boolean, } | { "do": "assign-teams", teams: Array<number>, division: number, order: Array<number> | null, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, 
 /**
  * Names that were wrong, each with the right one. Finished games change too, and two names that
  * were one player become one.
@@ -561,7 +565,7 @@ fixed: Array<[string, string]>, } | { "do": "join-late", name: string, players: 
 /**
  * The file's schedule and results too. Only a tournament with nothing in it can take them.
  */
-day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", names: Array<string>, spare: Array<string> | null, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, force: boolean, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, minutes: number, } | { "do": "set-times", times: Times, } | { "do": "set-tie-order", order: Array<TieStep>, } | { "do": "set-reading", game: number, reading: Reading | null, force: boolean, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, 
+day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", division: number | null, names: Array<string>, spare: Array<string> | null, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, force: boolean, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", division: number | null, count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", division: number | null, shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, minutes: number, } | { "do": "set-times", times: Times, } | { "do": "set-tie-order", order: Array<TieStep>, } | { "do": "set-reading", game: number, reading: Reading | null, force: boolean, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, 
 /**
  * The players and bonuses too, if the director typed them.
  */
@@ -569,7 +573,7 @@ sheet: Scoresheet | null,
 /**
  * This score is how the game's open protests came out.
  */
-settles: boolean, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, protests: Array<Protest>, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, protests: Array<Protest>, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, settled: boolean, } | { "do": "settle-protest", game: number, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, } | { "do": "add-game", round: number, teams: [number, number], room: number | null, tiebreaker: boolean, force: boolean, } | { "do": "remove-game", game: number, force: boolean, } | { "do": "move-round", game: number, round: number, force: boolean, } | { "do": "trade-teams", round: number, teams: [number, number], force: boolean, } | { "do": "change-game", game: number, teams: [number, number] | null, round: number, room: number | null, force: boolean, } | { "do": "set-swaps", swaps: Array<PlaceSwap>, } | { "do": "desk", change: DeskChange, };
+settles: boolean, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, protests: Array<Protest>, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, protests: Array<Protest>, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, settled: boolean, } | { "do": "settle-protest", game: number, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, } | { "do": "add-game", round: number, teams: [number, number], room: number | null, tiebreaker: boolean, force: boolean, } | { "do": "remove-game", game: number, force: boolean, } | { "do": "move-round", game: number, round: number, force: boolean, } | { "do": "trade-teams", round: number, teams: [number, number], force: boolean, } | { "do": "change-game", game: number, teams: [number, number] | null, round: number, room: number | null, force: boolean, } | { "do": "set-swaps", swaps: Array<PlaceSwap>, } | { "do": "set-awards", awards: Awards, } | { "do": "desk", change: DeskChange, };
 export type Refusal = { message: string, 
 /**
  * Sending the same command with `force` would work.
@@ -619,15 +623,23 @@ in_play: boolean,
 /**
  * Where a late team could go.
  */
-late: Array<LateSpot>, spare_packets: Array<string>, times: Times, tie_order: Array<TieStep>, };
-export type SetupTeam = { id: number, name: string, school: string, players: Array<Player>, dropped: boolean, tags: Array<Tag>, 
+late: Array<LateSpot>, spare_packets: Array<string>, times: Times, tie_order: Array<TieStep>, 
+/**
+ * Each has rounds and a format of its own, and what is above about those is then empty. None when there is one field.
+ */
+divisions: Array<SetupDivision>, };
+export type SetupTeam = { id: number, name: string, school: string, players: Array<Player>, dropped: boolean, tags: Array<Tag>, division: number | null, 
 /**
  * Players with statistics, and how many finished games they are in.
  */
 played: Array<PlayerGames>, };
-export type ScheduleRound = { round: number, stage: string, 
+export type ScheduleRound = { round: number, 
 /**
- * Empty when nobody has said which packet this round uses.
+ * Empty when the divisions are at different ones.
+ */
+stage: string, 
+/**
+ * Empty when nobody has said which packet this round uses, or the divisions use different ones.
  */
 packet: string, 
 /**
@@ -637,8 +649,12 @@ planned: number | null, games: Array<ScheduleGame>, byes: Array<string>,
 /**
  * "Lunch", when a break follows this round.
  */
-then: string | null, then_minutes: number, };
-export type ScheduleGame = { id: number, room: number | null, room_name: string, names: [string, string], 
+then: string | null, then_minutes: number, 
+/**
+ * Each division that plays this round. None when there is one field.
+ */
+parts: Array<RoundPart>, };
+export type ScheduleGame = { id: number, division: DivisionName | null, stage: number, room: number | null, room_name: string, names: [string, string], 
 /**
  * `None` until earlier results decide them.
  */
@@ -673,9 +689,13 @@ current: number | null,
  */
 round: RoundView | null, 
 /**
- * The one thing to do next, or `None` when that is simply to wait.
+ * The one thing to do next, or `None` when that is simply to wait. A decision is only here when a round waits for it.
  */
 next: NextStep | null, 
+/**
+ * Every tie and bracket to settle now, the first division's first.
+ */
+decisions: Array<Decision>, 
 /**
  * Problems outside the round on screen.
  */
@@ -757,9 +777,13 @@ export type RoundView = { round: number, stage: string, packet: string | null, s
 /**
  * Rooms with no game this round, so one can be moved there.
  */
-free_rooms: Array<Room>, byes: Array<string>, };
+free_rooms: Array<Room>, byes: Array<string>, 
+/**
+ * Each division that plays this round. None when there is one field.
+ */
+parts: Array<RoundPart>, };
 export type GameState = "undecided" | "waiting" | "playing" | "no-contact" | "needs-you" | "again" | "final" | "off";
-export type RunGame = { id: number, room: number | null, room_name: string, group: string, names: [string, string], state: GameState, points: [number, number] | null, winner: number | null, forfeit: boolean, 
+export type RunGame = { id: number, division: DivisionName | null, room: number | null, room_name: string, group: string, names: [string, string], state: GameState, points: [number, number] | null, winner: number | null, forfeit: boolean, 
 /**
  * Tossups finished so far.
  */
@@ -997,6 +1021,10 @@ messages?: Array<RoomMessage>, };
 export type RoomGameState = "later" | "ready" | "accepted" | "checking" | "again" | "off";
 export type RoomGame = { id: number, round: number, 
 /**
+ * "JV", when there are divisions. One room can have another next round.
+ */
+division?: string, 
+/**
  * Which questions to read, if the director has said.
  */
 packet: string | null, 
@@ -1172,7 +1200,11 @@ export type NewTeam = { name: string,
 /**
  * Empty to work it out from the name.
  */
-school: string, players: Array<Player>, tags: Array<Tag>, };
+school: string, players: Array<Player>, tags: Array<Tag>, 
+/**
+ * By name. A division that is not there yet is added, if the list has more than one.
+ */
+division: string | null, };
 export type Tier = { groups: Array<number>, 
 /**
  * How many times everyone in a group plays everyone else in it. For Swiss pairing, how many rounds.
@@ -1218,7 +1250,7 @@ players: Array<PlayerReport>, games: Array<GameReport>, rounds: Array<RoundRepor
 /**
  * The same figures over the whole tournament.
  */
-overall: RoundReport | null, packets: Array<PacketReport>, bests: Array<BestList>, 
+overall: RoundReport | null, packets: Array<PacketReport>, bests: Array<BestList>, awards: AwardReport, 
 /**
  * Finished games with a score but no box score.
  */
@@ -1244,7 +1276,7 @@ bounceback_rate: number | null, lightning_per_game: number | null,
  * Points a game in each of `ReportView::parts`.
  */
 parts: Array<number | null>, };
-export type ReportStage = { name: string, carries_over: boolean, groups: Array<ReportGroup>, };
+export type ReportStage = { stage: number, name: string, carries_over: boolean, groups: Array<ReportGroup>, };
 export type ReportGroup = { name: string, rows: Array<StandingRow>, };
 export type StandingRow = { rank: number, shared: boolean, line: TeamLine, because: string | null, 
 /**
@@ -1309,3 +1341,71 @@ export type BestList = { title: string,
  */
 names_players: boolean, rows: Array<BestRow>, };
 export type BestRow = { value: string, who: string, detail: string, game: number, };
+export type DivisionName = { id: number, name: string, };
+export type WantedDivision = { 
+/**
+ * `None` for a new one.
+ */
+id: number | null, name: string, 
+/**
+ * Teams to move into it, besides any it has.
+ */
+teams: Array<number>, };
+export type SetupDivision = { id: number, name: string, 
+/**
+ * Rooms the other divisions leave it in every round.
+ */
+rooms: number, rounds: number, offers: Array<Offer>, chosen: Shape | null, chosen_title: string | null, };
+export type RoundPart = { division: DivisionName, stage: string, 
+/**
+ * Empty when nobody has said which packet it uses.
+ */
+packet: string, byes: Array<string>, };
+export type Decision = { division: DivisionName | null, step: NextStep, };
+export type DivisionReport = { division: DivisionName | null, view: ReportView, };
+export type Awards = { 
+/**
+ * How many places get one.
+ */
+teams: number, 
+/**
+ * How many of the top scorers get one.
+ */
+players: number, 
+/**
+ * The least a player must have heard of their team's tossups, out of 100.
+ */
+least_heard: number, 
+/**
+ * Only the first part of the day counts for players, such as the prelims.
+ */
+first_part: boolean, };
+export type AwardReport = { settings: Awards, 
+/**
+ * The first part of the day, when there is more than one. Player awards can be for that part alone.
+ */
+part: string | null, teams: Array<TeamAward>, players: Array<PlayerAward>, };
+export type TeamAward = { title: string, rows: Array<TeamWinner>, };
+export type TeamWinner = { 
+/**
+ * Its place among everyone, whichever list this is.
+ */
+rank: number, shared: boolean, team: number, name: string, wins: number, losses: number, ties: number, };
+export type PlayerAward = { title: string, rows: Array<PlayerWinner>, 
+/**
+ * Would be on the list, but heard too few of their team's tossups.
+ */
+left_out: Array<PlayerWinner>, };
+export type PlayerWinner = { 
+/**
+ * Among everyone who can be on this list. 0 for somebody who was left out.
+ */
+rank: number, shared: boolean, name: string, team: number, team_name: string, 
+/**
+ * Points for each full game's worth of tossups, which puts them in order.
+ */
+per_regulation: number | null, 
+/**
+ * The share of the team's tossups that this player heard, between 0 and 1.
+ */
+heard: number | null, };

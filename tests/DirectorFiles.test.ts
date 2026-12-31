@@ -1,12 +1,14 @@
 /** The files Director reads teams from, and the ones it writes for other statistics programs. */
 import { PLAIN } from '../apps/director-v2/src/setup/rules';
+import { unzipSync } from 'fflate';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { ReportView, SideReport, TeamLine } from '@qbsheet/hub-types';
-import { parseSqbsTournamentFile } from '@qbsheet/tournament-formats';
-import { sqbs, webPages } from '../apps/director-v2/src/reports/files';
+import type { ReportView, SideReport, Tag, TeamLine } from '@qbsheet/hub-types';
+import { exportSqbsTournamentFile, parseSqbsTournamentFile } from '@qbsheet/tournament-formats';
+import { folders, sqbs, webPages } from '../apps/director-v2/src/reports/files';
 import { readFile } from '../apps/director-v2/src/setup/readFile';
-import { isOld, readOld } from '../apps/director-v2/src/setup/readOld';
+import { areDivisions, likelyDivision, teamsFrom } from '../apps/director-v2/src/setup/fields';
+import { isOld, readAny, readOld } from '../apps/director-v2/src/setup/readOld';
 
 const fixture = (name: string) => readFileSync(`packages/tournament-formats/tests/fixtures/${name}`, 'utf8');
 
@@ -26,6 +28,20 @@ describe('teams from another program', () => {
     expect(found.teams[0].players[0].grade).toMatch(/\d+th/);
     expect(found.rules).toMatchObject({ tossup: 10, power: 15, neg: -5, bonuses: true, bonus_parts: 3 });
     expect(found.games).toBeGreaterThan(0);
+  });
+
+  it('reads final places, which teams can share, and ignores a file that leaves one out', () => {
+    const file = JSON.parse(fixture('yft-sample.yft.json'));
+    const teams = file.objects[0].registrations.flatMap((r: { teams: object[] }) => r.teams);
+    file.objects[0].YfData.finalRankingsReady = true;
+    const place = (all: number[]) => {
+      teams.forEach((t: { ranks?: object[] }, i: number) => (t.ranks = [{ position: all[i] }]));
+      const found = readFile('sample.yft', JSON.stringify(file));
+      return [...(found.day?.places ?? [])].sort((a, b) => a - b);
+    };
+    const shared = teams.map((_: object, i: number) => (i < 2 ? i + 1 : 3));
+    expect(place(shared)).toEqual(shared);
+    expect(place([0, ...shared.slice(1)])).toEqual([]);
   });
 
   it('reads a YellowFruit file’s schedule and scores', () => {
@@ -171,6 +187,43 @@ describe('teams from another program', () => {
     ]);
   });
 
+  it('reads the divisions in an SQBS file, and knows them from pools', async () => {
+    const write = async (divisions: string[]) => {
+      const made = exportSqbsTournamentFile({
+        tournamentName: 'Two Divisions',
+        pointValues: [15, 10, -5],
+        useBonuses: true,
+        divisions,
+        teams: ['Alpha', 'Beta', 'Alpha JV', 'Beta JV'].map((name, i) => ({
+          name,
+          players: ['Ana'],
+          divisionIndex: i < 2 ? 0 : 1,
+        })),
+        games: [],
+        packetNames: [],
+      });
+      if (!made.ok) throw new Error(made.errors[0].message);
+      return readAny(new File([made.value.text], 'two.sqbs'));
+    };
+    const found = await write(['Varsity', 'JV']);
+    expect(found.teams.map((t) => t.division)).toEqual(['Varsity', 'Varsity', 'JV', 'JV']);
+    expect(areDivisions(found.divisions)).toBe(true);
+    const pools = await write(['Pool A', 'Pool B']);
+    expect(areDivisions(pools.divisions)).toBe(false);
+    expect(teamsFrom(pools.teams, false).every((t) => t.division === null)).toBe(true);
+  });
+
+  it('works out who is in which division from names and marks', () => {
+    const at = (name: string, tags: Tag[] = [], names = ['Varsity', 'JV']) =>
+      likelyDivision({ name, tags }, names);
+    expect(at('Greenwood')).toBe(0);
+    expect(at('Greenwood JV')).toBe(1);
+    expect(at('Greenwood (Junior Varsity)')).toBe(1);
+    expect(at('Greenwood B', ['junior-varsity'])).toBe(1);
+    expect(at('JVC Academy')).toBe(0);
+    expect(at('Lakeside Middle School', [], ['High School', 'Middle School'])).toBe(1);
+  });
+
   it('says what is wrong with a file it cannot use', () => {
     expect(() => readFile('list.csv', 'Team,Player\nAlpha,Ana')).toThrow(/paste the teams instead/);
     expect(() => readFile('half.yft', '{"objects": [')).toThrow(/damaged or incomplete/);
@@ -245,6 +298,7 @@ const view: ReportView = {
   stages: [
     {
       name: 'Prelims',
+      stage: 1,
       carries_over: false,
       groups: [
         {
@@ -317,6 +371,12 @@ const view: ReportView = {
   parts: [],
   tie_order: [],
   sections: [],
+  awards: {
+    settings: { teams: 3, players: 5, least_heard: 50, first_part: false },
+    part: null,
+    teams: [],
+    players: [],
+  },
 };
 
 describe('reports for another program', () => {
@@ -332,9 +392,50 @@ describe('reports for another program', () => {
   });
 
   it('writes web pages as a zip', async () => {
-    const zip = await webPages(view);
+    const zip = await webPages([{ division: null, view }]);
     const bytes = new TextDecoder('latin1').decode(zip);
     expect(bytes.startsWith('PK')).toBe(true);
     for (const page of ['index.html', 'individuals.html', 'scoreboard.html']) expect(bytes).toContain(page);
+  });
+
+  it('gives each division a folder, and leads to them all from the first page', async () => {
+    const both = ['Varsity', 'Middle School'].map((name, id) => ({
+      division: { id, name },
+      view: { ...view, name: `${view.name}, ${name}` },
+    }));
+    const files = unzipSync(await webPages(both));
+    expect(Object.keys(files)).toEqual(
+      expect.arrayContaining(['index.html', 'varsity/index.html', 'middle-school/scoreboard.html']),
+    );
+    const read = (name: string) => new TextDecoder().decode(files[name]);
+    expect(read('index.html')).toContain('href="middle-school/index.html"');
+    expect(read('index.html')).toContain(`<h1>${view.name}</h1>`);
+    expect(read('varsity/index.html')).toContain('href="../middle-school/index.html"');
+  });
+
+  it('never gives two divisions the same folder', () => {
+    expect(folders(['Varsity', 'Varsity!', 'Varsity 2', '???'])).toEqual([
+      'varsity',
+      'varsity-2',
+      'varsity-2-2',
+      'division-4',
+    ]);
+  });
+
+  it('does not call the awards for every game awards for the prelims', async () => {
+    const top = (name: string) => ({ ...view.awards, teams: [{ title: name, rows: [] }] });
+    const prelims = {
+      name: 'Prelims',
+      stages: ['Prelims'],
+      teams: view.teams,
+      players: view.players,
+      packets: [],
+    };
+    const day = { ...view, awards: top('Top teams'), sections: [prelims] } as unknown as ReportView;
+    const files = unzipSync(await webPages([{ division: null, view: day }], 'Prelims'));
+    const read = (name: string) => new TextDecoder().decode(files[name]);
+    expect(read('individuals.html')).toContain('Prelims');
+    expect(read('awards.html')).toContain('Top teams');
+    expect(read('awards.html')).not.toContain('Prelims');
   });
 });

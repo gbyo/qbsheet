@@ -60,7 +60,9 @@ export const qbliveLimits = {
   maxResults: 8192,
   maxLiveGames: 256,
   maxTimelineEvents: 512,
-  maxTables: 64,
+  maxDivisions: 16,
+  /** Services before release 4 take 64. */
+  maxTables: 256,
   maxTableRows: 2048,
   maxTableColumns: 48,
   maxAnnouncements: 256,
@@ -189,6 +191,17 @@ export function parseTournament(value: unknown, path = 'tournament'): QblivePubl
     organizer: optionalStr(raw.organizer, `${path}.organizer`),
     timeZone: str(raw.timeZone, `${path}.timeZone`),
     status: oneOf(raw.status, `${path}.status`, ['upcoming', 'in-progress', 'complete'] as const),
+    ...(raw.divisions === undefined || raw.divisions === null
+      ? {}
+      : {
+          divisions: list(raw.divisions, `${path}.divisions`, qbliveLimits.maxDivisions).map(
+            (entry, index) => {
+              const at = `${path}.divisions[${index}]`;
+              const division = record(entry, at);
+              return { id: str(division.id, `${at}.id`), name: str(division.name, `${at}.name`) };
+            },
+          ),
+        }),
   };
 }
 
@@ -216,6 +229,9 @@ export function parseTeams(value: unknown, path = 'teams'): QblivePublicTeam[] {
       name: str(raw.name, `${at}.name`),
       organization: optionalStr(raw.organization, `${at}.organization`),
       seed: optionalNum(raw.seed, `${at}.seed`),
+      ...(raw.divisionId === undefined || raw.divisionId === null
+        ? {}
+        : { divisionId: str(raw.divisionId, `${at}.divisionId`) }),
       ...(players ? { players } : {}),
     };
   });
@@ -404,6 +420,9 @@ export function parseTables(
       ...(raw.scopeLabel === undefined || raw.scopeLabel === null
         ? {}
         : { scopeLabel: str(raw.scopeLabel, `${at}.scopeLabel`) }),
+      ...(raw.divisionId === undefined || raw.divisionId === null
+        ? {}
+        : { divisionId: str(raw.divisionId, `${at}.divisionId`) }),
       columns,
       rows,
     };

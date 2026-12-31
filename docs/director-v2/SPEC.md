@@ -203,6 +203,27 @@ Two rules follow from this, and both are broken in V1:
 - **Slots go to groups by an explicit rule.** Default: 1sts and 2nds to the top bracket, and so on.
   V1 deals qualifiers round the brackets in turn, which splits A1 and A2.
 
+#### Divisions
+
+A tournament can hold several fields that never play each other, such as Varsity and JV. They share the rooms, the
+rounds, the staff, the scoring rules, the tie steps and one Live page. Each has its own teams and seeds, format,
+packets, brackets, champion, awards, reports and files. A tournament without divisions never shows the word.
+
+- A team is in one division, and a stage belongs to one. A game's division is its stage's.
+- **Start round 5** starts it for every division. A division may have fewer rounds than the others. When it is over, its
+  title is settled then, while the rest play on.
+- `Tournament::field(division)` returns one division as a tournament of its own. Everything that reads a tournament is
+  given a field, so standings, statistics, brackets and exports have no code for divisions. It is only for reading:
+  commands and events act on the whole tournament.
+- Divisions can be added, removed or given another format until a round starts. A late team joins one after that.
+- The first event that names a division is `DivisionsSet`. An older Director does not know it, so it stops there and
+  says to update.
+
+Older versions of YellowFruit call a pool or bracket a "division". Here those are groups in a stage.
+
+Left for later: scoring rules for each division, rounds that start at different times, finalizing one division before
+the others, different entry fees, and games between divisions.
+
 ### 5.2 What directors see
 
 They never see section 5.1 unless they ask. They choose from a list built for their numbers:
@@ -889,6 +910,11 @@ Three places. V1 has twelve.
 5. **Print** the schedule, desk cards or scoresheets, and door signs. A desk card has the room's code, its games
    and what to do after each game. A door sign never has the code.
 
+**Add divisions**, under the list of teams, suggests who goes where from a JV mark or a name such as "Greenwood JV". A
+list with a division column, and a file whose groups are named like divisions, can bring them in. After that, Teams has a
+heading for each. Format and Packets show one division at a time, Schedule shows all of them, and **Next** waits until
+each has a format.
+
 Rosters, packets, staff and times can be added now, later or never. Nothing is red because it is empty.
 
 **For the day** is a second group under the four steps. Every page in it is optional.
@@ -922,6 +948,9 @@ the bottom.
   result that arrives early does not take the button away while other rooms are waiting.
 - **Open protests** lists games that count while a protest in them waits, whatever round is on screen, with **Score
   stands** and **Change score**. It is not red, because nothing has to be done yet.
+- With divisions, a round's games are grouped under each one's name. Brackets and ties are asked about for every
+  division at once, and a round waits only for the brackets it needs. Scorer, the schedule, desk cards, door signs and
+  scoresheets name the division, because a room can have another one next round.
 - "No contact" is grey, with the time last heard. The room is probably fine.
 - Typing a score by hand is always available on the row.
 
@@ -941,7 +970,8 @@ check-in and somebody for statistics. So nothing on the day may need the directo
 ### 7.3 Standings
 
 Teams, players and brackets; tie explanations in words ("Greenwood is ahead of Riverton on head to
-head"); reports, exports and QBSheet Live.
+head"); awards, reports, exports and QBSheet Live. With divisions, a switch chooses whose. A file is saved for one
+division and has its name, and the web pages have a folder for each.
 
 ### 7.4 Checks before calling a screen done
 
@@ -1005,7 +1035,8 @@ managed Chromebook.
   scoresheet, `saturday.mjs` has a late team, a wrong packet, a wrong name and a game in parts, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats,
   `desk.mjs` runs the staff, equipment, check-in and checklist, `directing.mjs` runs rounds and Setup from a phone while the laptop goes away and comes back, `staff.mjs` signs phones in with the staff code and
   with only a name, `told.mjs` leaves a protest open, messages rooms and loses the second backup place, and
-  `crash.mjs` kills the hub with 40 rooms connected.
+  `crash.mjs` kills the hub with 40 rooms connected. `divisions.mjs` plays a Varsity and JV day to two champions, and opens each
+  division's files again.
 - **Installed app:** `app.mjs` drives the packaged program: it kills the hub, then the window, opens the app twice,
   and checks what the page may do. V1's allow list is missing 16 of its 47 native commands, and its browser-only
   tests could not notice.

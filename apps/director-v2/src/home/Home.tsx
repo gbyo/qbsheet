@@ -3,6 +3,7 @@ import type { Home as HomeView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
+import { areDivisions, teamsFrom } from '../setup/fields';
 import { isOld, readAny } from '../setup/readOld';
 import { Icon } from '../ui/Icon';
 import { useFocus } from '../ui/useFocus';
@@ -15,7 +16,8 @@ async function openFile(file: File) {
   if (/\.qbst$/i.test(file.name) && !old) return hub.openCopy(file);
   const found = await readAny(file);
   await hub.create(found.name || file.name.replace(/\.[^.]*$/, ''));
-  const { teams, rules, details, day } = found;
+  const { rules, details, day } = found;
+  const teams = teamsFrom(found.teams, areDivisions(found.divisions));
   try {
     await hub.do({ do: 'import-teams', teams, rules, details, day, force: false });
   } catch (e) {

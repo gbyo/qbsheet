@@ -10,7 +10,8 @@ export type PageId =
   | 'rounds'
   | 'head-to-head'
   | 'packets'
-  | 'highlights';
+  | 'highlights'
+  | 'awards';
 
 /** How a link to another report behaves: a button in the app, a real link on a published page. */
 export const Going = createContext<((page: PageId, id: string) => string | (() => void)) | null>(null);

@@ -5,50 +5,98 @@ import { useGo } from '../Answers';
 import { Sheet } from '../ui/Sheet';
 import { count, longDate } from '../ui/words';
 
+interface Read {
+  /** `null` in a tournament without divisions. */
+  division: number | null;
+  name: string;
+  /** Each of its rounds, with the packet it reads. */
+  rounds: { round: number; packet: string }[];
+}
+
+function readBy(view: SetupView): Read[] {
+  if (!view.divisions.length) return [{ division: null, name: '', rounds: view.schedule }];
+  return view.divisions.map((d) => ({
+    division: d.id,
+    name: d.name,
+    rounds: view.schedule.flatMap((s) => {
+      const part = s.parts.find((p) => p.division.id === d.id);
+      return part ? [{ round: s.round, packet: part.packet }] : [];
+    }),
+  }));
+}
+
 /** Which packet each round reads. Scorekeepers see it before every game. */
 export function Packets({ view }: { view: SetupView }) {
-  const [open, setOpen] = useState(false);
-  const named = view.schedule.map((s) => s.packet);
-  const first = named.filter(Boolean);
+  const [open, setOpen] = useState<Read | null>(null);
   const spares = view.spare_packets.length;
   return (
     <div className="setting">
       <span>Packets</span>
-      <p>
-        {!first.length
-          ? 'Not chosen'
-          : first.length === named.length
-            ? first.length > 1
-              ? `${first[0]} to ${first[first.length - 1]}`
-              : first[0]
-            : `${first.length} of ${named.length} rounds`}
-        {spares > 0 && `, ${count(spares, 'backup')}`}{' '}
-        <button type="button" className="link" aria-label="Change packets" onClick={() => setOpen(true)}>
-          {first.length || spares ? 'Change' : 'Choose'}
-        </button>
-      </p>
-      {open && <PacketSheet view={view} onClose={() => setOpen(false)} />}
+      {readBy(view).map((r, i) => {
+        const named = r.rounds.map((x) => x.packet).filter(Boolean);
+        return (
+          <p key={r.division}>
+            {r.name && `${r.name}: `}
+            {!named.length
+              ? 'Not chosen'
+              : named.length === r.rounds.length
+                ? named.length > 1
+                  ? `${named[0]} to ${named[named.length - 1]}`
+                  : named[0]
+                : `${named.length} of ${r.rounds.length} rounds`}
+            {spares > 0 && i === 0 && !r.name && `, ${count(spares, 'backup')}`}{' '}
+            <button
+              type="button"
+              className="link"
+              aria-label={r.name ? `Change ${r.name} packets` : 'Change packets'}
+              onClick={() => setOpen(r)}
+            >
+              {named.length || (spares && !r.name) ? 'Change' : 'Choose'}
+            </button>
+          </p>
+        );
+      })}
+      {open && <PacketSheet view={view} read={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-function PacketSheet({ view, onClose }: { view: SetupView; onClose: () => void }) {
+function PacketSheet({ view, read, onClose }: { view: SetupView; read: Read; onClose: () => void }) {
   const { go } = useGo(true);
-  const [names, setNames] = useState(() => view.schedule.map((s) => s.packet));
+  const last = Math.max(0, ...read.rounds.map((r) => r.round));
+  /** By round, so a round this division sits out keeps its place. */
+  const [names, setNames] = useState(() =>
+    Array.from({ length: last }, (_, i) => read.rounds.find((r) => r.round === i + 1)?.packet ?? ''),
+  );
   const [spare, setSpare] = useState(view.spare_packets.join('\n'));
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (await go({ do: 'set-packets', names, spare: spare.split('\n') })) onClose();
+    const command = {
+      do: 'set-packets',
+      division: read.division,
+      names,
+      spare: spare.split('\n'),
+    } as const;
+    if (await go(command)) onClose();
   };
   return (
-    <Sheet title="Packets" onClose={onClose}>
+    <Sheet title={read.name ? `Packets for ${read.name}` : 'Packets'} onClose={onClose}>
       <form className="fields" onSubmit={(e) => void save(e)}>
         <p className="muted">
-          Every room reads the same packet in a round. Scorekeepers are told which one before each game.
+          {read.name
+            ? `Every ${read.name} game reads the same packet in a round. Scorekeepers are told which one before each game.`
+            : 'Every room reads the same packet in a round. Scorekeepers are told which one before each game.'}
         </p>
         <div className="actions">
-          <Button onPress={() => setNames(names.map((_, i) => `Packet ${i + 1}`))}>
-            Number them 1 to {names.length}
+          <Button
+            onPress={() => {
+              let n = 0;
+              setNames(
+                names.map((_, i) => (read.rounds.some((r) => r.round === i + 1) ? `Packet ${++n}` : '')),
+              );
+            }}
+          >
+            Number them 1 to {read.rounds.length}
           </Button>
           {names.some(Boolean) && (
             <Button variant="quiet" onPress={() => setNames(names.map(() => ''))}>
@@ -57,19 +105,19 @@ function PacketSheet({ view, onClose }: { view: SetupView; onClose: () => void }
           )}
         </div>
         <div className="packet-list">
-          {view.schedule.map((s, i) => (
-            <label key={s.round}>
-              Round {s.round}
+          {read.rounds.map(({ round }) => (
+            <label key={round}>
+              Round {round}
               <input
                 className="input"
-                value={names[i] ?? ''}
-                onChange={(e) => setNames(names.map((n, k) => (k === i ? e.target.value : n)))}
+                value={names[round - 1] ?? ''}
+                onChange={(e) => setNames(names.map((n, k) => (k === round - 1 ? e.target.value : n)))}
               />
             </label>
           ))}
         </div>
         <label>
-          Backup packets, one per line
+          Backup packets{read.name && ' for every division'}, one per line
           <textarea
             className="input"
             rows={2}

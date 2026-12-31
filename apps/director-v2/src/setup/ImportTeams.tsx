@@ -4,7 +4,8 @@ import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Icon } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
-import { count, longDate } from '../ui/words';
+import { count, list, longDate } from '../ui/words';
+import { areDivisions, teamsFrom } from './fields';
 import type { Found } from './readFile';
 import { readAny } from './readOld';
 import { summary } from './rules';
@@ -54,13 +55,14 @@ function Preview({
   const empty = view.teams.length === 0;
   const day = empty ? found.day : null;
   const [games, setGames] = useState(day !== null);
+  const [divisions, setDivisions] = useState(() => areDivisions(found.divisions));
   const already = new Set(view.teams.map((t) => t.name.toLowerCase()));
   const known = found.teams.filter((t) => already.has(t.name.toLowerCase())).length;
   const players = found.teams.reduce((n, t) => n + t.players.length, 0);
   const add = async () => {
     const done = await go({
       do: 'import-teams',
-      teams: found.teams,
+      teams: teamsFrom(found.teams, divisions),
       rules: rules ? found.rules : null,
       details: details ? found.details : null,
       day: games ? day : null,
@@ -78,7 +80,10 @@ function Preview({
         <ul className="import-list" aria-label="Teams in the file">
           {found.teams.map((t) => (
             <li key={t.name}>
-              <span>{t.name}</span>
+              <span>
+                {t.name}
+                {divisions && t.division && `, ${t.division}`}
+              </span>
               <small>{t.players.map((p) => p.name).join(', ') || 'No players'}</small>
             </li>
           ))}
@@ -88,6 +93,12 @@ function Preview({
             {known === found.teams.length ? 'All of these teams are' : `${known} of these teams are`} already
             here. They keep their place, and any players they are missing are added.
           </p>
+        )}
+        {found.divisions.length > 0 && !view.in_play && (
+          <label className="check">
+            <input type="checkbox" checked={divisions} onChange={(e) => setDivisions(e.target.checked)} />
+            Keep {list(found.divisions)} apart, each with its own format and champion
+          </label>
         )}
         {found.rules && !view.locked && (
           <label className="check">

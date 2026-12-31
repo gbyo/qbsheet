@@ -10,7 +10,15 @@ import type { QbliveDataTable, QbliveScheduledGame, QbliveSnapshot } from '@qbsh
 import { DataTable } from '../components/DataTable';
 import { GameCard } from '../components/Games';
 import { Logo } from '../components/Logo';
-import { champions, gamesInLastRound, gamesNext, gamesPlaying, pick } from '../state/derive';
+import {
+  AWARDS,
+  champions,
+  fieldsOf,
+  gamesInLastRound,
+  gamesNext,
+  gamesPlaying,
+  pick,
+} from '../state/derive';
 import { Champions } from './Final';
 import { topAnnouncement } from './Home';
 
@@ -31,7 +39,23 @@ const pages = <T,>(items: T[], size: number): T[][] =>
     items.slice(page * size, (page + 1) * size),
   );
 
+/** Each division's turn at one kind of slide, before the next kind. Every slide says whose it is. */
 function slidesOf(snapshot: QbliveSnapshot, room: typeof ROOM): Slide[] {
+  const all = fieldsOf(snapshot);
+  const turns = all.map(({ division, field }) =>
+    slidesOfOne(field, room).map((kind) =>
+      kind.map((slide) => (division ? { ...slide, title: `${division.name}: ${slide.title}` } : slide)),
+    ),
+  );
+  const won = snapshot.final && all.some(({ field }) => champions(field).length > 0);
+  return [
+    ...(won ? [{ title: 'Final results', show: <Champions snapshot={snapshot} /> }] : []),
+    ...(turns[0] ?? []).flatMap((_, kind) => turns.flatMap((turn) => turn[kind])),
+  ];
+}
+
+/** The slides of a tournament with one field, by kind. */
+function slidesOfOne(snapshot: QbliveSnapshot, room: typeof ROOM): Slide[][] {
   const games = (title: string, list: QbliveScheduledGame[]): Slide[] =>
     pages(list, room.games).map((page) => ({
       title,
@@ -74,19 +98,19 @@ function slidesOf(snapshot: QbliveSnapshot, room: typeof ROOM): Slide[] {
   });
   // Once it is over, the games matter less than who won.
   if (snapshot.final) {
-    const won = champions(snapshot).length > 0;
+    const awards = snapshot.statistics.filter((table) => table.scope === AWARDS);
     return [
-      ...(won ? [{ title: 'Final results', show: <Champions snapshot={snapshot} /> }] : []),
-      ...places,
-      ...(players ? topPlayers(players) : []),
+      awards.flatMap((table) => rows(table.title, table, table.rows)),
+      places,
+      players && awards.length === 0 ? topPlayers(players) : [],
     ];
   }
   return [
-    ...games(playing.length > 0 ? `${playing[0].roundName}, playing now` : '', playing),
-    ...games(next.length > 0 ? `Next: ${next[0].roundName}` : '', next),
-    ...games(last.length > 0 ? `${last[0].roundName} results` : '', last),
-    ...places,
-    ...(players ? topPlayers(players) : []),
+    games(playing.length > 0 ? `${playing[0].roundName}, playing now` : '', playing),
+    games(next.length > 0 ? `Next: ${next[0].roundName}` : '', next),
+    games(last.length > 0 ? `${last[0].roundName} results` : '', last),
+    places,
+    players ? topPlayers(players) : [],
   ];
 }
 

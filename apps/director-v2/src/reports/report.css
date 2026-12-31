@@ -230,6 +230,10 @@
   font-size: 13px;
 }
 
+.awards li b {
+  flex-basis: 32px;
+}
+
 /* A published page, which has only this file. */
 .report-page {
   max-width: 1240px;

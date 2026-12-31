@@ -8,7 +8,7 @@
 
 import { useMemo, useState } from 'react';
 import type { QbliveSnapshot } from '@qbsheet/qblive-protocol';
-import { playersOf, teamName } from '../state/derive';
+import { divisionOf, playersOf, teamName } from '../state/derive';
 
 export function FollowTeam({
   snapshot,
@@ -30,12 +30,17 @@ export function FollowTeam({
     const sorted = [...snapshot.teams].sort((left, right) => left.name.localeCompare(right.name));
     return needle ? sorted.filter((team) => team.name.toLowerCase().includes(needle)) : sorted;
   }, [snapshot.teams, query]);
-  const about = (team: QbliveSnapshot['teams'][number]) => (
-    <>
-      <span className="row-title">{team.name}</span>
-      {team.seed !== null && <span className="row-sub">Seed {team.seed}</span>}
-    </>
-  );
+  const about = (team: QbliveSnapshot['teams'][number]) => {
+    const more = [divisionOf(snapshot, team.id)?.name, team.seed !== null && `Seed ${team.seed}`].filter(
+      Boolean,
+    );
+    return (
+      <>
+        <span className="row-title">{team.name}</span>
+        {more.length > 0 && <span className="row-sub">{more.join(' · ')}</span>}
+      </>
+    );
+  };
 
   return (
     <div className="gate">

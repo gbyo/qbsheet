@@ -310,7 +310,7 @@ pub fn lay_out(
         "Prelims"
     };
     let mut stages =
-        vec![Stage { id, name: first_name.into(), groups, ledger: Ledger::Fresh, rounds: (1, round), cards: cards > 0 }];
+        vec![Stage { id, name: first_name.into(), groups, ledger: Ledger::Fresh, rounds: (1, round), cards: cards > 0, division: None }];
 
     for (n, tiers) in then.iter().enumerate() {
         let source = stages[stages.len() - 1].id;
@@ -377,7 +377,7 @@ pub fn lay_out(
             top += tier.size();
         }
         let ledger = if tiers.iter().any(|t| t.carry) { Ledger::CarryOver } else { Ledger::Fresh };
-        stages.push(Stage { id, name: stage_name(n, then.len()), groups, ledger, rounds: (start, round), cards: false });
+        stages.push(Stage { id, name: stage_name(n, then.len()), groups, ledger, rounds: (start, round), cards: false, division: None });
         from = now;
     }
 

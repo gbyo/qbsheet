@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
-import type { SetupTeam, Tag } from '@qbsheet/hub-types';
+import type { SetupDivision, SetupTeam, Tag } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { seen } from '../hub';
@@ -33,12 +33,15 @@ function lines(players: Line[]): Line[] {
 export function TeamPanel({
   team,
   locked,
+  divisions,
   focus,
   next,
   onNext,
 }: {
   team: SetupTeam;
   locked: boolean;
+  /** Those it can move to. Empty when there are none, or it is too late. */
+  divisions: SetupDivision[];
   /** Put the cursor on the first empty line. */
   focus: boolean;
   next: string | null;
@@ -150,6 +153,30 @@ export function TeamPanel({
           }}
         />
       </label>
+      {divisions.length > 0 && (
+        <label className="team-title">
+          <span>Division</span>
+          <select
+            className="input"
+            value={team.division ?? ''}
+            onChange={(e) =>
+              void go({
+                do: 'assign-teams',
+                teams: [team.id],
+                division: Number(e.target.value),
+                order: null,
+                force: false,
+              })
+            }
+          >
+            {divisions.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <table className="players-entry">
         <thead>
           <tr>

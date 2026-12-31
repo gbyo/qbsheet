@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use super::desk::{call_help, missing, Missing};
-use super::{ordinal, setup::byes, side_names, team_name, Live, LiveDevice, LiveMessage};
+use super::{ordinal, setup, setup::RoundPart, side_names, team_name, Live, LiveDevice, LiveMessage};
 use crate::command::Command;
 use crate::desk::Job;
 use crate::model::*;
@@ -20,8 +21,10 @@ pub struct RunView {
     pub current: Option<u32>,
     /// The round on screen.
     pub round: Option<RoundView>,
-    /// The one thing to do next, or `None` when that is simply to wait.
+    /// The one thing to do next, or `None` when that is simply to wait. A decision is only here when a round waits for it.
     pub next: Option<NextStep>,
+    /// Every tie and bracket to settle now, the first division's first.
+    pub decisions: Vec<Decision>,
     /// Problems outside the round on screen.
     pub elsewhere: Vec<Elsewhere>,
     /// Devices asking to join a room that already has one.
@@ -40,6 +43,13 @@ pub struct RunView {
     /// What the round on screen still lacks, or the next one once that is over.
     pub before: Option<BeforeRound>,
     pub finished: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Decision {
+    pub division: Option<DivisionName>,
+    pub step: NextStep,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -89,6 +99,8 @@ pub struct RoundView {
     /// Rooms with no game this round, so one can be moved there.
     pub free_rooms: Vec<Room>,
     pub byes: Vec<String>,
+    /// Each division that plays this round. None when there is one field.
+    pub parts: Vec<RoundPart>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,6 +125,7 @@ pub enum GameState {
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct RunGame {
     pub id: GameId,
+    pub division: Option<DivisionName>,
     pub room: Option<RoomId>,
     pub room_name: String,
     pub group: String,
@@ -341,10 +354,15 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
             day.push(DayItem::Break { name: b.name.clone(), after_round: round, done, minutes: b.minutes });
         }
     }
-    let next = next_step(t, live);
+    let fields = t.each_field();
+    let decisions: Vec<Decision> = fields
+        .iter()
+        .filter_map(|(d, field)| Some(Decision { division: d.map(DivisionName::from), step: decision(field)? }))
+        .collect();
+    let next = next_step(t, live, &decisions);
     let all_in =
         last > 0 && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty() && t.strays.is_empty() && t.protests.is_empty();
-    let finished = all_in && next.is_none();
+    let finished = all_in && next.is_none() && decisions.is_empty();
     let after = if let Some(NextStep::StartRound { round, .. }) = &next { Some(*round) } else { None };
     let before = shown.filter(|r| !t.round_done(*r)).into_iter().chain(after).map(|round| BeforeRound { round, missing: missing(t, live, round) });
     let before = before.into_iter().find(|b| !b.missing.is_empty());
@@ -354,8 +372,9 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
         day,
         each: t.times.each,
         current,
-        round: shown.map(|r| round_view(t, live, r)),
+        round: shown.map(|r| round_view(t, &fields, live, r)),
         next,
+        decisions,
         elsewhere,
         joining: live
             .devices
@@ -388,22 +407,29 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
     }
 }
 
-fn round_view(t: &Tournament, live: &Live, round: u32) -> RoundView {
+fn round_view(t: &Tournament, fields: &[(Option<&Division>, Cow<'_, Tournament>)], live: &Live, round: u32) -> RoundView {
     let mut games: Vec<&Game> = t.games.iter().filter(|g| g.round == round).collect();
     // In room order even after a game is moved, so each room stays where it was last seen.
     games.sort_by_key(|g| t.rooms.iter().position(|r| Some(r.id) == g.room).unwrap_or(usize::MAX));
     let stage = games.first().and_then(|g| t.stage(g.stage)).map_or(String::new(), |s| s.name.clone());
     let mut shown: Vec<RunGame> = games.into_iter().map(|g| run_game(t, live, g)).collect();
     mark_behind(&mut shown, t.rules.tossups);
+    let mut parts = setup::parts(fields, round);
+    for (d, _) in fields.iter().filter(|(_, x)| x.stages.len() < 2) {
+        parts.iter_mut().filter(|p| d.is_some_and(|d| d.id == p.division.id)).for_each(|p| p.stage.clear());
+    }
+    let one = t.divisions.is_empty();
     RoundView {
         round,
         stage: match t.stages.len() {
+            _ if !one => setup::agreed(&parts, |p| &p.stage),
             0 | 1 => String::new(),
             _ => stage,
         },
-        packet: t.packet(round).map(str::to_string),
+        packet: if one { t.packet(round).map(str::to_string) } else { Some(setup::agreed(&parts, |p| &p.packet)).filter(|p| !p.is_empty()) },
         state: round_state(t, live, round),
-        byes: byes(t, round),
+        byes: setup::byes(t, round),
+        parts,
         free_rooms: t.rooms.iter().filter(|r| !shown.iter().any(|g| g.room == Some(r.id))).cloned().collect(),
         games: shown,
     }
@@ -459,6 +485,7 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
     let stage = t.stage(g.stage);
     RunGame {
         id: g.id,
+        division: t.division_of(g).and_then(|d| t.division(d)).map(DivisionName::from),
         room: g.room,
         room_name: g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),
         group: match stage {
@@ -481,7 +508,7 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
         question: playing.map(|l| l.question).filter(|_| result.is_none()),
         tossups: (!rules.timed).then_some(rules.tossups),
         behind: None,
-        packet: t.packet_for(g).filter(|p| t.packet(g.round) != Some(*p)).map(str::to_string),
+        packet: t.packet_for(g).filter(|p| t.round_packet(g) != Some(*p)).map(str::to_string),
         last_heard: device.filter(|d| !d.connected).and_then(|d| d.last_heard),
         device: connected,
         moderator: t.official(g, Job::Moderator).map(|p| p.name.clone()),
@@ -735,13 +762,26 @@ fn settle(t: &Tournament, stage: &Stage, group: usize, rows: &[Row], why: String
     }
 }
 
-fn next_step(t: &Tournament, live: &Live) -> Option<NextStep> {
-    let Some(round) = (1..=t.last_round()).find(|r| !t.started.contains(r) && !t.round_done(*r)) else {
-        return title(t);
-    };
-    let undecided = t.stages.iter().find(|s| round >= s.rounds.0 && s.groups.iter().any(|g| g.teams.is_none()));
+/// The first round nobody has started, and the stage that has to be filled in before it can be.
+fn waiting(t: &Tournament) -> Option<(u32, Option<&Stage>)> {
+    let round = (1..=t.last_round()).find(|r| !t.started.contains(r) && !t.round_done(*r))?;
+    Some((round, t.stages.iter().find(|s| round >= s.rounds.0 && s.groups.iter().any(|g| g.teams.is_none()))))
+}
+
+/// What one field has for the director to settle. Its title is settled when it is over, whatever the others do.
+fn decision(t: &Tournament) -> Option<NextStep> {
+    match waiting(t) {
+        Some((_, stage)) => brackets(t, stage?),
+        None => title(t),
+    }
+}
+
+fn next_step(t: &Tournament, live: &Live, decisions: &[Decision]) -> Option<NextStep> {
+    let Some((round, undecided)) = waiting(t) else { return decisions.first().map(|d| d.step.clone()) };
     if let Some(stage) = undecided {
-        return brackets(t, stage);
+        // The rounds are everybody's, so one division's brackets hold up the start for all of them.
+        let same = |d: &&Decision| d.division.as_ref().is_none_or(|x| Some(x.id) == stage.division);
+        return decisions.iter().find(same).map(|d| d.step.clone());
     }
     // One early result does not start a round for everyone else. Only stop offering when nobody is waiting.
     let begun = |g: &Game| t.is_settled(g) || live.games.contains_key(&g.id) || t.held.iter().any(|h| h.game == g.id);

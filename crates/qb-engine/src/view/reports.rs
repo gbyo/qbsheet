@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use super::team_name;
+use super::{awards::awards, team_name, AwardReport};
 use crate::boxes::{read, GameBox, TeamBox};
 use crate::desk::Job;
 use crate::model::*;
@@ -41,6 +41,7 @@ pub struct ReportView {
     pub overall: Option<RoundReport>,
     pub packets: Vec<PacketReport>,
     pub bests: Vec<BestList>,
+    pub awards: AwardReport,
     /// Finished games with a score but no box score.
     pub typed: u32,
     pub finished: bool,
@@ -98,6 +99,7 @@ pub struct TeamLine {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct ReportStage {
+    pub stage: StageId,
     pub name: String,
     pub carries_over: bool,
     pub groups: Vec<ReportGroup>,
@@ -297,6 +299,22 @@ fn missed(rules: &Rules, side: &TeamBox) -> u32 {
     (worth - side.bonus_points / rules.bonus_part.max(1)).max(0) as u32
 }
 
+/// Every report about one division, or about the whole tournament when it has none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct DivisionReport {
+    pub division: Option<DivisionName>,
+    pub view: ReportView,
+}
+
+pub fn division_reports(t: &Tournament) -> Vec<DivisionReport> {
+    let one = |d: Option<DivisionId>| DivisionReport {
+        division: d.and_then(|d| t.division(d)).map(DivisionName::from),
+        view: reports(&t.named_field(d)),
+    };
+    t.fields().into_iter().map(one).collect()
+}
+
 pub fn reports(t: &Tournament) -> ReportView {
     let done: Vec<Done> = t
         .games
@@ -324,16 +342,21 @@ pub fn reports(t: &Tournament) -> ReportView {
             Some(round(t, &games, r, stage))
         })
         .collect();
+    let players = players(t, &counted, &values);
+    let sections = sections(t, &counted, &values);
+    let parts_of_day = parts_of_day(t);
+    let first = parts_of_day.first().filter(|_| parts_of_day.len() > 1).map(|(name, _)| name.clone());
     ReportView {
+        awards: awards(t, first, &teams, &players, &sections),
         parts: parts(t),
         tie_order: t.tie_order.clone(),
-        sections: sections(t, &counted, &values),
+        sections,
         name: t.name.clone(),
         details: t.details.clone(),
         rules: t.rules.clone(),
         overall: (rounds.len() > 1).then(|| round(t, &counted, 0, String::new())),
         stages,
-        players: players(t, &counted, &values),
+        players,
         games: done.iter().map(|d| game(t, d, &values)).collect(),
         packets: packets(t, &counted, &values),
         bests: bests(t, &counted),
@@ -361,7 +384,8 @@ fn part_points(t: &Tournament, side: &TeamBox) -> Vec<i32> {
     parts(t).iter().map(|n| side.parts.iter().filter(|(x, _)| x.eq_ignore_ascii_case(n)).map(|(_, p)| p).sum()).collect()
 }
 
-fn sections(t: &Tournament, counted: &[&Done], values: &[i32]) -> Vec<ReportSection> {
+/// The stages, in the parts that people think of a day as having: a final belongs with what came before it.
+fn parts_of_day(t: &Tournament) -> Vec<(String, Vec<&Stage>)> {
     let mut covers: Vec<(String, Vec<&Stage>)> = vec![];
     for s in &t.stages {
         // One last game is too little for a report of its own.
@@ -371,8 +395,12 @@ fn sections(t: &Tournament, counted: &[&Done], values: &[i32]) -> Vec<ReportSect
             _ => covers.push((s.name.clone(), vec![s])),
         }
     }
+    covers
+}
+
+fn sections(t: &Tournament, counted: &[&Done], values: &[i32]) -> Vec<ReportSection> {
     let mut out = vec![];
-    for (name, stages) in &covers {
+    for (name, stages) in &parts_of_day(t) {
         let games: Vec<&Done> = counted.iter().copied().filter(|d| stages.iter().any(|s| s.id == d.game.stage)).collect();
         if games.is_empty() {
             continue;
@@ -496,10 +524,16 @@ fn stages(t: &Tournament, done: &[&Done], values: &[i32]) -> Vec<ReportStage> {
             })
             .collect();
         if !groups.is_empty() {
-            out.push(ReportStage { name: s.name.clone(), carries_over: s.ledger == Ledger::CarryOver, groups });
+            out.push(ReportStage { stage: s.id, name: s.name.clone(), carries_over: s.ledger == Ledger::CarryOver, groups });
         }
     }
     out
+}
+
+/// Each team's final place, for a file. Nothing until every game is over.
+pub(super) fn final_places(t: &Tournament) -> BTreeMap<TeamId, usize> {
+    let done = !t.games.is_empty() && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty();
+    if done { finishing_order(t).into_iter().map(|(place, id)| (id, place)).collect() } else { BTreeMap::new() }
 }
 
 /// Every team's finishing place: the final, then the last stage tier by tier, place by place.

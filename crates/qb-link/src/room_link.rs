@@ -136,6 +136,7 @@ mod tests {
                 .map(|r| RoomGame {
                     id: r * 12,
                     round: r,
+                    division: None,
                     packet: Some(format!("Packet {r}")),
                     tiebreaker: false,
                     teams: [team(r * 2), team(r * 2 + 1)],

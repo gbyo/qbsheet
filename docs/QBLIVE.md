@@ -358,6 +358,32 @@ Scopes are `overall`, `phase:<id>`, `pool:<id>`, or any future string a Director
 
 ---
 
+### 10.1 Divisions
+
+A tournament can have several fields that never play each other, such as Varsity and JV. All of this is optional, and
+absent when there is one field:
+
+- `tournament.divisions` lists them, as `{ id, name }`, in the director's order.
+- `divisionId` on a team, and on a table in `standings` or `statistics`, says which one it belongs to. A game is in the
+  division of its teams.
+
+A client that knows nothing of divisions must still keep them apart, so the publisher also puts them where such a client
+looks. In a table with a `divisionId`:
+
+- `id` and `scope` start with `<divisionId>/`, as in `division-2/overall`.
+- `scopeLabel` starts with the division's name, a colon and a space, as in `JV: Overall`.
+- A game's `poolName` does too, as in `JV: Pool A`, or is only the name when its stage has one pool.
+
+A client that does know removes those again, and shows one division as if it were the whole tournament. `fieldOf` in
+`apps/live-web/src/state/derive.ts` does that. An `overall` scope then means the whole of that division.
+
+Two divisions can give a stage the same name, so whether a bracket is still secret (§9.3) goes by the stage and never by
+its name.
+
+A page takes up to 256 tables in each of the two sections. Services before release 4 take 64, and refuse the whole
+update if there are more. Director then sends 64: it leaves out the records of single parts of the day first, and the
+awards and whole-day tables last.
+
 ## 11. Management API
 
 Separate namespace, bearer-authenticated, never public.

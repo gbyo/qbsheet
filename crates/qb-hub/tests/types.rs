@@ -37,6 +37,7 @@ fn typescript_types_are_up_to_date() {
         SendTo, SendForm, FormFill, FormCheck, SendWay, ImportFile, ImportChoice, ImportedAs, Imported,
         Player, Tag, Details, NewTeam, Tier, ReportView, TeamLine, ReportStage, ReportGroup, StandingRow,
         TeamReport, PlayerReport, GameReport, SideReport, PlayerGame, RoundReport, PacketReport, QuestionReport, BestList, BestRow,
+        DivisionName, WantedDivision, SetupDivision, RoundPart, Decision, DivisionReport, Awards, AwardReport, TeamAward, TeamWinner, PlayerAward, PlayerWinner,
     ];
     let mut text = String::from("// Generated from the Rust types. See crates/qb-hub/tests/types.rs.\n");
     text += "type JsonValue = unknown;\n";

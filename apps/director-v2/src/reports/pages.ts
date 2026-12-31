@@ -1,5 +1,6 @@
 import type { FC } from 'react';
 import type { ReportView } from '@qbsheet/hub-types';
+import { Awards, AwardSettings } from './Awards';
 import { Individuals, PlayerDetail } from './Individuals';
 import type { PageId } from './parts';
 import { Highlights, Packets, Rounds, Scoreboard } from './Rounds';
@@ -11,6 +12,10 @@ export interface ReportPage {
   title: string;
   /** Printed upright rather than sideways, for reports that are not one wide table. */
   upright?: boolean;
+  /** Always about every game, whichever part of the day the other reports show. */
+  whole?: boolean;
+  /** What the director can change about it. Shown above it, and never printed or published. */
+  Settings?: FC<{ view: ReportView }>;
   Page: FC<{ view: ReportView }>;
   /** Whether there is anything to show yet. */
   has: (view: ReportView) => boolean;
@@ -30,4 +35,13 @@ export const PAGES: ReportPage[] = [
   { id: 'head-to-head', title: 'Head to head', Page: HeadToHead, has: played },
   { id: 'packets', title: 'Packets', Page: Packets, has: (v) => v.packets.length > 0, upright: true },
   { id: 'highlights', title: 'Highlights', Page: Highlights, has: (v) => v.bests.length > 0 },
+  {
+    id: 'awards',
+    title: 'Awards',
+    Page: Awards,
+    Settings: AwardSettings,
+    has: played,
+    upright: true,
+    whole: true,
+  },
 ];

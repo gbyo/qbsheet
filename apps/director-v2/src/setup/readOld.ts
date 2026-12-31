@@ -4,7 +4,7 @@
  */
 import type { DirectorTournament, GameRecord } from '@qbsheet/tournament-formats';
 import type { Node } from './nodes';
-import { readFile, readTree, type Found } from './readFile';
+import { readFile, readTree, withDivisions, type Found } from './readFile';
 
 /** The newer Director's own files have the same extension, but they are databases and not zips. */
 export const isOld = (bytes: Uint8Array) => bytes[0] === 0x50 && bytes[1] === 0x4b;
@@ -14,7 +14,8 @@ export async function readAny(file: File): Promise<Found> {
   const start = new Uint8Array(await file.slice(0, 2).arrayBuffer());
   if (isOld(start)) return readOld(new Uint8Array(await file.arrayBuffer()));
   if (/\.qbst$/i.test(file.name)) throw new Error('Open this file from the list of tournaments.');
-  return readFile(file.name, await file.text());
+  const source = await file.text();
+  return withDivisions(readFile(file.name, source), source);
 }
 
 export async function readOld(bytes: Uint8Array): Promise<Found> {

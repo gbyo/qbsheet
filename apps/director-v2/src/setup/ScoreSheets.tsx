@@ -97,7 +97,10 @@ function ScoreSheet({
     <article className="score-sheet" style={{ '--row': `${height}mm` } as CSSProperties}>
       <header>
         <b>{tournament}</b>
-        <span>{game ? `Round ${game.round}` : 'Round ______'}</span>
+        <span>
+          {game ? `Round ${game.round}` : 'Round ______'}
+          {game?.division && `, ${game.division}`}
+        </span>
         <span>{room}</span>
         <span>Moderator {game?.moderator ?? '________________'}</span>
         <span>Scorekeeper {game?.scorekeeper ?? '________________'}</span>

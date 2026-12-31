@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import type { RoomCard, RoomsView, ScheduleRound, SetupView } from '@qbsheet/hub-types';
 import { AfterEachGame } from '../setup/ResultsIn';
 import { Code } from '../ui/Code';
+import { packetOf, packetsOf } from '../setup/rounds';
 import { clock, joinPage, longDate } from '../ui/words';
 import { Paper } from './Paper';
 
@@ -73,7 +74,8 @@ function RoomTable({
   packets?: boolean;
 }) {
   const timed = schedule.some((s) => s.planned !== null);
-  const named = packets && schedule.some((s) => s.packet);
+  const named = packets && schedule.some((s) => packetsOf(s).length > 0);
+  const divided = schedule.some((s) => s.parts.length > 0);
   return (
     <table className="paper-table room-paper">
       <thead>
@@ -84,6 +86,11 @@ function RoomTable({
           {timed && (
             <th scope="col" className="time">
               Starts
+            </th>
+          )}
+          {divided && (
+            <th scope="col" className="division">
+              Division
             </th>
           )}
           <th scope="col">Teams</th>
@@ -102,6 +109,7 @@ function RoomTable({
               <tr className={game ? undefined : 'empty'}>
                 <th scope="row">{s.round}</th>
                 {timed && <td>{s.planned !== null && clock(s.planned)}</td>}
+                {divided && <td>{game?.division?.name}</td>}
                 <td>
                   {game ? (
                     <>
@@ -111,11 +119,11 @@ function RoomTable({
                     'No game'
                   )}
                 </td>
-                {named && <td>{game && (game.reading?.packet ?? s.packet)}</td>}
+                {named && <td>{game && packetOf(s, game)}</td>}
               </tr>
               {s.then && (
                 <tr className="paper-break">
-                  <th colSpan={2 + Number(named) + Number(timed)}>{s.then}</th>
+                  <th colSpan={2 + Number(named) + Number(timed) + Number(divided)}>{s.then}</th>
                 </tr>
               )}
             </Fragment>

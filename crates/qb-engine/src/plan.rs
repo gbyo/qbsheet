@@ -371,6 +371,7 @@ pub fn lay_out(shape: &Shape, teams: &[TeamId], schools: &[String], first_id: u3
                 ledger: Ledger::Fresh,
                 rounds: (1, last),
                 cards: false,
+                division: None,
             }];
             let mut games = place(&rounds, stage, 0, 1, &mut next);
             if *last_game {
@@ -396,6 +397,7 @@ pub fn lay_out(shape: &Shape, teams: &[TeamId], schools: &[String], first_id: u3
                     ledger: Ledger::Fresh,
                     rounds: (1, *rounds),
                     cards: false,
+                    division: None,
                 }],
                 games: place(some, stage, 0, 1, &mut next),
             })
@@ -485,8 +487,8 @@ fn pools_then_playoffs(
         .collect();
     Some(Built {
         stages: vec![
-            Stage { id: prelims, name: "Prelims".into(), groups: pool_groups, ledger: Ledger::Fresh, rounds: (1, prelim_rounds), cards: false },
-            Stage { id: playoffs, name: "Playoffs".into(), groups, ledger: Ledger::CarryOver, rounds: (prelim_rounds + 1, last), cards: false },
+            Stage { id: prelims, name: "Prelims".into(), groups: pool_groups, ledger: Ledger::Fresh, rounds: (1, prelim_rounds), cards: false, division: None },
+            Stage { id: playoffs, name: "Playoffs".into(), groups, ledger: Ledger::CarryOver, rounds: (prelim_rounds + 1, last), cards: false, division: None },
         ],
         games,
     })
@@ -522,12 +524,14 @@ pub(crate) fn deal(sizes: &[u32], teams: &[TeamId], schools: &[String]) -> Vec<V
     seats.into_iter().map(|p| p.into_iter().map(|t| teams[t]).collect()).collect()
 }
 
-/// Give every game a room, keeping each group's games next to each other. `None` if there are too few.
-pub fn give_rooms(games: &mut [Game], rooms: &[Room]) -> Option<()> {
+/// Give every game a room that is not `taken` in its round, keeping each group's games next to each other. `None` if
+/// there are too few.
+pub fn give_rooms(games: &mut [Game], rooms: &[Room], taken: &HashSet<(u32, RoomId)>) -> Option<()> {
     let last = games.iter().map(|g| g.round).max().unwrap_or(0);
     for round in 1..=last {
-        for (i, game) in games.iter_mut().filter(|g| g.round == round).enumerate() {
-            game.room = Some(rooms.get(i)?.id);
+        let mut free = rooms.iter().map(|r| r.id).filter(|r| !taken.contains(&(round, *r)));
+        for game in games.iter_mut().filter(|g| g.round == round) {
+            game.room = Some(free.next()?);
         }
     }
     Some(())

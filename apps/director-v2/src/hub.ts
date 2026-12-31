@@ -10,7 +10,7 @@ import type {
   HostView,
   Imported,
   ImportFile,
-  ReportView,
+  DivisionReport,
   RoomsView,
   RunView,
   SecondPlace,
@@ -32,7 +32,7 @@ export { Refused } from './transport';
 interface Views {
   setup: SetupView;
   run: RunView;
-  reports: ReportView;
+  reports: DivisionReport[];
   rooms: RoomsView;
   desk: DeskPage;
 }
@@ -57,12 +57,14 @@ export const hub = {
   askToRun: () => request('/host/ask', {}),
   /** Answer a computer that asked. */
   handOver: (yes: boolean) => request('/host/answer', { yes }),
-  /** The whole tournament, for another program. */
-  file: (kind: 'qbj' | 'yft') => request(`/export/${kind}`),
+  /** The whole tournament, or one division of it, for another program. */
+  file: (kind: 'qbj' | 'yft', division: number | null) =>
+    request(`/export/${kind}${division === null ? '' : `?division=${division}`}`),
   /** One game's scoresheet, to type into. */
   sheet: (game: number) => request(`/sheet/${encodeURIComponent(game)}`) as Promise<SheetView>,
   /** What a format would be like here. Refused, with the reason, if it cannot work. */
-  tryFormat: (shape: Shape) => request('/format', shape) as Promise<Offer>,
+  tryFormat: (division: number | null, shape: Shape) =>
+    request('/format', { division, shape }) as Promise<Offer>,
   device: (device: string, allow: boolean) => request('/devices', { device, allow }),
   /** Whether rooms may also connect over the internet. On also takes the connection from another computer. */
   mailbox: (on: boolean) => request('/mailbox', { on }),

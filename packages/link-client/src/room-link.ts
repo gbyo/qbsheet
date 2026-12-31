@@ -116,6 +116,7 @@ const STATES: unknown[] = ['later', 'ready', 'accepted', 'checking', 'again', 'o
 const game = shape<RoomGame>({
   id: num,
   round: num,
+  division: maybe(text),
   packet: maybe(text),
   tiebreaker: maybe(flag),
   teams: two(team),

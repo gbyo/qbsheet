@@ -9,6 +9,7 @@
 import type {
   QbliveAnnouncement,
   QbliveDataTable,
+  QbliveDivision,
   QbliveLiveGame,
   QbliveResult,
   QbliveScheduledGame,
@@ -38,6 +39,110 @@ export function roomName(snapshot: QbliveSnapshot, roomId: string | null | undef
 export function roomDirections(snapshot: QbliveSnapshot, roomId: string | null | undefined): string | null {
   if (!roomId) return null;
   return snapshot.rooms.find((room) => room.id === roomId)?.directions ?? null;
+}
+
+const recovered = new WeakMap<QbliveSnapshot, QbliveSnapshot>();
+
+/**
+ * Put back the divisions that a service from before release 4 leaves out. It keeps the start of each table's scope
+ * and label, which say the same, and the teams in it. Without this such a page has no champions.
+ */
+export function withDivisions(snapshot: QbliveSnapshot): QbliveSnapshot {
+  if (snapshot.tournament.divisions) return snapshot;
+  const had = recovered.get(snapshot);
+  if (had) return had;
+  const names = new Map<string, string>();
+  const teams = new Map<string, string>();
+  const put = (table: QbliveDataTable): QbliveDataTable => {
+    const id = /^(division-[^/]+)\//.exec(table.scope)?.[1];
+    if (!id) return table;
+    // "JV: Overall". A name can have a colon of its own, so the whole day's label is the surest.
+    const whole = /^(.+): (?:Overall|Final|Awards)$/.exec(table.scopeLabel ?? '')?.[1];
+    const name = whole ?? names.get(id) ?? table.scopeLabel?.split(': ')[0] ?? id;
+    names.set(id, name);
+    for (const { teamId } of table.rows) if (teamId) teams.set(teamId, id);
+    return { ...table, divisionId: id };
+  };
+  const [standings, statistics] = [snapshot.standings.map(put), snapshot.statistics.map(put)];
+  const made: QbliveSnapshot =
+    names.size === 0
+      ? snapshot
+      : {
+          ...snapshot,
+          tournament: { ...snapshot.tournament, divisions: [...names].map(([id, name]) => ({ id, name })) },
+          teams: snapshot.teams.map((team) => ({ ...team, divisionId: teams.get(team.id) })),
+          standings,
+          statistics,
+        };
+  recovered.set(snapshot, made);
+  return made;
+}
+
+const fields = new WeakMap<QbliveSnapshot, Map<string, QbliveSnapshot>>();
+
+/**
+ * One division as if it were the whole tournament: its teams and games, and its tables named as they would be then.
+ * Whatever reads a tournament with one field reads this too. The tournament itself if it has no such division.
+ */
+export function fieldOf(snapshot: QbliveSnapshot, divisionId: string | null | undefined): QbliveSnapshot {
+  const division = snapshot.tournament.divisions?.find((entry) => entry.id === divisionId);
+  if (!division) return snapshot;
+  const made = fields.get(snapshot) ?? new Map<string, QbliveSnapshot>();
+  fields.set(snapshot, made);
+  const had = made.get(division.id);
+  if (had) return had;
+  const [named, scoped] = [`${division.name}: `, `${division.id}/`];
+  const without = (text: string, start: string) => (text.startsWith(start) ? text.slice(start.length) : text);
+  const tables = (all: QbliveDataTable[]) =>
+    all
+      .filter((table) => table.divisionId === division.id)
+      .map(({ divisionId: _, ...table }) => ({
+        ...table,
+        scope: without(table.scope, scoped),
+        ...(table.scopeLabel === undefined ? {} : { scopeLabel: without(table.scopeLabel, named) }),
+      }));
+  const teams = snapshot.teams.filter((team) => team.divisionId === division.id);
+  const ours = new Set(teams.map((team) => team.id));
+  const plays = ({ teamIds }: { teamIds: string[] }) => teamIds.some((id) => ours.has(id));
+  const schedule = snapshot.schedule.filter(plays).map((game) => {
+    const pool = without(game.poolName ?? '', named);
+    return { ...game, poolName: pool && pool !== division.name ? pool : null };
+  });
+  const games = new Set(schedule.map((game) => game.id));
+  const field: QbliveSnapshot = {
+    ...snapshot,
+    tournament: { ...snapshot.tournament, divisions: undefined },
+    teams,
+    schedule,
+    results: snapshot.results.filter((result) => games.has(result.gameId)),
+    liveGames: snapshot.liveGames.filter(plays),
+    standings: tables(snapshot.standings),
+    statistics: tables(snapshot.statistics),
+  };
+  made.set(division.id, field);
+  return field;
+}
+
+export function divisionOf(
+  snapshot: QbliveSnapshot,
+  teamId: string | null | undefined,
+): QbliveDivision | null {
+  const id = snapshot.teams.find((team) => team.id === teamId)?.divisionId;
+  return snapshot.tournament.divisions?.find((entry) => entry.id === id) ?? null;
+}
+
+const fieldOfTeam = (snapshot: QbliveSnapshot, teamId: string) =>
+  fieldOf(snapshot, divisionOf(snapshot, teamId)?.id);
+
+/** Every division, those of these teams first. One without a name when the tournament has none. */
+export function fieldsOf(snapshot: QbliveSnapshot, teamIds: string[] = []) {
+  const all = snapshot.tournament.divisions ?? [];
+  if (all.length === 0) return [{ division: null, field: snapshot }];
+  const first = new Set(teamIds.flatMap((id) => divisionOf(snapshot, id) ?? []));
+  return [...first, ...all.filter((division) => !first.has(division))].map((division) => ({
+    division,
+    field: fieldOf(snapshot, division.id),
+  }));
 }
 
 export function opponentOf(game: QbliveScheduledGame, teamId: string): string | null {
@@ -212,11 +317,11 @@ export function placementForTeam(
   snapshot: QbliveSnapshot,
   teamId: string,
 ): { rank: number; of: number; table: QbliveDataTable } | null {
+  const { standings } = fieldOfTeam(snapshot, teamId);
   // Without an overall table there is one for each pool, with the latest stage first.
   const has = (table: QbliveDataTable) => table.rows.some((row) => row.teamId === teamId);
   const table =
-    snapshot.standings.find((candidate) => candidate.scope === 'overall' && has(candidate)) ??
-    snapshot.standings.find(has);
+    standings.find((candidate) => candidate.scope === 'overall' && has(candidate)) ?? standings.find(has);
   if (!table) return null;
   const index = table.rows.findIndex((row) => row.teamId === teamId);
   const rankColumn = table.columns.findIndex((column) => column.kind === 'rank');
@@ -237,7 +342,10 @@ export function placementForPlayer(
   snapshot: QbliveSnapshot,
   playerId: string,
 ): { rank: number; of: number; table: QbliveDataTable } | null {
-  for (const table of snapshot.statistics) {
+  const team = snapshot.teams.find((entry) => entry.players?.some((player) => player.id === playerId));
+  const { statistics } = team ? fieldOfTeam(snapshot, team.id) : snapshot;
+  for (const table of statistics) {
+    if (table.scope === AWARDS) continue;
     const index = table.rows.findIndex((row) => row.playerId === playerId);
     if (index === -1) continue;
     // Players who are tied share a place, which only Director's own column says.
@@ -249,7 +357,7 @@ export function placementForPlayer(
 
 /** The whole day's stats for one team: its own line, and its players if they are published. */
 export function statsOfTeam(snapshot: QbliveSnapshot, teamId: string): QbliveDataTable[] {
-  const day = snapshot.statistics.filter((table) => table.scope === 'overall');
+  const day = fieldOfTeam(snapshot, teamId).statistics.filter((table) => table.scope === 'overall');
   const only = (table: QbliveDataTable | undefined, id: string, title: string): QbliveDataTable[] => {
     const rows = table?.rows.filter((row) => row.teamId === teamId) ?? [];
     if (!table || rows.length === 0) return [];
@@ -305,18 +413,41 @@ export function pick(
   };
 }
 
-/** The table that the places are in: the one for the whole day, or the only one there is. */
+/** The table that one division's places are in: the one for the whole day, or the only one there is. */
 export function finalTable(snapshot: QbliveSnapshot): QbliveDataTable | null {
   const overall = snapshot.standings.find((table) => table.scope === 'overall');
   return overall ?? (snapshot.standings.length === 1 ? snapshot.standings[0] : null);
 }
 
-/** The teams in first place, read from Director's table. None until that table exists. */
-export function champions(snapshot: QbliveSnapshot): string[] {
+/** The scope of the tables that say who gets an award. Only a tournament with final results has any. */
+export const AWARDS = 'awards';
+
+export interface Winner {
+  teamId: string;
+  /** What it won, when groups that never played each other each have a winner. */
+  group: string | null;
+}
+
+/** One division's teams in first place, read from Director's table. None until that table exists. */
+export function champions(snapshot: QbliveSnapshot): Winner[] {
   const table = finalTable(snapshot);
   if (!table) return [];
   const rank = table.columns.findIndex((column) => column.kind === 'rank');
-  return table.rows
+  const first = table.rows
     .filter((row, index) => (rank === -1 ? index === 0 : row.cells[rank]?.value === 1))
     .flatMap((row) => (row.teamId ? [row.teamId] : []));
+  // The latest stage comes first, so this is the group each of them finished in.
+  const last = first.map((teamId) =>
+    snapshot.standings.find(
+      (entry) => entry.scope.startsWith('pool:') && entry.rows.some((row) => row.teamId === teamId),
+    ),
+  );
+  // Teams of one group that share first place did play for it. Winners of different groups never met.
+  const apart = new Set(last.map((entry) => entry?.id)).size > 1;
+  return first.map((teamId, index) => ({ teamId, group: (apart && groupName(last[index])) || null }));
+}
+
+/** "Pool A", from "Prelims: Pool A". */
+function groupName(table: QbliveDataTable | undefined): string | undefined {
+  return (table?.scopeLabel ?? table?.title)?.split(': ').pop();
 }

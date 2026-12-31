@@ -4,6 +4,7 @@ import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
 import { Icon } from '../ui/Icon';
+import { packetOf } from '../setup/rounds';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
 import { BoxScore } from './BoxScore';
@@ -71,6 +72,7 @@ export function GameSheet({
   const whole = !played || (shown.every((p) => p.trim() !== '') && numbers.every(Number.isInteger));
   // A move can be saved by itself, before there is a score.
   const valid = whole || (moved && !typed);
+  const packet = packetOf(round, game);
   const others = round.games.filter((g) => g.id !== game.id && g.room !== null);
 
   const save = async (e: FormEvent) => {
@@ -162,7 +164,7 @@ export function GameSheet({
           </label>
         )}
         <p className="muted">
-          {(game.packet ?? round.packet) ? `Packet: ${game.packet ?? round.packet}.` : 'No packet named.'}{' '}
+          {packet ? `Packet: ${packet}.` : 'No packet named.'}{' '}
           <button type="button" className="link" onClick={onPacket}>
             {settled ? 'It read a different packet' : 'Change the packet'}
           </button>

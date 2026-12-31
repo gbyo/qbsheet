@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::setup::{agreed, parts};
 use super::{side_names, team_name, Choice, Live};
 use crate::command::Command;
 use crate::desk::*;
@@ -41,6 +42,7 @@ pub struct DutyRound {
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct DutyRoom {
     pub room: RoomId,
+    pub division: Option<DivisionName>,
     pub names: [String; 2],
     pub moderator: Option<PersonId>,
     pub scorekeeper: Option<PersonId>,
@@ -231,7 +233,8 @@ pub fn desk(t: &Tournament) -> DeskView {
         }
     }
     schools.sort_by_key(|s| s.name.to_lowercase());
-    let many = t.stages.len() > 1;
+    let fields = t.each_field();
+    let many = fields.iter().any(|(_, x)| x.stages.len() > 1);
     DeskView {
         name: t.name.clone(),
         details: t.details.clone(),
@@ -245,7 +248,10 @@ pub fn desk(t: &Tournament) -> DeskView {
                 let first = t.games.iter().find(|g| g.round == round).and_then(|g| t.stage(g.stage));
                 DutyRound {
                     round,
-                    stage: first.filter(|_| many).map_or(String::new(), |s| s.name.clone()),
+                    stage: match first.filter(|_| many) {
+                        Some(_) if !t.divisions.is_empty() => agreed(&parts(&fields, round), |p| &p.stage),
+                        first => first.map_or(String::new(), |s| s.name.clone()),
+                    },
                     done: t.round_done(round),
                     rooms: t
                         .rooms
@@ -253,7 +259,7 @@ pub fn desk(t: &Tournament) -> DeskView {
                         .filter_map(|r| {
                             let g = games(r.id)?;
                             let who = |job| t.official(g, job).map(|p| p.id);
-                            Some(DutyRoom { room: r.id, names: side_names(t, g), moderator: who(Job::Moderator), scorekeeper: who(Job::Scorekeeper) })
+                            Some(DutyRoom { room: r.id, division: t.division_of(g).and_then(|d| t.division(d)).map(DivisionName::from), names: side_names(t, g), moderator: who(Job::Moderator), scorekeeper: who(Job::Scorekeeper) })
                         })
                         .collect(),
                 }

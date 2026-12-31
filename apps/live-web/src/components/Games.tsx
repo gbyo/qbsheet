@@ -1,7 +1,7 @@
 /** Games as a scoreboard shows them: two teams, their scores, and where it is being played. */
 
 import type { QbliveScheduledGame, QbliveSnapshot } from '@qbsheet/qblive-protocol';
-import { gameLine, roomName, teamName } from '../state/derive';
+import { divisionOf, gameLine, roomName, teamName } from '../state/derive';
 import { formatTime } from '../state/format';
 import { gameLink } from '../state/route';
 
@@ -41,6 +41,7 @@ export function GameCard({
   const time = formatTime(game.scheduledStart, snapshot.tournament.timeZone);
   const about = [
     rounds && game.roundName,
+    divisionOf(snapshot, game.teamIds[0])?.name,
     roomName(snapshot, game.roomId),
     game.state === 'upcoming' && time,
     live?.tossupsRead !== undefined && `Tossup ${live.tossupsRead}`,

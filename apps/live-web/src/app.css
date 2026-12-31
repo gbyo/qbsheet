@@ -645,7 +645,21 @@ tr.is-followed td {
   color: var(--qbs-text-muted);
 }
 
+/* The switch between divisions, by itself above what it changes. */
+.app > .divisions {
+  width: fit-content;
+  margin-bottom: 16px;
+}
+
+.champions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
 .champion {
+  margin: 0;
   padding: 24px 16px;
   text-align: center;
   border-radius: var(--qbs-radius-lg);

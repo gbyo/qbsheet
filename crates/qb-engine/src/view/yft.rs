@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
 
-use super::reports::finishing_order;
+use super::reports::final_places;
 use crate::boxes::{self, TeamBox};
 use crate::desk::Job;
 use crate::model::*;
@@ -110,9 +110,7 @@ pub fn yft(t: &Tournament) -> Value {
         }
     }
 
-    let done = !t.games.is_empty() && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty();
-    let places: BTreeMap<TeamId, usize> =
-        if done { finishing_order(t).into_iter().map(|(place, id)| (id, place)).collect() } else { BTreeMap::new() };
+    let places = final_places(t);
     let has = |tag: Tag| t.teams.iter().any(|x| x.tags.contains(&tag) || x.players.iter().any(|p| p.tags.contains(&tag)));
     let mut out = json!({
         "YfData": {
@@ -123,7 +121,7 @@ pub fn yft(t: &Tournament) -> Value {
             "trackJV": has(Tag::JuniorVarsity),
             "trackUG": has(Tag::Undergraduate),
             "trackDiv2": has(Tag::DivisionTwo),
-            "finalRankingsReady": done,
+            "finalRankingsReady": !places.is_empty(),
             "usingScheduleTemplate": false,
         },
         "type": "Tournament",

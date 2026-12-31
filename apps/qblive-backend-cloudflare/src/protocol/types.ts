@@ -84,6 +84,17 @@ export interface QblivePublicTournament {
   /** IANA identifier. Clients format times in this zone unless the viewer overrides. */
   timeZone: string;
   status: 'upcoming' | 'in-progress' | 'complete';
+  /**
+   * Separate fields that share the day and the rooms, and never play each other. Absent when there is only one.
+   *
+   * Each has standings and statistics of its own. See `docs/QBLIVE.md#101-divisions`.
+   */
+  divisions?: QbliveDivision[];
+}
+
+export interface QbliveDivision {
+  id: QbliveId;
+  name: string;
 }
 
 export interface QblivePublicTeam {
@@ -98,6 +109,8 @@ export interface QblivePublicTeam {
   /** The organization's short name when published, for grouping. */
   organization: string | null;
   seed: number | null;
+  /** One of the tournament's `divisions`, when it has any. */
+  divisionId?: QbliveId;
   /** Present only when player publication is enabled. */
   players?: QblivePublicPlayer[];
 }
@@ -276,6 +289,12 @@ export interface QbliveDataTable {
   /** `overall`, `phase:<id>`, `pool:<id>`, or any future scope a Director advertises. */
   scope: string;
   scopeLabel?: string;
+  /**
+   * The division it is about, when the tournament has any. Its `scope` then starts with `<divisionId>/`, and its
+   * `scopeLabel` with the division's name and a colon, so that a client that knows nothing of divisions still keeps
+   * them apart and names them.
+   */
+  divisionId?: QbliveId;
   columns: QbliveColumn[];
   rows: QbliveRow[];
 }

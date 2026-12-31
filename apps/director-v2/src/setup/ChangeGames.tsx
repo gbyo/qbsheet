@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { SetupView } from '@qbsheet/hub-types';
+import type { SetupTeam, SetupView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { useView } from '../hub';
@@ -41,6 +41,10 @@ const rounds = (from: number, to: number, last: number) =>
     name: from + i > last ? `Round ${from + i}, a new round` : `Round ${from + i}`,
   }));
 
+/** The last round a division plays, or the whole tournament when it has none. */
+const lastRound = (view: SetupView, division: number | null) =>
+  view.schedule.filter((s) => s.games.some((g) => (g.division?.id ?? null) === division)).at(-1)?.round ?? 0;
+
 /** Put one more game on the schedule. */
 export function AddGame({
   round: start,
@@ -60,8 +64,14 @@ export function AddGame({
   const [room, setRoom] = useState(NONE);
   const [tiebreaker, setTiebreaker] = useState(tied);
   if (!view) return null;
-  const last = view.schedule.length;
   const here = view.teams.filter((t) => !t.dropped);
+  const divisionOf = (id: number) => here.find((t) => t.id === id)?.division;
+  const first = here.find((t) => t.id === teams[0]);
+  const inDivision = (t: SetupTeam) => {
+    const division = view.divisions.find((d) => d.id === t.division);
+    return division ? `${t.name}, ${division.name}` : t.name;
+  };
+  const last = first ? lastRound(view, first.division) : view.schedule.length;
   const busy = view.schedule[round - 1]?.games.filter((g) => !g.fixed).map((g) => g.room) ?? [];
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -83,8 +93,17 @@ export function AddGame({
             key={i}
             label={i ? 'Second team' : 'First team'}
             value={teams[i]}
-            options={here.filter((t) => t.id !== teams[1 - i])}
-            onChange={(id) => setTeams(i ? [teams[0], id] : [id, teams[1]])}
+            options={here
+              .filter((t) => t.id !== teams[1 - i] && (!i || !first || t.division === first.division))
+              .map((t) => ({ id: t.id, name: inDivision(t) }))}
+            onChange={(id) =>
+              setTeams(
+                i
+                  ? [teams[0], id]
+                  : // Teams only play their own division.
+                    [id, divisionOf(id) === divisionOf(teams[1]) ? teams[1] : NONE],
+              )
+            }
           />
         ))}
         {!tied && (
@@ -128,10 +147,10 @@ export function ChangeGame({ id, view, onClose }: { id: number; view: SetupView;
   const [room, setRoom] = useState(game?.room ?? NONE);
   if (!at || !game) return null;
   const now = game.teams;
-  const last = view.schedule.length;
-  const stage = view.schedule.filter((s) => s.stage === at.stage).map((s) => s.round);
+  const stage = view.schedule.filter((s) => s.games.some((g) => g.stage === game.stage)).map((s) => s.round);
+  const last = lastRound(view, game.division?.id ?? null);
   const end = stage.includes(last) && !game.tiebreaker ? last + 1 : Math.max(...stage);
-  const here = view.teams.filter((t) => !t.dropped);
+  const here = view.teams.filter((t) => !t.dropped && t.division === (game.division?.id ?? null));
   const save = async (e: FormEvent) => {
     e.preventDefault();
     const command = {

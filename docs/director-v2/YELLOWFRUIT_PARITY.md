@@ -25,6 +25,8 @@ design goes into QBSheet. The formulas are defined in
 | Forfeits, ties, dropouts                  | Forfeits, ties the director settles, and teams that leave during the day                                                                                                    |
 | The six YellowFruit reports               | Standings, Individuals, Scoreboard, Team detail, Player detail, Round report                                                                                                |
 | Reports it does not have                  | Head to head, a report on every tossup and bonus in each packet, and Highlights. Strength of opponents and each player's share of the team's points are added to the others |
+| Divisions                                 | Separate fields in one tournament, each with its own format, packets, champion, awards and reports. YellowFruit needs a file for each                                       |
+| Awards                                    | Top teams and top scorers, with the least share of tossups a scorer must have heard, and the best of each mark                                                              |
 | Export                                    | Linked web pages, `.yft`, SQBS and QBJ                                                                                                                                      |
 
 **The schedule comparison.** The pool sizes and round counts of YellowFruit's 139 ready-made schedules were
@@ -43,6 +45,7 @@ calling it done, open a real one.
 ## Known limits
 
 - A game that both teams forfeited is left out when a file is opened.
+- `.yft`, SQBS and QBJ files hold one field, so a tournament with divisions is saved as one file for each.
 - A saved `.yft` file holds finished games only. A team with no players gets one called "Unknown player",
   because YellowFruit needs a player for each result.
 

@@ -477,6 +477,10 @@ pub enum RoomGameState {
 pub struct RoomGame {
     pub id: u32,
     pub round: u32,
+    /// "JV", when there are divisions. One room can have another next round.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub division: Option<String>,
     /// Which questions to read, if the director has said.
     #[serde(default)]
     pub packet: Option<String>,

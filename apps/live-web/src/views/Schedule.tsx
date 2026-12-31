@@ -7,7 +7,7 @@
  * nothing on this screen to hide.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { QbliveScheduledGame, QbliveSnapshot } from '@qbsheet/qblive-protocol';
 import { Scoreboard } from '../components/Games';
 import {
@@ -25,9 +25,15 @@ import { Outcome } from './Home';
 
 export function Schedule({
   snapshot,
+  field,
+  picker,
   followedTeamIds,
 }: {
   snapshot: QbliveSnapshot;
+  /** One division of it, if there are several, for the list of every game. */
+  field: QbliveSnapshot;
+  /** The switch between them. */
+  picker: ReactNode;
   followedTeamIds: string[];
 }) {
   /** A team, or null for every game. */
@@ -49,9 +55,10 @@ export function Schedule({
             </button>
           </div>
         )}
+        {team === null && picker}
       </header>
       {team === null ? (
-        <Rounds snapshot={snapshot} followedTeamIds={followedTeamIds} />
+        <Rounds snapshot={field} followedTeamIds={followedTeamIds} />
       ) : (
         <TeamDay snapshot={snapshot} teamId={team} />
       )}

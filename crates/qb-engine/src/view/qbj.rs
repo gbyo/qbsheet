@@ -132,7 +132,14 @@ pub fn qbj(t: &Tournament) -> Value {
             head[key] = value;
         }
     }
+    let places = super::reports::final_places(t);
+    if !places.is_empty() {
+        head["rankings"] = json!([point("Ranking")]);
+    }
     let mut objects = vec![head, rules(&t.rules)];
+    if !places.is_empty() {
+        objects.push(json!({ "type": "Ranking", "id": "Ranking", "name": "Overall" }));
+    }
     for (i, (school, teams)) in schools.iter().enumerate() {
         let refs: Vec<Value> = teams.iter().map(|x| point(&team_id(x.id))).collect();
         objects.push(json!({ "type": "Registration", "id": format!("Registration_{i}"), "name": school, "teams": refs }));
@@ -140,7 +147,12 @@ pub fn qbj(t: &Tournament) -> Value {
     for x in &t.teams {
         let roster = &people[&x.id];
         let refs: Vec<Value> = roster.iter().map(|p| point(&player_id(x.id, &p.name))).collect();
-        objects.push(json!({ "type": "Team", "id": team_id(x.id), "name": x.name, "players": refs }));
+        let mut team = json!({ "type": "Team", "id": team_id(x.id), "name": x.name, "players": refs });
+        if let Some(place) = places.get(&x.id) {
+            // Places can come from the director, who settled a tie or traded two of them, and not from the games.
+            team["ranks"] = json!([{ "ranking": point("Ranking"), "position": place }]);
+        }
+        objects.push(team);
         objects.extend(roster.iter().map(|p| {
             let mut player = json!({ "type": "Player", "id": player_id(x.id, &p.name), "name": p.name });
             if let Ok(year) = p.grade.parse::<u32>() {

@@ -9,6 +9,7 @@ import { clock, count } from '../ui/words';
 import { SchedulePaper } from '../print/SchedulePaper';
 import { AddGame, ChangeGame } from './ChangeGames';
 import { About, Packets } from './Packets';
+import { packetsOf, stageOf } from './rounds';
 import { Times } from './Times';
 
 export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void }) {
@@ -79,11 +80,11 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
           <tbody>
             {view.schedule.map((s, i) => (
               <Fragment key={s.round}>
-                {s.stage !== view.schedule[i - 1]?.stage &&
-                  view.schedule.some((x) => x.stage !== s.stage) && (
+                {stageOf(s) !== (i ? stageOf(view.schedule[i - 1]) : undefined) &&
+                  view.schedule.some((x) => stageOf(x) !== stageOf(s)) && (
                     <tr className="stage-row">
                       <th colSpan={used.length + 1 + Number(byes)} scope="rowgroup">
-                        {s.stage}
+                        {stageOf(s)}
                       </th>
                     </tr>
                   )}
@@ -91,7 +92,9 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
                   <th scope="row">
                     {s.round}
                     {s.planned !== null && <small>{clock(s.planned)}</small>}
-                    {s.packet && <small>{s.packet}</small>}
+                    {packetsOf(s).map((p) => (
+                      <small key={p}>{p}</small>
+                    ))}
                   </th>
                   {used.map((r) => {
                     const games = s.games.filter((x) => x.room === r.id);
@@ -103,6 +106,7 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
                               {g.names.map((n, k) => (
                                 <span key={k}>{n}</span>
                               ))}
+                              {g.division && <small>{g.division.name}</small>}
                               {g.reading?.packet && <small>{g.reading.packet}</small>}
                               {g.tiebreaker && <small>Tiebreaker</small>}
                               {g.if_needed && <small>If needed</small>}
@@ -121,9 +125,18 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
                   })}
                   {byes && (
                     <td className="muted" data-room="Bye">
-                      {s.byes.map((b) => (
-                        <span key={b}>{b}</span>
-                      ))}
+                      {s.parts.length
+                        ? s.parts
+                            .filter((p) => p.byes.length)
+                            .map((p) => (
+                              <div key={p.division.id}>
+                                {p.byes.map((b) => (
+                                  <span key={b}>{b}</span>
+                                ))}
+                                <small>{p.division.name}</small>
+                              </div>
+                            ))
+                        : s.byes.map((b) => <span key={b}>{b}</span>)}
                     </td>
                   )}
                 </tr>

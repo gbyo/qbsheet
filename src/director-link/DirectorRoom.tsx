@@ -18,7 +18,7 @@ import AfterGame from './AfterGame';
 import GetDirectorDialog, { callWords, canCall } from './GetDirectorDialog';
 import LeaveRoomDialog from './LeaveRoomDialog';
 import NextGame from './NextGame';
-import { clockTime, directorGameOf } from './directorGame';
+import { clockTime, directorGameOf, shortRoundName } from './directorGame';
 import LinkNotice from './LinkNotice';
 import RoomMessages from './RoomMessages';
 import RoomGameList, { type GameRow } from './RoomGameList';
@@ -141,7 +141,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   });
   const laterRows = later.map((g): GameRow => ({
     key: String(g.id),
-    round: g.tiebreaker ? 'Tiebreaker' : `Round ${g.round}`,
+    round: shortRoundName(g),
     teams: [g.teams[0].name, g.teams[1].name],
     note: mine.has(g.id)
       ? 'Started on this device'
@@ -167,7 +167,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
     const todo = record && !isActive(record) ? stillToDo(send, record, alone) : [];
     return {
       key: String(g.id),
-      round: g.tiebreaker ? 'Tiebreaker' : `Round ${g.round}`,
+      round: shortRoundName(g),
       teams: [g.teams[0].name, g.teams[1].name],
       points: score ? [score.left, score.right] : (g.points ?? undefined),
       note: todo.length
