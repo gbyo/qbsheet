@@ -4,6 +4,7 @@ import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
 import { Icon, type IconName } from '../ui/Icon';
+import { SaveLog } from '../ui/SaveLog';
 import { Sheet } from '../ui/Sheet';
 import { timeOf } from '../ui/words';
 
@@ -44,6 +45,7 @@ export function Backup({
       <button type="button" className="link" onClick={() => void run(save)}>
         Save a copy
       </button>
+      <SaveLog />
       {choosing && <Places onClose={() => setChoosing(false)} />}
     </div>
   );

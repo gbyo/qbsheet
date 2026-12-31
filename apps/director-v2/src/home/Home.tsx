@@ -6,6 +6,7 @@ import { hub } from '../hub';
 import { areDivisions, teamsFrom } from '../setup/fields';
 import { isOld, readAny } from '../setup/readOld';
 import { Icon } from '../ui/Icon';
+import { SaveLog } from '../ui/SaveLog';
 import { useFocus } from '../ui/useFocus';
 
 const day = new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
@@ -96,6 +97,9 @@ export function Home({ home, onOpen }: { home: HomeView; onOpen: () => void }) {
           </ul>
         </section>
       )}
+      <p className="muted">
+        <SaveLog />
+      </p>
     </main>
   );
 }

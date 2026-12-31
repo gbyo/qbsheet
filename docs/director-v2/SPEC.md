@@ -88,6 +88,11 @@ The computer is kept awake while a room is connected and for 30 minutes after, a
 results are not final. Closing a laptop's lid still puts it to sleep, which the Live screen says. The hub can also run with no
 window, for example on a spare laptop.
 
+If the tournament's thread crashes, the hub opens the file again. A room's message that does it twice is not read
+again, and Run names the score to type. After five crashes in two minutes it stops trying, and the window goes back to
+the list of tournaments. The app adds to its log rather than starting it again, and **Save error log** gives the newest
+of it.
+
 One hub holds one tournament file, and a lock on it stops a second hub from opening it. A copy of the file on
 another computer does not run the tournament until it is told to (section 6.16).
 
