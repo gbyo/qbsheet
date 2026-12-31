@@ -10,8 +10,11 @@ export class Refused extends Error {
 const no = (message: string): Refusal => ({ message, can_force: false, newer: null });
 
 export interface Watching {
-  /** A frame as the hub sent it, and when that was if it may be old. */
-  onFrame: (text: string, at: number | null) => void;
+  /**
+   * A frame as the hub sent it, and when that was if it may be old. `kept` is one this device saved, which the
+   * hub has not yet sent again.
+   */
+  onFrame: (text: string, at: number | null, kept: boolean) => void;
   /** The hub has stopped answering. */
   onLost: () => void;
 }
@@ -60,7 +63,7 @@ function watchHere(first: string, { onFrame, onLost }: Watching): Watcher {
     address.hash = '';
     socket = new WebSocket(address);
     socket.onopen = () => socket.send(what);
-    socket.onmessage = (e: MessageEvent<string>) => !over && onFrame(e.data, null);
+    socket.onmessage = (e: MessageEvent<string>) => !over && onFrame(e.data, null, false);
     socket.onclose = () => {
       if (over) return;
       onLost();
@@ -89,7 +92,7 @@ const asked = new Map<number, { ok: (body: unknown) => void; no: (why: Refused) 
 const watchers = new Map<number, Watching>();
 
 function hear(m: FromPage) {
-  if (m.t === 'shown') watchers.get(m.n)?.onFrame(m.text, m.at);
+  if (m.t === 'shown') watchers.get(m.n)?.onFrame(m.text, m.at, m.kept === true);
   else if (m.t === 'there') {
     there = m.there;
     if (!there) watchers.forEach((w) => w.onLost());
@@ -111,14 +114,15 @@ const askAway = (route: string, body?: unknown) =>
     say({ t: 'ask', n, route, body });
   });
 
+/** A number is never used again, so what is still on its way to a screen that closed reaches no other one. */
+let views = 0;
+
 function watchAway(first: string, watching: Watching): Watcher {
-  // Few, because the hub keeps only so many for one device.
-  let n = 0;
-  while (watchers.has(n)) n += 1;
+  const n = (views += 1);
   const { onFrame, onLost } = watching;
   watchers.set(n, {
-    onFrame: (text, at) => {
-      onFrame(text, at);
+    onFrame: (text, at, kept) => {
+      onFrame(text, at, kept);
       if (!there) onLost();
     },
     onLost,

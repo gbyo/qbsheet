@@ -47,6 +47,8 @@ export interface DirectingState {
 export interface Seen {
   text: string;
   at: number;
+  /** Saved from before, and not yet sent again. */
+  kept?: boolean;
 }
 
 /** What this device was given. */
@@ -213,7 +215,7 @@ export class Directing {
   look(view: number, what: unknown, show: (seen: Seen) => void): void {
     this.looking.set(view, { what, show });
     const before = this.seen.get(JSON.stringify(what));
-    if (before) show(before);
+    if (before) show({ ...before, kept: true });
     if (this.status === 'connected') this.say({ t: 'look', view, what });
   }
   lookAway(view: number): void {

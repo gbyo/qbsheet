@@ -3,7 +3,7 @@
 
 use crate::desk::{DeskChange, DeskPart, PersonId, ThingId};
 use crate::history::{Actor, Recorded};
-use crate::{Command, Event, GameId, History, TeamId, Tournament};
+use crate::{Command, Event, GameId, Group, History, Slot, StageId, TeamId, Tournament};
 
 /// Something that a command and a change can both be about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +29,7 @@ impl History {
     /// person. Other rooms' scores are not a reason to stop. `device` is the one they are using, and its own
     /// changes are no surprise to them.
     pub fn changed_since(&self, seen: u64, device: Option<&str>, command: &Command) -> Option<&Recorded> {
-        let about = of_command(command);
+        let about = of_command(self.state(), command);
         self.records().iter().rev().take_while(|r| r.seq > seen).find(|r| match r.actor {
             Actor::Director => r.by.as_ref().map(|b| b.device.as_str()) != device,
             Actor::Room => r.events.iter().flat_map(|e| of_event(self.state(), e)).any(|a| about.contains(&a)),
@@ -41,7 +41,27 @@ fn school(name: &str) -> About {
     About::School(name.trim().to_lowercase())
 }
 
-fn of_command(command: &Command) -> Vec<About> {
+/// Where the teams in these groups stand.
+fn standings(groups: &[Group]) -> impl Iterator<Item = About> + '_ {
+    groups.iter().filter_map(Group::members).flatten().map(About::Standing)
+}
+
+/// Everybody whose results decide who is in a stage's brackets, whether or not they get a place in one.
+fn feeding(t: &Tournament, stage: StageId) -> Vec<About> {
+    let groups_of = |id: StageId| t.stage(id).map_or(&[][..], |s| &s.groups);
+    let slots = groups_of(stage).iter().flat_map(|g| &g.slots);
+    slots
+        .flat_map(|slot| match slot {
+            Slot::Team { .. } => vec![],
+            Slot::Place { stage, group, .. } => vec![(*stage, *group)],
+            Slot::Wild { stage, groups, .. } => groups.iter().map(|g| (*stage, *g)).collect(),
+        })
+        .filter_map(|(s, g)| groups_of(s).get(g))
+        .flat_map(|g| standings(std::slice::from_ref(g)))
+        .collect()
+}
+
+fn of_command(t: &Tournament, command: &Command) -> Vec<About> {
     match command {
         Command::SetTeam { team, .. } | Command::RemoveTeam { team, .. } => vec![About::Team(*team)],
         Command::SetReading { game, .. }
@@ -55,8 +75,12 @@ fn of_command(command: &Command) -> Vec<About> {
         | Command::RemoveGame { game, .. }
         | Command::MoveRound { game, .. }
         | Command::ChangeGame { game, .. } => vec![About::Game(*game)],
-        Command::ConfirmBrackets { groups, .. } => groups.iter().flatten().map(|t| About::Standing(*t)).collect(),
-        Command::BreakTie { order, .. } => order.iter().map(|t| About::Standing(*t)).collect(),
+        Command::ConfirmBrackets { stage, .. } => feeding(t, *stage),
+        Command::BreakTie { stage, group, .. } => {
+            let groups = t.stage(*stage).map_or(&[][..], |s| &s.groups);
+            // A number past the last group is a tie for a wild card, which a result in any of them can change.
+            standings(groups.get(*group).map_or(groups, std::slice::from_ref)).collect()
+        }
         Command::Desk { change } => of_desk(change),
         _ => vec![],
     }

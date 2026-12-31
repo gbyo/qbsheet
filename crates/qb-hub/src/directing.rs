@@ -26,7 +26,7 @@ use crate::{now, random};
 const UNUSED_MS: i64 = 10 * 60_000;
 const MOST: usize = 20;
 /// How many screens one device can have open.
-const VIEWS: u32 = 16;
+const VIEWS: usize = 16;
 /// Characters of the pages in one message.
 const PART: usize = 400_000;
 
@@ -105,7 +105,7 @@ fn read<T: DeserializeOwned>(body: Value) -> Result<T, Refusal> {
 
 /// A view on one of these devices has a number that no window's has.
 fn watcher(conn: u64, view: u32) -> u64 {
-    1 << 63 | conn << 8 | u64::from(view)
+    1 << 63 | conn << 32 | u64::from(view)
 }
 
 impl Core {
@@ -238,10 +238,14 @@ impl Core {
     }
 
     pub(crate) fn look(&mut self, conn: u64, view: u32, what: Option<Value>) {
-        let Some(who) = self.who_directs(conn).filter(|_| view < VIEWS) else { return };
+        let Some(who) = self.who_directs(conn) else { return };
         let Some(c) = self.talking.get(&conn).map(|t| t.conn.clone()) else { return };
         match what.map(serde_json::from_value::<Watch>) {
             Some(Ok(watch)) => {
+                let open = self.watching.values().filter(|w| matches!(&w.out, Out::Away { conn: to, .. } if to.id == conn)).count();
+                if open >= VIEWS && !self.watching.contains_key(&watcher(conn, view)) {
+                    return;
+                }
                 let out = Out::Away { conn: c, view, sent: 0, seq: 0 };
                 self.watching.insert(watcher(conn, view), Watching { watch, device: Some(who.device), out, last: String::new() });
             }
@@ -308,14 +312,12 @@ impl Core {
             "/commands" => {
                 let Asked { command, seen, .. } = read(body)?;
                 from_a_window(&command)?;
+                // It may change nothing, and then only the receipt below remembers it.
                 self.act(id, &command, Sent { by: Some(by), seen })?;
-                // The command may have changed nothing, and then nothing else remembers it.
-                return Ok(json!({ "ok": true }));
             }
             "/undo" => {
                 let Undoing { seq, .. } = read(body)?;
                 self.undo(id, seq, Some(by))?;
-                return Ok(json!({ "ok": true }));
             }
             "/calls" => {
                 let CallAnswer { room, coming } = read(body)?;

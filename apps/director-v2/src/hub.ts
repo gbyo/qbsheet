@@ -1,5 +1,5 @@
 /** Everything this window knows comes from the hub, and everything it does is a request to it. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type {
   Command,
   Connect,
@@ -106,9 +106,27 @@ export const hub = {
   do: (command: Command, seen: number | null = null) => request('/commands', { id: newId(), command, seen }),
 };
 
-let newest = 0;
-/** How much of the tournament the screens show now. */
-export const seen = () => newest;
+/** The change each view on screen has got to. Every view has a connection of its own, so one can fall behind. */
+const showing = new Map<object, number>();
+
+/** How much of the tournament is on screen: what the view furthest behind shows, so nothing unseen is claimed. */
+export const seen = () => (showing.size ? Math.min(...showing.values()) : 0);
+
+/** Views still showing what this device kept from last time, until the laptop sends them again. */
+const behind = new Set<object>();
+const told = new Set<() => void>();
+function holdKept(view: object, kept: boolean) {
+  if (kept === behind.has(view)) return;
+  if (kept) behind.add(view);
+  else behind.delete(view);
+  told.forEach((tell) => tell());
+}
+const listen = (tell: () => void) => {
+  told.add(tell);
+  return () => void told.delete(tell);
+};
+/** Whether any part of the screen is waiting to be brought up to date. */
+export const useBehind = () => useSyncExternalStore(listen, () => behind.size > 0);
 
 export interface Shown<V> {
   view: V | null;
@@ -142,16 +160,22 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
   const first = useRef(what);
 
   useEffect(() => {
+    const mine = {};
     const watching = watchHub(first.current, {
-      onFrame: (text, at) => {
+      onFrame: (text, at, kept) => {
         const { seq, ...frame } = JSON.parse(text) as Omit<Shown<Views[S]>, 'stale' | 'at'> & { seq: number };
-        newest = seq;
-        setShown({ ...frame, stale: false, at });
+        showing.set(mine, seq);
+        holdKept(mine, kept);
+        setShown({ ...frame, stale: kept, at });
       },
       onLost: () => setShown((s) => ({ ...s, stale: true })),
     });
     watcher.current = watching;
-    return () => watching.stop();
+    return () => {
+      showing.delete(mine);
+      holdKept(mine, false);
+      watching.stop();
+    };
   }, []);
 
   useEffect(() => {

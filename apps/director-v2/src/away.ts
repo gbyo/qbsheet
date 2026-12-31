@@ -19,7 +19,7 @@ export type ToPage =
   | { t: 'leave' };
 export type FromPage =
   | { t: 'answer'; n: number; ok: boolean; body: unknown }
-  | { t: 'shown'; n: number; text: string; at: number }
+  | { t: 'shown'; n: number; text: string; at: number; kept?: boolean }
   /** Whether the laptop can be reached. */
   | { t: 'there'; there: boolean };
 
