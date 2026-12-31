@@ -61,6 +61,23 @@ export function formatDay(iso: string | null | undefined, timeZone: string): str
   }
 }
 
+/** A tournament's date, such as `2026-07-04`, which is a day and not a moment in some time zone. */
+export function formatDate(date: string | null | undefined): string | null {
+  const day = date && /^\d{4}-\d{2}-\d{2}/.exec(date)?.[0];
+  return day ? formatDay(`${day}T12:00:00Z`, 'UTC') : null;
+}
+
+/** 1st, 2nd, 3rd, 11th. */
+export function ordinal(n: number): string {
+  const ending = n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${ending}`;
+}
+
+export function outcomeOf(ours: number, theirs: number): 'W' | 'L' | 'T' {
+  if (ours === theirs) return 'T';
+  return ours > theirs ? 'W' : 'L';
+}
+
 /**
  * How stale the displayed data is, in words.
  *

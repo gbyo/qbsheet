@@ -15,6 +15,7 @@ import type {
   QbliveSnapshot,
   QbliveTimelineEvent,
 } from '@qbsheet/qblive-protocol';
+import { cellText } from './format';
 
 export interface TeamNextEvent {
   kind: 'game' | 'event';
@@ -123,10 +124,57 @@ export function nextEventForTeam(snapshot: QbliveSnapshot, teamId: string, now: 
 
 export function recentResultsForTeam(snapshot: QbliveSnapshot, teamId: string, limit = 5): QbliveResult[] {
   const teamGameIds = new Set(gamesForTeam(snapshot, teamId).map((game) => game.id));
+  // Director does not say when a result arrived, so the latest is the one from the latest round.
+  const place = new Map(snapshot.schedule.map((game) => [game.id, game.sequence ?? game.roundNumber ?? 0]));
   return snapshot.results
     .filter((result) => teamGameIds.has(result.gameId))
-    .sort((left, right) => (right.acceptedAt ?? '').localeCompare(left.acceptedAt ?? ''))
+    .sort(
+      (left, right) =>
+        (right.acceptedAt ?? '').localeCompare(left.acceptedAt ?? '') ||
+        (place.get(right.gameId) ?? 0) - (place.get(left.gameId) ?? 0),
+    )
     .slice(0, limit);
+}
+
+/** Every game being played, whether or not its score is published. */
+export function gamesPlaying(snapshot: QbliveSnapshot): QbliveScheduledGame[] {
+  return snapshot.schedule.filter((game) => game.state === 'live');
+}
+
+/** The finished games of the latest round that has any. */
+export function gamesInLastRound(snapshot: QbliveSnapshot): QbliveScheduledGame[] {
+  const done = new Set(snapshot.results.map((result) => result.gameId));
+  const finished = snapshot.schedule.filter((game) => done.has(game.id));
+  const place = (game: QbliveScheduledGame) => game.sequence ?? game.roundNumber ?? 0;
+  const last = Math.max(...finished.map(place));
+  return finished.filter((game) => place(game) === last);
+}
+
+export type DayEntry =
+  { game: QbliveScheduledGame; event?: undefined } | { event: QbliveTimelineEvent; game?: undefined };
+
+/**
+ * A team's games, and what else happens that day, in order.
+ *
+ * They can be put in one order only if all of them have a time, or all have a place in the day. Otherwise the events
+ * come first, because a guess could send a team to lunch at the wrong time.
+ */
+export function dayOfTeam(snapshot: QbliveSnapshot, teamId: string): DayEntry[] {
+  const inOrder = <T extends QbliveScheduledGame | QbliveTimelineEvent>(items: T[]) =>
+    [...items].sort((left, right) => compareOptionalSequence(left.sequence, right.sequence));
+  const games: DayEntry[] = inOrder(gamesForTeam(snapshot, teamId)).map((game) => ({ game }));
+  const events: DayEntry[] = inOrder(
+    snapshot.timeline.filter((event) => event.teamIds.length === 0 || event.teamIds.includes(teamId)),
+  ).map((event) => ({ event }));
+  const all = [...events, ...games];
+  const start = (entry: DayEntry) => (entry.game ?? entry.event).scheduledStart;
+  const place = (entry: DayEntry) => (entry.game ?? entry.event).sequence;
+  if (all.every((entry) => start(entry) !== null)) {
+    return all.sort((left, right) => Date.parse(start(left)!) - Date.parse(start(right)!));
+  }
+  if (all.every((entry) => place(entry) !== null))
+    return all.sort((left, right) => place(left)! - place(right)!);
+  return all;
 }
 
 /**
@@ -140,15 +188,25 @@ export function placementForTeam(
   snapshot: QbliveSnapshot,
   teamId: string,
 ): { rank: number; of: number; table: QbliveDataTable } | null {
+  // Without an overall table there is one for each pool, with the latest stage first.
+  const has = (table: QbliveDataTable) => table.rows.some((row) => row.teamId === teamId);
   const table =
-    snapshot.standings.find((candidate) => candidate.scope === 'overall') ?? snapshot.standings[0];
+    snapshot.standings.find((candidate) => candidate.scope === 'overall' && has(candidate)) ??
+    snapshot.standings.find(has);
   if (!table) return null;
   const index = table.rows.findIndex((row) => row.teamId === teamId);
-  if (index === -1) return null;
   const rankColumn = table.columns.findIndex((column) => column.kind === 'rank');
   const cell = rankColumn === -1 ? null : table.rows[index].cells[rankColumn];
   const rank = typeof cell?.value === 'number' ? cell.value : index + 1;
   return { rank, of: table.rows.length, table };
+}
+
+/** Wins and losses, as Director's table words them. */
+export function recordForTeam(snapshot: QbliveSnapshot, teamId: string): string | null {
+  const table = placementForTeam(snapshot, teamId)?.table;
+  const column = table?.columns.findIndex((entry) => entry.kind === 'record') ?? -1;
+  const cell = table?.rows.find((row) => row.teamId === teamId)?.cells[column];
+  return cell ? cellText(cell) : null;
 }
 
 export function placementForPlayer(

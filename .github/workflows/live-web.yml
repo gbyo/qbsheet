@@ -17,11 +17,13 @@ on:
     paths:
       - 'apps/live-web/**'
       - 'packages/qblive-protocol/**'
+      - 'packages/ui/src/tokens.css'
       - '.github/workflows/live-web.yml'
   pull_request:
     paths:
       - 'apps/live-web/**'
       - 'packages/qblive-protocol/**'
+      - 'packages/ui/src/tokens.css'
       - '.github/workflows/live-web.yml'
   workflow_dispatch:
 

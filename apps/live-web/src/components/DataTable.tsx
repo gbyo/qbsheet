@@ -31,6 +31,11 @@ export function DataTable({
   if (table.rows.length === 0) {
     return <p className="empty">No {table.title.toLowerCase()} yet.</p>;
   }
+  // The name stays in view while the numbers scroll. Without one, the first column does.
+  const name = Math.max(
+    0,
+    table.columns.findIndex((column) => column.kind === 'player' || column.kind === 'team'),
+  );
   return (
     // A wide statistics table scrolls horizontally, and a scroll container that cannot take focus
     // cannot be scrolled from a keyboard at all. `role="region"` with a label is the pattern the
@@ -53,7 +58,7 @@ export function DataTable({
               <th
                 key={column.id}
                 scope="col"
-                className={`${alignmentClass(column)} ${index === 0 ? 'sticky-name' : ''}`.trim()}
+                className={`${alignmentClass(column)} ${index === name ? 'sticky-name' : ''}`.trim()}
                 title={column.description}
                 abbr={column.description}
               >
@@ -74,7 +79,7 @@ export function DataTable({
                   return (
                     <td
                       key={column?.id ?? index}
-                      className={`${alignmentClass(column ?? { id: '', label: '', kind: 'text' })} ${index === 0 ? 'sticky-name' : ''}`.trim()}
+                      className={`${alignmentClass(column ?? { id: '', label: '', kind: 'text' })} ${index === name ? 'sticky-name' : ''}`.trim()}
                     >
                       {cellText(cell, column?.precision)}
                     </td>

@@ -13,9 +13,11 @@ import { playersOf, publishesPlayers } from '../state/derive';
 export function FollowTeam({
   snapshot,
   onFollow,
+  onEveryone,
 }: {
   snapshot: QbliveSnapshot;
   onFollow: (teamId: string) => void;
+  onEveryone: () => void;
 }) {
   const [query, setQuery] = useState('');
   const teams = useMemo(() => {
@@ -27,9 +29,12 @@ export function FollowTeam({
   return (
     <div className="gate">
       <h1>{snapshot.tournament.name}</h1>
-      <p className="lede">Follow a team to see its schedule, results, and updates.</p>
+      <p className="lede">Pick a team to follow, or see every game.</p>
+      <button type="button" className="wide" onClick={onEveryone}>
+        See the whole tournament
+      </button>
       {snapshot.teams.length > 12 && (
-        <p>
+        <p className="search">
           <label className="skip-link" htmlFor="team-search">
             Search teams
           </label>
@@ -39,16 +44,6 @@ export function FollowTeam({
             placeholder="Search teams"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            style={{
-              width: '100%',
-              minHeight: 'var(--tap)',
-              padding: '0 12px',
-              font: 'inherit',
-              borderRadius: 8,
-              border: '1px solid var(--line-strong)',
-              background: 'var(--surface-raised)',
-              color: 'var(--ink)',
-            }}
           />
         </p>
       )}
@@ -93,8 +88,8 @@ export function SelectPlayer({
   if (shouldSkip) return null;
   return (
     <div className="gate">
-      <h1>Show my player stats</h1>
-      <p className="lede">Optional. Pick a player to highlight their statistics.</p>
+      <h1>Follow a player too?</h1>
+      <p className="lede">Their stats will be highlighted.</p>
       <div className="rows choice-list">
         {players.map((player) => (
           <button key={player.id} type="button" onClick={() => onSelect(player.id)}>
@@ -102,11 +97,9 @@ export function SelectPlayer({
           </button>
         ))}
       </div>
-      <p style={{ marginTop: 16 }}>
-        <button type="button" onClick={onSkip} style={{ width: '100%' }}>
-          Not now
-        </button>
-      </p>
+      <button type="button" className="wide" onClick={onSkip}>
+        Not now
+      </button>
     </div>
   );
 }
@@ -130,12 +123,12 @@ export function Problem({
       <h1>{title}</h1>
       <p className="lede">{detail}</p>
       {onRetry && (
-        <button type="button" className="primary" onClick={onRetry} style={{ width: '100%' }}>
+        <button type="button" className="primary wide" onClick={onRetry}>
           Try again
         </button>
       )}
       {secondaryLabel && onSecondary && (
-        <button type="button" onClick={onSecondary} style={{ width: '100%', marginTop: 12 }}>
+        <button type="button" className="wide" onClick={onSecondary}>
           {secondaryLabel}
         </button>
       )}

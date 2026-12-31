@@ -217,8 +217,8 @@ export default function QbLive() {
           <div className="about-prose">
             <p>
               A tournament is reached through the link it published — a URL or a printed QR code from
-              tournament control. Open it, choose a team to follow, and optionally a player whose statistics
-              you want highlighted.
+              tournament control. Open it, choose a team to follow or see every game, and optionally a player
+              whose statistics you want highlighted.
             </p>
             <p>
               The tournament&apos;s data comes from a server this project runs, or from the tournament&apos;s

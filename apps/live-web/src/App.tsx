@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseBootstrapUrl, QbliveBootstrapError, QbliveClient } from '@qbsheet/qblive-protocol';
 import { Icon, type IconName } from './components/Icon';
-import { Home } from './views/Home';
+import { TeamHome, TournamentHome } from './views/Home';
 import { Schedule } from './views/Schedule';
 import { Standings, Stats } from './views/Tables';
 import { Updates } from './views/Updates';
@@ -44,6 +44,7 @@ const emptyState: LiveWebState = {
   manifest: null,
   followedTeamId: null,
   selectedPlayerId: null,
+  everyone: false,
   connection: 'loading',
   receivedAt: null,
   error: null,
@@ -127,6 +128,16 @@ export default function App() {
   const [now, setNow] = useState(() => new Date());
   const connectionRef = useRef<LiveConnection | null>(null);
 
+  const name = state.snapshot?.tournament.name;
+  useEffect(() => {
+    document.title = name ? `${name} · QBSheet Live` : 'QBSheet Live';
+  }, [name]);
+
+  // A new page starts at its top.
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [tab, state.followedTeamId, state.everyone]);
+
   // A ticking clock, so "Last updated 6 minutes ago" and "next event" stay honest without a reload.
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 20_000);
@@ -184,7 +195,7 @@ export default function App() {
     setState((previous) => {
       // Following a different team never carries the previous team's player: the chooser opens
       // next, and skipping it leaves the new team with no stale player selected.
-      const next = { ...previous, followedTeamId: teamId, selectedPlayerId: null };
+      const next = { ...previous, followedTeamId: teamId, selectedPlayerId: null, everyone: false };
       writeCache(next);
       return next;
     });
@@ -198,6 +209,14 @@ export default function App() {
       return next;
     });
     setChoosingPlayer(false);
+  }, []);
+
+  const seeEveryone = useCallback(() => {
+    setState((previous) => {
+      const next = { ...previous, everyone: true };
+      writeCache(next);
+      return next;
+    });
   }, []);
 
   const refresh = useCallback(() => {
@@ -246,15 +265,24 @@ export default function App() {
   }
   const snapshot = state.snapshot;
 
-  if (!state.followedTeamId) {
+  const choose = () => {
+    setState((previous) => {
+      const next = { ...previous, followedTeamId: null, selectedPlayerId: null, everyone: false };
+      writeCache(next);
+      return next;
+    });
+    setTab('home');
+  };
+
+  if (!state.followedTeamId && !state.everyone) {
     return (
       <>
         {state.connection === 'removed' && <RemovedWarning age={savedAge} />}
-        <FollowTeam snapshot={snapshot} onFollow={follow} />
+        <FollowTeam snapshot={snapshot} onFollow={follow} onEveryone={seeEveryone} />
       </>
     );
   }
-  if (choosingPlayer && publishesPlayers(snapshot)) {
+  if (state.followedTeamId && choosingPlayer && publishesPlayers(snapshot)) {
     return (
       <SelectPlayer
         snapshot={snapshot}
@@ -264,6 +292,9 @@ export default function App() {
       />
     );
   }
+  const shown = tabs.filter((entry) => entry.id !== 'stats' || snapshot.statistics.length > 0);
+  // The director can stop showing stats while somebody is looking at them.
+  const current = shown.some((entry) => entry.id === tab) ? tab : 'home';
 
   return (
     <>
@@ -273,6 +304,19 @@ export default function App() {
       <header className="masthead">
         <div className="masthead-inner">
           <h1>{snapshot.tournament.name}</h1>
+          <nav className="tabbar" aria-label="Sections">
+            {shown.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                aria-current={current === entry.id ? 'page' : undefined}
+                onClick={() => setTab(entry.id)}
+              >
+                <Icon name={entry.icon} />
+                {entry.label}
+              </button>
+            ))}
+          </nav>
           <span className="status" data-connection={state.connection}>
             <span className="status-dot" aria-hidden="true" />
             {state.connection === 'live'
@@ -295,82 +339,52 @@ export default function App() {
               ? `Removed · saved copy ${savedAge.toLowerCase()}`
               : `${age}${state.connection === 'offline' ? ' · reconnecting' : ''}`}{' '}
             {state.connection !== 'removed' && (
-              <button
-                type="button"
-                onClick={refresh}
-                style={{ minHeight: 32, padding: '0 10px', marginLeft: 8, fontSize: 14 }}
-              >
+              <button type="button" className="link" onClick={refresh}>
                 Refresh
               </button>
             )}
           </p>
         )}
         {snapshot.final && (
-          <p className="stale" role="status">
+          <p className="over" role="status">
             Final results. This tournament is over.
           </p>
         )}
 
-        {tab === 'home' && (
-          <Home
-            snapshot={snapshot}
-            followedTeamId={state.followedTeamId}
-            selectedPlayerId={state.selectedPlayerId}
-            now={now}
-          />
-        )}
-        {tab === 'schedule' && (
-          <Schedule snapshot={snapshot} followedTeamId={state.followedTeamId} now={now} />
-        )}
-        {tab === 'standings' && <Standings snapshot={snapshot} followedTeamId={state.followedTeamId} />}
-        {tab === 'stats' && (
+        {current === 'home' &&
+          (state.followedTeamId ? (
+            <TeamHome
+              snapshot={snapshot}
+              followedTeamId={state.followedTeamId}
+              selectedPlayerId={state.selectedPlayerId}
+              now={now}
+              onChoose={choose}
+            />
+          ) : (
+            <TournamentHome snapshot={snapshot} now={now} onChoose={choose} />
+          ))}
+        {current === 'schedule' && <Schedule snapshot={snapshot} followedTeamId={state.followedTeamId} />}
+        {current === 'standings' && <Standings snapshot={snapshot} followedTeamId={state.followedTeamId} />}
+        {current === 'stats' && (
           <Stats
             snapshot={snapshot}
             followedTeamId={state.followedTeamId}
             selectedPlayerId={state.selectedPlayerId}
           />
         )}
-        {tab === 'updates' && <Updates snapshot={snapshot} followedTeamId={state.followedTeamId} now={now} />}
+        {current === 'updates' && (
+          <Updates snapshot={snapshot} followedTeamId={state.followedTeamId} now={now} />
+        )}
 
-        <p className="faint" style={{ marginTop: 24 }}>
-          <button
-            type="button"
-            onClick={() => {
-              selectPlayer(null);
-              setState((previous) => {
-                const next = { ...previous, followedTeamId: null };
-                writeCache(next);
-                return next;
-              });
-            }}
-            style={{ minHeight: 36, fontSize: 14 }}
-          >
-            Follow a different team
-          </button>
+        <footer className="foot">
+          <a href="https://qbsheet.com/about/qblive/">QBSheet Live</a>
           {state.backendOrigin === HOSTED && (
-            <>
-              {' '}
-              <a href={reportUrl(snapshot.publicationId)} target="_blank" rel="noreferrer">
-                Report this page
-              </a>
-            </>
+            <a href={reportUrl(snapshot.publicationId)} target="_blank" rel="noreferrer">
+              Report this page
+            </a>
           )}
-        </p>
+        </footer>
       </main>
-
-      <nav className="tabbar" aria-label="Sections">
-        {tabs.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            aria-current={tab === entry.id ? 'page' : undefined}
-            onClick={() => setTab(entry.id)}
-          >
-            <Icon name={entry.icon} />
-            {entry.label}
-          </button>
-        ))}
-      </nav>
     </>
   );
 }

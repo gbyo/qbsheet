@@ -44,6 +44,8 @@ export interface LiveWebState {
   manifest: QbliveManifest | null;
   followedTeamId: string | null;
   selectedPlayerId: string | null;
+  /** They would rather see every game than follow a team. */
+  everyone: boolean;
   connection: ConnectionState;
   /** When the currently displayed snapshot was received by this device. */
   receivedAt: number | null;
@@ -73,6 +75,8 @@ interface PersistedState {
   backendOrigin: string;
   followedTeamId: string | null;
   selectedPlayerId: string | null;
+  /** Absent in what older versions of this page saved. */
+  everyone?: boolean;
   snapshot: unknown;
   receivedAt: number;
 }
@@ -101,6 +105,7 @@ export function readCache(publicationId: string): Partial<LiveWebState> | null {
       backendOrigin: parsed.backendOrigin,
       followedTeamId: parsed.followedTeamId ?? null,
       selectedPlayerId: parsed.selectedPlayerId ?? null,
+      everyone: parsed.everyone === true,
       snapshot: parsed.snapshot ? parseSnapshot(parsed.snapshot) : null,
       receivedAt: typeof parsed.receivedAt === 'number' ? parsed.receivedAt : null,
     };
@@ -126,6 +131,7 @@ export function writeCache(state: LiveWebState): void {
         backendOrigin: state.backendOrigin,
         followedTeamId: state.followedTeamId,
         selectedPlayerId: state.selectedPlayerId,
+        everyone: state.everyone,
         snapshot: state.snapshot,
         receivedAt: state.receivedAt ?? Date.now(),
       } satisfies PersistedState),
