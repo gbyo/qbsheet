@@ -834,12 +834,17 @@ impl Tournament {
 
     /// When a round is planned to start, in minutes after midnight.
     pub fn planned(&self, round: u32) -> Option<u32> {
+        self.planned_past_midnight(round).map(|a| a % (24 * 60))
+    }
+
+    /// The same, but still counting after midnight, so that 00:20 the next day is 1460 and not 20.
+    pub fn planned_past_midnight(&self, round: u32) -> Option<u32> {
         let mut at = self.times.fixed.get(&1).copied().or(self.times.start);
         for r in 2..=round {
             let pause: u32 = self.breaks.iter().filter(|b| b.after_round + 1 == r).map(|b| b.minutes).sum();
             at = self.times.fixed.get(&r).copied().or(at.map(|a| a + self.times.each + pause));
         }
-        at.filter(|_| round > 0 && self.times.start.is_some()).map(|a| a % (24 * 60))
+        at.filter(|_| round > 0 && self.times.start.is_some())
     }
 
     /// A room or the director has begun playing, so the schedule must not change unasked.
