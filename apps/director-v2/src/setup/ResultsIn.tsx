@@ -109,7 +109,8 @@ function Choose({ view, onClose }: { view: RoomsView; onClose: () => void }) {
           <ResultWay
             icon="paper"
             name={FORM}
-            recommended
+            // With room links the form is how results arrive. Otherwise it is a second way.
+            label={view.connect === 'links' ? 'Recommended' : 'Recommended backup'}
             about="Opens already filled in. Scorekeepers press Submit."
             on={on.form}
             onSwitch={(form) => setOn({ ...on, form })}
@@ -195,12 +196,12 @@ function ResultWay(props: {
   icon: IconName;
   name: string;
   about: string;
-  recommended?: boolean;
+  label?: string;
   on: boolean;
   onSwitch: (on: boolean) => void;
   children: ReactNode;
 }) {
-  const { icon, name, about, recommended, on, onSwitch, children } = props;
+  const { icon, name, about, label, on, onSwitch, children } = props;
   return (
     <div>
       <label className="result-way">
@@ -208,7 +209,7 @@ function ResultWay(props: {
         <Icon name={icon} />
         <span>
           <b>{name}</b>
-          {recommended && <em>Recommended</em>}
+          {label && <em>{label}</em>}
           <small>{about}</small>
         </span>
       </label>
