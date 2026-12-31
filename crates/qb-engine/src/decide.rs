@@ -875,6 +875,7 @@ fn join_late(t: &Tournament, name: &str, players: &[Player], place: &LatePlace) 
                     }
                 }
             }
+            events.extend(late::rooms_for_returned(t, &events).map_err(Refusal::new)?);
         }
         LatePlace::Group { stage, group, round } => {
             for x in late::seats(t, *stage, *group, *round, id, id + 1).map_err(Refusal::new)? {
@@ -1042,6 +1043,9 @@ fn start_round(t: &Tournament, round: u32) -> Decision {
         } else {
             "Confirm the brackets first, so this round knows who is playing."
         });
+    }
+    if crate::view::unchecked(t, round) {
+        return no("Finish the games the brackets came from first.");
     }
     ok(Event::RoundStarted { round })
 }

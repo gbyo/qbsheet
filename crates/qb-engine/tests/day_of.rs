@@ -746,3 +746,38 @@ fn a_bigger_win_does_not_ask_about_the_brackets() {
     day.go(Command::EnterResult { game, points, outcome: Outcome::Played, sheet: None, settles: false, force: true });
     assert!(day.view().decisions.is_empty());
 }
+
+#[test]
+fn a_late_team_does_not_play_in_a_closed_room() {
+    let mut day = Day::new(6, 3, 5);
+    day.go(ROUND_ROBIN);
+    day.round(1, "ABCDEF");
+    let c = day.id("Team C");
+    let theirs = day.t().games.iter().find(|g| g.round == 3 && day.t().sides(g).unwrap().contains(&c)).unwrap().clone();
+    let room = theirs.room.unwrap();
+    day.go(Command::RemoveTeam { team: c, force: false });
+    day.go(close(room, true));
+    assert_eq!(day.t().game(theirs.id).unwrap().room, Some(room), "every other room had a game");
+    let join = late("Team Z", LatePlace::Team { team: c, round: 2 });
+    assert!(day.refused(join.clone()).message.contains("Every room has a game"));
+    day.go(Command::SetRoomCount { count: 3 });
+    day.go(join);
+    day.sound();
+    let z = day.id("Team Z");
+    let mine: Vec<&Game> = day.t().games.iter().filter(|g| day.t().sides(g).unwrap().contains(&z)).collect();
+    assert_eq!(mine.len(), 4);
+    assert!(mine.iter().all(|g| g.room != Some(room)));
+}
+
+#[test]
+fn brackets_wait_for_a_score_being_corrected() {
+    let mut day = bracketed();
+    let game = day.t().games[0].clone();
+    let points = day.t().results[&game.id].points;
+    day.go(Command::ClearResult { game: game.id, force: true });
+    assert!(!matches!(day.view().next, Some(NextStep::StartRound { .. })), "{:?}", day.view().next);
+    let why = day.refused(Command::StartRound { round: 4 });
+    assert!(why.message.contains("brackets"), "{}", why.message);
+    day.go(Command::EnterResult { game: game.id, points, outcome: Outcome::Played, sheet: None, settles: false, force: true });
+    assert!(matches!(day.view().next, Some(NextStep::StartRound { round: 4, .. })), "{:?}", day.view().next);
+}

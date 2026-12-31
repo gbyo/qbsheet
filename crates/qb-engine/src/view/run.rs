@@ -801,6 +801,9 @@ fn next_step(t: &Tournament, live: &Live, decisions: &[Decision]) -> Option<Next
     if let Some((_, step)) = t.each_field().iter().filter_map(|(_, field)| changed_brackets(field)).find(|x| x.0 == round) {
         return Some(step);
     }
+    if unchecked(t, round) {
+        return None;
+    }
     // One early result does not start a round for everyone else. Only stop offering when nobody is waiting.
     let begun = |g: &Game| t.is_settled(g) || live.games.contains_key(&g.id) || t.held.iter().any(|h| h.game == g.id);
     // In a card system, who plays depends on the round before.
@@ -932,11 +935,21 @@ pub fn ranked(t: &Tournament, stage: StageId) -> Option<Vec<Vec<TeamId>>> {
     }
 }
 
+/// Confirmed brackets that are still compared with the standings.
+fn rechecked(t: &Tournament, s: &Stage) -> bool {
+    s.groups.iter().all(|g| g.teams.is_some() && g.stand_ins.is_empty()) && s.groups.iter().any(|g| !g.ranked.is_empty()) && t.can_refill(s)
+}
+
+/// Starting this round would settle brackets that cannot be compared now, because a game they came from is open.
+pub(crate) fn unchecked(t: &Tournament, round: u32) -> bool {
+    let mut here = t.stages.iter().filter(|s| (s.rounds.0..=s.rounds.1).contains(&round) && rechecked(t, s));
+    here.any(|s| s.groups.iter().flat_map(|g| &g.slots).filter_map(Slot::source).any(|from| !t.stage_done(from)))
+}
+
 /// Brackets the director has confirmed, whose standings then changed: a score was corrected or a team left.
 /// Asked until the director answers or a round in them starts. The first of those rounds comes with it.
 fn changed_brackets(t: &Tournament) -> Option<(u32, NextStep)> {
-    let asked = |s: &&Stage| s.groups.iter().all(|g| g.teams.is_some() && g.stand_ins.is_empty()) && s.groups.iter().any(|g| !g.ranked.is_empty());
-    t.stages.iter().filter(asked).filter(|s| t.can_refill(s)).find_map(|s| {
+    t.stages.iter().filter(|s| rechecked(t, s)).find_map(|s| {
         let mut step = brackets(t, s)?;
         let NextStep::ConfirmBrackets { groups, now, .. } = &mut step else { return Some((s.rounds.0, step)) };
         let moved = s.groups.iter().enumerate().zip(groups.iter()).any(|((i, was), new)| {
