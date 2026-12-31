@@ -1,8 +1,8 @@
 /**
  * The front page: QBSheet as a whole, and how its three programs work together.
  *
- * Director, Scorer and Live each have a page. This one says what they are and follows one game through all
- * three. The pictures are of the same moment in the same made-up game, so the score is the same in each.
+ * Director, Scorer and Live each have a page. This one says what they are and what each does during a round.
+ * The pictures are of the same moment in the same made-up tournament, so the scores agree.
  *
  * Scorer also works by itself, and a director can use paper or another app. That is said in a section of its
  * own, because a coach who only wants a scoresheet could otherwise read this page and think they need all of it.
@@ -23,7 +23,7 @@ import {
   releasesUrl,
   scorerUrl,
 } from './PageChrome';
-import { Picture, type PictureName } from './Pictures';
+import { Feature, Picture, Stage } from './Pictures';
 
 const slug = '' as const;
 
@@ -34,73 +34,6 @@ const livePageUrl = pageUrl(slug, 'qblive');
 
 const download = { href: releasesUrl, label: 'Download Director', external: true } as const;
 const scorer = { href: scorerUrl(slug), label: 'Open Scorer' } as const;
-
-const parts = [
-  {
-    name: 'Director',
-    body: 'Runs the tournament. You enter the teams, choose a format, watch every room and get the stats.',
-    needs: 'One Mac, Windows or Linux computer',
-    href: directorUrl,
-  },
-  {
-    name: 'Scorer',
-    body: 'Keeps score in each room. The scorekeeper enters who answered and what it was worth.',
-    needs: 'A browser on any laptop, tablet or phone',
-    href: scorerPageUrl,
-  },
-  {
-    name: 'Live',
-    body: 'Shows the tournament to everyone else: scores, schedule, standings and stats.',
-    needs: 'A link, on a phone or a TV',
-    href: livePageUrl,
-  },
-];
-
-/** One round, in order. `where` is the program each picture is of. */
-const round: { where: string; title: string; body: string; picture: PictureName; alt: string }[] = [
-  {
-    where: 'Scorer',
-    title: 'The next game appears in the room',
-    body: 'When you start a round in Director, each room gets its game with the teams, players and rules filled in.',
-    picture: 'round-start',
-    alt: 'Round 4 in Scorer, ready to start, with both teams and their players',
-  },
-  {
-    where: 'Scorer',
-    title: 'The scorekeeper scores each question',
-    body: 'They select the points beside the player who buzzed. Scorer adds up the score.',
-    picture: 'round-score',
-    alt: 'Greenwood A leading Emerald 240 to 50 in Scorer, with buttons for each player’s points',
-  },
-  {
-    where: 'Director',
-    title: 'You see every room',
-    body: 'Director shows the score and the current tossup in each room, and marks rooms that fall behind.',
-    picture: 'round-watch',
-    alt: 'Four rooms in Director. Room 3 has Greenwood A 240, Emerald 50, at 16 of 20 tossups',
-  },
-  {
-    where: 'Director',
-    title: 'Rooms can call you',
-    body: 'The scorekeeper chooses what is wrong. They see when you are on your way.',
-    picture: 'round-call',
-    alt: 'Director showing that room 5 has the wrong packet, or that a team has heard it',
-  },
-  {
-    where: 'Live',
-    title: 'Teams and parents follow along',
-    body: 'New scores reach Live within about 10 seconds.',
-    picture: 'round-live',
-    alt: 'The same game in Live: Greenwood A 240, Emerald 50, room 3, tossup 16',
-  },
-  {
-    where: 'Director',
-    title: 'The stats update',
-    body: 'A finished game goes into the standings and player stats. Playoff games fill in when their teams are known.',
-    picture: 'round-stats',
-    alt: 'Pool A standings in Director, with Greenwood A first at 3 and 0',
-  },
-];
 
 const choices: { title: string; body: ReactNode }[] = [
   {
@@ -121,43 +54,64 @@ const choices: { title: string; body: ReactNode }[] = [
   },
 ];
 
-function PartSection() {
+/** What each program does during a round, and what it runs on. */
+function PartSections() {
   return (
-    <section className="about-section about-stack about-parts" aria-labelledby="parts-heading">
-      <h2 id="parts-heading" className="visually-hidden">
-        The three programs
-      </h2>
-      <div className="about-part-grid">
-        {parts.map((part) => (
-          <article key={part.name}>
-            <h3>{part.name}</h3>
-            <p>{part.body}</p>
-            <p className="about-part-needs">{part.needs}</p>
-            <a href={part.href}>About {part.name}</a>
-          </article>
-        ))}
-      </div>
-    </section>
+    <>
+      <Feature
+        id="director-part"
+        heading="Director runs the tournament"
+        picture="director-stats"
+        alt="Standings for both pools in Director, during round 4"
+      >
+        <p>
+          You enter the teams, choose a format and start each round. During the round you see the score and
+          current tossup in every room, and a scorekeeper who needs help can call you.
+        </p>
+        <p>Finished games go into the standings and player stats.</p>
+        <p className="about-part-needs">Runs on one Mac, Windows or Linux computer.</p>
+        <a href={directorUrl}>About Director</a>
+      </Feature>
+      <Feature
+        id="scorer-part"
+        heading="Scorer keeps score in each room"
+        picture="scorer-bonus"
+        alt="Scorer waiting for Greenwood A’s bonus, with buttons for 0, 10, 20 and 30"
+        flipped
+      >
+        <p>
+          When a round starts, each room gets its game with the teams, players and rules filled in. The
+          scorekeeper selects the points beside the player who buzzed, and Scorer adds up the score.
+        </p>
+        <p className="about-part-needs">Runs in a browser on any laptop, tablet or phone.</p>
+        <a href={scorerPageUrl}>About Scorer</a>
+      </Feature>
+    </>
   );
 }
 
-function RoundSection() {
+function LiveSection() {
   return (
-    <section className="about-section about-stack about-round" aria-labelledby="round-heading">
-      <div className="about-section-heading about-reveal">
-        <h2 id="round-heading">How a round works</h2>
-        <p>Round 4 of a made-up tournament, in all three programs.</p>
+    <section className="about-wall" aria-labelledby="live-part-heading">
+      <Picture name="tv-hall" alt="Live on a TV on a school wall, showing all six games in round 4" />
+      <div className="about-wall-inner">
+        <div className="about-section-heading about-reveal">
+          <h2 id="live-part-heading">Live shows the scores to everyone</h2>
+          <p>
+            Teams and parents see scores, the schedule, standings and stats. New scores appear within about 10
+            seconds.
+          </p>
+          <p className="about-part-needs">Opens from a link, on a phone or a TV.</p>
+          <a href={livePageUrl}>About Live</a>
+        </div>
+        <div className="about-wall-phones">
+          <Picture
+            name="phone-schedule"
+            alt="Greenwood A’s schedule on a phone, with three wins and its current game"
+          />
+          <Picture name="phone-standings" alt="Pool A standings on a phone, with Greenwood A first" />
+        </div>
       </div>
-      <ol className="about-round-steps">
-        {round.map((step) => (
-          <li key={step.title}>
-            <Picture name={step.picture} alt={step.alt} />
-            <p className="about-round-where">{step.where}</p>
-            <h3>{step.title}</h3>
-            <p>{step.body}</p>
-          </li>
-        ))}
-      </ol>
     </section>
   );
 }
@@ -188,37 +142,37 @@ export default function About() {
       <PageHeader slug={slug} />
 
       <main>
-        <section className="about-hero" aria-labelledby="about-title">
+        <Stage
+          id="about-title"
+          scene="system"
+          pictures={[
+            {
+              name: 'mac-run',
+              alt: 'Director on a laptop during round 4, with the score in each room and a call for help from room 5',
+            },
+            {
+              name: 'ipad-game',
+              alt: 'Scorer on a tablet in room 3, with Greenwood A leading Emerald 240 to 50',
+            },
+            {
+              name: 'phone-home',
+              alt: 'Live on a phone, following Greenwood A as it leads Emerald 240 to 50',
+            },
+          ]}
+        >
           <h1 id="about-title">Software for running quiz bowl tournaments</h1>
-          <p className="about-hero-copy">
-            QBSheet makes the schedule, keeps score in every room and publishes the results. It is free and
-            open source.
-          </p>
-          <ActionLinks slug={slug} primary={download} secondary={scorer} />
-        </section>
+          <div>
+            <p className="about-hero-copy">
+              QBSheet makes the schedule, keeps score in every room and publishes the results. It is free and
+              open source.
+            </p>
+            <ActionLinks slug={slug} primary={download} secondary={scorer} />
+          </div>
+        </Stage>
 
-        <div className="about-together">
-          <figure>
-            <Picture
-              name="director-run"
-              alt="Director during round 4, with the score in each room and a call for help from room 5"
-              first
-            />
-            <figcaption>Director</figcaption>
-          </figure>
-          <figure>
-            <Picture name="scorer-game" alt="Scorer in room 3, with Greenwood A leading Emerald 240 to 50" />
-            <figcaption>Scorer</figcaption>
-          </figure>
-          <figure>
-            <Picture name="live-tv" alt="Live on a TV on a school wall, showing all six games in round 4" />
-            <figcaption>Live</figcaption>
-          </figure>
-        </div>
+        <PartSections />
 
-        <PartSection />
-
-        <RoundSection />
+        <LiveSection />
 
         <ChoiceSection />
 

@@ -10,27 +10,27 @@
  * second key means is up to that format. `ScoringPage.test.tsx` checks the words.
  */
 import { ActionLinks, PageFooter, PageHeader, pageUrl } from './PageChrome';
-import { Shot } from './Pictures';
+import { Feature, Stage } from './Pictures';
 
 const slug = 'scoring' as const;
 const directorUrl = pageUrl(slug, 'director');
 
 const stages = [
   {
-    number: '01',
+    number: '1',
     name: 'Record the answer',
     idea: 'Who answered, and the result',
     detail:
       'Select the points beside the player, or press two keys: the player’s seat number, then the result. The choices come from the tournament’s scoring rules.',
   },
   {
-    number: '02',
+    number: '2',
     name: 'Resolve the tossup',
     idea: 'The other team answers, or nobody does',
     detail: 'Scorer shows only the answers that the rules still allow.',
   },
   {
-    number: '03',
+    number: '3',
     name: 'Score the bonus',
     idea: 'If the format uses bonuses',
     detail: 'Enter the total, or score it part by part.',
@@ -106,67 +106,68 @@ export default function Scoring() {
       <PageHeader slug={slug} />
 
       <main>
-        <section className="about-hero" aria-labelledby="scoring-title">
-          <p className="about-kicker">QBSheet Scorer</p>
-          <h1 id="scoring-title">Keep score in a browser</h1>
-          <p className="about-hero-copy">
-            Scorer is a quiz bowl scoresheet for laptops, tablets and phones. It adds up the score, keeps
-            player stats and saves every question on the device.
-          </p>
-          <ActionLinks slug={slug} />
-        </section>
-
-        <Shot
-          name="scorer-game"
-          alt="Scorer at tossup 17 of 20, with buttons for each player’s points and the latest questions beside them"
-          caption="Room 3 of a made-up tournament."
-          first
-        />
+        <Stage
+          id="scoring-title"
+          scene="scorer"
+          pictures={[
+            {
+              name: 'ipad-game',
+              alt: 'Scorer on a tablet at tossup 17 of 20, with buttons for each player’s points and the latest questions beside them',
+            },
+            { name: 'phone-scorer', alt: 'Scorer on a phone, waiting for a bonus' },
+          ]}
+        >
+          <div>
+            <p className="about-kicker">QBSheet Scorer</p>
+            <h1 id="scoring-title">Keep score in a browser</h1>
+          </div>
+          <div>
+            <p className="about-hero-copy">
+              Scorer is a quiz bowl scoresheet for laptops, tablets and phones. It adds up the score, keeps
+              player stats and saves every question on the device.
+            </p>
+            <ActionLinks slug={slug} />
+          </div>
+        </Stage>
 
         <LoopSection />
 
-        <section className="about-section about-feature" aria-labelledby="rules-heading">
-          <div className="about-section-heading about-reveal">
-            <h2 id="rules-heading">Your scoring rules</h2>
-            <p className="about-feature-body">
-              Scorer uses the rules of the game you open. In a game you create, you set them yourself.
-            </p>
-            <ul className="about-points">
-              <li>Tossup values and bonuses</li>
-              <li>Number of players and substitutions</li>
-              <li>Overtime and a clock</li>
-              <li>A scoresheet or a table layout</li>
-            </ul>
-          </div>
-          <Shot
-            name="scorer-bonus"
-            alt="Scorer waiting for Greenwood A’s bonus, with buttons for 0, 10, 20 and 30"
-          />
-        </section>
+        <Feature
+          id="rules"
+          heading="Your scoring rules"
+          picture="scorer-bonus"
+          alt="Scorer waiting for Greenwood A’s bonus, with buttons for 0, 10, 20 and 30"
+        >
+          <p>Scorer uses the rules of the game you open. In a game you create, you set them yourself.</p>
+          <ul className="about-points">
+            <li>Tossup values and bonuses</li>
+            <li>Number of players and substitutions</li>
+            <li>Overtime and a clock</li>
+            <li>A scoresheet or a table layout</li>
+          </ul>
+        </Feature>
 
-        <section className="about-section about-feature about-room" aria-labelledby="room-heading">
-          <div className="about-section-heading about-reveal">
-            <h2 id="room-heading">In a tournament room</h2>
-            <p className="about-feature-body">
-              For a tournament run with <a href={directorUrl}>QBSheet Director</a>, scan the room’s desk card
-              or type its code at <code>qbsheet.com/join</code>. The room’s games are ready when each round
-              starts.
-            </p>
-            <ul className="about-points">
-              <li>The director sees the score during the game, and the result sends itself</li>
-              <li>
-                Press <strong>Get the director</strong>, choose what is wrong, and see when somebody is on the
-                way
-              </li>
-              <li>If a device stops working, another one can continue from what Director received</li>
-              <li>You can keep scoring if the connection drops. Scorer sends the game when it returns</li>
-            </ul>
-          </div>
-          <Shot
-            name="scorer-room"
-            alt="Room 1 in Scorer before round 4, with both teams, a Start round 4 button and Get the director"
-          />
-        </section>
+        <Feature
+          id="room"
+          heading="In a tournament room"
+          picture="scorer-room"
+          alt="Room 3 in Scorer before round 4, with both teams, a Start round 4 button and Get the director"
+          flipped
+        >
+          <p>
+            For a tournament run with <a href={directorUrl}>QBSheet Director</a>, scan the room’s desk card or
+            type its code at <code>qbsheet.com/join</code>. The room’s games are ready when each round starts.
+          </p>
+          <ul className="about-points">
+            <li>The director sees the score during the game, and the result sends itself</li>
+            <li>
+              Press <strong>Get the director</strong>, choose what is wrong, and see when somebody is on the
+              way
+            </li>
+            <li>If a device stops working, another one can continue from what Director received</li>
+            <li>You can keep scoring if the connection drops. Scorer sends the game when it returns</li>
+          </ul>
+        </Feature>
 
         <RecoverySection />
 

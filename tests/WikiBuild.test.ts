@@ -180,7 +180,7 @@ describe('production product surfaces', () => {
           file.includes('director') &&
           file !== 'about/director/index.html' &&
           file !== 'share/director.jpg' &&
-          !/^about\/assets\/about-director-[\w-]+\.webp$/.test(file),
+          !/^about\/assets\/about-(?:phone-)?director-?[\w-]+\.webp$/.test(file),
       ),
     ).toEqual([]);
   });

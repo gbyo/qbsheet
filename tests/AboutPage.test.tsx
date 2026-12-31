@@ -21,8 +21,8 @@ describe('the front page', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Software for running quiz bowl tournaments' }),
     ).toBeInTheDocument();
-    const pictures = container.querySelector('.about-together') as HTMLElement;
-    expect([...pictures.querySelectorAll('figcaption')].map((caption) => caption.textContent)).toEqual([
+    const pictures = within(container.querySelector('.about-scene') as HTMLElement).getAllByRole('img');
+    expect(pictures.map((picture) => picture.getAttribute('alt')?.split(' on a ')[0])).toEqual([
       'Director',
       'Scorer',
       'Live',
@@ -32,31 +32,17 @@ describe('the front page', () => {
   test('says what each program does and what it runs on, and links to its page', () => {
     render(<About />);
 
-    for (const [name, href, needs] of [
-      ['Director', './director/', 'One Mac, Windows or Linux computer'],
-      ['Scorer', './scoring/', 'A browser on any laptop, tablet or phone'],
-      ['Live', './qblive/', 'A link, on a phone or a TV'],
-    ]) {
-      expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: `About ${name}` })).toHaveAttribute('href', href);
-      expect(screen.getByText(needs)).toBeInTheDocument();
-    }
-  });
-
-  test('follows one round through the programs, in order', () => {
-    const { container } = render(<About />);
-
-    const steps = [...container.querySelectorAll('.about-round-steps > li')];
-    expect(steps.map((step) => step.querySelector('.about-round-where')?.textContent)).toEqual([
-      'Scorer',
-      'Scorer',
-      'Director',
-      'Director',
-      'Live',
-      'Director',
-    ]);
-    for (const step of steps) {
-      expect(within(step as HTMLElement).getByRole('img')).toHaveAccessibleName(/.{20}/);
+    for (const [name, heading, href, needs] of [
+      ['Director', 'Director runs the tournament', './director/', 'one Mac, Windows or Linux computer'],
+      ['Scorer', 'Scorer keeps score in each room', './scoring/', 'any laptop, tablet or phone'],
+      ['Live', 'Live shows the scores to everyone', './qblive/', 'on a phone or a TV'],
+    ] as const) {
+      const part = screen.getByRole('region', { name: heading });
+      expect(within(part).getByRole('link', { name: `About ${name}` })).toHaveAttribute('href', href);
+      expect(words(part)).toContain(needs);
+      for (const picture of within(part).getAllByRole('img')) {
+        expect(picture).toHaveAccessibleName(/.{20}/);
+      }
     }
   });
 

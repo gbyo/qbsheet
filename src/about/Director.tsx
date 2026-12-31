@@ -6,9 +6,8 @@
  * what Director does not do: it is not signed, it does not update itself, and three kinds of round are
  * not supported.
  */
-import type { ReactNode } from 'react';
 import { ActionLinks, PageFooter, PageHeader, githubUrl, pageUrl, releasesUrl } from './PageChrome';
-import { Phones, Shot, type PictureName } from './Pictures';
+import { Feature, Phones, Stage, type PictureName } from './Pictures';
 
 const slug = 'director' as const;
 
@@ -19,7 +18,7 @@ const repository = { href: githubUrl, label: 'View on GitHub', external: true } 
 const features: {
   id: string;
   heading: string;
-  body: ReactNode;
+  body: string;
   points: string[];
   picture: PictureName;
   alt: string;
@@ -93,29 +92,28 @@ const changes = [
 ];
 
 function FeatureSections() {
-  return features.map((feature) => (
-    <section
+  return features.map((feature, index) => (
+    <Feature
       key={feature.id}
-      className="about-section about-feature"
-      aria-labelledby={`${feature.id}-heading`}
+      id={feature.id}
+      heading={feature.heading}
+      picture={feature.picture}
+      alt={feature.alt}
+      flipped={index % 2 === 1}
     >
-      <div className="about-section-heading about-reveal">
-        <h2 id={`${feature.id}-heading`}>{feature.heading}</h2>
-        <p className="about-feature-body">{feature.body}</p>
-        <ul className="about-points">
-          {feature.points.map((point) => (
-            <li key={point}>{point}</li>
-          ))}
-        </ul>
-      </div>
-      <Shot name={feature.picture} alt={feature.alt} />
-    </section>
+      <p>{feature.body}</p>
+      <ul className="about-points">
+        {feature.points.map((point) => (
+          <li key={point}>{point}</li>
+        ))}
+      </ul>
+    </Feature>
   ));
 }
 
 function PhoneSection() {
   return (
-    <section className="about-section about-feature" aria-labelledby="phones-heading">
+    <section className="about-section about-feature is-phones" aria-labelledby="phones-heading">
       <div className="about-section-heading about-reveal">
         <h2 id="phones-heading">Directing from a phone</h2>
         <p className="about-feature-body">
@@ -132,13 +130,13 @@ function PhoneSection() {
         label="Director on a phone"
         phones={[
           {
-            name: 'director-phone',
+            name: 'phone-director',
             title: 'Run',
             body: 'The same rounds, scores and calls as on the laptop.',
             alt: 'Running round 4 from a phone, with each room’s score and current tossup',
           },
           {
-            name: 'staff-phone',
+            name: 'phone-staff',
             title: 'Check in',
             body: 'One of the jobs a helper can do.',
             alt: 'A helper checking in teams on a phone, with 7 of 12 teams here',
@@ -220,22 +218,29 @@ export default function Director() {
       <PageHeader slug={slug} />
 
       <main>
-        <section className="about-hero" aria-labelledby="director-title">
-          <p className="about-kicker">QBSheet Director</p>
-          <h1 id="director-title">Run your tournament from one computer</h1>
-          <p className="about-hero-copy">
-            Director is quiz bowl tournament software for Mac, Windows and Linux. It makes the schedule,
-            collects scores from every room and keeps the stats. It is free.
-          </p>
-          <ActionLinks slug={slug} primary={download} secondary={repository} />
-        </section>
-
-        <Shot
-          name="director-run"
-          alt="Director during round 4: the score and current tossup in each room, and a call from room 5 about a wrong packet"
-          caption="Round 4 of a made-up tournament."
-          first
-        />
+        <Stage
+          id="director-title"
+          scene="director"
+          pictures={[
+            {
+              name: 'mac-run',
+              alt: 'Director on a laptop during round 4: the score and current tossup in each room, and a call from room 5 about a wrong packet',
+            },
+            { name: 'phone-director', alt: 'The same round on the phone of somebody directing' },
+          ]}
+        >
+          <div>
+            <p className="about-kicker">QBSheet Director</p>
+            <h1 id="director-title">Run your tournament from one computer</h1>
+          </div>
+          <div>
+            <p className="about-hero-copy">
+              Director is quiz bowl tournament software for Mac, Windows and Linux. It makes the schedule,
+              collects scores from every room and keeps the stats. It is free.
+            </p>
+            <ActionLinks slug={slug} primary={download} secondary={repository} />
+          </div>
+        </Stage>
 
         <FeatureSections />
 

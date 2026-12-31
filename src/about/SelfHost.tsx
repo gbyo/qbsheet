@@ -41,7 +41,7 @@ const slug = 'self-host' as const;
  */
 const steps: { number: string; name: string; idea: string; detail: ReactNode }[] = [
   {
-    number: '01',
+    number: '1',
     name: 'Build',
     idea: 'Build the site.',
     detail: (
@@ -52,7 +52,7 @@ const steps: { number: string; name: string; idea: string; detail: ReactNode }[]
     ),
   },
   {
-    number: '02',
+    number: '2',
     name: 'Serve',
     idea: 'Put dist/ on a web host.',
     detail: (
@@ -64,7 +64,7 @@ const steps: { number: string; name: string; idea: string; detail: ReactNode }[]
     ),
   },
   {
-    number: '03',
+    number: '3',
     name: 'Update',
     idea: 'Rebuild when you want a newer version.',
     detail: (

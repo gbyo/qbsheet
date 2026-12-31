@@ -36,9 +36,9 @@ describe('the Scorer page', () => {
   });
 
   test('says how a room joins a tournament and gets help', () => {
-    const { container } = render(<Scoring />);
+    render(<Scoring />);
 
-    const room = words(container.querySelector('.about-room'));
+    const room = words(screen.getByRole('region', { name: 'In a tournament room' }));
     expect(room).toContain('scan the room’s desk card or type its code at qbsheet.com/join');
     expect(room).toContain('Get the director');
     expect(screen.getByRole('link', { name: 'QBSheet Director' })).toHaveAttribute('href', '../director/');

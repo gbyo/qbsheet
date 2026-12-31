@@ -23,7 +23,7 @@ test('the front page introduces the three programs and links to them', async ({ 
   await expect(page).toHaveTitle('QBSheet: software for quiz bowl tournaments');
   await expect(page.getByRole('heading', { level: 1, name: headline })).toBeVisible();
   for (const name of [
-    'How a round works',
+    'Director runs the tournament',
     'Use the parts you need',
     'Files and source code',
     'Get started',
@@ -68,15 +68,15 @@ test.describe('on a dark device', () => {
   test('the pictures are dark, unless Scorer was set to light', async ({ page }) => {
     const shown = () =>
       page
-        .locator('.about-together img')
+        .locator('.about-scene img')
         .first()
         .evaluate((image: HTMLImageElement) => image.currentSrc);
     await page.goto('/about/');
-    await expect.poll(shown).toContain('about-director-run-dark');
+    await expect.poll(shown).toContain('about-mac-run-dark');
 
     await page.evaluate((key) => localStorage.setItem(key, 'light'), aboutAppearanceStorageKey);
     await page.reload();
-    await expect.poll(shown).toMatch(/about-director-run(?!-dark)/);
+    await expect.poll(shown).toMatch(/about-mac-run(?!-dark)/);
   });
 });
 
@@ -89,8 +89,8 @@ test.describe('without JavaScript', () => {
     // Every section, from a document that ran no script. This is what prerendering buys and it is the
     // assertion that fails the moment somebody puts the page back behind a client-side mount.
     await expect(page.getByRole('heading', { level: 1, name: headline })).toBeVisible();
-    await expect(page.locator('.about-round-steps > li')).toHaveCount(6);
-    await expect(page.getByRole('heading', { name: 'The stats update' })).toBeVisible();
+    await expect(page.locator('.about-scene img')).toHaveCount(3);
+    await expect(page.getByRole('heading', { name: 'Scorer keeps score in each room' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Files and source code' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Read the QBJ documentation' })).toHaveAttribute(
       'href',
@@ -98,7 +98,7 @@ test.describe('without JavaScript', () => {
     );
 
     // The largest paint is in the markup, where the preload scanner finds it before any script runs.
-    await expect(page.getByRole('img', { name: /^Director during round 4/ })).toBeVisible();
+    await expect(page.getByRole('img', { name: /^Director on a laptop during round 4/ })).toBeVisible();
   });
 });
 
@@ -142,7 +142,7 @@ for (const width of [1280, 900, 820, 768, 680, 390, 320]) {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
     // Each grid has to collapse rather than push the document sideways.
-    await expect(page.locator('.about-round-steps > li')).toHaveCount(6);
+    await expect(page.locator('.about-scene img')).toHaveCount(3);
     await expect(page.locator('.about-assurance-grid > article')).toHaveCount(4);
     expect(await fits(page)).toBe(true);
   });

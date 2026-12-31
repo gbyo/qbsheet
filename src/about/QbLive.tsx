@@ -14,7 +14,7 @@
  * kept is in `docs/director-v2/HOSTED_LIVE.md`.
  */
 import { ActionLinks, PageFooter, PageHeader, liveUrl, pageUrl, qbliveDocsUrl } from './PageChrome';
-import { Phones, Shot, type PictureName } from './Pictures';
+import { Phones, Picture, Stage, type PictureName } from './Pictures';
 
 const slug = 'qblive' as const;
 
@@ -25,25 +25,25 @@ const director = { href: directorUrl, label: 'About Director' } as const;
 /** Four of the five tabs, named as Live names them. The fifth, Updates, holds the announcements. */
 const phones: { name: PictureName; title: string; body: string; alt: string }[] = [
   {
-    name: 'live-home',
+    name: 'phone-home',
     title: 'Home',
     body: 'Your team’s live score, next game and room, results and announcements.',
     alt: 'Home in Live for Greenwood A: 3–0, first in its pool, and leading its current game 240 to 50',
   },
   {
-    name: 'live-schedule',
+    name: 'phone-schedule',
     title: 'Schedule',
     body: 'Your team’s games or all of them. Open a game for its box score.',
     alt: 'Greenwood A’s schedule in Live, with three wins and the game being played',
   },
   {
-    name: 'live-standings',
+    name: 'phone-standings',
     title: 'Standings',
     body: 'Every pool and bracket, with your team marked.',
     alt: 'Standings for Pool A in Live, with Greenwood A highlighted',
   },
   {
-    name: 'live-stats',
+    name: 'phone-stats',
     title: 'Stats',
     body: 'Team and player stats, with the player you follow marked.',
     alt: 'Team stats in Live',
@@ -121,7 +121,9 @@ function TvSection() {
       <ul className="about-screen-row">
         {slides.map((entry) => (
           <li key={entry.name}>
-            <Shot name={entry.name} alt={entry.alt} />
+            <div className="about-shot">
+              <Picture name={entry.name} alt={entry.alt} />
+            </div>
             <h3>{entry.title}</h3>
             <p>{entry.body}</p>
           </li>
@@ -201,22 +203,29 @@ export default function QbLive() {
       <PageHeader slug={slug} />
 
       <main>
-        <section className="about-hero" aria-labelledby="qblive-title">
-          <p className="about-kicker">QBSheet Live</p>
-          <h1 id="qblive-title">Follow a quiz bowl tournament</h1>
-          <p className="about-hero-copy">
-            Live shows a tournament’s scores, schedule, standings and stats, and updates during games. Open
-            the tournament’s link on a phone, or put it on a TV.
-          </p>
-          <ActionLinks slug={slug} primary={open} secondary={director} />
-        </section>
-
-        <Shot
-          name="live-tv"
-          alt="Live on a TV on a school wall: six games being played in round 4, a code to scan, and an announcement about lunch"
-          caption="A made-up tournament in the TV view."
-          first
-        />
+        <Stage
+          id="qblive-title"
+          scene="live"
+          pictures={[
+            {
+              name: 'tv-hall',
+              alt: 'Live on a TV on a school wall: six games being played in round 4, a code to scan, and an announcement about lunch',
+            },
+            { name: 'phone-home', alt: 'The same tournament on a phone, following Greenwood A' },
+          ]}
+        >
+          <div>
+            <p className="about-kicker">QBSheet Live</p>
+            <h1 id="qblive-title">Follow a quiz bowl tournament</h1>
+          </div>
+          <div>
+            <p className="about-hero-copy">
+              Live shows a tournament’s scores, schedule, standings and stats, and updates during games. Open
+              the tournament’s link on a phone, or put it on a TV.
+            </p>
+            <ActionLinks slug={slug} primary={open} secondary={director} />
+          </div>
+        </Stage>
 
         <PhoneSection />
 

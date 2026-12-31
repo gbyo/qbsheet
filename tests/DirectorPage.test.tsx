@@ -38,7 +38,7 @@ describe('the Director page', () => {
     render(<Director />);
 
     const pictures = screen.getAllByRole('img');
-    expect(pictures).toHaveLength(6);
+    expect(pictures).toHaveLength(7);
     for (const picture of pictures) expect(picture).toHaveAccessibleName(/.{20}/);
   });
 
