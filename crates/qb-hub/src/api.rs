@@ -302,33 +302,38 @@ async fn quit(State(hub): State<Arc<Hub>>) -> Response {
 }
 
 #[derive(Deserialize)]
-struct Asked {
+pub(crate) struct Asked {
     /// Made by the caller, so sending the same request twice does it once.
     id: String,
-    command: Command,
+    pub(crate) command: Command,
     /// See [`Sent::seen`].
     #[serde(default)]
-    seen: Option<u64>,
+    pub(crate) seen: Option<u64>,
+}
+
+/// Some commands say what a room did, and nobody directing may say that for it.
+pub(crate) fn from_a_window(command: &Command) -> Answer {
+    match command {
+        Command::RecordBegun { .. } | Command::RecordFinal { .. } | Command::RecordImport { .. } | Command::RecordPlayers { .. } => {
+            Err(Refusal::new("Only a room can send that."))
+        }
+        Command::SkipNumbers => Err(Refusal::new("Only opening a copy does that.")),
+        _ => Ok(()),
+    }
 }
 
 async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command, seen }): Json<Asked>) -> Response {
-    if matches!(
-        command,
-        Command::RecordBegun { .. } | Command::RecordFinal { .. } | Command::RecordImport { .. } | Command::RecordPlayers { .. }
-    ) {
-        return answer(Err(Refusal::new("Only a room can send that.")));
-    }
-    if matches!(command, Command::SkipNumbers) {
-        return answer(Err(Refusal::new("Only opening a copy does that.")));
+    if let Err(no) = from_a_window(&command) {
+        return answer(Err(no));
     }
     answer(hub.ask(|reply| Msg::Do { id, command, sent: Sent { by: None, seen }, reply }).await)
 }
 
 #[derive(Deserialize)]
-struct Undoing {
+pub(crate) struct Undoing {
     id: String,
     /// The change to take back.
-    seq: u64,
+    pub(crate) seq: u64,
 }
 
 async fn undo(State(hub): State<Arc<Hub>>, Json(Undoing { id, seq }): Json<Undoing>) -> Response {
@@ -401,9 +406,9 @@ async fn try_format(State(hub): State<Arc<Hub>>, Json(shape): Json<qb_engine::pl
 }
 
 #[derive(Deserialize)]
-struct DeviceChoice {
-    device: String,
-    allow: bool,
+pub(crate) struct DeviceChoice {
+    pub(crate) device: String,
+    pub(crate) allow: bool,
 }
 
 async fn device(State(hub): State<Arc<Hub>>, Json(c): Json<DeviceChoice>) -> Response {
@@ -475,9 +480,9 @@ async fn import(State(hub): State<Arc<Hub>>, Json(file): Json<ImportFile>) -> Re
 }
 
 #[derive(Deserialize)]
-struct CallAnswer {
-    room: u32,
-    coming: bool,
+pub(crate) struct CallAnswer {
+    pub(crate) room: u32,
+    pub(crate) coming: bool,
 }
 
 async fn staff(State(hub): State<Arc<Hub>>, Json(change): Json<crate::staff::StaffChange>) -> Response {
@@ -489,10 +494,10 @@ async fn answer_call(State(hub): State<Arc<Hub>>, Json(CallAnswer { room, coming
 }
 
 #[derive(Deserialize)]
-struct Tell {
-    text: String,
+pub(crate) struct Tell {
+    pub(crate) text: String,
     /// `None` for every room.
-    room: Option<u32>,
+    pub(crate) room: Option<u32>,
 }
 
 async fn tell(State(hub): State<Arc<Hub>>, Json(Tell { text, room }): Json<Tell>) -> Response {
@@ -500,9 +505,9 @@ async fn tell(State(hub): State<Arc<Hub>>, Json(Tell { text, room }): Json<Tell>
 }
 
 #[derive(Deserialize)]
-struct Told {
+pub(crate) struct Told {
     /// When it was sent, which is what it is called.
-    at: i64,
+    pub(crate) at: i64,
 }
 
 async fn take_back(State(hub): State<Arc<Hub>>, Json(Told { at }): Json<Told>) -> Response {

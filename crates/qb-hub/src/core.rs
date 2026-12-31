@@ -10,6 +10,7 @@ use qb_engine::history::{Actor, MadeBy, Recorded};
 use qb_engine::view::{self, Live, LiveCall, LiveDevice, LiveGame};
 use qb_engine::{Command, History, HoldReason, Refusal, RoomId};
 use qb_link::address::Named;
+use qb_link::direct::{squeeze, DIRECTING};
 use qb_link::join::Card;
 use qb_link::proto::{fits, FromDirector, FromScorer, Head, Left, Op, Refused, RoomRules, RoomState, SendTo, WireEntry, VERSION};
 use qb_link::room_link::{self, RoomCopy};
@@ -25,6 +26,7 @@ use tokio::sync::{oneshot, watch};
 
 use crate::asks::{Asks, Codes, LetIn};
 use crate::awake::Awake;
+use crate::directing::{Access, Pages};
 use crate::elsewhere::{self, Copied, Copier, Job, SecondPlace};
 use crate::host::{self, Computer, HeirView, Host, HostView, Knock};
 use crate::import::{ImportFile, Imported};
@@ -174,12 +176,24 @@ pub(crate) struct Talking {
     told_staff: Option<StaffState>,
 }
 
-struct Watching {
-    watch: Watch,
-    device: Option<String>,
-    out: UnboundedSender<String>,
-    last: String,
+/// Where a view goes.
+pub(crate) enum Out {
+    Window(UnboundedSender<String>),
+    /// A device that somebody directs from. `sent` is when it last got this view, and `seq` the last change in that.
+    Away { conn: Conn, view: u32, sent: i64, seq: u64 },
 }
+
+pub(crate) struct Watching {
+    pub(crate) watch: Watch,
+    pub(crate) device: Option<String>,
+    pub(crate) out: Out,
+    pub(crate) last: String,
+}
+
+/// A device somewhere else gets a view at most this often, and one in which only live scores moved less often. Its
+/// owner may be paying for the data.
+const AWAY_MS: i64 = 1000;
+const AWAY_SCORES_MS: i64 = 3000;
 
 /// As many as the mailbox keeps for one tournament.
 const MAX_CODES: usize = 200;
@@ -278,7 +292,12 @@ pub struct Core {
     scoring: HashMap<u32, (u64, String)>,
     notices: Vec<String>,
     pub(crate) talking: HashMap<u64, Talking>,
-    watching: HashMap<u64, Watching>,
+    pub(crate) watching: HashMap<u64, Watching>,
+    /// Who may direct from another device, and the places of those connected now, by connection.
+    pub(crate) access: Access,
+    pub(crate) directing: HashMap<u64, u32>,
+    pub(crate) ui: Option<PathBuf>,
+    pub(crate) pages: Option<Pages>,
     pub(crate) reach: Reach,
     secret: Vec<u8>,
     backups: Option<PathBuf>,
@@ -363,6 +382,7 @@ impl Core {
         let links = store.fact("links")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let calls = store.fact("calls")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let messages = store.fact("messages")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let access = store.fact("directing")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let devices = store.devices()?;
         let host = store.fact("host")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let mut core = Core {
@@ -381,6 +401,10 @@ impl Core {
             notices: vec![],
             talking: HashMap::new(),
             watching: HashMap::new(),
+            access,
+            directing: HashMap::new(),
+            ui: None,
+            pages: None,
             reach,
             secret,
             backups,
@@ -446,6 +470,12 @@ impl Core {
         self
     }
 
+    /// Where the window's pages are, for devices somewhere else.
+    pub fn with_ui(mut self, ui: Option<PathBuf>) -> Core {
+        self.ui = ui;
+        self
+    }
+
     /// Answer to the tournament's name on the network whenever this computer runs it.
     pub fn with_announce(mut self, announce: Announce) -> Core {
         self.named = self.hosting().then(&announce).flatten();
@@ -488,6 +518,9 @@ impl Core {
             for t in self.talking.values_mut() {
                 say(&t.conn, &FromDirector::No { why: Refused::Moved, v: None });
                 (t.device, t.allowed, t.told) = (None, false, None);
+            }
+            for conn in self.directing.keys().copied().collect::<Vec<_>>() {
+                self.stop_showing(conn);
             }
             self.asks.end_all();
             (self.heir, self.named) = (None, None);
@@ -616,7 +649,7 @@ impl Core {
         }
     }
 
-    fn handle(&mut self, msg: Msg) {
+    pub(crate) fn handle(&mut self, msg: Msg) {
         match msg {
             Msg::Link(Incoming::Open(conn)) => {
                 self.talking.insert(conn.id, Talking { conn, device: None, allowed: false, heard: now(), told: None, told_staff: None });
@@ -634,6 +667,7 @@ impl Core {
             }
             Msg::Link(Incoming::Closed(id)) => {
                 self.talking.remove(&id);
+                self.stop_showing(id);
                 self.asks.close(id);
                 self.heirs.remove(&id);
                 self.heir.take_if(|h| h.conn.id == id);
@@ -671,7 +705,7 @@ impl Core {
                 let _ = reply.send(self.decide_device(&id, allow));
             }
             Msg::Watch { watcher, watch, device, out } => {
-                self.watching.insert(watcher, Watching { watch, device, out, last: String::new() });
+                self.watching.insert(watcher, Watching { watch, device, out: Out::Window(out), last: String::new() });
             }
             Msg::Unwatch { watcher } => {
                 self.watching.remove(&watcher);
@@ -724,13 +758,7 @@ impl Core {
                 let _ = reply.send(self.import(file));
             }
             Msg::AnswerCall { room, coming, reply } => {
-                let mut calls = self.calls.clone();
-                if coming {
-                    calls.iter_mut().filter(|c| c.room == room).for_each(|c| (c.coming, c.who) = (true, None));
-                } else {
-                    calls.retain(|c| c.room != room);
-                }
-                let _ = reply.send(self.keep_calls(calls));
+                let _ = reply.send(self.answer_call(room, coming, None));
             }
             Msg::Tell { text, room, reply } => {
                 let _ = reply.send(self.tell(&text, room));
@@ -803,9 +831,11 @@ impl Core {
                     if let Some(t) = self.talking.remove(&id) {
                         t.conn.close();
                     }
+                    self.stop_showing(id);
                 }
+                self.drop_unused_codes();
                 self.asks.tick(now());
-                let connected = self.talking.values().filter(|t| t.allowed).count() as u32;
+                let connected = (self.talking.values().filter(|t| t.allowed).count() + self.directing.len()) as u32;
                 self.connected.store(connected, Ordering::Relaxed);
                 self.awake.tick(connected > 0);
                 self.ticks += 1;
@@ -819,7 +849,7 @@ impl Core {
 
     // ---- The director ----
 
-    fn act(&mut self, id: &str, command: &Command, sent: Sent) -> Answer {
+    pub(crate) fn act(&mut self, id: &str, command: &Command, sent: Sent) -> Answer {
         self.running()?;
         if self.store.has_command(id).map_err(broken)? {
             return Ok(());
@@ -838,7 +868,7 @@ impl Core {
     }
 
     /// `seq` is what the button said it would take back. Another change since then is not that one.
-    fn undo(&mut self, id: &str, seq: u64, by: Option<MadeBy>) -> Answer {
+    pub(crate) fn undo(&mut self, id: &str, seq: u64, by: Option<MadeBy>) -> Answer {
         self.running()?;
         if self.store.has_command(id).map_err(broken)? {
             return Ok(());
@@ -851,6 +881,17 @@ impl Core {
         }
         let record = self.history.prepare_undo(now())?;
         self.save(Recorded { by, ..record }, Some(id))
+    }
+
+    /// `who` is on the way, if that is not somebody at this computer.
+    pub(crate) fn answer_call(&mut self, room: RoomId, coming: bool, who: Option<String>) -> Answer {
+        let mut calls = self.calls.clone();
+        if coming {
+            calls.iter_mut().filter(|c| c.room == room).for_each(|c| (c.coming, c.who) = (true, who.clone()));
+        } else {
+            calls.retain(|c| c.room != room);
+        }
+        self.keep_calls(calls)
     }
 
     fn undo_view(&self, device: Option<&str>) -> Option<UndoView> {
@@ -1024,11 +1065,15 @@ impl Core {
                 if newer.is_some() || !here {
                     say(&t.conn, &FromDirector::No { why: Refused::Moved, v: None });
                     // Only a device that was let in is believed.
-                    let ours = self.devices.iter().any(|d| d.id == device && key.as_deref() == Some(&d.key));
+                    let ours = self.devices.iter().any(|d| d.id == device && key.as_deref() == Some(&d.key))
+                        || self.access.knows(&device, key.as_deref());
                     if let Some(newer) = newer.filter(|_| ours) {
                         self.moved(newer);
                     }
                     return;
+                }
+                if room >= DIRECTING {
+                    return self.hello_directing(id, room, &device, &name, secret.as_deref(), key.as_deref());
                 }
                 if let Some(who) = who.map(|w| clip(w.trim(), 60)).filter(|w| !w.is_empty()) {
                     // Anyone can say hello, so do not let names pile up.
@@ -1109,6 +1154,10 @@ impl Core {
                     let _ = self.keep_messages(read);
                 }
             }
+            Ok(FromScorer::Ask { id: ask, route, body }) => self.asked(id, ask, &route, body),
+            Ok(FromScorer::WasDone { id: ask }) => self.was_it_done(id, ask),
+            Ok(FromScorer::Look { view, what }) => self.look(id, view, what),
+            Ok(FromScorer::SendPages) => self.send_pages(id),
             Ok(FromScorer::Unknown) => {}
             Err(_) => t.conn.close(),
         }
@@ -1481,7 +1530,7 @@ impl Core {
     }
 
     /// This computer's number, as rooms are told it.
-    fn term(&self) -> Option<u64> {
+    pub(crate) fn term(&self) -> Option<u64> {
         (self.host.term > 0).then_some(self.host.term)
     }
 
@@ -1557,7 +1606,8 @@ impl Core {
         }
         let near = self.codes.of(STAFF).filter(|_| self.staffing.jobs.near);
         let same = |a: &Slot, b: &Slot| a.seal.slot == b.seal.slot && a.state == b.state;
-        let now: Vec<Slot> = post.left.values().flat_map(|(_, s)| s.clone()).collect();
+        let mut now: Vec<Slot> = post.left.values().flat_map(|(_, s)| s.clone()).collect();
+        now.extend(self.access.slots());
         let own = post.own.as_ref().map(Own::place);
         for (slots, place) in post.slots.iter().zip([Some(slots_place(&post.slots[0])), own]) {
             let rooms = place.as_ref().filter(|_| post.on).map(|_| now.clone());
@@ -1606,7 +1656,7 @@ impl Core {
     }
 
     /// The copy of the mailbox that devices try first, if the director has one.
-    fn own_host(&self) -> Option<String> {
+    pub(crate) fn own_host(&self) -> Option<String> {
         self.post.as_ref()?.own.as_ref().map(|o| host(&o.origin).to_string())
     }
 
@@ -1620,7 +1670,7 @@ impl Core {
         }
     }
 
-    fn tell_watchers(&mut self) {
+    pub(crate) fn tell_watchers(&mut self) {
         let live = self.live();
         let seq = self.history.last_seq();
         let copied = (self.copied_at > 0).then_some(self.copied_at);
@@ -1639,7 +1689,14 @@ impl Core {
             let view = match w.watch.screen {
                 Screen::Setup => serde_json::to_value(view::setup(t)),
                 Screen::Run => serde_json::to_value(view::run(t, &live, w.watch.round)),
-                Screen::Desk => serde_json::to_value(self.desk_page(&live)),
+                Screen::Desk => {
+                    let mut page = self.desk_page(&live);
+                    if w.device.is_some() {
+                        // Letting somebody else direct stays with this computer.
+                        page.sign_in.directors.iter_mut().for_each(|d| d.link = None);
+                    }
+                    serde_json::to_value(page)
+                }
                 Screen::Reports => serde_json::to_value(view::reports(t)),
                 Screen::Rooms => serde_json::to_value(self.rooms_view(&live)),
             };
@@ -1648,10 +1705,23 @@ impl Core {
         }
         for w in self.watching.values_mut() {
             if let Some((_, text)) = made.iter().find(|((watch, device), _)| *watch == w.watch && *device == w.device) {
-                if *text != w.last {
-                    w.last = text.clone();
-                    let _ = w.out.send(text.clone());
+                if *text == w.last {
+                    continue;
                 }
+                match &mut w.out {
+                    Out::Window(out) => {
+                        let _ = out.send(text.clone());
+                    }
+                    Out::Away { conn, view, sent, seq: shown } => {
+                        let soonest = if *shown == seq { AWAY_SCORES_MS } else { AWAY_MS };
+                        if crate::now() - *sent < soonest {
+                            continue;
+                        }
+                        (*sent, *shown) = (crate::now(), seq);
+                        say(conn, &FromDirector::Shown { view: *view, z: squeeze(text) });
+                    }
+                }
+                w.last = text.clone();
             }
         }
     }
@@ -1739,8 +1809,11 @@ impl Core {
         h.finalize()[..16].try_into().expect("a digest is longer than 16 bytes")
     }
     fn card(&self, room: RoomId, kind: &str) -> Card {
+        self.card_with(room, self.room_secret(room, kind))
+    }
+    pub(crate) fn card_with(&self, room: RoomId, secret: [u8; 16]) -> Card {
         let host = self.own_host().unwrap_or_default();
-        Card { room, host, secret: self.room_secret(room, kind), ..self.reach.card.clone() }
+        Card { room, host, secret, ..self.reach.card.clone() }
     }
 
     /// Keep one copy as each round finishes, and one that is never far behind.

@@ -7,6 +7,7 @@ pub mod api;
 pub mod asks;
 mod awake;
 pub mod core;
+pub mod directing;
 pub mod elsewhere;
 pub mod form;
 pub mod host;

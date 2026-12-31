@@ -6,6 +6,7 @@
 
 pub mod address;
 pub mod asking;
+pub mod direct;
 pub mod join;
 pub mod proto;
 pub mod result;
