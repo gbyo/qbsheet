@@ -183,11 +183,13 @@ try {
   await button(his, 'Add 1 person').click();
   await goTo('Staff');
   await button(director, 'People').click();
-  await director.getByText('Pat Lee').waitFor();
+  // The name is also in the rooms table, so find the person in the list.
+  const pat = button(director, 'Edit Pat Lee');
+  await pat.waitFor();
   await his.locator('.bar-undo').click();
   await his.getByRole('heading', { name: 'Undo your change?' }).waitFor();
   await button(his, 'Undo it').click();
-  await director.getByText('Pat Lee').waitFor({ state: 'detached' });
+  await pat.waitFor({ state: 'detached' });
   say('the phone checked a team in, added staff and undid it');
 
   await button(director, 'Let someone direct').click();
