@@ -1,9 +1,10 @@
 /** Sends one game to Director as it is scored. */
-import type { Op } from '@qbsheet/hub-types';
+import type { Op, RoomProtest } from '@qbsheet/hub-types';
 import type { RoomLink } from '@qbsheet/link-client';
 import type { ScoreEvent } from '../scoring/ScoreEvents';
 import type { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
-import deriveGame, { type IGameSetup } from '../scoring/deriveGame';
+import deriveGame, { type IDerivedGame, type IGameSetup } from '../scoring/deriveGame';
+import { protestSubjectText } from '../scoring/toQbjMatch';
 import { formatOf } from './directorGame';
 import { changes, replay } from './eventLog';
 
@@ -16,10 +17,21 @@ function rulesIn(ops: Op[]): string | null {
   return JSON.stringify(said.op === 'begin' ? formatOf(said.rules) : said.format);
 }
 
+/** The protests nobody has settled, for the director. */
+export const openProtests = (game: IDerivedGame): RoomProtest[] =>
+  game.protests
+    .filter((p) => p.status === 'open')
+    .map((p) => ({
+      question: p.questionNumber,
+      team: p.team === 'left' ? 0 : 1,
+      about: protestSubjectText[p.subject],
+      text: p.description,
+    }));
+
 export class GameWriter {
   /** What the log already describes. Read back once, so a reload never sends anything twice. */
   private written: Promise<{ events: ScoreEvent[]; summary: string; rules: string }>;
-  private protest = false;
+  private protests: RoomProtest[] = [];
   private latest: { events: ScoreEvent[]; setup: IGameSetup } | null = null;
 
   constructor(
@@ -62,7 +74,7 @@ export class GameWriter {
   events(events: ScoreEvent[], setup: IGameSetup): Promise<void> {
     this.latest = { events, setup };
     const game = deriveGame(this.format, setup, events);
-    this.protest = game.protests.some((p) => p.status === 'open');
+    this.protests = openProtests(game);
     const summary: Op = {
       op: 'summary',
       points: [game.left.points, game.right.points],
@@ -76,13 +88,14 @@ export class GameWriter {
   }
 
   /** The game was submitted. Resolves once this device has saved it for sending. */
-  final(qbj: object, points: [number, number], protest = this.protest): Promise<void> {
+  final(qbj: object, points: [number, number], protests = this.protests): Promise<void> {
     const heard = (qbj as { tossups_read?: unknown }).tossups_read;
     const op: Op = {
       op: 'final',
       points,
       tossups: typeof heard === 'number' ? heard : null,
-      protest,
+      protest: protests.length > 0,
+      ...(protests.length ? { protests } : {}),
       qbj,
     };
     return this.queue((events) => ({ ops: [op], events, summary: 'final' }));

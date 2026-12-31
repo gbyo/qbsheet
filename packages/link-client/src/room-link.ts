@@ -4,6 +4,7 @@ import type {
   RoomCopy,
   RoomGame,
   RoomCalling,
+  RoomMessage,
   RoomPart,
   RoomRules,
   RoomState,
@@ -135,6 +136,7 @@ const send = shape<SendTo>({
   note: maybe(text),
 });
 const calling = shape<RoomCalling>({ reason: text, at: num, coming: flag });
+const message = shape<RoomMessage>({ at: num, text, seen: flag });
 const room = shape<RoomState>({
   tournament: text,
   room: text,
@@ -143,5 +145,6 @@ const room = shape<RoomState>({
   send: maybe(send),
   calls: maybe(flag),
   call: maybe(calling),
+  messages: maybe(list(message)),
 });
 const isCopy = shape<RoomCopy>({ v: num, tournament: text, room_id: num, version: num, at: num, room });

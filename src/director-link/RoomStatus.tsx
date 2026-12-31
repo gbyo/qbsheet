@@ -26,8 +26,12 @@ const JOINED: Record<LinkStatus, Said> = {
   link: { text: 'Opened from a link', icon: 'link' },
   refused: { text: 'This device can no longer use this room. Scan your room’s code again.', action: 'scan' },
   version: {
-    text: 'This page and the director’s computer have different versions of QBSheet. Reload the page. If that does not help, tell the director. You can keep scoring.',
+    text: 'This page is out of date. Reload it to connect. If that does not help, tell the director. You can keep scoring.',
     action: 'reload',
+  },
+  'director-old': {
+    text: 'The director’s computer has an older version of QBSheet, so this device cannot connect. Tell the director. You can keep scoring.',
+    ask: true,
   },
   elsewhere: { text: 'This room is open in another tab.', action: 'here' },
 };
@@ -37,8 +41,12 @@ const JOINING: Partial<Record<LinkStatus, Said>> = {
     action: 'scan',
   },
   version: {
-    text: 'This page and the director’s computer have different versions of QBSheet. Reload the page. If that does not help, tell the director.',
+    text: 'This page is out of date. Reload it to connect. If that does not help, tell the director.',
     action: 'reload',
+  },
+  'director-old': {
+    text: 'The director’s computer has an older version of QBSheet, so this device cannot connect. Tell the director.',
+    ask: true,
   },
 };
 

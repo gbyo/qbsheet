@@ -2490,6 +2490,7 @@ export default function Scorer(props: IScorerProps) {
         ],
         priority: alert.tone === 'error' ? 10 : alert.tone === 'warning' ? 20 : 45,
         persistent: true,
+        dismissible: !alert.mustAnswer,
       });
     }
 

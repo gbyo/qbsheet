@@ -20,10 +20,12 @@ interface HeadProps {
   current: number | null;
   onShow: (round: number | null) => void;
   onStandings: () => void;
+  /** Missing when no room keeps score with QBSheet. */
+  onMessage?: () => void;
 }
 
 /** The round on screen, how it is going, and the one thing to do next. */
-export function RunHead({ view, times, byHand, current, onShow, onStandings }: HeadProps) {
+export function RunHead({ view, times, byHand, current, onShow, onStandings, onMessage }: HeadProps) {
   const { go } = useGo();
   const importing = useImport();
   const { round, next } = view;
@@ -36,6 +38,11 @@ export function RunHead({ view, times, byHand, current, onShow, onStandings }: H
       aside={[round.stage, round.packet].filter(Boolean).join(', ')}
       actions={
         <>
+          {onMessage && (
+            <Button onPress={onMessage}>
+              <Icon name="message" /> Message rooms
+            </Button>
+          )}
           <Button onPress={importing.open}>
             <Icon name="import" /> Import results
           </Button>
@@ -217,6 +224,13 @@ function Brackets({ step }: { step: Extract<NextStep, { kind: 'confirm-brackets'
             These come from the standings, and the next round uses them. To change a place, choose another
             team and the two trade places.
           </p>
+          {step.protested.length > 0 && (
+            <p className="warn">
+              <Icon name="flag" />
+              Round {list(step.protested.map(String))} {step.protested.length === 1 ? 'has' : 'have'} an open
+              protest that could change these. The brackets do not change after you use them.
+            </p>
+          )}
         </div>
         <Button
           variant="primary"

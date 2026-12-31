@@ -14,7 +14,7 @@ pub use run::*;
 pub use setup::*;
 pub use yft::yft;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +62,20 @@ pub struct LiveCall {
     pub coming: bool,
 }
 
+/// Something the director told rooms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct LiveMessage {
+    /// Milliseconds since 1970. No two have the same.
+    pub at: i64,
+    pub text: String,
+    /// `None` for every room.
+    pub room: Option<RoomId>,
+    /// Rooms where somebody has read it.
+    #[serde(default)]
+    pub seen: BTreeSet<RoomId>,
+}
+
 /// What the hub knows about rooms right now. None of it is saved in the tournament.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -73,6 +87,9 @@ pub struct Live {
     /// Oldest first.
     #[serde(default)]
     pub calls: Vec<LiveCall>,
+    /// What the director told rooms lately, oldest first.
+    #[serde(default)]
+    pub messages: Vec<LiveMessage>,
     /// When each round was started, in milliseconds since 1970.
     #[serde(default)]
     pub began: BTreeMap<u32, i64>,

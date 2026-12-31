@@ -399,7 +399,7 @@ mod tests {
         go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
         let t = go(Command::StartRound { round: 1 });
         let game = t.games[0].id;
-        let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, sheet: None, force: false });
+        let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, sheet: None, settles: false, force: false });
         let scores = snapshot(&public(&t), "p", 1)["results"][0]["scores"].clone();
         assert_eq!((&scores[0]["score"], &scores[1]["score"]), (&json!(0), &json!(1)));
     }
@@ -444,8 +444,8 @@ mod tests {
         let t = go(Command::StartRound { round: 1 });
         // Both winners have one win. The one that scored less gave up less.
         let [first, second] = [t.games[0].id, t.games[1].id];
-        go(Command::EnterResult { game: first, points: [400, 300], outcome: Outcome::Played, sheet: None, force: false });
-        let t = go(Command::EnterResult { game: second, points: [200, 10], outcome: Outcome::Played, sheet: None, force: false });
+        go(Command::EnterResult { game: first, points: [400, 300], outcome: Outcome::Played, sheet: None, settles: false, force: false });
+        let t = go(Command::EnterResult { game: second, points: [200, 10], outcome: Outcome::Played, sheet: None, settles: false, force: false });
         let page = snapshot(&public(&t), "p", 1);
         let top = &page["standings"][0]["rows"][0]["teamId"];
         assert_eq!(top, &json!(format!("team-{}", t.sides(&t.games[1]).unwrap()[0])));

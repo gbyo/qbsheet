@@ -427,7 +427,11 @@ day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details,
 /**
  * The players and bonuses too, if the director typed them.
  */
-sheet: Scoresheet | null, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, } | { "do": "add-game", round: number, teams: [number, number], room: number | null, tiebreaker: boolean, force: boolean, } | { "do": "remove-game", game: number, force: boolean, } | { "do": "move-round", game: number, round: number, force: boolean, } | { "do": "trade-teams", round: number, teams: [number, number], force: boolean, } | { "do": "change-game", game: number, teams: [number, number] | null, round: number, room: number | null, force: boolean, } | { "do": "set-swaps", swaps: Array<PlaceSwap>, } | { "do": "desk", change: DeskChange, };
+sheet: Scoresheet | null, 
+/**
+ * This score is how the game's open protests came out.
+ */
+settles: boolean, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, protests: Array<Protest>, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, protests: Array<Protest>, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, settled: boolean, } | { "do": "settle-protest", game: number, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, } | { "do": "add-game", round: number, teams: [number, number], room: number | null, tiebreaker: boolean, force: boolean, } | { "do": "remove-game", game: number, force: boolean, } | { "do": "move-round", game: number, round: number, force: boolean, } | { "do": "trade-teams", round: number, teams: [number, number], force: boolean, } | { "do": "change-game", game: number, teams: [number, number] | null, round: number, room: number | null, force: boolean, } | { "do": "set-swaps", swaps: Array<PlaceSwap>, } | { "do": "desk", change: DeskChange, };
 export type Refusal = { message: string, 
 /**
  * Sending the same command with `force` would work.
@@ -548,11 +552,54 @@ packets: Array<PacketAsk>,
 /**
  * Rooms that asked for the director, oldest first.
  */
-calls: Array<RoomCall>, notices: Array<string>, 
+calls: Array<RoomCall>, 
+/**
+ * Games that are counted while a protest in them is still open.
+ */
+protests: Array<OpenProtest>, 
+/**
+ * What the director told rooms lately, newest first.
+ */
+messages: Array<RunMessage>, notices: Array<string>, 
 /**
  * What the round on screen still lacks, or the next one once that is over.
  */
 before: BeforeRound | null, finished: boolean, };
+export type OpenProtest = { game: number, round: number, room_name: string, 
+/**
+ * The score as it counts now, with the teams' names.
+ */
+score: string, 
+/**
+ * What each protest is about.
+ */
+details: Array<string>, };
+export type Protest = { question: number, 
+/**
+ * Which of the game's two teams protested.
+ */
+team: number | null, 
+/**
+ * The kind of thing, such as "Tossup answer".
+ */
+about: string, text: string, };
+export type RunMessage = { at: number, text: string, 
+/**
+ * The one room it went to, or `None` for every room.
+ */
+to: string | null, 
+/**
+ * Rooms that have read it.
+ */
+seen: number, 
+/**
+ * Rooms with a device that have not.
+ */
+waiting: Array<string>, 
+/**
+ * Rooms it cannot reach, because no device has joined them.
+ */
+without: Array<string>, };
 export type DayState = "done" | "playing" | "next" | "later";
 export type DayItem = { "kind": "round", round: number, state: DayState, finals: number, games: number, needs_you: number, 
 /**
@@ -601,8 +648,16 @@ moderator: string | null,
 /**
  * Typed by the director rather than sent by the room.
  */
-typed: boolean, ask: Ask | null, };
-export type Ask = { question: string, choices: Array<Choice>, };
+typed: boolean, 
+/**
+ * It counts, but a protest in it is still open.
+ */
+protested: boolean, ask: Ask | null, };
+export type Ask = { question: string, 
+/**
+ * What the person needs to know to answer it, a line each.
+ */
+details: Array<string>, choices: Array<Choice>, };
 export type Choice = { label: string, command: Command, };
 export type NextStep = { "kind": "start-round", round: number, after: string | null, open: Array<string>, } | { "kind": "settle-tie", stage: number, group: number, group_name: string, 
 /**
@@ -612,7 +667,7 @@ teams: Array<TiedTeam>, why: string, last_round: number,
 /**
  * The director's order says to play this one off.
  */
-play: boolean, } | { "kind": "confirm-brackets", stage: number, name: string, first_round: number, groups: Array<BracketGroup>, };
+play: boolean, } | { "kind": "confirm-brackets", stage: number, name: string, first_round: number, groups: Array<BracketGroup>, protested: Array<number>, };
 export type TiedTeam = { team: number, name: string, };
 export type BracketGroup = { name: string, seats: Array<BracketSeat>, };
 export type BracketSeat = { team: number, name: string, 
@@ -715,8 +770,21 @@ export type Saved = { name: string,
 changed: number, };
 export type Head = { log: string, seq: number, hash: string, };
 export type WireEntry = { seq: number, hash: string, body: string, };
-export type Op = { "op": "add", event: JsonValue, after: string | null, } | { "op": "replace", event: JsonValue, } | { "op": "remove", id: string, } | { "op": "begin", teams: [number, number], rules: RoomRules, at: number, } | { "op": "format", format: JsonValue, } | { "op": "roster", team: number, players: Array<string>, } | { "op": "summary", points: [number, number], question: number, } | { "op": "final", points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue, } | { "op": "unknown" };
-export type FromScorer = { "t": "hello", v: number, device: string, name: string, room: number, 
+export type Op = { "op": "add", event: JsonValue, after: string | null, } | { "op": "replace", event: JsonValue, } | { "op": "remove", id: string, } | { "op": "begin", teams: [number, number], rules: RoomRules, at: number, } | { "op": "format", format: JsonValue, } | { "op": "roster", team: number, players: Array<string>, } | { "op": "summary", points: [number, number], question: number, } | { "op": "final", points: [number, number], tossups: number | null, protest: boolean, protests?: Array<RoomProtest>, qbj: JsonValue, } | { "op": "unknown" };
+export type RoomProtest = { question: number, 
+/**
+ * Which of the game's two teams protested.
+ */
+team: number | null, 
+/**
+ * The kind of thing, such as "Tossup answer".
+ */
+about: string, text: string, };
+export type FromScorer = { "t": "hello", v: number, 
+/**
+ * The oldest Director this Scorer can work with. See [`fits`].
+ */
+oldest?: number, device: string, name: string, room: number, 
 /**
  * From the room card, the first time.
  */
@@ -724,14 +792,27 @@ secret: string | null,
 /**
  * Given to this device when it joined.
  */
-key: string | null, logs: Array<Head>, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "ping" };
+key: string | null, logs: Array<Head>, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "seen", at: number, } | { "t": "ping" } | { "t": "unknown" };
 export type Refused = "not-allowed" | "version";
-export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, } | { "t": "wait" } | { "t": "no", why: Refused, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "pong" };
+export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, } | { "t": "wait" } | { "t": "no", why: Refused, v?: number, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "pong" };
+export type RoomMessage = { 
+/**
+ * When it was sent, in milliseconds since 1970. No two have the same.
+ */
+at: number, text: string, 
+/**
+ * Somebody in this room has read it.
+ */
+seen: boolean, };
 export type RoomState = { tournament: string, room: string, rules: RoomRules, games: Array<RoomGame>, send?: SendTo, 
 /**
  * This Director shows calls from rooms, so the button can be offered.
  */
-calls?: boolean, call?: RoomCalling, };
+calls?: boolean, call?: RoomCalling, 
+/**
+ * What the director has told this room lately, oldest first.
+ */
+messages?: Array<RoomMessage>, };
 export type RoomGameState = "later" | "ready" | "accepted" | "checking" | "again" | "off";
 export type RoomGame = { id: number, round: number, 
 /**
@@ -775,6 +856,21 @@ host: string | null,
  * The page to share.
  */
 link: string | null, };
+export type PlaceKind = "drive" | "online" | "folder";
+export type FoundPlace = { path: string, name: string, kind: PlaceKind, 
+/**
+ * Copies go here now.
+ */
+chosen: boolean, };
+export type SecondPlace = { name: string, 
+/**
+ * When the newest copy there was made. Milliseconds since 1970.
+ */
+at: number | null, 
+/**
+ * What went wrong the last time.
+ */
+trouble: string | null, };
 export type SendTo = { form: SendForm | null, email: SendWay | null, 
 /**
  * A shared folder.

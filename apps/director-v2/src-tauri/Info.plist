@@ -8,5 +8,11 @@
   <string>Rooms send their scores to Director over your Wi-Fi.</string>
   <key>NSDocumentsFolderUsageDescription</key>
   <string>Director keeps your tournaments in Documents, in a folder named QBSheet.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Director can keep backups of your tournament on a USB stick.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>Director can keep backups of your tournament on a shared drive.</string>
+  <key>NSFileProviderDomainUsageDescription</key>
+  <string>Director can keep backups of your tournament in a folder such as Google Drive or OneDrive.</string>
 </dict>
 </plist>
