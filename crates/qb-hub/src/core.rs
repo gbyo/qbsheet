@@ -1,6 +1,7 @@
 //! The one thread that owns a tournament.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use qb_link::staff::{StaffState, STAFF};
 use qb_link::sync::{judge, Verdict};
 use qb_store::{Device, Entry, Log, Store, StoreError};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 
@@ -164,6 +166,22 @@ pub enum Msg {
     AnswerHeir { yes: bool, reply: oneshot::Sender<Answer> },
     Tick,
     Stop,
+}
+
+/// The tournament's thread stopped on a fault.
+#[derive(Debug)]
+pub struct Crashed {
+    /// The room's message it was reading, named so that the same one is known when it is sent again.
+    pub message: Option<String>,
+}
+
+/// A device sends the same game again with whatever has happened since, so a game is known by its log.
+fn known_as(msg: &Msg) -> Option<String> {
+    let Msg::Link(Incoming::Text(_, text)) = msg else { return None };
+    Some(match serde_json::from_str(text) {
+        Ok(FromScorer::Push { log, .. }) => format!("game {log}"),
+        _ => qb_link::join::hex(&Sha256::digest(text)),
+    })
 }
 
 /// What a room card is made from. The room and secret are filled in per room.
@@ -351,6 +369,8 @@ pub struct Core {
     /// This computer. Without it, whoever has the file runs the tournament.
     computer: Option<Computer>,
     host: Host,
+    /// Messages that have crashed this thread before. They are not read again.
+    set_aside: HashSet<String>,
     /// Connections from computers that may ask to take over.
     heirs: HashMap<u64, Conn>,
     heir: Option<Heir>,
@@ -402,6 +422,7 @@ impl Core {
         let mut core = Core {
             computer: None,
             host,
+            set_aside: HashSet::new(),
             heirs: HashMap::new(),
             heir: None,
             announce: None,
@@ -636,7 +657,20 @@ impl Core {
         self
     }
 
-    pub fn run(mut self, mut inbox: UnboundedReceiver<Msg>) {
+    pub fn with_set_aside(mut self, set_aside: HashSet<String>) -> Core {
+        self.set_aside = set_aside;
+        self
+    }
+
+    /// Work until told to stop. A crash is caught, so that the hub can open the tournament again. The file is
+    /// closed by the time this returns either way.
+    pub fn run(mut self, mut inbox: UnboundedReceiver<Msg>) -> Result<(), Crashed> {
+        let mut doing = None;
+        catch_unwind(AssertUnwindSafe(|| self.work(&mut inbox, &mut doing))).map_err(|_| Crashed { message: doing })
+    }
+
+    /// `doing` names the room's message being read, for [`Crashed`].
+    fn work(&mut self, inbox: &mut UnboundedReceiver<Msg>, doing: &mut Option<String>) {
         while let Some(first) = inbox.blocking_recv() {
             // Handle everything that is waiting before redrawing, so a burst costs one update.
             let mut next = Some(first);
@@ -651,7 +685,17 @@ impl Core {
                     }
                     return;
                 }
-                self.handle(msg);
+                *doing = known_as(&msg);
+                if doing.as_ref().is_some_and(|m| self.set_aside.contains(m)) {
+                    self.leave_out(&msg);
+                } else {
+                    #[cfg(test)]
+                    if matches!(&msg, Msg::Link(Incoming::Text(_, text)) if text.contains("crash-for-a-test")) {
+                        panic!("a test asked for this");
+                    }
+                    self.handle(msg);
+                }
+                *doing = None;
                 handled += 1;
                 next = if handled < 200 { inbox.try_recv().ok() } else { None };
             }
@@ -664,6 +708,22 @@ impl Core {
             self.back_up();
             self.copy_elsewhere(false);
         }
+    }
+
+    /// Say which score has to be typed in, because its message is not being read.
+    fn leave_out(&mut self, msg: &Msg) {
+        let Msg::Link(Incoming::Text(_, text)) = msg else { return };
+        let state = self.history.state();
+        let place = match serde_json::from_str(text) {
+            Ok(FromScorer::Push { game, .. }) => {
+                state.game(game).and_then(|g| Some(format!("{}, round {}", state.room(g.room?)?.name, g.round)))
+            }
+            _ => None,
+        };
+        self.note(match place {
+            Some(place) => format!("Director cannot read the score from {place}. Enter it by hand."),
+            None => "Director cannot read what one room is sending. Check that its score arrives.".into(),
+        });
     }
 
     pub(crate) fn handle(&mut self, msg: Msg) {
@@ -1530,7 +1590,7 @@ impl Core {
     fn old_links(&self) -> Option<String> {
         let hears = |room| self.talking.values().any(|t| t.allowed && self.devices.iter().any(|d| d.room == room && Some(&d.id) == t.device.as_ref()));
         let old: Vec<&str> =
-            self.history.state().rooms.iter().filter(|r| self.links.stale(r.id) && !hears(r.id)).map(|r| r.name.as_str()).collect();
+            self.history.state().open_rooms().filter(|r| self.links.stale(r.id) && !hears(r.id)).map(|r| r.name.as_str()).collect();
         let (last, rest) = old.split_last()?;
         Some(if rest.is_empty() {
             format!("{last} needs a new link. Its games changed after you copied the last one. Copy it under Setup, Rooms.")
@@ -1816,6 +1876,7 @@ impl Core {
                 .map(|r| RoomCard {
                     id: r.id,
                     name: r.name.clone(),
+                    closed: r.closed,
                     way: self.ways.of(r.id),
                     paper: (self.ways.of(r.id) == Way::Paper).then(|| rooms::state(t, live, &self.send, r.id)),
                     code: self.code_of(r.id),

@@ -244,8 +244,7 @@ impl Core {
             tournament: t.name.clone(),
             people: t.desk.staff.iter().filter(|p| p.state != Presence::Gone).map(|p| StaffPerson { id: p.id, name: p.name.clone(), here: p.state == Presence::Here }).collect(),
             rooms: t
-                .rooms
-                .iter()
+                .open_rooms()
                 .map(|r| StaffRoom {
                     id: r.id,
                     name: r.name.clone(),

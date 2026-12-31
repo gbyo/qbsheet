@@ -48,6 +48,8 @@ export const hub = {
   close: () => request('/close', {}),
   /** The open tournament as one file. */
   copy: async () => (await fetchHere('/copy')).blob(),
+  /** What has gone wrong on this computer, for a bug report. */
+  log: async () => (await fetchHere('/log')).text(),
   openCopy: (file: File) => request(`/copy?name=${encodeURIComponent(file.name)}`, file),
   /** `seq` is the change the button named. */
   undo: (seq: number) => request('/undo', { id: newId(), seq }),

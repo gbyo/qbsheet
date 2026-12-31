@@ -113,6 +113,14 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [takeBack, undo, off, setPlace]);
 
+  // If it crashed and could not be opened again, this goes back to the list of tournaments.
+  const lost = !AWAY && day.stale;
+  useEffect(() => {
+    if (!lost) return;
+    const timer = setInterval(onLeave, 2000);
+    return () => clearInterval(timer);
+  }, [lost, onLeave]);
+
   if (!day.view) return AWAY ? <p className="stale">Getting the tournament…</p> : null;
   return (
     <Around>

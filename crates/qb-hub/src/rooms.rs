@@ -178,6 +178,7 @@ pub struct OwnMailbox {
 pub struct RoomCard {
     pub id: RoomId,
     pub name: String,
+    pub closed: bool,
     /// The QR code's contents.
     pub link: String,
     /// What to type at qbsheet.com/join. `None` while that cannot work.

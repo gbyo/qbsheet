@@ -202,7 +202,11 @@ function TeamBody({
                   const other = result.scores.find((score) => score.teamId !== teamId);
                   return (
                     <a className="row plain" key={result.gameId} href={gameLink(result.gameId)}>
-                      <Outcome ours={ours} theirs={other?.score ?? 0} />
+                      <Outcome
+                        ours={ours}
+                        theirs={other?.score ?? 0}
+                        forfeit={result.outcome === 'forfeit'}
+                      />
                       <div className="row-main">
                         <div className="row-title">{teamName(snapshot, other?.teamId)}</div>
                         {game && <div className="row-sub">{game.roundName}</div>}
@@ -283,8 +287,8 @@ export function TournamentHome({ snapshot, now, onChoose }: HomeProps) {
 }
 
 /** W, L or T, in a color as well as a letter. */
-export function Outcome({ ours, theirs }: { ours: number; theirs: number }) {
-  const outcome = outcomeOf(ours, theirs);
+export function Outcome({ ours, theirs, forfeit }: { ours: number; theirs: number; forfeit: boolean }) {
+  const outcome = outcomeOf(ours, theirs, forfeit);
   return (
     <span className="outcome" data-outcome={outcome}>
       {outcome}

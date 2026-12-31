@@ -173,10 +173,10 @@ fn tally(team: TeamId, games: &[Met]) -> Row {
     };
     for g in games {
         let Some(me) = g.sides.iter().position(|s| *s == team) else { continue };
-        match g.result.winner() {
-            Some(w) if w == me => row.wins += 1,
-            Some(_) => row.losses += 1,
-            None => row.ties += 1,
+        match g.result.mark(me) {
+            Mark::Won => row.wins += 1,
+            Mark::Lost => row.losses += 1,
+            Mark::Tied => row.ties += 1,
         }
         if g.result.outcome == Outcome::Played {
             row.scored += 1;
@@ -326,7 +326,7 @@ impl Measures<'_> {
                 }
                 each(&|r| {
                     let mine = || among().filter_map(|g| Some((g, g.sides.iter().position(|s| *s == r.team)?)));
-                    let won: f64 = mine().map(|(g, me)| g.result.winner().map_or(0.5, |w| if w == me { 1.0 } else { 0.0 })).sum();
+                    let won: f64 = mine().map(|(g, me)| g.result.mark(me).wins()).sum();
                     Some(won / mine().count() as f64)
                 })
             }

@@ -757,11 +757,12 @@ fn sections(public: &Public, publication: &str, zone: &TimeZone) -> Map<String, 
         .iter()
         .filter_map(|(g, sides)| {
             let r = t.results.get(&g.id)?;
-            // Live's pages tell who won from the scores, so a forfeit is one to nothing.
+            // Live's pages tell who won from the scores, so a forfeit is one to nothing, or level if both did.
             let points = match r.outcome {
                 Outcome::Played => r.points,
                 Outcome::FirstForfeits => [0, 1],
                 Outcome::SecondForfeits => [1, 0],
+                Outcome::BothForfeit => [0, 0],
             };
             let scores: Vec<Value> = ids(sides).iter().zip(points).map(|(team, score)| json!({ "teamId": team, "score": score })).collect();
             let outcome = if r.outcome == Outcome::Played { "played" } else { "forfeit" };

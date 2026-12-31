@@ -162,7 +162,7 @@ pub fn setup(t: &Tournament) -> SetupView {
     schools.sort_unstable();
     schools.dedup();
     let one = t.divisions.is_empty();
-    let (rounds, offers, chosen_title) = if one { formats(t, t.rooms.len() as u32) } else { (0, vec![], None) };
+    let (rounds, offers, chosen_title) = if one { formats(t, t.open_rooms().count() as u32) } else { (0, vec![], None) };
     let mut played = played(t);
     SetupView {
         divisions: t

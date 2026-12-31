@@ -37,10 +37,11 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
   };
   /** Chosen, but not one of the ready-made ones. */
   const own = field.chosen?.kind === 'stages' && !field.offers.some((o) => key(o.shape) === chosen);
+  const open = view.rooms.filter((r) => !r.closed).length;
   const rooms = (
     <Counter
       label="Rooms you can use"
-      value={view.rooms.length}
+      value={open}
       max={64}
       onChange={(n) => void go({ do: 'set-room-count', count: n })}
     />
@@ -95,11 +96,10 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
         />
         <Scoring rules={view.rules} ties={view.tie_order} />
       </div>
-      {field.id !== null && field.rooms < view.rooms.length && (
+      {field.id !== null && field.rooms < open && (
         <p>
           {fields.length === 2 ? `${fields.find((f) => f !== field)?.name} uses` : 'The other divisions use'}{' '}
-          up to {view.rooms.length - field.rooms} of these rooms at once, so {field.name} can use{' '}
-          {field.rooms}.
+          up to {open - field.rooms} of these rooms at once, so {field.name} can use {field.rooms}.
         </p>
       )}
       {field.chosen?.kind === 'file' && (

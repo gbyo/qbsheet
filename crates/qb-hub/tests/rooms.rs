@@ -56,7 +56,7 @@ impl Hub {
         let reach = Reach { card, lan_port: 0, scorer_url: "http://x/".into() };
         let (core, inbox) = unbounded_channel();
         let owner = with(Core::new(Store::open(path).unwrap(), reach, backups).unwrap(), core.clone());
-        Hub { core, thread: Some(std::thread::spawn(move || owner.run(inbox))) }
+        Hub { core, thread: Some(std::thread::spawn(move || owner.run(inbox).unwrap())) }
     }
     fn go(&self, command: Command) {
         self.send(command, Sent::default()).unwrap();

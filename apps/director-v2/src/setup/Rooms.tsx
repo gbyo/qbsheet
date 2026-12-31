@@ -54,16 +54,17 @@ export function Rooms({
   first: number | null;
   onNext: () => void;
 }) {
-  const { run } = useGo();
+  const { go, run } = useGo();
   const [picked, setPicked] = useState(first);
   const [renaming, setRenaming] = useState(false);
   const [printing, print] = usePrint<'desk' | 'door' | 'sheets'>('desk');
   const room = view.rooms.find((r) => r.id === picked) ?? view.rooms[0];
   if (!room) return <PageHead title="No rooms yet">Choose how many rooms you have under Format.</PageHead>;
-  const using = (way: Way) => view.rooms.filter((r) => r.way === way);
+  const open = view.rooms.filter((r) => !r.closed);
+  const using = (way: Way) => open.filter((r) => r.way === way);
   const chosen = WAYS.find((w) => w.way === view.way) ?? WAYS[0];
   const settle = (on: boolean) => void run(() => hub.settled(on));
-  const mixed = view.rooms.some((r) => r.way !== view.way);
+  const mixed = open.some((r) => r.way !== view.way);
   return (
     <>
       <PageHead
@@ -82,7 +83,7 @@ export function Rooms({
         }
       />
       <NeedLettingIn joining={view.joining} />
-      <NeedNewLinks rooms={view.rooms} />
+      <NeedNewLinks rooms={open} />
       {view.settled ? (
         <Service
           id="ways"
@@ -158,24 +159,34 @@ export function Rooms({
             <button type="button" className="link" onClick={() => setRenaming(true)}>
               Rename
             </button>
-            <label>
-              Keeps score with
-              <select
-                className="input"
-                value={room.way}
-                onChange={(e) => void run(() => hub.keepScore(room.id, e.target.value as Way))}
-              >
-                {WAYS.map(({ way, name }) => (
-                  <option key={way} value={way}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <button
+              type="button"
+              className="link"
+              onClick={() => void go({ do: 'close-room', room: room.id, closed: !room.closed, force: false })}
+            >
+              {room.closed ? 'Use this room again' : 'Close this room'}
+            </button>
+            {!room.closed && (
+              <label>
+                Keeps score with
+                <select
+                  className="input"
+                  value={room.way}
+                  onChange={(e) => void run(() => hub.keepScore(room.id, e.target.value as Way))}
+                >
+                  {WAYS.map(({ way, name }) => (
+                    <option key={way} value={way}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </header>
-          {room.way === 'qbsheet' && <WithQbsheet view={view} room={room} />}
-          {room.way === 'paper' && <OnPaper room={room} />}
-          {room.way === 'app' && <WithAnotherApp />}
+          {room.closed && <p>This room is closed. It gets no more games.</p>}
+          {!room.closed && room.way === 'qbsheet' && <WithQbsheet view={view} room={room} />}
+          {!room.closed && room.way === 'paper' && <OnPaper room={room} />}
+          {!room.closed && room.way === 'app' && <WithAnotherApp />}
           <Devices room={room} />
         </section>
       </div>
@@ -220,7 +231,12 @@ function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
   if (view.connect === 'links')
     return (
       <>
-        <RoomLinks room={room} rooms={view.rooms} main form={view.send.form !== null} />
+        <RoomLinks
+          room={room}
+          rooms={view.rooms.filter((r) => !r.closed)}
+          main
+          form={view.send.form !== null}
+        />
         {importing && (
           <Button onPress={importing.open}>
             <Icon name="import" /> Import results
@@ -262,7 +278,7 @@ function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
             result they copied.
           </li>
         </ol>
-        <RoomLinks room={room} rooms={view.rooms} />
+        <RoomLinks room={room} rooms={view.rooms.filter((r) => !r.closed)} />
         <h3>No device at all</h3>
         <p>Change this room to Paper above, and print its scoresheets.</p>
       </details>
@@ -307,6 +323,7 @@ function WithAnotherApp() {
 }
 
 function status(r: RoomCard): { words: string; tone?: string } {
+  if (r.closed) return { words: 'Closed' };
   if (r.devices.some((d) => d.waiting)) return { words: 'Asking to join', tone: 'danger' };
   if (r.devices.some((d) => d.connected)) return { words: 'Connected', tone: 'good' };
   if (r.way !== 'qbsheet') return { words: r.way === 'paper' ? 'Paper' : 'Another app' };

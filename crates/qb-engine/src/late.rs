@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::apply::apply;
+use crate::command::Event;
 use crate::model::*;
 use crate::swaps::Style;
 
@@ -124,6 +126,31 @@ fn spots_in(t: &Tournament, division: Option<&str>) -> Vec<LateSpot> {
     out
 }
 
+fn no_room(round: u32) -> String {
+    format!("Every room has a game in round {round}. Add a room in Setup, under Format, so this team has somewhere to play.")
+}
+
+/// Games that `events` bring back from being off. Their room may have been closed or given to another game
+/// while nobody was going to play in it, and then they move to a free one.
+pub(crate) fn rooms_for_returned(t: &Tournament, events: &[Event]) -> Result<Option<Event>, String> {
+    let mut after = t.clone();
+    events.iter().for_each(|e| apply(&mut after, e));
+    let mut moves = vec![];
+    for was in t.games.iter().filter(|g| t.is_off(g)) {
+        let Some(g) = after.game(was.id).filter(|g| !after.is_off(g)) else { continue };
+        let Some(room) = g.room else { continue };
+        let taken = after.games.iter().any(|x| x.id != g.id && x.round == g.round && x.room == Some(room) && !after.is_settled(x));
+        if !taken && after.room(room).is_some_and(|r| !r.closed) {
+            continue;
+        }
+        let Some(to) = after.open_rooms().map(|r| r.id).find(|r| after.is_free(*r, g.round)) else { return Err(no_room(g.round)) };
+        let id = g.id;
+        apply(&mut after, &Event::GamesMoved { moves: vec![(id, to)] });
+        moves.push((id, to));
+    }
+    Ok((!moves.is_empty()).then_some(Event::GamesMoved { moves }))
+}
+
 /// The group in the next stage that one more team from this one goes to: the one with the lowest place.
 /// `true` when that group has an odd number of teams, so the new one plays whoever has a bye.
 fn grows(t: &Tournament, stage: StageId, group: usize) -> Option<(StageId, usize, bool)> {
@@ -156,8 +183,8 @@ pub fn seats(t: &Tournament, stage: StageId, group: usize, round: u32, team: Tea
     let mut taken: Vec<(u32, RoomId)> = vec![];
     let mut game = |stage: StageId, group: usize, round: u32, seats: [usize; 2]| {
         let free = |r: &RoomId| t.is_free(*r, round) && !taken.contains(&(round, *r));
-        let Some(room) = t.rooms.iter().map(|r| r.id).find(free) else {
-            return Err(format!("Every room has a game in round {round}. Add a room in Setup, under Format, so this team has somewhere to play."));
+        let Some(room) = t.open_rooms().map(|r| r.id).find(free) else {
+            return Err(no_room(round));
         };
         taken.push((round, room));
         id += 1;

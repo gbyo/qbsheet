@@ -125,6 +125,9 @@ pub struct Details {
 pub struct Room {
     pub id: RoomId,
     pub name: String,
+    /// It gets no more games. What was played there stays.
+    #[serde(default)]
+    pub closed: bool,
 }
 
 /// Where the team in a seat comes from.
@@ -156,6 +159,9 @@ pub struct Group {
     pub slots: Vec<Slot>,
     /// Who is actually in each seat. `None` until an earlier stage has finished and been confirmed.
     pub teams: Option<Vec<TeamId>>,
+    /// Who the standings put here when the director confirmed it, whoever the director chose. Empty if that is not known.
+    #[serde(default)]
+    pub ranked: Vec<TeamId>,
     /// Brackets of one tier play for the same places. 0 is the tier that plays for the title.
     #[serde(default)]
     pub tier: u32,
@@ -356,6 +362,27 @@ pub enum Outcome {
     /// The first team did not play. The second wins.
     FirstForfeits,
     SecondForfeits,
+    /// Neither team played. Both lose.
+    BothForfeit,
+}
+
+/// How a finished game counts for one of its teams.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    Won,
+    Lost,
+    Tied,
+}
+
+impl Mark {
+    /// A tie is half a win.
+    pub fn wins(self) -> f64 {
+        match self {
+            Mark::Won => 1.0,
+            Mark::Tied => 0.5,
+            Mark::Lost => 0.0,
+        }
+    }
 }
 
 /// Where a result came from. Two finals from the same log are a correction; from two logs, a conflict.
@@ -382,16 +409,26 @@ pub struct GameResult {
 }
 
 impl GameResult {
-    /// 0 or 1, or `None` for a tie.
+    /// 0 or 1, or `None` for a tie or when both teams forfeited. To count a game for a team, use `mark`.
     pub fn winner(&self) -> Option<usize> {
         match self.outcome {
             Outcome::FirstForfeits => Some(1),
             Outcome::SecondForfeits => Some(0),
+            Outcome::BothForfeit => None,
             Outcome::Played => match self.points[0].cmp(&self.points[1]) {
                 std::cmp::Ordering::Greater => Some(0),
                 std::cmp::Ordering::Less => Some(1),
                 std::cmp::Ordering::Equal => None,
             },
+        }
+    }
+
+    /// How it counts for the first or second team.
+    pub fn mark(&self, side: usize) -> Mark {
+        match self.winner() {
+            Some(w) if w == side => Mark::Won,
+            None if self.outcome == Outcome::Played => Mark::Tied,
+            _ => Mark::Lost,
         }
     }
 
@@ -402,6 +439,7 @@ impl GameResult {
             Outcome::Played => Outcome::Played,
             Outcome::FirstForfeits => Outcome::SecondForfeits,
             Outcome::SecondForfeits => Outcome::FirstForfeits,
+            Outcome::BothForfeit => Outcome::BothForfeit,
         };
         if let Some(teams) = self.qbj.as_mut().and_then(|q| q.get_mut("match_teams")).and_then(|t| t.as_array_mut()) {
             teams.reverse();
@@ -854,6 +892,10 @@ impl Tournament {
     pub fn room(&self, id: RoomId) -> Option<&Room> {
         self.rooms.iter().find(|r| r.id == id)
     }
+    /// The rooms that games can go to.
+    pub fn open_rooms(&self) -> impl Iterator<Item = &Room> {
+        self.rooms.iter().filter(|r| !r.closed)
+    }
     pub fn game(&self, id: GameId) -> Option<&Game> {
         self.games.iter().find(|g| g.id == id)
     }
@@ -954,7 +996,7 @@ impl Tournament {
     pub fn rooms_left(&self, division: Option<DivisionId>) -> u32 {
         let others = |round| self.games.iter().filter(|g| g.round == round && self.division_of(g) != division).count();
         let most = (1..=self.last_round()).map(others).max().unwrap_or(0);
-        self.rooms.len().saturating_sub(most) as u32
+        self.open_rooms().count().saturating_sub(most) as u32
     }
 
     /// A round's packet, where there is one field.
@@ -1039,9 +1081,9 @@ impl Tournament {
             && (spare() || self.sides(game).is_some_and(|s| s.iter().any(|id| self.team(*id).is_none_or(|t| t.dropped))))
     }
 
-    /// Whether nobody is using, or about to use, this room in this round.
+    /// Whether this room can have a game in this round: it is open, and nobody is using it or about to.
     pub fn is_free(&self, room: RoomId, round: u32) -> bool {
-        !self.games.iter().any(|g| g.round == round && g.room == Some(room) && !self.is_settled(g))
+        self.room(room).is_some_and(|r| !r.closed) && !self.games.iter().any(|g| g.round == round && g.room == Some(room) && !self.is_settled(g))
     }
 
     /// Nothing more is expected from this game.
@@ -1070,6 +1112,18 @@ impl Tournament {
                         || self.begun.contains_key(&g.id)
                         || self.held.iter().any(|h| h.game == g.id)
                 })
+    }
+
+    /// Whether a stage that was filled in from the standings can still be filled in again. Not once one of its
+    /// rounds has started, because a room on paper does not say when it begins.
+    pub fn can_refill(&self, stage: &Stage) -> bool {
+        !(stage.rounds.0..=stage.rounds.1).any(|r| self.started.contains(&r))
+            && self.games.iter().filter(|g| g.stage == stage.id).all(|g| crate::late::untouched(self, g))
+    }
+
+    /// One of this game's teams has to go on from it, as in an elimination bracket.
+    pub fn sends_one_on(&self, game: &Game) -> bool {
+        !game.tiebreaker && self.stage(game.stage).is_some_and(|s| s.cards || s.groups.get(game.group).is_some_and(|g| g.style.is_bracket()))
     }
 
     /// Whether something has already been arranged using this game's result.

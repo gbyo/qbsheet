@@ -449,10 +449,10 @@ fn line<'a>(t: &Tournament, team: TeamId, games: impl Iterator<Item = &'a Done<'
     let (mut sheets, mut lightning, mut parts_heard, mut parts_won) = (0, 0, 0, 0);
     for d in games {
         let Some(me) = d.side(team) else { continue };
-        match d.result.winner() {
-            Some(w) if w == me => l.wins += 1,
-            Some(_) => l.losses += 1,
-            None => l.ties += 1,
+        match d.result.mark(me) {
+            Mark::Won => l.wins += 1,
+            Mark::Lost => l.losses += 1,
+            Mark::Tied => l.ties += 1,
         }
         if d.result.outcome != Outcome::Played {
             continue;
@@ -583,7 +583,7 @@ fn teams(t: &Tournament, done: &[&Done], values: &[i32]) -> Vec<TeamReport> {
                 for other in done.iter().filter(|o| o.side(*id).is_none()) {
                     if let Some(at) = other.side(them) {
                         played += 1.0;
-                        won += other.result.winner().map_or(0.5, |w| if w == at { 1.0 } else { 0.0 });
+                        won += other.result.mark(at).wins();
                     }
                 }
             }
