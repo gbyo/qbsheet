@@ -15,7 +15,7 @@ describe('the Director page', () => {
     render(<Director />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Run your quiz bowl tournament.' }),
+      screen.getByRole('heading', { level: 1, name: 'Run your tournament from one computer' }),
     ).toBeInTheDocument();
     const downloads = screen.getAllByRole('link', { name: /^Download Director/ });
     expect(downloads).toHaveLength(2);
@@ -29,7 +29,7 @@ describe('the Director page', () => {
 
     const needs = words(container.querySelector('.about-install'));
     expect(needs).toContain('Mac, Windows or Linux');
-    expect(needs).toContain('Director is not signed yet');
+    expect(needs).toContain('Director is not signed');
     expect(needs).toContain('does not update itself');
     expect(needs).toContain('Relay rounds, games with three teams, and individual events');
   });
@@ -42,11 +42,11 @@ describe('the Director page', () => {
     for (const picture of pictures) expect(picture).toHaveAccessibleName(/.{20}/);
   });
 
-  test('links to the scoresheet and to Live', () => {
+  test('links to Scorer and to Live', () => {
     render(<Director />);
 
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: 'QBSheet' })).toHaveAttribute('href', '../scoring/');
-    expect(main.getByRole('link', { name: 'QBSheet Live' })).toHaveAttribute('href', '../qblive/');
+    expect(main.getByRole('link', { name: 'Scorer' })).toHaveAttribute('href', '../scoring/');
+    expect(main.getByRole('link', { name: 'Live' })).toHaveAttribute('href', '../qblive/');
   });
 });

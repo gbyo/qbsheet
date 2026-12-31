@@ -1,77 +1,58 @@
 /**
- * What using the scoresheet involves, documented for the person who will operate it.
+ * The page for Scorer, the scoresheet.
  *
- * # What this page is for
+ * It is at `about/scoring/`, which is where links already point.
  *
- * The other pages are written for somebody choosing QBSheet. This one is written for somebody who
- * will use it: what the per-question loop is, what the keyboard does, how corrections and lineup
- * changes work, and what happens at the end of a game. It is reference material for a scorekeeper
- * before a tournament, not an argument for adopting the software.
+ * Rendered to static HTML at build time like every page here; see `aboutPrerenderPlugin` in
+ * `vite.config.ts`.
  *
- * # The keyboard is described without naming a ruling
- *
- * `KeyboardScoring` resolves every action through `tossupRulings`, so the meaning of the second key is
- * whatever the tournament's format defines, and a format with no such ruling leaves that key inert.
- * Documenting the layout as a seat followed by an outcome is therefore the accurate description as
- * well as the one that does not narrow QBSheet to a particular rule set. `ScoringPage.test.tsx`
- * asserts the absence of the format assumptions by name.
- *
- * # Nothing here is aspirational
- *
- * Seat numbering and the two-key sequence are `keyboardSeatNumbers` and `keyboardActionLabels`; the
- * undo bindings are `keyboardShortcutLabels`. Corrections to an earlier question are
- * `questionCorrection`, lineup changes are `LineupEditing`, and when substitutions are permitted is
- * the tournament's `IRoomProcedure` rather than anything this page assumes. The synchronous write on
- * every accepted event is `GameStore`, which is explicit that it happens in the same turn as the
- * click. Guided practice is `PracticeScreen`, and the drill is `KeyboardDrill`.
+ * It may not name a ruling. `KeyboardScoring` takes every action from the tournament's own format, so what a
+ * second key means is up to that format. `ScoringPage.test.tsx` checks the words.
  */
-import roomImage from '../assets/about-scorer-room.webp';
-import { ActionLinks, PageFooter, PageHeader, pageUrl, scorerUrl } from './PageChrome';
+import { ActionLinks, PageFooter, PageHeader, pageUrl } from './PageChrome';
 import { Shot } from './Pictures';
 
 const slug = 'scoring' as const;
+const directorUrl = pageUrl(slug, 'director');
 
-/** The per-question loop. The third step is conditional because the implementation makes it so. */
 const stages = [
   {
     number: '01',
     name: 'Record the answer',
-    idea: 'Who answered, and what happened.',
+    idea: 'Who answered, and the result',
     detail:
-      'Enter the player and the outcome, either with two keys — the seat number, then the outcome — or with the on-screen controls. The available outcomes come from the tournament’s scoring rules.',
+      'Select the points beside the player, or press two keys: the player’s seat number, then the result. The choices come from the tournament’s scoring rules.',
   },
   {
     number: '02',
     name: 'Resolve the tossup',
-    idea: 'The other team answers, or nobody does.',
-    detail: 'Only the answers the rules still allow can be entered.',
+    idea: 'The other team answers, or nobody does',
+    detail: 'Scorer shows only the answers that the rules still allow.',
   },
   {
     number: '03',
     name: 'Score the bonus',
-    idea: 'If the format uses bonuses.',
-    detail:
-      'When the format defines bonuses, QBSheet prompts for the parts as that format structures them. When it does not, the step does not appear.',
+    idea: 'If the format uses bonuses',
+    detail: 'Enter the total, or score it part by part.',
   },
 ];
 
-/** Corrections and local recovery, which is most of what a scorekeeper needs to know in advance. */
 const recoveries = [
   {
     title: 'Undo and redo',
-    body: 'Ctrl/⌘ + Z steps back through accepted operations, and Ctrl/⌘ + Shift + Z steps forward again. ',
+    body: 'Undo takes back the last thing you entered. You can go back several steps, and forward again.',
   },
   {
-    title: 'Correcting an earlier question',
-    body: 'Open any earlier question to change who answered, what it was worth or the bonus. The score updates, and the change is recorded.',
+    title: 'Earlier questions',
+    body: 'Open any question to change who answered, what it was worth or the bonus. The score updates, and the change is recorded.',
   },
   {
-    title: 'Lineup changes',
+    title: 'Substitutions',
     body: 'Substitutions are recorded on the scoresheet. The tournament sets when they are allowed.',
   },
   {
     title: 'Closed tabs and lost connections',
-    body: 'Each question is saved on the device as it is scored. Open QBSheet again to get the game back.',
+    body: 'Each question is saved on the device as it is scored. Open Scorer again to continue the game.',
   },
 ];
 
@@ -79,9 +60,7 @@ function LoopSection() {
   return (
     <section className="about-section about-flow" aria-labelledby="loop-heading">
       <div className="about-section-heading about-flow-heading about-reveal">
-        <p className="about-kicker">Per question</p>
-        <h2 id="loop-heading">Scoring a tossup</h2>
-        <p>The same sequence for every question in the round.</p>
+        <h2 id="loop-heading">Score a question</h2>
       </div>
       <ol className="about-stages">
         {stages.map((stage) => (
@@ -128,52 +107,121 @@ export default function Scoring() {
 
       <main>
         <section className="about-hero" aria-labelledby="scoring-title">
-          <h1 id="scoring-title">Scoring with QBSheet</h1>
+          <p className="about-kicker">QBSheet Scorer</p>
+          <h1 id="scoring-title">Keep score in a browser</h1>
           <p className="about-hero-copy">
-            For each question, enter who answered and what it was worth. QBSheet adds up the score, saves the
-            game on the device and makes the result file at the end.
+            Scorer is a quiz bowl scoresheet for laptops, tablets and phones. It adds up the score, keeps
+            player stats and saves every question on the device.
           </p>
-          <ActionLinks slug={slug} primary={{ href: scorerUrl(slug), label: 'Open the practice game' }} />
+          <ActionLinks slug={slug} />
         </section>
 
         <Shot
-          picture={{
-            src: roomImage,
-            width: 2000,
-            height: 1390,
-            alt: 'The QBSheet scoresheet at tossup 17 of 20, with a button for each player’s answer and the latest questions beside it',
-          }}
-          caption="Tossup 17 of a made-up game, in a room connected to QBSheet Director."
+          name="scorer-game"
+          alt="Scorer at tossup 17 of 20, with buttons for each player’s points and the latest questions beside them"
+          caption="Room 3 of a made-up tournament."
           first
         />
 
         <LoopSection />
 
+        <section className="about-section about-feature" aria-labelledby="rules-heading">
+          <div className="about-section-heading about-reveal">
+            <h2 id="rules-heading">Your scoring rules</h2>
+            <p className="about-feature-body">
+              Scorer uses the rules of the game you open. In a game you create, you set them yourself.
+            </p>
+            <ul className="about-points">
+              <li>Tossup values and bonuses</li>
+              <li>Number of players and substitutions</li>
+              <li>Overtime and a clock</li>
+              <li>A scoresheet or a table layout</li>
+            </ul>
+          </div>
+          <Shot
+            name="scorer-bonus"
+            alt="Scorer waiting for Greenwood A’s bonus, with buttons for 0, 10, 20 and 30"
+          />
+        </section>
+
+        <section className="about-section about-feature about-room" aria-labelledby="room-heading">
+          <div className="about-section-heading about-reveal">
+            <h2 id="room-heading">In a tournament room</h2>
+            <p className="about-feature-body">
+              For a tournament run with <a href={directorUrl}>QBSheet Director</a>, scan the room’s desk card
+              or type its code at <code>qbsheet.com/join</code>. The room’s games are ready when each round
+              starts.
+            </p>
+            <ul className="about-points">
+              <li>The director sees the score during the game, and the result sends itself</li>
+              <li>
+                Press <strong>Get the director</strong>, choose what is wrong, and see when somebody is on the
+                way
+              </li>
+              <li>If a device stops working, another one can continue from what Director received</li>
+              <li>You can keep scoring if the connection drops. Scorer sends the game when it returns</li>
+            </ul>
+          </div>
+          <Shot
+            name="scorer-room"
+            alt="Room 1 in Scorer before round 4, with both teams, a Start round 4 button and Get the director"
+          />
+        </section>
+
         <RecoverySection />
+
+        <section className="about-section about-start" aria-labelledby="ways-heading">
+          <div className="about-section-heading about-section-heading-narrow">
+            <h2 id="ways-heading">Start and finish a game</h2>
+          </div>
+          <dl className="about-definition-list">
+            <div>
+              <dt>Create a game</dt>
+              <dd>Enter the teams, players and rules for a practice, scrimmage or tryout.</dd>
+            </div>
+            <div>
+              <dt>Open a file</dt>
+              <dd>Open a QBJ file from the tournament. Scorer asks for anything the file leaves out.</dd>
+            </div>
+            <div>
+              <dt>Practice</dt>
+              <dd>
+                A guided practice game goes through a full round, with a correction and a substitution. A
+                separate drill covers the keyboard.
+              </dd>
+            </div>
+            <div>
+              <dt>Finish</dt>
+              <dd>
+                Check the completed scoresheet, then submit it. Without a connection, you can send the result
+                as a file, copy it, or show it as a code for the director to scan. The game stays on the
+                device, and you can download it again.
+              </dd>
+            </div>
+          </dl>
+        </section>
 
         <section className="about-section about-keyboard" aria-labelledby="keyboard-heading">
           <div className="about-section-heading about-section-heading-narrow">
-            <p className="about-kicker">Input</p>
             <h2 id="keyboard-heading">Keyboard shortcuts</h2>
-            <p>The keyboard is optional. Every action is also available as an on-screen control.</p>
+            <p>Every action also has a button.</p>
           </div>
           <dl className="about-definition-list">
             <div>
               <dt>Seats</dt>
               <dd>
-                <code>1</code>–<code>4</code> are the left team’s seats and <code>5</code>–<code>8</code> are
-                the right team’s. The numbers are shown beside the players.
+                <code>1</code> to <code>4</code> are the left team’s seats, and <code>5</code> to{' '}
+                <code>8</code> are the right team’s. The numbers are beside the players.
               </dd>
             </div>
             <div>
-              <dt>Outcome keys</dt>
+              <dt>Results</dt>
               <dd>
-                A second key records the outcome. Which keys are active depends on the tournament’s scoring
-                rules; a key with no corresponding ruling does nothing.
+                A second key records the result. Which keys work depends on the tournament’s scoring rules.
               </dd>
             </div>
             <div>
-              <dt>Unanswered question</dt>
+              <dt>No answer</dt>
               <dd>
                 <code>Space</code> records a question that neither team answered.
               </dd>
@@ -187,80 +235,9 @@ export default function Scoring() {
           </dl>
         </section>
 
-        <section className="about-section about-practice" aria-labelledby="practice-heading">
-          <div className="about-section-heading about-section-heading-narrow">
-            <p className="about-kicker">Learning the scoresheet</p>
-            <h2 id="practice-heading">Guided practice</h2>
-          </div>
-          <div className="about-prose">
-            <p>
-              QBSheet includes a guided practice game. It runs the real scoresheet through a full round with a
-              prompt at each step, and covers a correction and a lineup change as well as ordinary scoring. A
-              separate keyboard drill covers the shortcuts.
-            </p>
-            <p>
-              Practice does not require a tournament server or a game file. Progress is stored locally, so the
-              round can be stopped and resumed.
-            </p>
-          </div>
-        </section>
-
-        <section className="about-section about-room" aria-labelledby="room-heading">
-          <div className="about-section-heading about-section-heading-narrow">
-            <p className="about-kicker">At a tournament</p>
-            <h2 id="room-heading">In a tournament room</h2>
-            <p>
-              For a tournament run with <a href={pageUrl(slug, 'director')}>QBSheet Director</a>.
-            </p>
-          </div>
-          <dl className="about-definition-list">
-            <div>
-              <dt>Joining</dt>
-              <dd>
-                Scan the room’s desk card, or go to <code>qbsheet.com/join</code> and type its code. The
-                room’s games, teams, players and rules are already filled in.
-              </dd>
-            </div>
-            <div>
-              <dt>During a game</dt>
-              <dd>
-                The score goes to the director as the game is scored. A lost connection does not stop scoring,
-                and the game catches up when it returns.
-              </dd>
-            </div>
-            <div>
-              <dt>Help</dt>
-              <dd>
-                Press <strong>Get the director</strong>, choose what is wrong, and see when somebody is on the
-                way.
-              </dd>
-            </div>
-            <div>
-              <dt>Changing devices</dt>
-              <dd>If a device stops working, another one can carry on with the same game.</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section className="about-section about-finish" aria-labelledby="finish-heading">
-          <div className="about-section-heading about-section-heading-narrow">
-            <p className="about-kicker">End of the game</p>
-            <h2 id="finish-heading">Finishing a game</h2>
-          </div>
-          <div className="about-prose">
-            <p>
-              QBSheet shows the completed scoresheet for review before the game is submitted. In a connected
-              room the result is sent to tournament control and the delivery state is reported to the
-              scorekeeper. Without a connection, the result can be sent as a file, copied, or shown as a code
-              for the director to scan.
-            </p>
-            <p>The game remains on the device after it has been handed over and can be downloaded again.</p>
-          </div>
-        </section>
-
         <section className="about-final" aria-labelledby="scoring-cta-heading">
-          <h2 id="scoring-cta-heading">Open QBSheet</h2>
-          <p>The guided practice game runs in the browser and does not require a tournament.</p>
+          <h2 id="scoring-cta-heading">Open Scorer</h2>
+          <p>There is nothing to install. The practice game is on the first screen.</p>
           <ActionLinks slug={slug} />
         </section>
       </main>

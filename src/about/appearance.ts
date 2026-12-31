@@ -32,6 +32,10 @@ export default function startAppearance(): void {
     // build that knew more than this one -- leaves `prefers-color-scheme` in charge.
     if (stored !== 'dark' && stored !== 'light') return;
     document.documentElement.setAttribute('data-theme', stored);
+    // A picture picks its dark version with a media query, which only knows about the device.
+    for (const source of document.querySelectorAll<HTMLSourceElement>('picture > source')) {
+      source.media = stored === 'dark' ? 'all' : 'not all';
+    }
   } catch {
     // A profile that refuses storage reads gets `prefers-color-scheme`, which is the default anyway.
   }

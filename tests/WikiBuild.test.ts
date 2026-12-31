@@ -86,7 +86,7 @@ describe('production wiki output', () => {
   test('uses relative links and assets from a deeply nested article', () => {
     const html = readFileSync(startHerePath, 'utf8');
 
-    expect(html).toContain('<a href="../../../">Scorer</a>');
+    expect(html).toContain('<a class="about-nav-open" href="../../../">Open Scorer</a>');
     expect(html).toContain('<a href="../../director/">Director</a>');
     expect(html).toContain('<a href="../../qblive/">Live</a>');
     // The website no longer has a Director application entry to link at, at any depth.

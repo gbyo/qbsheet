@@ -13,71 +13,61 @@
  * published, player names, and never estimating a time are rules in `docs/QBLIVE.md`. How long a page is
  * kept is in `docs/director-v2/HOSTED_LIVE.md`.
  */
-import home from '../assets/about-live-home.webp';
-import schedule from '../assets/about-live-schedule.webp';
-import standings from '../assets/about-live-standings.webp';
-import stats from '../assets/about-live-stats.webp';
-import tv from '../assets/about-live-tv.webp';
-import tvPlayers from '../assets/about-live-tv-players.webp';
-import tvResults from '../assets/about-live-tv-results.webp';
-import tvStandings from '../assets/about-live-tv-standings.webp';
 import { ActionLinks, PageFooter, PageHeader, liveUrl, pageUrl, qbliveDocsUrl } from './PageChrome';
-import { Phones, Shot, type IPicture } from './Pictures';
+import { Phones, Shot, type PictureName } from './Pictures';
 
 const slug = 'qblive' as const;
 
 const directorUrl = pageUrl(slug, 'director');
-const open = { href: liveUrl, label: 'Open QBSheet Live', external: true } as const;
+const open = { href: liveUrl, label: 'Open Live', external: true } as const;
 const director = { href: directorUrl, label: 'About Director' } as const;
 
-const phone = (src: string, alt: string): IPicture => ({ src, width: 780, height: 1560, alt });
-const slide = (src: string, alt: string): IPicture => ({ src, width: 1200, height: 675, alt });
-
-/** Four of the five tabs, named as QBSheet Live names them. The fifth, Updates, holds the announcements. */
-const phones = [
+/** Four of the five tabs, named as Live names them. The fifth, Updates, holds the announcements. */
+const phones: { name: PictureName; title: string; body: string; alt: string }[] = [
   {
-    name: 'Home',
-    body: 'Your team’s live score, its next game and room, results and announcements.',
-    picture: phone(
-      home,
-      'Home in QBSheet Live for Greenwood A: 3–0, first in its pool, and leading its current game 240 to 50',
-    ),
+    name: 'live-home',
+    title: 'Home',
+    body: 'Your team’s live score, next game and room, results and announcements.',
+    alt: 'Home in Live for Greenwood A: 3–0, first in its pool, and leading its current game 240 to 50',
   },
   {
-    name: 'Schedule',
+    name: 'live-schedule',
+    title: 'Schedule',
     body: 'Your team’s games or all of them. Open a game for its box score.',
-    picture: phone(
-      schedule,
-      'Greenwood A’s schedule in QBSheet Live, with three wins and the game being played',
-    ),
+    alt: 'Greenwood A’s schedule in Live, with three wins and the game being played',
   },
   {
-    name: 'Standings',
+    name: 'live-standings',
+    title: 'Standings',
     body: 'Every pool and bracket, with your team marked.',
-    picture: phone(standings, 'Standings for Pool A in QBSheet Live, with Greenwood A highlighted'),
+    alt: 'Standings for Pool A in Live, with Greenwood A highlighted',
   },
   {
-    name: 'Stats',
+    name: 'live-stats',
+    title: 'Stats',
     body: 'Team and player stats, with the player you follow marked.',
-    picture: phone(stats, 'Team stats in QBSheet Live'),
+    alt: 'Team stats in Live',
   },
 ];
 
-const slides: { name: string; body: string; picture: IPicture }[] = [
+const slides: { name: PictureName; title: string; body: string; alt: string }[] = [
   {
-    name: 'Standings',
+    name: 'live-tv-standings',
+    title: 'Standings',
     body: 'One screen for each pool or bracket.',
-    picture: slide(tvStandings, 'Standings for Pool A on a TV'),
+    alt: 'Standings for Pool A on a TV',
   },
   {
-    name: 'Top players',
+    name: 'live-tv-players',
+    title: 'Top players',
     body: 'Left out if the director hides players’ names.',
-    picture: slide(tvPlayers, 'The top nine players on a TV'),
+    alt: 'The top nine players on a TV',
   },
   {
-    name: 'Results',
+    name: 'live-tv-results',
+    title: 'Results',
     body: 'Every score from the round before.',
-    picture: slide(tvResults, 'Round 3 results on a TV'),
+    alt: 'Round 3 results on a TV',
   },
 ];
 
@@ -93,7 +83,7 @@ const guarantees = [
   },
   {
     title: 'Viewers cannot change anything',
-    body: 'The link is read-only, so it is safe to post or print.',
+    body: 'The link only shows the tournament. You can post or print it.',
   },
   {
     title: 'No estimated times',
@@ -107,11 +97,11 @@ function PhoneSection() {
       <div className="about-section-heading about-flow-heading about-reveal">
         <h2 id="screens-heading">On a phone</h2>
         <p>
-          Choose one team or several to see their games first. New scores appear within about 10 seconds.
-          There is nothing to install and no account.
+          Choose one team or several to see their games first. New scores appear within about 10 seconds. You
+          don’t need an app or an account.
         </p>
       </div>
-      <Phones phones={phones} label="QBSheet Live on a phone" />
+      <Phones phones={phones} label="Live on a phone" />
     </section>
   );
 }
@@ -131,8 +121,8 @@ function TvSection() {
       <ul className="about-screen-row">
         {slides.map((entry) => (
           <li key={entry.name}>
-            <Shot picture={entry.picture} />
-            <h3>{entry.name}</h3>
+            <Shot name={entry.name} alt={entry.alt} />
+            <h3>{entry.title}</h3>
             <p>{entry.body}</p>
           </li>
         ))}
@@ -149,34 +139,34 @@ function DirectorSection() {
     <section className="about-section about-turn-on" aria-labelledby="turn-on-heading">
       <div className="about-section-heading about-section-heading-narrow">
         <p className="about-kicker">For directors</p>
-        <h2 id="turn-on-heading">Turning it on</h2>
+        <h2 id="turn-on-heading">Turn on Live</h2>
         <p>
-          QBSheet Live is part of <a href={directorUrl}>QBSheet Director</a>.
+          Live is part of <a href={directorUrl}>QBSheet Director</a>.
         </p>
       </div>
       <dl className="about-definition-list">
         <div>
           <dt>Link and code</dt>
           <dd>
-            Press <strong>Turn on</strong> on the Rooms screen. You get a link and a code to print or show,
+            On the Rooms screen, press <strong>Turn on</strong>. You get a link and a code to print or show,
             and a separate link for a TV.
           </dd>
         </div>
         <div>
           <dt>Announcements</dt>
-          <dd>Send a message to everyone following, and take it back if it changes.</dd>
+          <dd>Send a message to everyone on Live. You can take it back.</dd>
         </div>
         <div>
           <dt>Afterwards</dt>
           <dd>
-            Mark the results final and the page stays up for a year after its last update. Turning Live off
-            deletes it.
+            The page is deleted 90 days after its last update, or after a year if you marked the results
+            final. Turning Live off deletes it at once.
           </dd>
         </div>
         <div>
           <dt>Your own copy</dt>
           <dd>
-            This project runs the service, or you can use a copy in your own Cloudflare account.{' '}
+            This project runs the service. You can also use a copy in your own Cloudflare account.{' '}
             <a href={qbliveDocsUrl}>Read the protocol</a>.
           </dd>
         </div>
@@ -213,21 +203,17 @@ export default function QbLive() {
       <main>
         <section className="about-hero" aria-labelledby="qblive-title">
           <p className="about-kicker">QBSheet Live</p>
-          <h1 id="qblive-title">Follow the tournament as it happens.</h1>
+          <h1 id="qblive-title">Follow a quiz bowl tournament</h1>
           <p className="about-hero-copy">
-            Scores, schedule, standings and stats from a quiz bowl tournament, updated during games. Open the
-            tournament’s link on a phone or put it on a TV.
+            Live shows a tournament’s scores, schedule, standings and stats, and updates during games. Open
+            the tournament’s link on a phone, or put it on a TV.
           </p>
           <ActionLinks slug={slug} primary={open} secondary={director} />
         </section>
 
         <Shot
-          picture={{
-            src: tv,
-            width: 2200,
-            height: 1240,
-            alt: 'QBSheet Live on a TV on a school wall: six games being played in round 4, a code to scan, and an announcement about lunch',
-          }}
+          name="live-tv"
+          alt="Live on a TV on a school wall: six games being played in round 4, a code to scan, and an announcement about lunch"
           caption="A made-up tournament in the TV view."
           first
         />
@@ -241,8 +227,8 @@ export default function QbLive() {
         <DirectorSection />
 
         <section className="about-final" aria-labelledby="qblive-cta-heading">
-          <h2 id="qblive-cta-heading">Following a tournament today?</h2>
-          <p>Open the link or scan the code from the tournament. Your device remembers it for next time.</p>
+          <h2 id="qblive-cta-heading">Open a tournament</h2>
+          <p>Use the tournament’s link, or scan its code. Your device remembers the tournament.</p>
           <ActionLinks slug={slug} primary={open} secondary={director} />
         </section>
       </main>

@@ -1,26 +1,26 @@
 # QBSheet
 
-> QBSheet is an open-source, offline-first electronic scoresheet for quiz bowl tournaments, practices, and scrimmages.
+> QBSheet is free, open-source software for running quiz bowl tournaments. It has three programs: QBSheet Director runs the tournament, QBSheet Scorer keeps score in each room, and QBSheet Live shows the tournament to the public.
 
-QBSheet runs in the browser and can be used standalone, with QBJ game files, or in a room joined to QBSheet Director.
+- QBSheet Director is a desktop application for Mac, Windows and Linux. It makes the schedule, collects scores from every room and keeps standings and stats. It imports teams from YellowFruit, SQBS, QBJ and CSV files, and saves YellowFruit, SQBS and QBJ files. No URL on this website launches it.
+- QBSheet Scorer is an electronic scoresheet that runs in a browser at https://qbsheet.com/. It works offline once a game is open. It can be used by itself for practices and scrimmages, with a QBJ game file, or in a room joined to Director.
+- QBSheet Live, formerly QBLive, is a public, read-only view of a tournament for phones and TVs, at https://live.qbsheet.com/. It is off until the director turns it on.
 
-QBJ is the file format used for quiz bowl game and tournament data. QBSheet reads and writes ordinary QBJ and defines no format of its own.
+Each program can be used without the others, except Live, which needs Director. Director also accepts scores from paper and results from other apps that export QBJ.
 
-A scoresheet and tournament-control software do different jobs. QBSheet scores a single room: it owns the game in front of it, and it keeps working with no network and no server. Tournament-control software owns the tournament around that room — the schedule, room assignments, and collected results.
-
-QBSheet scores the games in the rooms. QBSheet Director is the free desktop application for Mac, Windows and Linux that runs a tournament: teams, formats and schedules, live scores from every room, standings and stats. It imports YellowFruit, SQBS, QBJ and CSV files. It is not a web application and no URL on this website launches it. QBSheet Live, formerly QBLive, is the public, read-only view of a tournament for phones and TVs. The director turns it on, and it is served at https://live.qbsheet.com/.
+QBJ is a file format for quiz bowl games and tournaments that other software also uses. QBSheet defines no format of its own.
 
 ## Website
 
-- [About QBSheet](https://qbsheet.com/about/): Overview of QBSheet and its scoring workflows.
-- [Scoring with QBSheet](https://qbsheet.com/about/scoring/): The per-question sequence, keyboard shortcuts, corrections and lineup changes, local recovery, and the guided practice game.
+- [About QBSheet](https://qbsheet.com/about/): The three programs, and how one round goes through them.
+- [QBSheet Scorer](https://qbsheet.com/about/scoring/): The scoresheet: scoring a question, scoring rules, tournament rooms, corrections, recovery and keyboard shortcuts.
 - [QBSheet Director](https://qbsheet.com/about/director/): Tournament software: formats, schedules, rooms, live scores, stats, imports and exports, and what it does not support.
 - [QBSheet Live](https://qbsheet.com/about/qblive/): Live scores, schedule, standings, box scores and stats for spectators, on a phone or a TV.
 - [Host QBSheet yourself](https://qbsheet.com/about/self-host/): Building QBSheet and serving it from any static host.
 - [Frequently asked questions](https://qbsheet.com/about/faq/): Supported devices and browsers, scoring rules, running a tournament, files and local storage, and licensing.
 - [Privacy](https://qbsheet.com/about/privacy/): What QBSheet stores on a device, what a connected room transmits and to whom, and the absence of accounts and analytics.
 - [Wiki](https://qbsheet.com/about/wiki/start-here/): Start of the QBSheet wiki, which is published here from GitHub.
-- [Open QBSheet](https://qbsheet.com/): Launch the scorekeeper.
+- [Open Scorer](https://qbsheet.com/): Opens the scoresheet.
 
 ## Wiki
 

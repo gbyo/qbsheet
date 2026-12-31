@@ -7,106 +7,88 @@
  * not supported.
  */
 import type { ReactNode } from 'react';
-import checkIn from '../assets/about-director-phone-check-in.webp';
-import directing from '../assets/about-director-phone-directing.webp';
-import formatImage from '../assets/about-director-format.webp';
-import roomsImage from '../assets/about-director-rooms.webp';
-import runImage from '../assets/about-director-run.webp';
-import statsImage from '../assets/about-director-stats.webp';
 import { ActionLinks, PageFooter, PageHeader, githubUrl, pageUrl, releasesUrl } from './PageChrome';
-import { Phones, Shot, type IPicture } from './Pictures';
+import { Phones, Shot, type PictureName } from './Pictures';
 
 const slug = 'director' as const;
 
 const download = { href: releasesUrl, label: 'Download Director', external: true } as const;
 const repository = { href: githubUrl, label: 'View on GitHub', external: true } as const;
 
-const run: IPicture = {
-  src: runImage,
-  width: 2000,
-  height: 1250,
-  alt: 'QBSheet Director during round 4: live scores and the current tossup for each room, and a room asking for help with a wrong packet',
-};
-
 /** What a tournament needs before the first round, during it, and after the last one. */
-const features: { id: string; heading: string; body: ReactNode; points: string[]; picture: IPicture }[] = [
+const features: {
+  id: string;
+  heading: string;
+  body: ReactNode;
+  points: string[];
+  picture: PictureName;
+  alt: string;
+}[] = [
   {
     id: 'setup',
     heading: 'Teams, format and schedule',
-    body: 'Paste your teams, enter how many rooms and rounds you have, and pick a format from the ones that fit. Director makes the schedule. Playoff games fill in as results arrive.',
+    body: 'Paste your teams, enter how many rooms and rounds you have, and choose a format that fits. Director makes the schedule and fills in playoff games as results arrive.',
     points: [
       'Round robins, pools, playoff brackets, single and double elimination, Swiss, and advantaged finals',
       'Separate divisions in one tournament',
       'Tossup values, bonuses, lightning rounds and other parts set to your rules',
       'Start times, lunch and packets on the schedule',
     ],
-    picture: {
-      src: formatImage,
-      width: 2000,
-      height: 1250,
-      alt: 'Choosing a format in Director: two pools of six with playoffs, next to other formats that fit six rooms and ten rounds',
-    },
+    picture: 'director-format',
+    alt: 'Choosing a format in Director: two pools of six with playoffs, next to other formats that fit six rooms and ten rounds',
   },
   {
     id: 'rooms',
     heading: 'Scoring in the rooms',
-    body: 'Print a desk card for each room. The scorekeeper scans it once with a phone, tablet or laptop and gets that room’s games for the whole day. You see scores during each game, and results arrive by themselves.',
+    body: 'Print a desk card for each room. The scorekeeper scans it once with a phone, tablet or laptop, and Scorer opens with that room’s games for the day. You see each score during the game, and results arrive by themselves.',
     points: [
       'Automatic: over any Wi-Fi or mobile data, encrypted between the room and Director',
       'This Wi-Fi only: works at a venue with no internet',
       'Room links: send each room a link, and get results back as files, a Google Form or codes to scan',
       'Paper: print scoresheets, then type in the scores and stats',
     ],
-    picture: {
-      src: roomsImage,
-      width: 2000,
-      height: 1250,
-      alt: 'Director’s Rooms screen, comparing Automatic, This Wi-Fi only and Room links',
-    },
+    picture: 'director-rooms',
+    alt: 'Director’s Rooms screen, comparing Automatic, This Wi-Fi only and Room links',
   },
   {
     id: 'stats',
     heading: 'Stats and exports',
-    body: 'Standings, individuals, scoreboard, team and player detail, round report, head to head, packets, highlights and awards. They update after every game, and you can print them or export web pages, SQBS and QBJ files.',
+    body: 'Standings, individuals, scoreboard, team and player detail, round report, head to head, packets, highlights and awards. They update after every game. You can print them or export web pages, SQBS and QBJ files.',
     points: [
       'Prelims, playoffs and all games, each with its own reports',
       'Fixing a player’s name also fixes their finished games',
       'Save the tournament as a YellowFruit file',
     ],
-    picture: {
-      src: statsImage,
-      width: 2000,
-      height: 1250,
-      alt: 'Standings in Director for two pools, with points per game, powers, tens, negs and points per bonus',
-    },
+    picture: 'director-stats',
+    alt: 'Standings in Director for two pools, with points per game, powers, tens, negs and points per bonus',
   },
 ];
 
-/** The things that go wrong at a tournament, and what Director does about each. */
-const problems = [
+/** What Director does with the things that change a schedule or a result. */
+const changes = [
   {
-    title: 'A team is late',
-    body: 'They take the place of a team that left, or play whoever has a bye. Rounds they missed do not count as losses.',
+    title: 'Late teams',
+    body: 'Give them the place of a team that left, or a game against a team with a bye. Rounds they missed do not count as losses.',
   },
   {
-    title: 'A team protests',
-    body: 'Director shows who protested, which question and why. The game can count for now, and places are not final until the protest is settled.',
+    title: 'Protests',
+    body: 'See who protested, which question and why. You can count the game for now. Places are not final until you settle the protest.',
   },
   {
-    title: 'A room reads the wrong packet',
-    body: 'Director keeps track of what each game has read and offers a backup to read instead.',
+    title: 'Packets',
+    body: 'Director records which packet each game read. If a room opens the wrong one, choose a backup.',
   },
   {
-    title: 'Two teams are tied',
-    body: 'You choose the tiebreakers and their order, including a tiebreaker game.',
+    title: 'Ties',
+    body: 'Choose the tiebreakers and their order. A tiebreaker game can be one of them.',
   },
   {
-    title: 'A round runs long',
-    body: 'Director marks the rooms that are behind and works out when the next round can start.',
+    title: 'Start times',
+    body: 'Director marks rooms that are behind and shows when the next round can start.',
   },
   {
-    title: 'The laptop has a problem',
-    body: 'Rooms keep scoring without it. Director can copy every round to a USB stick or an online folder, so you can open the tournament on another computer.',
+    title: 'Backups',
+    body: 'Director saves each round on the computer, and can copy it to a USB stick or an online folder. Rooms keep scoring if the computer stops.',
   },
 ];
 
@@ -126,7 +108,7 @@ function FeatureSections() {
           ))}
         </ul>
       </div>
-      <Shot picture={feature.picture} />
+      <Shot name={feature.picture} alt={feature.alt} />
     </section>
   ));
 }
@@ -137,13 +119,12 @@ function PhoneSection() {
       <div className="about-section-heading about-reveal">
         <h2 id="phones-heading">Directing from a phone</h2>
         <p className="about-feature-body">
-          Someone you choose can run rounds from their phone while the laptop stays at the control table.
-          Helpers scan a staff code to check in teams, answer rooms, move buzzers, score a room or type in
-          paper scores. You decide which of those each phone can do.
+          You can let someone else run rounds from a phone. Helpers scan a staff code to check in teams,
+          answer rooms, move buzzers, score a room or type in paper scores. You choose which jobs to allow.
         </p>
         <ul className="about-points">
           <li>Rooms can call the director and say what is wrong</li>
-          <li>Messages to one room, every room or everyone following on QBSheet Live</li>
+          <li>Messages to one room, every room or everyone on Live</li>
           <li>Staff assignments, equipment, check-in, fees and a checklist for the day</li>
         </ul>
       </div>
@@ -151,24 +132,16 @@ function PhoneSection() {
         label="Director on a phone"
         phones={[
           {
-            name: 'Run',
+            name: 'director-phone',
+            title: 'Run',
             body: 'The same rounds, scores and calls as on the laptop.',
-            picture: {
-              src: directing,
-              width: 780,
-              height: 1560,
-              alt: 'Running round 4 from a phone, with each room’s score and current tossup',
-            },
+            alt: 'Running round 4 from a phone, with each room’s score and current tossup',
           },
           {
-            name: 'Check in',
+            name: 'staff-phone',
+            title: 'Check in',
             body: 'One of the jobs a helper can do.',
-            picture: {
-              src: checkIn,
-              width: 780,
-              height: 1560,
-              alt: 'A helper checking in teams on a phone, with 7 of 12 teams here',
-            },
+            alt: 'A helper checking in teams on a phone, with 7 of 12 teams here',
           },
         ]}
       />
@@ -176,18 +149,18 @@ function PhoneSection() {
   );
 }
 
-function ProblemSection() {
+function ChangeSection() {
   return (
     <div className="about-band">
-      <section className="about-section about-assurances" aria-labelledby="problems-heading">
+      <section className="about-section about-assurances" aria-labelledby="changes-heading">
         <div className="about-section-heading about-reveal">
-          <h2 id="problems-heading">Problems during the day</h2>
+          <h2 id="changes-heading">During the tournament</h2>
         </div>
         <div className="about-assurance-grid about-reveal">
-          {problems.map((problem) => (
-            <article key={problem.title}>
-              <h3>{problem.title}</h3>
-              <p>{problem.body}</p>
+          {changes.map((change) => (
+            <article key={change.title}>
+              <h3>{change.title}</h3>
+              <p>{change.body}</p>
             </article>
           ))}
         </div>
@@ -201,7 +174,7 @@ function InstallSection() {
     <section className="about-section about-install" aria-labelledby="install-heading">
       <div className="about-section-heading about-section-heading-narrow">
         <h2 id="install-heading">What you need</h2>
-        <p>One computer for the tournament, and a device with a browser for each room.</p>
+        <p>You need one computer for the tournament, and a device with a browser for each room.</p>
       </div>
       <dl className="about-definition-list">
         <div>
@@ -215,8 +188,8 @@ function InstallSection() {
         <div>
           <dt>First opening</dt>
           <dd>
-            Director is not signed yet, so your computer will warn you the first time you open it. It does not
-            update itself, so check for a new version before a tournament.
+            Director is not signed, so your computer warns you the first time you open it. It does not update
+            itself. Check for a new version before a tournament.
           </dd>
         </div>
         <div>
@@ -249,29 +222,34 @@ export default function Director() {
       <main>
         <section className="about-hero" aria-labelledby="director-title">
           <p className="about-kicker">QBSheet Director</p>
-          <h1 id="director-title">Run your quiz bowl tournament.</h1>
+          <h1 id="director-title">Run your tournament from one computer</h1>
           <p className="about-hero-copy">
-            Director makes the schedule, collects scores from every room and keeps the stats. It is free and
-            runs on Mac, Windows and Linux.
+            Director is quiz bowl tournament software for Mac, Windows and Linux. It makes the schedule,
+            collects scores from every room and keeps the stats. It is free.
           </p>
           <ActionLinks slug={slug} primary={download} secondary={repository} />
         </section>
 
-        <Shot picture={run} caption="Round 4 of a made-up tournament. Room 5 has asked for help." first />
+        <Shot
+          name="director-run"
+          alt="Director during round 4: the score and current tossup in each room, and a call from room 5 about a wrong packet"
+          caption="Round 4 of a made-up tournament."
+          first
+        />
 
         <FeatureSections />
 
         <PhoneSection />
 
-        <ProblemSection />
+        <ChangeSection />
 
         <InstallSection />
 
         <section className="about-final" aria-labelledby="director-cta-heading">
           <h2 id="director-cta-heading">Download Director</h2>
           <p>
-            Rooms score with <a href={pageUrl(slug, 'scoring')}>QBSheet</a>. Teams and parents can follow on{' '}
-            <a href={pageUrl(slug, 'qblive')}>QBSheet Live</a>.
+            Rooms keep score in <a href={pageUrl(slug, 'scoring')}>Scorer</a>. Teams and parents can follow on{' '}
+            <a href={pageUrl(slug, 'qblive')}>Live</a>.
           </p>
           <ActionLinks slug={slug} primary={download} secondary={repository} />
         </section>

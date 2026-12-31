@@ -50,20 +50,19 @@ describe('the questions page', () => {
     const { container } = render(<Faq />);
 
     const said = words(container.querySelector('.about-faq'));
-    expect(said).toContain('Nothing. QBSheet runs in a browser');
-    // A phone is described by the constraint rather than sold as supported or dismissed.
-    expect(said).toContain('The scoresheet is dense on a phone-sized screen');
+    expect(said).toContain('Scorer and Live run in a browser');
+    expect(said).toContain('On a phone you scroll to see both teams');
     // The device check is what makes a room verifiable in advance, so it is named.
     expect(said).toContain('device check');
   });
 
-  test('states that QBSheet defines no format of its own', () => {
+  test('sends the reader to the scoring rules, and names what is not supported', () => {
     render(<Faq />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Formats and scoring' })).toBeInTheDocument();
-    expect(screen.getByText('Does QBSheet support our format?', { selector: 'dt' })).toBeInTheDocument();
-    expect(screen.getByText(/QBSheet defines no format of its own/)).toBeInTheDocument();
-    expect(screen.getByText(/does not infer rules from the\s+name of a rule set/)).toBeInTheDocument();
+    expect(screen.getByText('Does it support our format?', { selector: 'dt' })).toBeInTheDocument();
+    expect(screen.getByText(/all come from the tournament’s scoring rules/)).toBeInTheDocument();
+    expect(screen.getByText(/Relay rounds, games with three teams/)).toBeInTheDocument();
   });
 
   test('states that storage can fail', () => {
@@ -75,8 +74,8 @@ describe('the questions page', () => {
 
     // The comfortable version of this answer would be that it cannot happen.
     const said = words(container);
-    expect(said).toContain('A restricted profile, private browsing, or an exhausted storage quota');
-    expect(said).toContain('the scoresheet states that local recovery is unavailable');
+    expect(said).toContain('A restricted profile, private browsing or a full disk can prevent it');
+    expect(said).toContain('a closed tab would lose the game');
   });
 
   test('states the cost and the licence', () => {
@@ -85,7 +84,7 @@ describe('the questions page', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Licensing and support' })).toBeInTheDocument();
     const said = words(container);
     expect(said).toContain(
-      'Nothing. The scoresheet, Director and QBSheet Live are free software under the GNU AGPL, version 3 or later',
+      'Nothing. Director, Scorer and Live are free software under the GNU AGPL, version 3 or later',
     );
     expect(said).toContain('no per-room charge');
   });
@@ -94,28 +93,25 @@ describe('the questions page', () => {
     const { container } = render(<Faq />);
 
     const said = words(container);
-    expect(said).toContain('The scoresheet scores one room, and QBSheet Director runs the tournament');
+    expect(said).toContain('Scorer keeps score in one room');
     expect(said).toContain('One Mac, Windows or Linux computer');
     expect(screen.getByRole('link', { name: 'About Director' })).toHaveAttribute('href', '../director/');
-    expect(screen.getByRole('link', { name: 'About QBSheet Live' })).toHaveAttribute('href', '../qblive/');
+    expect(screen.getByRole('link', { name: 'About Live' })).toHaveAttribute('href', '../qblive/');
   });
 
   test('links out from two directories deep', () => {
     const { container } = render(<Faq />);
 
-    for (const link of screen.getAllByRole('link', { name: 'Open QBSheet' })) {
+    for (const link of screen.getAllByRole('link', { name: 'Open Scorer' })) {
       expect(link).toHaveAttribute('href', '../../');
     }
     // The wordmark returns to this site's front page, which is the product page one level up,
-    // not the scorer two levels up. "Open QBSheet" is the way into the application.
+    // not the scorer two levels up. "Open Scorer" is the way into the application.
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../');
     for (const link of screen.getAllByRole('link', { name: 'About' })) {
       expect(link).toHaveAttribute('href', '../');
     }
-    expect(screen.getByRole('link', { name: 'What scoring a game involves' })).toHaveAttribute(
-      'href',
-      '../scoring/',
-    );
+    expect(screen.getByRole('link', { name: 'About Scorer' })).toHaveAttribute('href', '../scoring/');
     expect(screen.getByRole('link', { name: 'What is stored and transmitted' })).toHaveAttribute(
       'href',
       '../privacy/',

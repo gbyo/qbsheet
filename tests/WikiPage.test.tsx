@@ -63,7 +63,7 @@ describe('a wiki article', () => {
     // is the assertion that fails if a wiki article is ever treated as an ordinary section page.
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../../');
     const nav = container.querySelector('.about-nav') as HTMLElement;
-    expect(within(nav).getByRole('link', { name: 'Scorer' })).toHaveAttribute('href', '../../../');
+    expect(within(nav).getByRole('link', { name: 'Open Scorer' })).toHaveAttribute('href', '../../../');
     // The product page is a page on this site, two directories up from an article rather than
     // beside the scorer. A wiki article is the deepest document here, so it is where a product link
     // written against the wrong depth shows up first.

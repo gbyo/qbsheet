@@ -57,9 +57,9 @@ const steps: { number: string; name: string; idea: string; detail: ReactNode }[]
     idea: 'Put dist/ on a web host.',
     detail: (
       <>
-        GitHub Pages, Cloudflare Pages, a school web server, a machine on the venue network. Asset paths are
-        relative, so one build works at a domain root or inside a repository path without rebuilding it. Set{' '}
-        <code>BASE_PATH</code> only if your host needs an absolute prefix.
+        You can use GitHub Pages, Cloudflare Pages, a school web server or a computer at the venue. Asset
+        paths are relative, so one build works at a domain root or inside a repository path without rebuilding
+        it. Set <code>BASE_PATH</code> only if your host needs an absolute prefix.
       </>
     ),
   },
@@ -158,8 +158,8 @@ export default function SelfHost() {
         <section className="about-hero" aria-labelledby="self-host-title">
           <h1 id="self-host-title">Host QBSheet yourself</h1>
           <p className="about-hero-copy">
-            QBSheet builds into a folder of static files. Put that folder on a web host and you have your own
-            working copy, with no application server behind it and no accounts for the people scoring with it.
+            Scorer and this website build into a folder of static files that any web host can serve. There is
+            no application server behind it and no accounts to manage.
           </p>
           <ActionLinks
             slug={slug}
@@ -193,7 +193,7 @@ export default function SelfHost() {
             </div>
             <div>
               <dt>Your own server</dt>
-              <dd>Apache, nginx, Caddy, or whatever static hosting your school is already paying for.</dd>
+              <dd>Apache, nginx, Caddy or your school’s static hosting.</dd>
             </div>
             <div>
               <dt>A venue laptop</dt>

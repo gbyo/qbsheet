@@ -18,15 +18,15 @@ describe('the QBSheet Live page', () => {
 
     expect(screen.getByText('QBSheet Live', { selector: '.about-hero .about-kicker' })).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Follow the tournament as it happens.' }),
+      screen.getByRole('heading', { level: 1, name: 'Follow a quiz bowl tournament' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /QBSheet Live on a TV on a school wall/ })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Live on a TV on a school wall/ })).toBeInTheDocument();
   });
 
   test('opens the application in a new tab, and says so', () => {
     render(<QbLive />);
 
-    const open = screen.getAllByRole('link', { name: /^Open QBSheet Live/ });
+    const open = screen.getAllByRole('link', { name: /^Open Live/ });
     expect(open).toHaveLength(2);
     for (const link of open) {
       expect(link).toHaveAttribute('href', 'https://live.qbsheet.com/');
@@ -40,7 +40,7 @@ describe('the QBSheet Live page', () => {
   test('shows the tabs the application has, and what a TV shows', () => {
     render(<QbLive />);
 
-    const phones = screen.getByRole('group', { name: 'QBSheet Live on a phone' });
+    const phones = screen.getByRole('group', { name: 'Live on a phone' });
     for (const tab of ['Home', 'Schedule', 'Standings', 'Stats']) {
       expect(within(phones).getByText(tab, { selector: 'strong' })).toBeInTheDocument();
     }
@@ -70,7 +70,7 @@ describe('the QBSheet Live page', () => {
     render(<QbLive />);
 
     expect(screen.getByText(/This project runs the service/)).toBeInTheDocument();
-    expect(screen.getByText(/Open the link or scan the code from the tournament/)).toBeInTheDocument();
+    expect(screen.getByText(/Use the tournament’s link, or scan its code/)).toBeInTheDocument();
   });
 
   test('resolves the chrome from one directory below the product page', () => {
@@ -79,7 +79,8 @@ describe('the QBSheet Live page', () => {
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../');
     const nav = container.querySelector('.about-nav') as HTMLElement;
     expect(within(nav).getAllByRole('link')).toHaveLength(4);
-    expect(within(nav).getByRole('link', { name: 'Scorer' })).toHaveAttribute('href', '../../');
+    expect(within(nav).getByRole('link', { name: 'Scorer' })).toHaveAttribute('href', '../scoring/');
+    expect(within(nav).getByRole('link', { name: 'Open Scorer' })).toHaveAttribute('href', '../../');
     expect(within(nav).getByRole('link', { name: 'Director' })).toHaveAttribute('href', '../director/');
     const self = within(nav).getByRole('link', { name: 'Live' });
     expect(self).toHaveAttribute('href', './');

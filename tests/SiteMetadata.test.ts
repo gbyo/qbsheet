@@ -42,14 +42,17 @@ test('no two pages share a title or a description', () => {
   expect(new Set(docs.map((doc) => meta(doc, 'description'))).size).toBe(pages.length);
 });
 
-test.each(['', 'director/', 'qblive/'])('about/%s describes its program in structured data', (page) => {
-  const doc = parse(page);
-  const data = JSON.parse(doc.querySelector('script[type="application/ld+json"]')?.textContent ?? '') as {
-    '@type': string;
-    description: string;
-    offers: { price: string };
-  };
-  expect(['SoftwareApplication', 'WebApplication']).toContain(data['@type']);
-  expect(data.description).toBe(meta(doc, 'description'));
-  expect(data.offers.price).toBe('0');
-});
+test.each(['', 'scoring/', 'director/', 'qblive/'])(
+  'about/%s describes its program in structured data',
+  (page) => {
+    const doc = parse(page);
+    const data = JSON.parse(doc.querySelector('script[type="application/ld+json"]')?.textContent ?? '') as {
+      '@type': string;
+      description: string;
+      offers: { price: string };
+    };
+    expect(['SoftwareApplication', 'WebApplication']).toContain(data['@type']);
+    expect(data.description).toBe(meta(doc, 'description'));
+    expect(data.offers.price).toBe('0');
+  },
+);

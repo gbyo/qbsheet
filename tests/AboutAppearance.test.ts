@@ -37,6 +37,20 @@ describe('applying the choice to a prerendered page', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 
+  test('the pictures follow the choice too', () => {
+    document.body.innerHTML =
+      '<picture><source media="(prefers-color-scheme: dark)" srcset="dark.webp"><img src="light.webp"></picture>';
+    const source = document.querySelector('source') as HTMLSourceElement;
+    startAppearance();
+    expect(source.media).toBe('(prefers-color-scheme: dark)');
+    window.localStorage.setItem(aboutAppearanceStorageKey, 'dark');
+    startAppearance();
+    expect(source.media).toBe('all');
+    window.localStorage.setItem(aboutAppearanceStorageKey, 'light');
+    startAppearance();
+    expect(source.media).toBe('not all');
+  });
+
   /**
    * The default has to leave no attribute at all: `about.css` guards its dark block with
    * `:not([data-theme='light'])`, so anything written here that is not one of the two overrides

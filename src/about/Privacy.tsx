@@ -41,11 +41,11 @@ const absences = [
   },
   {
     title: 'No analytics',
-    body: 'No tracking, telemetry, tag manager, or third-party scripts. A loaded page makes no request to a third-party service, and the webfont is served with the site rather than from a CDN.',
+    body: 'No tracking, telemetry, tag manager, or third-party scripts. A loaded page makes no request to a third-party service, and the webfont is served with the site.',
   },
   {
-    title: 'No readable game data',
-    body: 'Standalone scoring makes no network requests. The one service this project runs passes encrypted messages between a tournament’s own devices, and it cannot read them.',
+    title: 'No private game data',
+    body: 'Standalone scoring makes no network requests. Rooms can reach Director through a mailbox this project runs, which passes encrypted messages it cannot read. Live pages are public, and are off until a director turns them on.',
   },
   {
     title: 'No cookies',
@@ -62,8 +62,8 @@ export default function Privacy() {
         <section className="about-hero" aria-labelledby="privacy-title">
           <h1 id="privacy-title">Privacy</h1>
           <p className="about-hero-copy">
-            QBSheet has no user accounts and no analytics, and this project cannot read anyone’s games. This
-            page describes what the software stores on a device and what a connected room transmits.
+            QBSheet has no user accounts and no analytics. This page describes what the software stores on a
+            device, what a connected room transmits, and what is public when a director turns on QBSheet Live.
           </p>
           <ActionLinks slug={slug} />
         </section>

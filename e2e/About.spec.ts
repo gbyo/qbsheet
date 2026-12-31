@@ -8,70 +8,76 @@
  * which is a property of the real stylesheet and of nothing else.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { aboutAppearanceStorageKey } from '../src/about/appearance';
 
 /** Whether the document fits its own viewport. A sideways scrollbar on a phone is a defect. */
 async function fits(page: Page): Promise<boolean> {
   return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 }
 
-test('the about page introduces QBSheet and links to the real product', async ({ page }) => {
+const headline = 'Software for running quiz bowl tournaments';
+
+test('the front page introduces the three programs and links to them', async ({ page }) => {
   await page.goto('/about/');
 
-  await expect(page).toHaveTitle('QBSheet: free quiz bowl scoresheet');
-  await expect(page.getByRole('heading', { level: 1, name: 'The simpler way to keep score.' })).toBeVisible();
-  await expect(page.getByRole('img', { name: /QBSheet scoring a tied practice game/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Scoring a game' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'At a tournament' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Open files and open source' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Ready to score?' })).toBeVisible();
-
-  const openLinks = page.getByRole('link', { name: 'Open QBSheet' });
-  await expect(openLinks).toHaveCount(2);
-  await expect(openLinks.first()).toHaveAttribute('href', '../');
-  const primaryNavigation = page.getByRole('navigation', { name: 'Primary navigation' });
-  await expect(primaryNavigation.getByRole('link')).toHaveCount(4);
-  await expect(primaryNavigation.getByRole('link', { name: 'Scorer' })).toHaveAttribute('href', '../');
-  // Director is installed and Live has its own address, so the navigation offers the pages about them.
-  await expect(primaryNavigation.getByRole('link', { name: 'Director' })).toHaveAttribute(
-    'href',
-    './director/',
-  );
-  await expect(primaryNavigation.getByRole('link', { name: 'Live' })).toHaveAttribute('href', './qblive/');
-  await expect(page.getByRole('link', { name: 'View on GitHub' }).first()).toHaveAttribute(
-    'href',
-    'https://github.com/gbyo/qbsheet',
-  );
+  await expect(page).toHaveTitle('QBSheet: software for quiz bowl tournaments');
+  await expect(page.getByRole('heading', { level: 1, name: headline })).toBeVisible();
+  for (const name of [
+    'How a round works',
+    'Use the parts you need',
+    'Files and source code',
+    'Get started',
+  ]) {
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+  }
+  const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+  await expect(nav.getByRole('link')).toHaveCount(4);
+  for (const [name, href] of [
+    ['Director', './director/'],
+    ['Scorer', './scoring/'],
+    ['Live', './qblive/'],
+    ['Open Scorer', '../'],
+  ] as const) {
+    await expect(nav.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
+  }
+  await expect(page.getByRole('main').getByRole('link', { name: 'Open Scorer' })).toHaveCount(2);
   expect(await fits(page)).toBe(true);
-});
 
-test('the about page introduces the product family and routes to the Live page', async ({ page }) => {
-  await page.goto('/about/');
-
-  await expect(page.getByRole('heading', { name: 'Running the whole tournament?' })).toBeVisible();
-  await page.getByRole('link', { name: 'About QBSheet Live' }).click();
+  await page.getByRole('link', { name: 'About Live' }).click();
   await expect(page).toHaveURL(/\/about\/qblive\/$/);
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Follow the tournament as it happens.' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Follow a quiz bowl tournament' })).toBeVisible();
 });
 
-test('the workflow reads as three ordered stages once it has been scrolled to', async ({ page }) => {
-  await page.goto('/about/');
+test('the steps for a question are visible once they have been scrolled to', async ({ page }) => {
+  await page.goto('/about/scoring/');
 
   const stages = page.locator('.about-stages > li');
   await expect(stages).toHaveCount(3);
   await stages.first().scrollIntoViewIfNeeded();
-
   // The reveal is one-time and driven by an IntersectionObserver, so the assertion is that the stages
-  // end up visible — not that they were hidden at some particular moment.
-  for (const [index, idea] of [
-    'Start with a game.',
-    'Score the game.',
-    'Keep the finished result.',
-  ].entries()) {
-    await expect(stages.nth(index).getByText(idea)).toBeVisible();
+  // end up visible, not that they were hidden at some particular moment.
+  for (const [index, name] of ['Record the answer', 'Resolve the tossup', 'Score the bonus'].entries()) {
+    await expect(stages.nth(index).getByText(name)).toBeVisible();
   }
   await expect(page.locator('.about-stages')).not.toHaveAttribute('data-reveal', 'pending');
+});
+
+test.describe('on a dark device', () => {
+  test.use({ colorScheme: 'dark' });
+
+  test('the pictures are dark, unless Scorer was set to light', async ({ page }) => {
+    const shown = () =>
+      page
+        .locator('.about-together img')
+        .first()
+        .evaluate((image: HTMLImageElement) => image.currentSrc);
+    await page.goto('/about/');
+    await expect.poll(shown).toContain('about-director-run-dark');
+
+    await page.evaluate((key) => localStorage.setItem(key, 'light'), aboutAppearanceStorageKey);
+    await page.reload();
+    await expect.poll(shown).toMatch(/about-director-run(?!-dark)/);
+  });
 });
 
 test.describe('without JavaScript', () => {
@@ -82,20 +88,17 @@ test.describe('without JavaScript', () => {
 
     // Every section, from a document that ran no script. This is what prerendering buys and it is the
     // assertion that fails the moment somebody puts the page back behind a client-side mount.
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'The simpler way to keep score.' }),
-    ).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Scoring a game' })).toBeVisible();
-    await expect(page.getByText('Start with a game.')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'At a tournament' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Open files and open source' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: headline })).toBeVisible();
+    await expect(page.locator('.about-round-steps > li')).toHaveCount(6);
+    await expect(page.getByRole('heading', { name: 'The stats update' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Files and source code' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Read the QBJ documentation' })).toHaveAttribute(
       'href',
       'https://github.com/gbyo/qbsheet/blob/main/docs/QBJ_ASSIGNMENT_PROFILE.md',
     );
 
     // The largest paint is in the markup, where the preload scanner finds it before any script runs.
-    await expect(page.getByRole('img', { name: /QBSheet scoring a tied practice game/ })).toBeVisible();
+    await expect(page.getByRole('img', { name: /^Director during round 4/ })).toBeVisible();
   });
 });
 
@@ -105,21 +108,21 @@ test.describe('with reduced motion', () => {
     // page under this project's context options. It has to be set before the navigation, because the
     // question is what `reveal.ts` decides as the document loads.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/about/');
+    await page.goto('/about/scoring/');
 
     // No block is ever marked pending, so there is no state in which the page is incomplete.
     await expect(page.locator('[data-reveal]')).toHaveCount(0);
 
-    for (const heading of ['Scoring a game', 'At a tournament']) {
+    for (const heading of ['Score a question', 'Corrections and recovery']) {
       await expect(page.getByRole('heading', { name: heading })).toBeVisible();
     }
-    await expect(page.getByText('Keep the finished result.')).toBeVisible();
+    await expect(page.getByText('If the format uses bonuses')).toBeVisible();
 
     // The hero's entrance and the workflow's rules are both inside `prefers-reduced-motion:
     // no-preference`, so this device is given the finished composition with no transform on it.
     expect(
       await page.evaluate(() => {
-        const heading = document.querySelector('#about-title');
+        const heading = document.querySelector('#scoring-title');
         const rule = document.querySelector('.about-stages > li');
         return {
           heading: heading === null ? null : getComputedStyle(heading).animationName,
@@ -138,8 +141,8 @@ for (const width of [1280, 900, 820, 768, 680, 390, 320]) {
 
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
-    // Both new grids have to collapse rather than push the document sideways.
-    await expect(page.locator('.about-stages > li')).toHaveCount(3);
+    // Each grid has to collapse rather than push the document sideways.
+    await expect(page.locator('.about-round-steps > li')).toHaveCount(6);
     await expect(page.locator('.about-assurance-grid > article')).toHaveCount(4);
     expect(await fits(page)).toBe(true);
   });
@@ -153,16 +156,16 @@ test('the scorer welcome screen offers a quiet path to About', async ({ page }) 
   await expect(aboutLink).toHaveAttribute('href', 'about/');
 });
 
-/** The pages for the two other programs, as a browser receives them. */
+/** The pages for the programs, as a browser receives them. */
 test.describe('the product pages', () => {
   test('the Live page shows the application and opens it', async ({ page }) => {
     await page.goto('/about/qblive/');
 
-    await expect(page).toHaveTitle('Live quiz bowl scores and stats: QBSheet Live');
+    await expect(page).toHaveTitle('QBSheet Live: live quiz bowl scores and stats');
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Follow the tournament as it happens.' }),
+      page.getByRole('heading', { level: 1, name: 'Follow a quiz bowl tournament' }),
     ).toBeVisible();
-    const open = page.getByRole('link', { name: /^Open QBSheet Live/ });
+    const open = page.getByRole('link', { name: /^Open Live/ });
     await expect(open).toHaveCount(2);
     await expect(open.first()).toHaveAttribute('href', 'https://live.qbsheet.com/');
     await expect(open.first()).toHaveAttribute('target', '_blank');
@@ -175,9 +178,9 @@ test.describe('the product pages', () => {
   test('the Director page offers the download', async ({ page }) => {
     await page.goto('/about/director/');
 
-    await expect(page).toHaveTitle('Quiz bowl tournament software: QBSheet Director');
+    await expect(page).toHaveTitle('QBSheet Director: quiz bowl tournament software');
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Run your quiz bowl tournament.' }),
+      page.getByRole('heading', { level: 1, name: 'Run your tournament from one computer' }),
     ).toBeVisible();
     await expect(page.getByRole('link', { name: /^Download Director/ }).first()).toHaveAttribute(
       'href',
@@ -196,7 +199,7 @@ test.describe('the product pages', () => {
     });
   });
 
-  for (const path of ['/about/qblive/', '/about/director/']) {
+  for (const path of ['/about/', '/about/scoring/', '/about/qblive/', '/about/director/']) {
     test(`${path} loads every picture, and fits every width`, async ({ page }) => {
       await page.goto(path);
       for (const picture of await page.locator('main img').all()) {

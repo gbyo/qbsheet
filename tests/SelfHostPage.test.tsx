@@ -23,9 +23,11 @@ describe('the self-hosting page', () => {
     render(<SelfHost />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Host QBSheet yourself' })).toBeInTheDocument();
-    expect(screen.getByText(/QBSheet builds into a folder of static files/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/build into a folder of static files that any web host can serve/),
+    ).toBeInTheDocument();
     // No application server and no accounts are the two things the reader is deciding about.
-    expect(screen.getByText(/no application server behind it and no accounts/)).toBeInTheDocument();
+    expect(screen.getByText(/no application server behind it and no accounts to manage/)).toBeInTheDocument();
   });
 
   test('gives the build as three ordered steps', () => {
@@ -118,14 +120,14 @@ describe('the self-hosting page', () => {
 
     // Every path on this page is written from `about/self-host/`, so the scorer is two levels up and
     // the product page is one. A page served from a repository subpath has nothing else to go on.
-    for (const link of screen.getAllByRole('link', { name: 'Open QBSheet' })) {
+    for (const link of screen.getAllByRole('link', { name: 'Open Scorer' })) {
       expect(link).toHaveAttribute('href', '../../');
     }
     for (const link of screen.getAllByRole('link', { name: 'About' })) {
       expect(link).toHaveAttribute('href', '../');
     }
     // The wordmark returns to this site's front page, which is the product page one level up,
-    // not the scorer two levels up. "Open QBSheet" is the way into the application.
+    // not the scorer two levels up. "Open Scorer" is the way into the application.
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../');
 
     for (const link of screen.getAllByRole('link', { name: /^Read the build steps/ })) {
