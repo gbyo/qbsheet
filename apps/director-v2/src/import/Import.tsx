@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import type { Command, ImportChoice, Imported, ImportedAs } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
+import { AWAY } from '../away';
 import { hub } from '../hub';
 import { Icon, type IconName } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
@@ -16,9 +17,10 @@ import { Scan } from './Scan';
 
 const Context = createContext<{ open: () => void } | null>(null);
 
+/** `null` on a device somewhere else, where nothing is imported. */
 export function useImport() {
   const importing = useContext(Context);
-  if (!importing) throw new Error('useImport needs <Importing> around it.');
+  if (!importing && !AWAY) throw new Error('useImport needs <Importing> around it.');
   return importing;
 }
 

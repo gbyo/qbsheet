@@ -9,6 +9,7 @@ import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
 import { count } from '../ui/words';
 import { CAN, inRoom, JOB, placeOf, roundWords } from './duty';
+import { DirectorsButton } from './Directors';
 import { PickPerson } from './PickPerson';
 import { Schools } from './Schools';
 import { StaffCodeButton } from './StaffCode';
@@ -32,7 +33,12 @@ export function Staff({ view }: { view: DeskPage }) {
       <>
         <PageHead
           title="Who is helping?"
-          actions={<StaffCodeButton view={view}>Let staff add themselves</StaffCodeButton>}
+          actions={
+            <>
+              <StaffCodeButton view={view}>Let staff add themselves</StaffCodeButton>
+              <DirectorsButton view={view} />
+            </>
+          }
         >
           Type or paste one person per line. A phone number, their school and “moderator” or “scorekeeper” can
           follow, after commas.
@@ -63,6 +69,7 @@ export function Staff({ view }: { view: DeskPage }) {
         actions={
           <>
             <StaffCodeButton view={view}>Staff code</StaffCodeButton>
+            <DirectorsButton view={view} />
             <Button onPress={() => window.print()}>
               <Icon name="print" /> Print
             </Button>

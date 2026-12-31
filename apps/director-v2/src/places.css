@@ -2285,3 +2285,16 @@ small.warn {
   color: var(--qbs-text-muted);
   font-weight: 400;
 }
+
+/* Letting somebody direct from another device. */
+.direct-who {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.direct-who label {
+  flex: 0 1 280px;
+  display: grid;
+  gap: 6px;
+  font-weight: var(--strong);
+}

@@ -224,7 +224,7 @@ function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
     return (
       <>
         <RoomLinks room={room} rooms={view.rooms} main form={view.send.form !== null} />
-        <Button onPress={importing.open}>
+        <Button onPress={() => importing?.open()}>
           <Icon name="import" /> Import results
         </Button>
         <details className="cannot-connect">
@@ -247,7 +247,7 @@ function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
           </li>
           <li>
             If they are near you, they choose <b>Show a code</b>. Press{' '}
-            <button type="button" className="link" onClick={importing.open}>
+            <button type="button" className="link" onClick={() => importing?.open()}>
               Import results
             </button>
             , then <b>Scan a result</b>. A connected room can scan it for you too.
@@ -291,7 +291,7 @@ function WithAnotherApp() {
         <li>The scorekeeper sends you that file.</li>
         <li>Drop it anywhere on this window, then check the score and accept it.</li>
       </ol>
-      <Button onPress={importing.open}>
+      <Button onPress={() => importing?.open()}>
         <Icon name="import" /> Import results
       </Button>
     </>

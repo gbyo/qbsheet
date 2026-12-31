@@ -12,6 +12,7 @@ use qb_link::staff::*;
 use serde::{Deserialize, Serialize};
 
 use crate::core::{broken, say, Answer, Core};
+use crate::directing::Director;
 use crate::rooms::Way;
 
 /// Kept in the tournament file.
@@ -42,6 +43,10 @@ pub struct Who {
 pub enum StaffChange {
     Jobs { jobs: StaffJobs },
     Lead { device: String, on: bool },
+    /// Make a code that lets one device direct.
+    Direct { name: String },
+    /// That device cannot direct any more.
+    EndDirect { place: u32 },
     /// Everyone has to sign in again. Rooms carry on.
     NewCode,
 }
@@ -66,6 +71,8 @@ pub struct SignIn {
     pub devices: Vec<StaffDevice>,
     /// Asking to sign in as staff.
     pub joining: Vec<Joining>,
+    /// Who can direct from another device.
+    pub directors: Vec<Director>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -151,7 +158,10 @@ impl Core {
                 Some(w) => w.lead = on,
                 None => return Err(Refusal::new("That device is not signed in any more.")),
             },
+            StaffChange::Direct { name } => return self.let_direct(&name),
+            StaffChange::EndDirect { place } => return self.end_directing(|p| p == place),
             StaffChange::NewCode => {
+                self.end_directing(|_| true)?;
                 next.turn += 1;
                 next.who.values_mut().for_each(|w| (w.staff, w.lead) = (false, false));
                 self.keep_staffing(next)?;
@@ -431,6 +441,7 @@ impl Core {
                 jobs: self.staffing.jobs.clone(),
                 devices: devices.collect(),
                 joining: live.devices.iter().filter(|d| d.waiting && d.room == STAFF).map(|d| joining(t, d)).collect(),
+                directors: self.directors(),
             },
         }
     }

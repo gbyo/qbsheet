@@ -1,5 +1,5 @@
 /** Everything this window knows comes from the hub, and everything it does is a request to it. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type {
   Command,
   Connect,
@@ -10,7 +10,6 @@ import type {
   HostView,
   Imported,
   ImportFile,
-  Refusal,
   ReportView,
   RoomsView,
   RunView,
@@ -25,6 +24,9 @@ import type {
   Offer,
   Shape,
 } from '@qbsheet/hub-types';
+import { fetchHere, request, watchHub, type Watcher } from './transport';
+
+export { Refused } from './transport';
 
 interface Views {
   setup: SetupView;
@@ -34,42 +36,9 @@ interface Views {
   desk: DeskPage;
 }
 
-/** The hub opens this page with its token after the `#`. Keep it for reloads and take it out of sight. */
-function token(): string {
-  const given = /[#&]token=([\w-]+)/.exec(location.hash)?.[1];
-  if (given) {
-    sessionStorage.setItem('hub-token', given);
-    history.replaceState(null, '', location.pathname);
-  }
-  return sessionStorage.getItem('hub-token') ?? '';
-}
-const TOKEN = token();
-
-export class Refused extends Error {
-  constructor(readonly refusal: Refusal) {
-    super(refusal.message);
-  }
-}
-
-const no = (message: string): Refusal => ({ message, can_force: false, newer: null });
-
-async function ask(route: string, body?: unknown): Promise<Response> {
-  let response: Response;
-  try {
-    response = await fetch(`api${route}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
-      body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
-    });
-  } catch {
-    throw new Refused(no('Director stopped responding. Nothing was changed.'));
-  }
-  if (response.ok) return response;
-  const refusal = (await response.json().catch(() => null)) as Refusal | null;
-  throw new Refused(refusal ?? no('Director could not do that.'));
-}
-
-const request = async (route: string, body?: unknown): Promise<unknown> => (await ask(route, body)).json();
+/** Made here rather than with `randomUUID`, which not every page may use. */
+const newId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 export const hub = {
   home: () => request('/home') as Promise<Home>,
@@ -77,10 +46,10 @@ export const hub = {
   create: (name: string) => request('/create', { name }),
   close: () => request('/close', {}),
   /** The open tournament as one file. */
-  copy: async () => (await ask('/copy')).blob(),
+  copy: async () => (await fetchHere('/copy')).blob(),
   openCopy: (file: File) => request(`/copy?name=${encodeURIComponent(file.name)}`, file),
   /** `seq` is the change the button named. */
-  undo: (seq: number) => request('/undo', { id: crypto.randomUUID(), seq }),
+  undo: (seq: number) => request('/undo', { id: newId(), seq }),
   /** Run the open tournament on this computer from now on. */
   runHere: () => request('/host/run', {}),
   /** Ask the computer that is running it, and wait for the answer. */
@@ -134,8 +103,7 @@ export const hub = {
    * The id makes a repeated request harmless. `seen` is how much of the tournament was on the screen that this
    * came from, and it is refused if something it depends on has changed since.
    */
-  do: (command: Command, seen: number | null = null) =>
-    request('/commands', { id: crypto.randomUUID(), command, seen }),
+  do: (command: Command, seen: number | null = null) => request('/commands', { id: newId(), command, seen }),
 };
 
 /** The change each view on screen has got to. Every view has a connection of its own, so one can fall behind. */
@@ -143,6 +111,22 @@ const showing = new Map<object, number>();
 
 /** How much of the tournament is on screen: what the view furthest behind shows, so nothing unseen is claimed. */
 export const seen = () => (showing.size ? Math.min(...showing.values()) : 0);
+
+/** Views still showing what this device kept from last time, until the laptop sends them again. */
+const behind = new Set<object>();
+const told = new Set<() => void>();
+function holdKept(view: object, kept: boolean) {
+  if (kept === behind.has(view)) return;
+  if (kept) behind.add(view);
+  else behind.delete(view);
+  told.forEach((tell) => tell());
+}
+const listen = (tell: () => void) => {
+  told.add(tell);
+  return () => void told.delete(tell);
+};
+/** Whether any part of the screen is waiting to be brought up to date. */
+export const useBehind = () => useSyncExternalStore(listen, () => behind.size > 0);
 
 export interface Shown<V> {
   view: V | null;
@@ -156,6 +140,8 @@ export interface Shown<V> {
   host: HostView | null;
   /** The hub has stopped answering, so what is shown may be old. */
   stale: boolean;
+  /** When this was sent, on a device somewhere else. Milliseconds since 1970. */
+  at: number | null;
 }
 
 /** One screen, kept up to date. */
@@ -167,46 +153,36 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
     second: null,
     host: null,
     stale: false,
+    at: null,
   });
-  const socket = useRef<WebSocket | null>(null);
-  const watch = useRef('');
+  const watcher = useRef<Watcher | null>(null);
+  const what = JSON.stringify({ screen, round });
+  const first = useRef(what);
 
   useEffect(() => {
-    watch.current = JSON.stringify({ screen, round });
-    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(watch.current);
-  }, [screen, round]);
-
-  useEffect(() => {
-    let over = false;
-    let retry: ReturnType<typeof setTimeout>;
     const mine = {};
-    const connect = () => {
-      const address = new URL(`api/watch?token=${TOKEN}`, location.href);
-      address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:';
-      address.hash = '';
-      const ws = new WebSocket(address);
-      socket.current = ws;
-      ws.onopen = () => ws.send(watch.current);
-      ws.onmessage = (e: MessageEvent<string>) => {
-        const { seq, ...frame } = JSON.parse(e.data) as Omit<Shown<Views[S]>, 'stale'> & { seq: number };
-        if (over) return;
+    const watching = watchHub(first.current, {
+      onFrame: (text, at, kept) => {
+        const { seq, ...frame } = JSON.parse(text) as Omit<Shown<Views[S]>, 'stale' | 'at'> & { seq: number };
         showing.set(mine, seq);
-        setShown({ ...frame, stale: false });
-      };
-      ws.onclose = () => {
-        if (over) return;
-        setShown((s) => ({ ...s, stale: true }));
-        retry = setTimeout(connect, 700);
-      };
-    };
-    connect();
+        holdKept(mine, kept);
+        setShown({ ...frame, stale: kept, at });
+      },
+      onLost: () => setShown((s) => ({ ...s, stale: true })),
+    });
+    watcher.current = watching;
     return () => {
-      over = true;
       showing.delete(mine);
-      clearTimeout(retry);
-      socket.current?.close();
+      holdKept(mine, false);
+      watching.stop();
     };
   }, []);
+
+  useEffect(() => {
+    if (what === first.current) return;
+    first.current = what;
+    watcher.current?.look(what);
+  }, [what]);
 
   return shown;
 }

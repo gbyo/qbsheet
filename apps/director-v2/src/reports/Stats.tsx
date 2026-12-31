@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReportView, RunView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
+import { AWAY } from '../away';
 import { hub, useView } from '../hub';
 import { Letterhead, Paper } from '../print/Paper';
 import { Icon } from '../ui/Icon';
@@ -51,12 +52,16 @@ export function Stats({ day }: { day: RunView }) {
                 <Icon name="edit" /> Change places
               </Button>
             )}
-            <Button onPress={() => window.print()}>
-              <Icon name="print" /> Print
-            </Button>
-            <Button onPress={() => setSaving(true)}>
-              <Icon name="save" /> Export
-            </Button>
+            {!AWAY && (
+              <>
+                <Button onPress={() => window.print()}>
+                  <Icon name="print" /> Print
+                </Button>
+                <Button onPress={() => setSaving(true)}>
+                  <Icon name="save" /> Export
+                </Button>
+              </>
+            )}
           </>
         }
       >
@@ -97,7 +102,7 @@ export function Stats({ day }: { day: RunView }) {
         </div>
       </Paper>
       {places && <Places view={view} onClose={() => setPlaces(false)} />}
-      {saving && <Export view={view} first={only} onClose={() => setSaving(false)} />}
+      {!AWAY && saving && <Export view={view} first={only} onClose={() => setSaving(false)} />}
     </main>
   );
 }

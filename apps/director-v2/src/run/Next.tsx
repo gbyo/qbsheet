@@ -44,9 +44,11 @@ export function RunHead({ view, times, byHand, current, onShow, onStandings, onM
               <Icon name="message" /> Message rooms
             </Button>
           )}
-          <Button onPress={importing.open}>
-            <Icon name="import" /> Import results
-          </Button>
+          {importing && (
+            <Button onPress={importing.open}>
+              <Icon name="import" /> Import results
+            </Button>
+          )}
           {view.finished ? (
             <Button variant="primary" onPress={onStandings}>
               See final standings

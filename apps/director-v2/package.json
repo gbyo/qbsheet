@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1430",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --mode away",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "app:build": "tauri build",

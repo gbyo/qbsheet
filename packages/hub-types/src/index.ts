@@ -245,13 +245,26 @@ code: string | null, jobs: StaffJobs, devices: Array<StaffDevice>,
 /**
  * Asking to sign in as staff.
  */
-joining: Array<Joining>, };
+joining: Array<Joining>, 
+/**
+ * Who can direct from another device.
+ */
+directors: Array<Director>, };
+export type Director = { place: number, name: string, 
+/**
+ * What they use, once they have scanned the code.
+ */
+device: string | null, connected: boolean, 
+/**
+ * The code's contents, until it is used.
+ */
+link: string | null, };
 export type StaffDevice = { id: string, name: string, person: number | null, 
 /**
  * The room it is scoring in.
  */
 room: string | null, connected: boolean, lead: boolean, };
-export type StaffChange = { "set": "jobs", jobs: StaffJobs, } | { "set": "lead", device: string, on: boolean, } | { "set": "new-code" };
+export type StaffChange = { "set": "jobs", jobs: StaffJobs, } | { "set": "lead", device: string, on: boolean, } | { "set": "direct", name: string, } | { "set": "end-direct", place: number, } | { "set": "new-code" };
 export type StaffJobs = { check_in: boolean, 
 /**
  * Answer rooms' calls and move buzzers.
@@ -956,9 +969,9 @@ who?: string,
 /**
  * The newest host this device has heard from. See [`FromDirector::Welcome`].
  */
-term?: number, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, ruling?: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "act", id: string, act: StaffAct, } | { "t": "go", room: number, } | { "t": "seen", at: number, } | { "t": "ping" } | { "t": "unknown" };
+term?: number, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, ruling?: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "act", id: string, act: StaffAct, } | { "t": "go", room: number, } | { "t": "seen", at: number, } | { "t": "ask", id: string, route: string, body: JsonValue, } | { "t": "was-done", id: string, } | { "t": "look", view: number, what: JsonValue | null, } | { "t": "send-pages" } | { "t": "ping" } | { "t": "unknown" };
 export type Refused = "not-allowed" | "version" | "moved";
-export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, term?: number, } | { "t": "wait" } | { "t": "no", why: Refused, v?: number, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, term?: number, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "staff", staff: StaffState, at: number, } | { "t": "did", id: string, problem: string | null, } | { "t": "card", card: string, } | { "t": "pong" };
+export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, term?: number, } | { "t": "wait" } | { "t": "no", why: Refused, v?: number, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, term?: number, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "staff", staff: StaffState, at: number, } | { "t": "did", id: string, problem: string | null, } | { "t": "card", card: string, } | { "t": "directing", name: string, tournament: string, pages: string | null, addresses: Array<string>, certificate: string, host?: string, term?: number, } | { "t": "answer", id: string, ok: boolean, body: JsonValue, } | { "t": "done", id: string, done: boolean, } | { "t": "shown", view: number, z: string, } | { "t": "pages", name: string, part: number, parts: number, z: string, } | { "t": "pong" };
 export type RoomMessage = { 
 /**
  * When it was sent, in milliseconds since 1970. No two have the same.
