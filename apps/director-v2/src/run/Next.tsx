@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { NextStep, RoundView, RunView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useImport } from '../import/Import';
 import { useGo } from '../Answers';
+import { seen } from '../hub';
 import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import type { ByHand } from './Games';
@@ -126,12 +127,15 @@ export function Decision({ step }: { step: NextStep }) {
 }
 
 function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
-  const { go } = useGo(true);
+  const { go } = useGo();
+  /** Until the director moves a team, this keeps up with the screen. */
+  const since = useRef<number>(null);
   const [adding, setAdding] = useState(false);
   const [teams, setTeams] = useState(step.teams);
   const move = (at: number, by: number) => {
     const order = [...teams];
     [order[at], order[at + by]] = [order[at + by], order[at]];
+    since.current ??= seen();
     setTeams(order);
   };
   const add = (
@@ -143,12 +147,10 @@ function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
     <Button
       variant={step.play ? undefined : 'primary'}
       onPress={() =>
-        void go({
-          do: 'break-tie',
-          stage: step.stage,
-          group: step.group,
-          order: teams.map((t) => t.team),
-        })
+        void go(
+          { do: 'break-tie', stage: step.stage, group: step.group, order: teams.map((t) => t.team) },
+          since,
+        )
       }
     >
       Use this order
@@ -208,11 +210,15 @@ function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
 }
 
 function Brackets({ step }: { step: Extract<NextStep, { kind: 'confirm-brackets' }> }) {
-  const { go } = useGo(true);
+  const { go } = useGo();
   const all = step.groups.flatMap((g) => g.seats);
-  const [seats, setSeats] = useState(step.groups.map((g) => g.seats.map((s) => s.team)));
+  /** The director's own order. Until there is one, a corrected score can still change the brackets here. */
+  const [chosen, setSeats] = useState<number[][] | null>(null);
+  const since = useRef<number>(null);
+  const seats = chosen ?? step.groups.map((g) => g.seats.map((s) => s.team));
   const swap = (group: number, seat: number, team: number) => {
     const old = seats[group][seat];
+    since.current ??= seen();
     setSeats(
       seats.map((g, i) => g.map((id, j) => (i === group && j === seat ? team : id === team ? old : id))),
     );
@@ -236,7 +242,7 @@ function Brackets({ step }: { step: Extract<NextStep, { kind: 'confirm-brackets'
         </div>
         <Button
           variant="primary"
-          onPress={() => void go({ do: 'confirm-brackets', stage: step.stage, groups: seats })}
+          onPress={() => void go({ do: 'confirm-brackets', stage: step.stage, groups: seats }, since)}
         >
           Use these brackets
         </Button>

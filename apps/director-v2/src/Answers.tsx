@@ -23,7 +23,7 @@ interface Doing {
    * Resolves true once it is done, or false if it was refused or called off. `since` is how much of the
    * tournament had been seen when whatever this sends was begun, if that was not just now.
    */
-  go: (command: Command, since?: RefObject<number>) => Promise<boolean>;
+  go: (command: Command, since?: RefObject<number | null>) => Promise<boolean>;
   run: (ask: () => Promise<unknown>) => Promise<boolean>;
 }
 const Context = createContext<Doing | null>(null);
@@ -56,7 +56,7 @@ export function Answers({ children }: { children: ReactNode }) {
   }, []);
 
   const go = useCallback(
-    async (command: Command, since?: RefObject<number>) => {
+    async (command: Command, since?: RefObject<number | null>) => {
       let [sending, upTo] = [command, since?.current ?? seen()];
       for (;;) {
         try {
