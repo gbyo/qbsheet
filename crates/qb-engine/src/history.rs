@@ -164,6 +164,14 @@ fn label(t: &Tournament, command: &Command) -> String {
     match command {
         Command::Rename { .. } => "Rename tournament".into(),
         Command::AddTeams { .. } => "Add teams".into(),
+        Command::SetDivisions { .. } => "Change divisions".into(),
+        Command::AssignTeams { teams, division, .. } => {
+            let to = t.division(*division).map_or("a division", |d| &d.name);
+            match &teams[..] {
+                [one] => format!("Move {} to {to}", team(one)),
+                many => format!("Move {} teams to {to}", many.len()),
+            }
+        }
         Command::SetTeam { team: id, .. } => format!("Edit {}", team(id)),
         Command::JoinLate { name, .. } => format!("Add {}", name.trim()),
         Command::SetTimes { .. } => "Change round times".into(),
@@ -177,7 +185,7 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::RemoveTeam { team: id, .. } => format!("Remove {}", team(id)),
         Command::SetRoomCount { count } => format!("Use {count} rooms"),
         Command::RenameRoom { .. } => "Rename room".into(),
-        Command::SetRounds { count } => format!("Plan for {count} rounds"),
+        Command::SetRounds { count, .. } => format!("Plan for {count} rounds"),
         Command::SetRules { .. } => "Change scoring".into(),
         Command::ChoosePlan { .. } => "Choose format".into(),
         Command::SetBreak { name: Some(n), .. } => format!("Add {}", n.to_lowercase()),

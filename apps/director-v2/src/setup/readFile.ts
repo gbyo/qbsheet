@@ -73,6 +73,7 @@ export function readTree(root: unknown): Found {
   const teams = named.map(({ team, school }): NewTeam => ({
     name: text(team.name),
     school: text(school.name),
+    division: null,
     tags: tags(node(school.YfData), node(team.YfData)),
     players: many(team.players)
       .map(at)
@@ -170,7 +171,7 @@ function readSqbs(source: string): Found {
     const [name, ...players] = lines.slice(at, at + size).map((l) => l.trim());
     if (!name) throw damaged(at);
     at += size;
-    teams.push({ name, school: '', tags: [], players: players.filter(Boolean).map(player) });
+    teams.push({ name, school: '', division: null, tags: [], players: players.filter(Boolean).map(player) });
   }
   if (!teams.length) throw new Error('There are no teams in this file.');
   return {

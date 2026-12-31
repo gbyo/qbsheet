@@ -140,7 +140,9 @@ export function BuildFormat({ view, onClose }: { view: SetupView; onClose: () =>
         <Button
           variant="primary"
           isDisabled={!offer || rooms > 0}
-          onPress={() => void go({ do: 'choose-plan', shape, force: false }).then((ok) => ok && onClose())}
+          onPress={() =>
+            void go({ do: 'choose-plan', division: null, shape, force: false }).then((ok) => ok && onClose())
+          }
         >
           Use this format
         </Button>

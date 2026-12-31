@@ -114,7 +114,7 @@ function AddTeams({ rows, onAdded }: { rows: number; onAdded?: () => void }) {
   ).size;
   const add = async (e: FormEvent) => {
     e.preventDefault();
-    if (n && (await go({ do: 'add-teams', text, force: false }))) {
+    if (n && (await go({ do: 'add-teams', division: null, text, force: false }))) {
       setText('');
       onAdded?.();
     }

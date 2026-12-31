@@ -15,7 +15,13 @@ use crate::sheet::Scoresheet;
 pub enum Command {
     Rename { name: String },
     /// A pasted list, one team per line.
-    AddTeams { text: String, #[serde(default)] force: bool },
+    ///
+    /// They go in `division`, or the first one, unless a line has the name of another after the team's.
+    AddTeams { text: String, #[serde(default)] division: Option<DivisionId>, #[serde(default)] force: bool },
+    /// Every division, in order. One with an `id` is kept, and the first one ever takes over the teams and format there
+    /// are. Teams of one that is not listed go to the first. A single one is the same as none.
+    SetDivisions { divisions: Vec<WantedDivision>, #[serde(default)] force: bool },
+    AssignTeams { teams: Vec<TeamId>, division: DivisionId, #[serde(default)] force: bool },
     SetTeam {
         team: TeamId,
         name: String,
@@ -44,16 +50,16 @@ pub enum Command {
     },
     SetDetails { details: Details },
     /// One name for each round, in order. An empty name means nobody has said.
-    SetPackets { names: Vec<String>, #[serde(default)] spare: Option<Vec<String>> },
-    /// The whole list in its new seed order.
+    SetPackets { #[serde(default)] division: Option<DivisionId>, names: Vec<String>, #[serde(default)] spare: Option<Vec<String>> },
+    /// The whole list in its new seed order. Seeds count within a division.
     OrderTeams { order: Vec<TeamId>, #[serde(default)] force: bool },
     /// Before play this deletes the team. Afterwards it leaves, and its remaining games are off.
     RemoveTeam { team: TeamId, #[serde(default)] force: bool },
     SetRoomCount { count: u32 },
     RenameRoom { room: RoomId, name: String },
-    SetRounds { count: u32 },
+    SetRounds { #[serde(default)] division: Option<DivisionId>, count: u32 },
     SetRules { rules: Rules, #[serde(default)] force: bool },
-    ChoosePlan { shape: Shape, #[serde(default)] force: bool },
+    ChoosePlan { #[serde(default)] division: Option<DivisionId>, shape: Shape, #[serde(default)] force: bool },
     /// `name: None` removes the break.
     SetBreak { after_round: u32, name: Option<String>, #[serde(default)] minutes: u32 },
     SetTimes { times: Times },
@@ -166,6 +172,17 @@ pub struct NewTeam {
     pub school: String,
     pub players: Vec<Player>,
     pub tags: Vec<Tag>,
+    /// By name. A division that is not there yet is added, if the list has more than one.
+    #[serde(default)]
+    pub division: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct WantedDivision {
+    /// `None` for a new one.
+    pub id: Option<DivisionId>,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -176,7 +193,11 @@ pub enum Event {
     TeamsAdded { teams: Vec<Team> },
     TeamChanged { team: TeamId, name: String, school: String, players: Vec<Player>, #[serde(default)] tags: Vec<Tag> },
     DetailsSet { details: Details },
-    PacketsSet { names: Vec<String>, #[serde(default)] spare: Option<Vec<String>> },
+    PacketsSet { #[serde(default)] division: Option<DivisionId>, names: Vec<String>, #[serde(default)] spare: Option<Vec<String>> },
+    /// An older Director does not know this event, and says to update. It would not notice a division on the events it
+    /// does know, so this always comes before the first of those.
+    DivisionsSet { divisions: Vec<DivisionName> },
+    TeamsAssigned { teams: Vec<TeamId>, division: DivisionId },
     ReadingSet { game: GameId, reading: Option<Reading> },
     PlayerFixed { fix: NameFix },
     StoodIn { stage: StageId, group: usize, stand_in: StandIn },
@@ -187,10 +208,10 @@ pub enum Event {
     TeamRemoved { team: TeamId },
     TeamDropped { team: TeamId },
     RoomsSet { rooms: Vec<Room> },
-    RoundsSet { count: u32 },
+    RoundsSet { #[serde(default)] division: Option<DivisionId>, count: u32 },
     RulesSet { rules: Rules },
-    PlanSet { shape: Shape, stages: Vec<Stage>, games: Vec<Game> },
-    PlanCleared,
+    PlanSet { #[serde(default)] division: Option<DivisionId>, shape: Shape, stages: Vec<Stage>, games: Vec<Game> },
+    PlanCleared { #[serde(default)] division: Option<DivisionId> },
     BreakSet { after_round: u32, name: Option<String>, #[serde(default)] minutes: u32 },
     RoundStarted { round: u32 },
     ResultSet { game: GameId, result: GameResult },

@@ -548,11 +548,15 @@ school: string, players: Array<Player>,
 /**
  * Left the tournament. Games already played still count.
  */
-dropped: boolean, tags: Array<Tag>, };
+dropped: boolean, tags: Array<Tag>, 
+/**
+ * `None` in a tournament without divisions.
+ */
+division: number | null, };
 export type Room = { id: number, name: string, };
 export type Outcome = "played" | "first-forfeits" | "second-forfeits";
 export type HoldReason = "conflict" | "tied" | "late-change" | "protest" | "unknown" | "altered" | "other-app" | "other-room";
-export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, 
+export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, division: number | null, force: boolean, } | { "do": "set-divisions", divisions: Array<WantedDivision>, force: boolean, } | { "do": "assign-teams", teams: Array<number>, division: number, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, 
 /**
  * Names that were wrong, each with the right one. Finished games change too, and two names that
  * were one player become one.
@@ -561,7 +565,7 @@ fixed: Array<[string, string]>, } | { "do": "join-late", name: string, players: 
 /**
  * The file's schedule and results too. Only a tournament with nothing in it can take them.
  */
-day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", names: Array<string>, spare: Array<string> | null, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, force: boolean, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, minutes: number, } | { "do": "set-times", times: Times, } | { "do": "set-tie-order", order: Array<TieStep>, } | { "do": "set-reading", game: number, reading: Reading | null, force: boolean, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, 
+day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", division: number | null, names: Array<string>, spare: Array<string> | null, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, force: boolean, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", division: number | null, count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", division: number | null, shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, minutes: number, } | { "do": "set-times", times: Times, } | { "do": "set-tie-order", order: Array<TieStep>, } | { "do": "set-reading", game: number, reading: Reading | null, force: boolean, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, 
 /**
  * The players and bonuses too, if the director typed them.
  */
@@ -1172,7 +1176,11 @@ export type NewTeam = { name: string,
 /**
  * Empty to work it out from the name.
  */
-school: string, players: Array<Player>, tags: Array<Tag>, };
+school: string, players: Array<Player>, tags: Array<Tag>, 
+/**
+ * By name. A division that is not there yet is added, if the list has more than one.
+ */
+division: string | null, };
 export type Tier = { groups: Array<number>, 
 /**
  * How many times everyone in a group plays everyone else in it. For Swiss pairing, how many rounds.
@@ -1309,6 +1317,12 @@ export type BestList = { title: string,
  */
 names_players: boolean, rows: Array<BestRow>, };
 export type BestRow = { value: string, who: string, detail: string, game: number, };
+export type DivisionName = { id: number, name: string, };
+export type WantedDivision = { 
+/**
+ * `None` for a new one.
+ */
+id: number | null, name: string, };
 export type Awards = { 
 /**
  * How many places get one.

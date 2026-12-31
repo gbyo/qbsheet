@@ -132,6 +132,7 @@ pub fn build(day: &NewDay, teams: &[TeamId], next: &mut impl FnMut() -> u32) -> 
             ledger: if carry { Ledger::CarryOver } else { Ledger::Fresh },
             rounds: s.rounds,
             cards: false,
+            division: None,
         };
         for g in day.games.iter().filter(|g| g.stage == n) {
             let sides = g.teams.map(|i| teams[i]);

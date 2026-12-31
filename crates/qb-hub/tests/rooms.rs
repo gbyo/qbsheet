@@ -181,9 +181,9 @@ fn day(path: &Path) -> Hub {
     set_up(Hub::open(path))
 }
 fn set_up(hub: Hub) -> Hub {
-    hub.go(Command::AddTeams { text: "Greenwood\nRiverton\nEast\nWest".into(), force: false });
+    hub.go(Command::AddTeams { text: "Greenwood\nRiverton\nEast\nWest".into(), division: None, force: false });
     hub.go(Command::SetRoomCount { count: 2 });
-    hub.go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+    hub.go(Command::ChoosePlan { division: None, shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
     hub.go(Command::StartRound { round: 1 });
     hub
 }
@@ -1078,7 +1078,7 @@ fn a_result_for_a_replaced_schedule_is_kept_until_the_director_decides() {
     let game = room.games[0].id;
     let mut played = vec![begin(&room)];
     push(&mut phone, "log-one-1", game, &played);
-    hub.go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 2, last_game: false }, force: true });
+    hub.go(Command::ChoosePlan { division: None, shape: qb_engine::plan::Shape::RoundRobin { legs: 2, last_game: false }, force: true });
     played.extend(finished([310, 100]));
     push(&mut phone, "log-one-1", game, &played);
     let strays = hub.view("run")["strays"].clone();

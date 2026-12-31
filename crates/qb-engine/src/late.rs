@@ -71,8 +71,13 @@ fn idle(t: &Tournament, stage: &Stage, group: usize, round: u32) -> Vec<(usize, 
         .collect()
 }
 
-/// Every place a late team could take now, the best first.
+/// Every place a late team could take now, the best first in each division.
 pub fn spots(t: &Tournament) -> Vec<LateSpot> {
+    let of = |d: Option<DivisionId>| spots_in(&t.field(d), d.and_then(|d| t.division(d)).map(|d| d.name.as_str()));
+    t.fields().into_iter().flat_map(of).collect()
+}
+
+fn spots_in(t: &Tournament, division: Option<&str>) -> Vec<LateSpot> {
     let next = |rounds: &[u32]| rounds.iter().copied().find(|r| !t.round_begun(*r)).or(rounds.first().copied()).unwrap_or(0);
     let mut out = vec![];
     for x in t.teams.iter().filter(|x| x.dropped) {
@@ -94,7 +99,12 @@ pub fn spots(t: &Tournament) -> Vec<LateSpot> {
     let mut groups: Vec<LateSpot> = vec![];
     for (g, group) in s.groups.iter().enumerate().filter(|(g, x)| !s.decides(*g) && x.style == Style::RoundRobin) {
         let rounds = open_rounds(t, s);
-        let title = if s.groups.len() > 1 { format!("Join {}", group.name) } else { "Join the schedule".into() };
+        let title = match (division, s.groups.len() > 1) {
+            (Some(d), true) => format!("Join {} in {d}", group.name),
+            (Some(d), false) => format!("Join {d}"),
+            (None, true) => format!("Join {}", group.name),
+            (None, false) => "Join the schedule".into(),
+        };
         groups.push(LateSpot {
             title,
             place: LatePlace::Group { stage: s.id, group: g, round: next(&rounds) },
@@ -151,8 +161,10 @@ pub fn seats(t: &Tournament, stage: StageId, group: usize, round: u32, team: Tea
     let Some(s) = t.stage(stage) else { return Err("That stage is gone.".into()) };
     let seat = s.groups[group].slots.len();
     let mut games = vec![];
-    for r in open_rounds(t, s).into_iter().filter(|r| *r >= round) {
-        if let Some((other, _)) = idle(t, s, group, r).first() {
+    // Rooms are everybody's. Which rounds are over is the division's own.
+    let field = t.field(s.division);
+    for r in open_rounds(&field, s).into_iter().filter(|r| *r >= round) {
+        if let Some((other, _)) = idle(&field, s, group, r).first() {
             games.push(game(stage, group, r, [*other, seat])?);
         }
     }

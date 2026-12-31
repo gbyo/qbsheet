@@ -20,13 +20,18 @@ impl Tournament {
         self.packet(round).map_or_else(|| format!("Packet {round}"), str::to_string)
     }
 
+    /// What this game's round reads, in its division.
+    pub fn round_packet(&self, game: &Game) -> Option<&str> {
+        named(self.packets_of(self.division_of(game)), game.round)
+    }
+
     /// The packet the director gave this game, or else its round's, if either has a name.
     pub fn packet_for(&self, game: &Game) -> Option<&str> {
-        self.read.get(&game.id).and_then(|r| r.packet.as_deref()).or_else(|| self.packet(game.round))
+        self.read.get(&game.id).and_then(|r| r.packet.as_deref()).or_else(|| self.round_packet(game))
     }
 
     fn packet_read(&self, game: &Game) -> String {
-        self.packet_for(game).map_or_else(|| self.packet_name(game.round), str::to_string)
+        self.packet_for(game).map_or_else(|| format!("Packet {}", game.round), str::to_string)
     }
 
     /// Every packet each team has heard any of, with the round and the game it was in.
@@ -59,12 +64,12 @@ impl Tournament {
 
     /// Games still to play whose packet somebody in them has heard.
     pub fn clashes(&self) -> Vec<Clash> {
-        let named = self.packets.iter().any(|p| !p.is_empty());
+        let named = |g: &Game| self.packets_of(self.division_of(g)).iter().any(|p| !p.is_empty());
         self.games
             .iter()
             .filter(|g| !self.is_settled(g) && !self.begun.contains_key(&g.id) && !self.held.iter().any(|h| h.game == g.id))
             // Until packets have names, nobody can say which one a tiebreaker uses.
-            .filter(|g| !self.read.get(&g.id).is_some_and(|r| r.agreed) && (named || !g.tiebreaker || self.read.contains_key(&g.id)))
+            .filter(|g| !self.read.get(&g.id).is_some_and(|r| r.agreed) && (named(g) || !g.tiebreaker || self.read.contains_key(&g.id)))
             .filter_map(|g| {
                 let packet = self.packet_read(g);
                 let heard = self.heard_before(g, &packet);

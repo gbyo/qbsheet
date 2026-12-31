@@ -22,7 +22,7 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
   const hidden = view.offers.length - shown.length;
   const fits = shown.filter((o) => o.fits);
   const others = shown.filter((o) => !o.fits);
-  const choose = (o: Offer) => go({ do: 'choose-plan', shape: o.shape, force: false });
+  const choose = (o: Offer) => go({ do: 'choose-plan', division: null, shape: o.shape, force: false });
   /** Chosen, but not one of the ready-made ones. */
   const own = view.chosen?.kind === 'stages' && !view.offers.some((o) => key(o.shape) === chosen);
   const rooms = (
@@ -73,7 +73,7 @@ export function Format({ view, onNext }: { view: SetupView; onNext: () => void }
           label="Rounds you have time for"
           value={view.rounds}
           max={30}
-          onChange={(n) => void go({ do: 'set-rounds', count: n })}
+          onChange={(n) => void go({ do: 'set-rounds', division: null, count: n })}
         />
         <Scoring rules={view.rules} ties={view.tie_order} />
       </div>

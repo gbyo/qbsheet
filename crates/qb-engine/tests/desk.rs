@@ -11,10 +11,10 @@ impl Day {
     /// Six teams from four schools, in three rooms for five rounds.
     fn new() -> Self {
         let mut d = Day(History::default());
-        d.go(Command::AddTeams { text: "Greenwood A\nRiverton\nGreenwood B\nDixie\nLakeside A\nLakeside B".into(), force: false });
+        d.go(Command::AddTeams { text: "Greenwood A\nRiverton\nGreenwood B\nDixie\nLakeside A\nLakeside B".into(), division: None, force: false });
         d.go(Command::SetRoomCount { count: 3 });
-        d.go(Command::SetRounds { count: 5 });
-        d.go(Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+        d.go(Command::SetRounds { division: None, count: 5 });
+        d.go(Command::ChoosePlan { division: None, shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
         d
     }
     fn t(&self) -> &Tournament {

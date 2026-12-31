@@ -292,10 +292,12 @@ fn shown(t: &Tournament, round: u32) -> bool {
 /// A copy with only what a public page may use. It is built from named parts, so something added to a
 /// tournament later stays private until someone decides otherwise.
 fn facts(t: &Tournament) -> Tournament {
-    let team = |x: &Team| Team { id: x.id, name: x.name.clone(), school: x.school.clone(), players: vec![], dropped: x.dropped, tags: vec![] };
+    let team = |x: &Team| Team { id: x.id, name: x.name.clone(), school: x.school.clone(), players: vec![], dropped: x.dropped, tags: vec![], division: x.division };
     let result = |r: &GameResult| GameResult { points: r.points, outcome: r.outcome, source: Source::Director, tossups: None, qbj: None };
+    let division = |d: &Division| Division { id: d.id, name: d.name.clone(), ..Division::default() };
     Tournament {
         name: t.name.clone(),
+        divisions: t.divisions.iter().map(division).collect(),
         teams: t.teams.iter().map(team).collect(),
         rooms: t.rooms.clone(),
         stages: t.stages.clone(),
@@ -813,9 +815,9 @@ mod tests {
             h.commit(record);
             h.state().clone()
         };
-        go(Command::AddTeams { text: "East\nWest".into(), force: false });
+        go(Command::AddTeams { text: "East\nWest".into(), division: None, force: false });
         go(Command::SetRoomCount { count: 1 });
-        go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+        go(Command::ChoosePlan { division: None, shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
         let t = go(Command::StartRound { round: 1 });
         let game = t.games[0].id;
         let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, sheet: None, settles: false, force: false });
@@ -951,9 +953,9 @@ mod tests {
             h.commit(record);
             h.state().clone()
         };
-        go(Command::AddTeams { text: "A\nB\nC\nD".into(), force: false });
+        go(Command::AddTeams { text: "A\nB\nC\nD".into(), division: None, force: false });
         go(Command::SetRoomCount { count: 2 });
-        go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+        go(Command::ChoosePlan { division: None, shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
         go(Command::SetTieOrder { order: vec![TieStep::PointsAllowed] });
         let t = go(Command::StartRound { round: 1 });
         // Both winners have one win. The one that scored less gave up less.
@@ -973,9 +975,9 @@ mod tests {
             h.commit(record);
             h.state().clone()
         };
-        go(Command::AddTeams { text: "A\nB\nC\nD".into(), force: false });
+        go(Command::AddTeams { text: "A\nB\nC\nD".into(), division: None, force: false });
         go(Command::SetRoomCount { count: 2 });
-        go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+        go(Command::ChoosePlan { division: None, shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
         let mut t = go(Command::StartRound { round: 1 });
         t.breaks = vec![Break { after_round: 1, name: "Lunch".into(), minutes: 45 }];
         t.times = Times { start: Some(9 * 60), each: 30, ..Times::default() };
@@ -1062,7 +1064,7 @@ mod tests {
         assert_eq!((&row["cells"][1]["value"], &row["cells"][3]["display"]), (&json!("Dana Cruz"), &json!("1")));
         let sections = sections(&shown, "p", &TimeZone::UTC);
         assert_eq!(row["playerId"], sections["teams"].as_array().unwrap().iter().find(|x| x["id"] == row["teamId"]).unwrap()["players"][0]["id"]);
-        [&sections["standings"], &sections["statistics"]].map(check_tables);
+        [&sections["standings"], &sections["statistics"]].into_iter().for_each(check_tables);
     }
 
     #[test]

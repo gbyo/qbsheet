@@ -13,9 +13,9 @@ impl Day {
     fn new(teams: usize, rooms: u32, rounds: u32) -> Self {
         let mut d = Day(History::default());
         let list: Vec<String> = (0..teams).map(|i| format!("Team {}", (b'A' + i as u8) as char)).collect();
-        d.go(Command::AddTeams { text: list.join("\n"), force: false });
+        d.go(Command::AddTeams { text: list.join("\n"), division: None, force: false });
         d.go(Command::SetRoomCount { count: rooms });
-        d.go(Command::SetRounds { count: rounds });
+        d.go(Command::SetRounds { division: None, count: rounds });
         d
     }
     fn t(&self) -> &Tournament {
@@ -91,7 +91,7 @@ impl Day {
     }
 }
 
-const ROUND_ROBIN: Command = Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false };
+const ROUND_ROBIN: Command = Command::ChoosePlan { division: None, shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false };
 
 fn late(name: &str, place: LatePlace) -> Command {
     Command::JoinLate { name: name.into(), players: vec![Player::named("Ana")], place }
@@ -180,7 +180,7 @@ fn a_late_team_goes_on_to_the_playoffs() {
         for shape in shapes {
             for leaves in [false, true] {
                 let mut day = Day::new(teams, 10, 9);
-                day.go(Command::ChoosePlan { shape: shape.clone(), force: false });
+                day.go(Command::ChoosePlan { division: None, shape: shape.clone(), force: false });
                 day.round(1, "ABCDEFGHIJKLMN");
                 if leaves {
                     let b = day.id("Team B");
@@ -372,8 +372,8 @@ fn a_packet_read_too_soon_is_not_heard_twice() {
     let mut day = Day::new(4, 2, 3);
     day.go(ROUND_ROBIN);
     let names = |n: u32| (1..=n).map(|i| format!("Packet {i}")).collect::<Vec<_>>();
-    day.go(Command::SetPackets { names: names(3), spare: Some(vec!["Spare 1".into(), "Spare 2".into()]) });
-    let clash = Command::SetPackets { names: names(3), spare: Some(vec!["packet 2".into()]) };
+    day.go(Command::SetPackets { division: None, names: names(3), spare: Some(vec!["Spare 1".into(), "Spare 2".into()]) });
+    let clash = Command::SetPackets { division: None, names: names(3), spare: Some(vec!["packet 2".into()]) };
     assert!(day.refused(clash).message.contains("spare"));
     day.go(Command::StartRound { round: 1 });
     let g = day.t().games.iter().find(|g| g.round == 1).unwrap().clone();
@@ -405,7 +405,7 @@ fn a_tiebreaker_needs_a_packet_nobody_has_heard() {
     let mut day = Day::new(4, 2, 3);
     day.go(ROUND_ROBIN);
     let spare = Some(vec!["Tiebreakers".into()]);
-    day.go(Command::SetPackets { names: vec!["One".into(), "Two".into(), "Three".into()], spare });
+    day.go(Command::SetPackets { division: None, names: vec!["One".into(), "Two".into(), "Three".into()], spare });
     day.finish("ABCD");
     let teams = [day.id("Team A"), day.id("Team B")];
     day.go(Command::AddGame { round: 3, teams, room: None, tiebreaker: true, force: false });
@@ -486,11 +486,11 @@ fn prelims_and_playoffs_have_reports_of_their_own() {
     let mut day = Day::new(8, 4, 7);
     let two = view::setup(day.t()).offers.into_iter().filter(|o| o.fits).map(|o| o.shape).find(|shape| {
         let mut try_it = Day(day.0.clone());
-        try_it.go(Command::ChoosePlan { shape: shape.clone(), force: false });
+        try_it.go(Command::ChoosePlan { division: None, shape: shape.clone(), force: false });
         try_it.t().stages.len() == 2 && try_it.t().stages[1].groups.iter().all(|g| g.slots.len() > 2)
     });
-    day.go(Command::ChoosePlan { shape: two.expect("eight teams can have playoffs"), force: false });
-    day.go(Command::SetPackets { names: (1..=day.t().last_round()).map(|r| format!("Packet {r}")).collect(), spare: None });
+    day.go(Command::ChoosePlan { division: None, shape: two.expect("eight teams can have playoffs"), force: false });
+    day.go(Command::SetPackets { division: None, names: (1..=day.t().last_round()).map(|r| format!("Packet {r}")).collect(), spare: None });
     day.finish("ABCDEFGH");
     // A playoff game that read a prelim packet by mistake.
     let playoff = day.t().stages[1].id;
@@ -526,7 +526,7 @@ fn wild_cards_are_settled_the_way_the_director_chose() {
     let mut seen = 0;
     for (teams, shape) in shapes {
         let mut day = Day::new(teams, 12, 9);
-        day.go(Command::ChoosePlan { shape, force: false });
+        day.go(Command::ChoosePlan { division: None, shape, force: false });
         if !wild(&day) {
             continue;
         }
@@ -574,7 +574,7 @@ fn rules_a_room_could_not_start_with_are_not_saved() {
 #[test]
 fn a_score_between_teams_outside_a_final_still_stops_an_old_screen() {
     let mut day = Day::new(4, 2, 4);
-    day.go(Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: true }, force: false });
+    day.go(Command::ChoosePlan { division: None, shape: Shape::RoundRobin { legs: 1, last_game: true }, force: false });
     for round in 1..=3 {
         day.round(round, "ABCD");
     }

@@ -81,6 +81,7 @@ fn of_command(t: &Tournament, command: &Command) -> Vec<About> {
             // A number past the last group is a tie for a wild card, which a result in any of them can change.
             standings(groups.get(*group).map_or(groups, std::slice::from_ref)).collect()
         }
+        Command::AssignTeams { teams, .. } => teams.iter().map(|id| About::Team(*id)).collect(),
         Command::Desk { change } => of_desk(change),
         _ => vec![],
     }

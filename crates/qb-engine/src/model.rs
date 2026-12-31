@@ -4,6 +4,7 @@
 //! game is played between two seats of a group. A slot either names a team or says where the team will
 //! come from. A final is a stage with one group of two slots; it has no code of its own.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,7 @@ pub type TeamId = u32;
 pub type RoomId = u32;
 pub type GameId = u32;
 pub type StageId = u32;
+pub type DivisionId = u32;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -27,6 +29,31 @@ pub struct Team {
     pub dropped: bool,
     #[serde(default)]
     pub tags: Vec<Tag>,
+    /// `None` in a tournament without divisions.
+    #[serde(default)]
+    pub division: Option<DivisionId>,
+}
+
+/// A separate field, such as Varsity or JV, in the same rooms and rounds as the others. No game is between two of
+/// them, and each has a champion of its own.
+///
+/// A tournament with one field has none of these, and keeps what is here in itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Division {
+    pub id: DivisionId,
+    pub name: String,
+    pub plan: Option<crate::plan::Shape>,
+    pub rounds_wanted: Option<u32>,
+    pub packets: Vec<String>,
+    pub arranged: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct DivisionName {
+    pub id: DivisionId,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -205,6 +232,8 @@ pub struct Stage {
     /// Seats are cards that the teams swap: the winner of a game takes the lower one.
     #[serde(default)]
     pub cards: bool,
+    #[serde(default)]
+    pub division: Option<DivisionId>,
 }
 
 impl Stage {
@@ -215,7 +244,7 @@ impl Stage {
 
     pub fn final_game(id: StageId, slots: Vec<Slot>, round: u32) -> Self {
         let group = Group { name: "Final".into(), slots, fresh: true, ..Group::default() };
-        Stage { id, name: "Final".into(), groups: vec![group], ledger: Ledger::Fresh, rounds: (round, round), cards: false }
+        Stage { id, name: "Final".into(), groups: vec![group], ledger: Ledger::Fresh, rounds: (round, round), cards: false, division: None }
     }
 }
 
@@ -765,6 +794,9 @@ pub struct Tournament {
     pub desk: crate::desk::Desk,
     #[serde(default)]
     pub awards: Awards,
+    /// In the director's order. Empty when there is only one field.
+    #[serde(default)]
+    pub divisions: Vec<Division>,
     pub next_id: u32,
 }
 
@@ -803,6 +835,7 @@ impl Default for Tournament {
             details: Details::default(),
             desk: crate::desk::Desk::default(),
             awards: Awards::default(),
+            divisions: vec![],
             next_id: 0,
         }
     }
@@ -821,8 +854,93 @@ impl Tournament {
     pub fn stage(&self, id: StageId) -> Option<&Stage> {
         self.stages.iter().find(|s| s.id == id)
     }
+    pub fn division(&self, id: DivisionId) -> Option<&Division> {
+        self.divisions.iter().find(|d| d.id == id)
+    }
+    /// Every field there is: each division, or the whole tournament.
+    pub fn fields(&self) -> Vec<Option<DivisionId>> {
+        if self.divisions.is_empty() { vec![None] } else { self.divisions.iter().map(|d| Some(d.id)).collect() }
+    }
+    pub fn division_of(&self, game: &Game) -> Option<DivisionId> {
+        self.stage(game.stage)?.division
+    }
+    /// The name of a game's division, if there are divisions.
+    pub fn division_name(&self, game: &Game) -> Option<&str> {
+        self.division(self.division_of(game)?).map(|d| d.name.as_str())
+    }
+    pub fn plan_of(&self, division: Option<DivisionId>) -> Option<&crate::plan::Shape> {
+        division.and_then(|d| self.division(d)).map_or(&self.plan, |d| &d.plan).as_ref()
+    }
+    pub fn packets_of(&self, division: Option<DivisionId>) -> &[String] {
+        division.and_then(|d| self.division(d)).map_or(&self.packets, |d| &d.packets)
+    }
+    /// The director changed some part of the schedule by hand.
+    pub fn any_arranged(&self) -> bool {
+        self.arranged || self.divisions.iter().any(|d| d.arranged)
+    }
+
+    /// Only this division, as if it were the whole tournament. The tournament itself when it has none.
+    ///
+    /// This is for reading. Everything keeps its id, so what comes back works on the real tournament, but commands and
+    /// events are only ever for that: a division does not know which rooms the others use.
+    pub fn field(&self, division: Option<DivisionId>) -> Cow<'_, Tournament> {
+        let Some(d) = division.and_then(|id| self.division(id)) else { return Cow::Borrowed(self) };
+        let stages: Vec<Stage> = self.stages.iter().filter(|s| s.division == Some(d.id)).cloned().collect();
+        let games: Vec<Game> = self.games.iter().filter(|g| stages.iter().any(|s| s.id == g.stage)).cloned().collect();
+        let teams: Vec<Team> = self.teams.iter().filter(|x| x.division == Some(d.id)).cloned().collect();
+        let ids: BTreeSet<GameId> = games.iter().map(|g| g.id).collect();
+        let who: BTreeSet<TeamId> = teams.iter().map(|x| x.id).collect();
+        fn only<V: Clone>(all: &BTreeMap<u32, V>, ids: &BTreeSet<u32>) -> BTreeMap<u32, V> {
+            all.iter().filter(|(id, _)| ids.contains(id)).map(|(id, v)| (*id, v.clone())).collect()
+        }
+        Cow::Owned(Tournament {
+            name: self.name.clone(),
+            rules: self.rules.clone(),
+            rooms: self.rooms.clone(),
+            rounds_wanted: d.rounds_wanted,
+            plan: d.plan.clone(),
+            breaks: self.breaks.clone(),
+            started: self.started.clone(),
+            results: only(&self.results, &ids),
+            held: self.held.iter().filter(|h| ids.contains(&h.game)).cloned().collect(),
+            protests: only(&self.protests, &ids),
+            settled: only(&self.settled, &ids),
+            ties: self.ties.iter().filter(|x| stages.iter().any(|s| s.id == x.stage)).cloned().collect(),
+            swaps: self.swaps.iter().filter(|s| s.teams.iter().all(|x| who.contains(x))).cloned().collect(),
+            arranged: d.arranged,
+            begun: only(&self.begun, &ids),
+            strays: self.strays.iter().filter(|s| s.teams.is_some_and(|x| x.iter().any(|x| who.contains(x)))).cloned().collect(),
+            placed: self.placed.iter().filter(|(_, g)| ids.contains(g)).map(|(log, g)| (log.clone(), *g)).collect(),
+            again: self.again.intersection(&ids).copied().collect(),
+            gone_rooms: self.gone_rooms.clone(),
+            packets: d.packets.clone(),
+            spare_packets: self.spare_packets.clone(),
+            read: only(&self.read, &ids),
+            came_late: only(&self.came_late, &who),
+            fixes: self.fixes.iter().filter(|f| who.contains(&f.team)).cloned().collect(),
+            times: self.times.clone(),
+            tie_order: self.tie_order.clone(),
+            details: self.details.clone(),
+            desk: self.desk.clone(),
+            awards: self.awards.clone(),
+            divisions: vec![],
+            next_id: self.next_id,
+            stages,
+            games,
+            teams,
+        })
+    }
+
+    /// Rooms that no other division needs in any round.
+    pub fn rooms_left(&self, division: Option<DivisionId>) -> u32 {
+        let others = |round| self.games.iter().filter(|g| g.round == round && self.division_of(g) != division).count();
+        let most = (1..=self.last_round()).map(others).max().unwrap_or(0);
+        self.rooms.len().saturating_sub(most) as u32
+    }
+
+    /// A round's packet, where there is one field.
     pub fn packet(&self, round: u32) -> Option<&str> {
-        self.packets.get(round.checked_sub(1)? as usize).map(String::as_str).filter(|p| !p.is_empty())
+        named(&self.packets, round)
     }
     pub fn last_round(&self) -> u32 {
         self.games.iter().map(|g| g.round).max().unwrap_or(0)
@@ -953,7 +1071,14 @@ impl Tournament {
                 }
             }
         }
-        let Some(at) = self.stages.iter().position(|s| s.cards) else { return };
+        for at in 0..self.stages.len() {
+            if self.stages[at].cards {
+                self.deal_stage(at);
+            }
+        }
+    }
+
+    fn deal_stage(&mut self, at: usize) {
         let (stage, rounds) = (self.stages[at].id, self.stages[at].rounds);
         for g in 0..self.stages[at].groups.len() {
             let group = &self.stages[at].groups[g];
@@ -999,4 +1124,9 @@ impl Tournament {
             })
         })
     }
+}
+
+/// What a list of packets has for a round.
+pub(crate) fn named(packets: &[String], round: u32) -> Option<&str> {
+    packets.get(round.checked_sub(1)? as usize).map(String::as_str).filter(|p| !p.is_empty())
 }

@@ -38,7 +38,7 @@ function PacketSheet({ view, onClose }: { view: SetupView; onClose: () => void }
   const [spare, setSpare] = useState(view.spare_packets.join('\n'));
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (await go({ do: 'set-packets', names, spare: spare.split('\n') })) onClose();
+    if (await go({ do: 'set-packets', division: null, names, spare: spare.split('\n') })) onClose();
   };
   return (
     <Sheet title="Packets" onClose={onClose}>

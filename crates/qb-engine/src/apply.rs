@@ -17,6 +17,7 @@ pub fn next_id_after(event: &Event) -> u32 {
         Event::ResultStray { stray } => stray.teams.and_then(|t| t.into_iter().max()),
         Event::NumbersSkipped { to } => return *to,
         Event::DeskSet { part } => part.highest_id(),
+        Event::DivisionsSet { divisions } => divisions.iter().map(|d| d.id).max(),
         _ => None,
     };
     highest.map_or(0, |id| id.saturating_add(1))
@@ -43,8 +44,15 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             }
         }
         Event::DetailsSet { details } => t.details = details,
-        Event::PacketsSet { names, spare } => {
-            t.packets = names;
+        Event::DivisionsSet { divisions } => set_divisions(t, divisions),
+        Event::TeamsAssigned { teams, division } => {
+            t.teams.iter_mut().filter(|x| teams.contains(&x.id)).for_each(|x| x.division = Some(division));
+        }
+        Event::PacketsSet { division, names, spare } => {
+            match own(t, division) {
+                Some(d) => d.packets = names,
+                None => t.packets = names,
+            }
             if let Some(spare) = spare {
                 t.spare_packets = spare;
             }
@@ -55,14 +63,14 @@ pub fn apply(t: &mut Tournament, event: &Event) {
         }
         Event::PlayerFixed { fix } => fix_player(t, fix),
         Event::StoodIn { stage, group, stand_in } => {
-            t.arranged = true;
+            arrange(t, stage);
             t.came_late.insert(stand_in.new, stand_in.round);
             if let Some(g) = t.stages.iter_mut().find(|s| s.id == stage).and_then(|s| s.groups.get_mut(group)) {
                 g.stand_ins.push(stand_in);
             }
         }
         Event::SeatAdded { stage, group, slot, team, games } => {
-            t.arranged = true;
+            arrange(t, stage);
             if let Some(team) = team {
                 let next = (1..=t.last_round()).find(|r| !t.round_begun(*r));
                 let first = games.iter().map(|g| g.round).min().or(next);
@@ -97,19 +105,24 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             t.rooms = rooms;
         }
         Event::RulesSet { rules } => t.rules = rules,
-        Event::RoundsSet { count } => t.rounds_wanted = Some(count),
-        Event::PlanSet { shape, stages, games } => {
-            forget_play(t);
+        Event::RoundsSet { division, count } => match own(t, division) {
+            Some(d) => d.rounds_wanted = Some(count),
+            None => t.rounds_wanted = Some(count),
+        },
+        Event::PlanSet { division, shape, stages, games } => {
+            clear_plan(t, division);
             // A file's schedule cannot be made again, so losing it is asked about too.
-            t.arranged = shape == crate::plan::Shape::File;
-            (t.plan, t.stages, t.games) = (Some(shape), stages, games);
+            let arranged = shape == crate::plan::Shape::File;
+            match own(t, division) {
+                Some(d) => (d.arranged, d.plan) = (arranged, Some(shape)),
+                None => (t.arranged, t.plan) = (arranged, Some(shape)),
+            }
+            t.stages.extend(stages);
+            t.games.extend(games);
             let last = t.last_round();
             t.breaks.retain(|b| b.after_round < last);
         }
-        Event::PlanCleared => {
-            forget_play(t);
-            (t.plan, t.stages, t.games) = (None, vec![], vec![]);
-        }
+        Event::PlanCleared { division } => clear_plan(t, division),
         Event::BreakSet { after_round, name, minutes } => {
             t.breaks.retain(|b| b.after_round != after_round);
             if let Some(name) = name {
@@ -235,21 +248,21 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             }
         }
         Event::GameAdded { game } => {
-            t.arranged = true;
+            arrange(t, game.stage);
             if let Some(s) = t.stages.iter_mut().find(|s| s.id == game.stage) {
                 s.rounds.1 = s.rounds.1.max(game.round);
             }
             t.games.push(game);
         }
         Event::GameRemoved { game } => {
-            t.arranged = true;
+            arrange_for(t, game);
             t.games.retain(|g| g.id != game);
             t.again.remove(&game);
             t.protests.remove(&game);
             t.settled.remove(&game);
         }
         Event::RoundChanged { game, round, room } => {
-            t.arranged = true;
+            arrange_for(t, game);
             if let Some(g) = t.games.iter_mut().find(|g| g.id == game) {
                 (g.round, g.room) = (round, Some(room));
                 if let Some(s) = t.stages.iter_mut().find(|s| s.id == g.stage) {
@@ -258,8 +271,8 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             }
         }
         Event::TeamsTraded { games } => {
-            t.arranged = true;
             for (game, teams) in games {
+                arrange_for(t, game);
                 if let Some(g) = t.games.iter_mut().find(|g| g.id == game) {
                     g.teams = Some(teams);
                 }
@@ -313,18 +326,96 @@ fn fix_player(t: &mut Tournament, fix: NameFix) {
     t.fixes.push(fix);
 }
 
-fn forget_play(t: &mut Tournament) {
-    t.started.clear();
-    t.results.clear();
-    t.held.clear();
-    t.protests.clear();
-    t.settled.clear();
-    t.ties.clear();
-    t.swaps.clear();
-    t.arranged = false;
-    t.again.clear();
-    t.placed.clear();
-    t.read.clear();
+/// What a division keeps for itself. `None` where the tournament keeps it.
+fn own(t: &mut Tournament, division: Option<DivisionId>) -> Option<&mut Division> {
+    t.divisions.iter_mut().find(|d| Some(d.id) == division)
+}
+
+/// The director changed this stage's schedule by hand.
+fn arrange(t: &mut Tournament, stage: StageId) {
+    let division = t.stage(stage).and_then(|s| s.division);
+    match own(t, division) {
+        Some(d) => d.arranged = true,
+        None => t.arranged = true,
+    }
+}
+fn arrange_for(t: &mut Tournament, game: GameId) {
+    if let Some(stage) = t.game(game).map(|g| g.stage) {
+        arrange(t, stage);
+    }
+}
+
+/// Take away a field's plan, its schedule and everything played in it. The other divisions keep theirs.
+fn clear_plan(t: &mut Tournament, division: Option<DivisionId>) {
+    match own(t, division) {
+        Some(d) => (d.plan, d.arranged) = (None, false),
+        None => (t.plan, t.arranged) = (None, false),
+    }
+    if t.divisions.is_empty() {
+        // Rounds are shared, so with divisions a plan can only change before the first one starts.
+        t.started.clear();
+        t.stages.clear();
+        t.games.clear();
+        t.results.clear();
+        t.held.clear();
+        t.protests.clear();
+        t.settled.clear();
+        t.ties.clear();
+        t.swaps.clear();
+        t.again.clear();
+        t.placed.clear();
+        t.read.clear();
+        return;
+    }
+    let stages: Vec<StageId> = t.stages.iter().filter(|s| s.division == division).map(|s| s.id).collect();
+    let games: Vec<GameId> = t.games.iter().filter(|g| stages.contains(&g.stage)).map(|g| g.id).collect();
+    let teams: Vec<TeamId> = t.teams.iter().filter(|x| x.division == division).map(|x| x.id).collect();
+    t.stages.retain(|s| !stages.contains(&s.id));
+    t.games.retain(|g| !games.contains(&g.id));
+    t.results.retain(|g, _| !games.contains(g));
+    t.held.retain(|h| !games.contains(&h.game));
+    t.protests.retain(|g, _| !games.contains(g));
+    t.settled.retain(|g, _| !games.contains(g));
+    t.ties.retain(|x| !stages.contains(&x.stage));
+    t.swaps.retain(|s| !s.teams.iter().any(|x| teams.contains(x)));
+    t.again.retain(|g| !games.contains(g));
+    t.placed.retain(|_, g| !games.contains(g));
+    t.read.retain(|g, _| !games.contains(g));
+}
+
+fn set_divisions(t: &mut Tournament, wanted: Vec<DivisionName>) {
+    let Some(home) = wanted.first().map(|d| d.id).or(t.divisions.first().map(|d| d.id)) else { return };
+    if t.divisions.is_empty() {
+        // The first one takes over the teams and the format there are.
+        t.teams.iter_mut().for_each(|x| x.division = Some(home));
+        t.stages.iter_mut().for_each(|s| s.division = Some(home));
+        t.divisions = vec![Division {
+            id: home,
+            name: String::new(),
+            plan: t.plan.take(),
+            rounds_wanted: t.rounds_wanted.take(),
+            packets: std::mem::take(&mut t.packets),
+            arranged: std::mem::take(&mut t.arranged),
+        }];
+    }
+    let kept = |id: DivisionId| id == home || wanted.iter().any(|d| d.id == id);
+    let gone: Vec<DivisionId> = t.divisions.iter().map(|d| d.id).filter(|id| !kept(*id)).collect();
+    gone.iter().for_each(|id| clear_plan(t, Some(*id)));
+    t.teams.iter_mut().filter(|x| x.division.is_none_or(|d| !kept(d))).for_each(|x| x.division = Some(home));
+    let mut old = std::mem::take(&mut t.divisions);
+    let mut take = |id: DivisionId, name: String| match old.iter().position(|d| d.id == id) {
+        Some(at) => Division { name, ..old.swap_remove(at) },
+        None => Division { id, name, ..Division::default() },
+    };
+    if wanted.len() > 1 {
+        t.divisions = wanted.into_iter().map(|d| take(d.id, d.name)).collect();
+        return;
+    }
+    // One field needs no divisions.
+    let last = take(home, String::new());
+    (t.plan, t.rounds_wanted, t.packets, t.arranged) = (last.plan, last.rounds_wanted, last.packets, last.arranged);
+    t.teams.iter_mut().for_each(|x| x.division = None);
+    t.stages.iter_mut().for_each(|s| s.division = None);
 }
 
 /// Remember which game a scoresheet's score went to, even if the director edits that score later.

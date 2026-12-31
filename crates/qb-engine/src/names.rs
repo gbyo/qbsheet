@@ -1,14 +1,26 @@
 //! Reading a pasted list of teams.
 
+use crate::command::NewTeam;
 use crate::model::Player;
 
+/// What directors call their divisions. A cell with one of these after a team's name is not a player.
+const DIVISIONS: [&str; 14] = [
+    "varsity", "junior varsity", "jv", "middle school", "ms", "high school", "hs", "elementary", "novice", "freshman", "open", "division i",
+    "division ii", "division iii",
+];
+
 /// One team per line. Blank lines, numbering ("3. ") and bullets are ignored, and tabs or commas after
-/// the name start a list of players.
-pub fn parse_teams(text: &str) -> Vec<(String, Vec<Player>)> {
-    let mut teams: Vec<(String, Vec<Player>)> = vec![];
+/// the name start a list of players. The first of them can be the team's division: one of these, or a usual name.
+pub fn parse_teams(text: &str, divisions: &[&str]) -> Vec<NewTeam> {
+    let mut teams: Vec<NewTeam> = vec![];
+    let is_division = |cell: &String| {
+        let low = cell.to_lowercase();
+        DIVISIONS.contains(&low.as_str()) || divisions.iter().any(|d| d.to_lowercase() == low)
+    };
     for line in text.lines() {
-        let mut parts = line.split(['\t', ',']).map(clean).filter(|p| !p.is_empty());
+        let mut parts = line.split(['\t', ',']).map(clean).filter(|p| !p.is_empty()).peekable();
         let Some(name) = parts.next().map(|p| strip_marker(&p).to_string()).filter(|n| !n.is_empty()) else { continue };
+        let division = parts.next_if(is_division);
         let mut players: Vec<Player> = vec![];
         for part in parts {
             // A spreadsheet often has the grade in a cell of its own, after the player.
@@ -19,8 +31,8 @@ pub fn parse_teams(text: &str) -> Vec<(String, Vec<Player>)> {
         }
         // A spreadsheet with a line for each player says the team's name every time.
         match teams.last_mut() {
-            Some((same, already)) if *same == name && !players.is_empty() => already.extend(players),
-            _ => teams.push((name, players)),
+            Some(same) if same.name == name && !players.is_empty() => same.players.extend(players),
+            _ => teams.push(NewTeam { name, school: String::new(), players, tags: vec![], division }),
         }
     }
     teams
@@ -67,19 +79,26 @@ mod tests {
 
     #[test]
     fn a_spreadsheet_with_a_line_for_each_player() {
-        let teams = parse_teams("Dixie\tAna Ruiz\t11\nDixie\tBo Chen\t12th\nEmerald\tCy Day (9)");
+        let teams = parse_teams("Dixie\tAna Ruiz\t11\nDixie\tBo Chen\t12th\nEmerald\tCy Day (9)", &[]);
         let read: Vec<(&str, Vec<(&str, &str)>)> =
-            teams.iter().map(|(t, p)| (t.as_str(), p.iter().map(|p| (p.name.as_str(), p.grade.as_str())).collect())).collect();
+            teams.iter().map(|t| (t.name.as_str(), t.players.iter().map(|p| (p.name.as_str(), p.grade.as_str())).collect())).collect();
         assert_eq!(read, [("Dixie", vec![("Ana Ruiz", "11"), ("Bo Chen", "12th")]), ("Emerald", vec![("Cy Day", "9")])]);
     }
 
     #[test]
+    fn a_list_can_say_which_division() {
+        let got = parse_teams("Greenwood\tVarsity\tAna\nGreenwood JV\tjv\nDixie\tGold\nRiverton\tBo", &["Gold"]);
+        let read: Vec<_> = got.iter().map(|t| (t.division.as_deref(), t.players.len())).collect();
+        assert_eq!(read, [(Some("Varsity"), 1), (Some("jv"), 0), (Some("Gold"), 0), (None, 1)]);
+    }
+
+    #[test]
     fn reads_what_people_actually_paste() {
-        let got = parse_teams("1. Greenwood A\n2) Greenwood B\n\n • Riverton\tAna Ruiz\tBo Chen (11)\nSt.  Mark's, Cy, Di\n");
-        let names: Vec<_> = got.iter().map(|t| t.0.as_str()).collect();
+        let got = parse_teams("1. Greenwood A\n2) Greenwood B\n\n • Riverton\tAna Ruiz\tBo Chen (11)\nSt.  Mark's, Cy, Di\n", &[]);
+        let names: Vec<_> = got.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(names, ["Greenwood A", "Greenwood B", "Riverton", "St. Mark's"]);
-        assert_eq!(got[2].1, [Player::named("Ana Ruiz"), Player { grade: "11".into(), ..Player::named("Bo Chen") }]);
-        assert_eq!(got[3].1, [Player::named("Cy"), Player::named("Di")]);
+        assert_eq!(got[2].players, [Player::named("Ana Ruiz"), Player { grade: "11".into(), ..Player::named("Bo Chen") }]);
+        assert_eq!(got[3].players, [Player::named("Cy"), Player::named("Di")]);
     }
 
     #[test]
@@ -92,6 +111,6 @@ mod tests {
 
     #[test]
     fn keeps_school_names_that_start_with_a_number() {
-        assert_eq!(parse_teams("118th Street Prep")[0].0, "118th Street Prep");
+        assert_eq!(parse_teams("118th Street Prep", &[])[0].name, "118th Street Prep");
     }
 }

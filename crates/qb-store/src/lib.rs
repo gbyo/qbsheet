@@ -265,7 +265,7 @@ mod tests {
         {
             let mut s = Store::open(&path).unwrap();
             for (i, text) in ["Greenwood A\nRiverton", "St. Mark's"].iter().enumerate() {
-                let r = h.prepare(&Command::AddTeams { text: text.to_string(), force: false }, Actor::Director, 5).unwrap().unwrap();
+                let r = h.prepare(&Command::AddTeams { text: text.to_string(), division: None, force: false }, Actor::Director, 5).unwrap().unwrap();
                 s.add_event(&r, Some(&format!("c{i}"))).unwrap();
                 h.commit(r);
             }
