@@ -34,7 +34,10 @@ function Directors({ view, onClose }: { view: DeskPage; onClose: () => void }) {
   return (
     <Sheet title="Let someone direct" wide onClose={onClose}>
       <div className="staff-code">
-        <p>They can run rounds, settle problems and see stats from their own phone or computer.</p>
+        <p>
+          They can do what you can from their own phone or computer, except files, printing and how rooms
+          connect.
+        </p>
         <form className="direct-who" onSubmit={make}>
           <label>
             Who
