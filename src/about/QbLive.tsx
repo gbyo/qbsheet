@@ -27,25 +27,25 @@ const phones: { name: PictureName; title: string; body: string; alt: string }[] 
   {
     name: 'phone-home',
     title: 'Home',
-    body: 'Your team’s live score, next game and room, results and announcements.',
+    body: 'Current score, next room, results and announcements.',
     alt: 'Home in Live for Greenwood A: 3–0, first in its pool, and leading its current game 240 to 50',
   },
   {
     name: 'phone-schedule',
     title: 'Schedule',
-    body: 'Your team’s games or all of them. Open a game for its box score.',
+    body: 'Your teams or every game, with box scores.',
     alt: 'Greenwood A’s schedule in Live, with three wins and the game being played',
   },
   {
     name: 'phone-standings',
     title: 'Standings',
-    body: 'Every pool and bracket, with your team marked.',
+    body: 'Every pool and bracket.',
     alt: 'Standings for Pool A in Live, with Greenwood A highlighted',
   },
   {
     name: 'phone-stats',
     title: 'Stats',
-    body: 'Team and player stats, with the player you follow marked.',
+    body: 'Teams and individuals.',
     alt: 'Team stats in Live',
   },
 ];
@@ -54,19 +54,19 @@ const slides: { name: PictureName; title: string; body: string; alt: string }[] 
   {
     name: 'live-tv-standings',
     title: 'Standings',
-    body: 'One screen for each pool or bracket.',
+    body: 'One per pool or bracket.',
     alt: 'Standings for Pool A on a TV',
   },
   {
     name: 'live-tv-players',
     title: 'Top players',
-    body: 'Left out if the director hides players’ names.',
+    body: 'Hidden when player names are.',
     alt: 'The top nine players on a TV',
   },
   {
     name: 'live-tv-results',
     title: 'Results',
-    body: 'Every score from the round before.',
+    body: 'The previous round.',
     alt: 'Round 3 results on a TV',
   },
 ];
@@ -74,20 +74,20 @@ const slides: { name: PictureName; title: string; body: string; alt: string }[] 
 /** Each of these is a rule in the protocol or the service, not something one screen happens to do. */
 const guarantees = [
   {
-    title: 'Games appear when their round starts',
-    body: 'The director can show rounds earlier. Playoff brackets and tiebreakers follow the same rule.',
+    title: 'Pairings',
+    body: 'Published when the round starts, or earlier if the director chooses. Playoffs and tiebreakers work the same way.',
   },
   {
-    title: 'Player names can be hidden',
-    body: 'Player names and stats are shown unless the director turns them off. Grades are never sent.',
+    title: 'Player names',
+    body: 'Shown with stats unless the director turns them off. Grades are never sent.',
   },
   {
-    title: 'Viewers cannot change anything',
-    body: 'The link only shows the tournament. You can post or print it.',
+    title: 'Read-only link',
+    body: 'Post it or print it. It can’t change anything.',
   },
   {
-    title: 'No estimated times',
-    body: 'Start times come from the director. A round without one shows no time.',
+    title: 'Start times',
+    body: 'Only the director’s times. Nothing is estimated.',
   },
 ];
 
@@ -96,10 +96,7 @@ function PhoneSection() {
     <section className="about-section about-screens" aria-labelledby="screens-heading">
       <div className="about-section-heading about-flow-heading about-reveal">
         <h2 id="screens-heading">On a phone</h2>
-        <p>
-          Choose one team or several to see their games first. New scores appear within about 10 seconds. You
-          don’t need an app or an account.
-        </p>
+        <p>Follow one or more teams. Scores run about 10 seconds behind the room. No app or account.</p>
       </div>
       <Phones phones={phones} label="Live on a phone" />
     </section>
@@ -112,10 +109,9 @@ function TvSection() {
       <div className="about-section-heading about-flow-heading about-reveal">
         <h2 id="tv-heading">On a TV</h2>
         <p>
-          Open the TV link on a screen in the cafeteria or hallway. Every 12 seconds it moves to the next of
-          these: games being played, the next round, last round’s results, standings and top players.
-          Announcements stay at the bottom, and people can scan the code to open the page on their phones.
-          Once results are final it shows the champion, awards and final standings.
+          Rotates every 12 seconds through current games, the next round, last round’s results, standings and
+          top players, with announcements and a QR code. Switches to awards and final standings once results
+          are final.
         </p>
       </div>
       <ul className="about-screen-row">
@@ -129,9 +125,7 @@ function TvSection() {
           </li>
         ))}
       </ul>
-      <p className="about-aside">
-        The projector view shows the same thing with Pause, Next and Full screen buttons.
-      </p>
+      <p className="about-aside">The projector view adds Pause, Next and Full screen.</p>
     </section>
   );
 }
@@ -143,33 +137,30 @@ function DirectorSection() {
         <p className="about-kicker">For directors</p>
         <h2 id="turn-on-heading">Turn on Live</h2>
         <p>
-          Live is part of <a href={directorUrl}>QBSheet Director</a>.
+          Built into <a href={directorUrl}>QBSheet Director</a>.
         </p>
       </div>
       <dl className="about-definition-list">
         <div>
           <dt>Link and code</dt>
-          <dd>
-            On the Rooms screen, press <strong>Turn on</strong>. You get a link and a code to print or show,
-            and a separate link for a TV.
-          </dd>
+          <dd>Turn on Live from the Rooms screen to get a link, a QR code and a TV link.</dd>
         </div>
         <div>
           <dt>Announcements</dt>
-          <dd>Send a message to everyone on Live. You can take it back.</dd>
+          <dd>Post to everyone on Live, and retract if plans change.</dd>
         </div>
         <div>
-          <dt>Afterwards</dt>
+          <dt>Retention</dt>
           <dd>
-            The page is deleted 90 days after its last update, or after a year if you marked the results
-            final. Turning Live off deletes it at once.
+            Deleted 90 days after the last update, or a year if results are marked final. Turning Live off
+            deletes the page.
           </dd>
         </div>
         <div>
-          <dt>Your own copy</dt>
+          <dt>Hosting</dt>
           <dd>
-            This project runs the service. You can also use a copy in your own Cloudflare account.{' '}
-            <a href={qbliveDocsUrl}>Read the protocol</a>.
+            Run by this project, or self-hosted on Cloudflare.{' '}
+            <a href={qbliveDocsUrl}>Protocol documentation</a>.
           </dd>
         </div>
       </dl>
@@ -182,7 +173,7 @@ function GuaranteeSection() {
     <div className="about-band">
       <section className="about-section about-assurances" aria-labelledby="public-heading">
         <div className="about-section-heading about-reveal">
-          <h2 id="public-heading">What the public can see</h2>
+          <h2 id="public-heading">What’s public</h2>
         </div>
         <div className="about-assurance-grid about-reveal">
           {guarantees.map((guarantee) => (
@@ -220,8 +211,7 @@ export default function QbLive() {
           </div>
           <div>
             <p className="about-hero-copy">
-              Live shows a tournament’s scores, schedule, standings and stats, and updates during games. Open
-              the tournament’s link on a phone, or put it on a TV.
+              Live scores, schedule, standings and stats from QBSheet tournaments. Phone and TV views.
             </p>
             <ActionLinks slug={slug} primary={open} secondary={director} />
           </div>
@@ -237,7 +227,7 @@ export default function QbLive() {
 
         <section className="about-final" aria-labelledby="qblive-cta-heading">
           <h2 id="qblive-cta-heading">Open a tournament</h2>
-          <p>Use the tournament’s link, or scan its code. Your device remembers the tournament.</p>
+          <p>Use the tournament’s link or QR code.</p>
           <ActionLinks slug={slug} primary={open} secondary={director} />
         </section>
       </main>

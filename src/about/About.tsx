@@ -36,22 +36,10 @@ const download = { href: releasesUrl, label: 'Download Director', external: true
 const scorer = { href: scorerUrl(slug), label: 'Open Scorer' } as const;
 
 const choices: { title: string; body: ReactNode }[] = [
-  {
-    title: 'Only the scoresheet',
-    body: 'Create a game in Scorer for a practice, scrimmage or tryout. You don’t need Director or an account.',
-  },
-  {
-    title: 'Paper in some rooms',
-    body: 'Director prints scoresheets. You or a helper type in the scores and player stats after the game.',
-  },
-  {
-    title: 'Another scoring app',
-    body: 'Director imports results from any app that exports QBJ files.',
-  },
-  {
-    title: 'No public page',
-    body: 'Live stays off until you turn it on in Director. You can also hide players’ names.',
-  },
+  { title: 'Scorer on its own', body: 'For practices, scrimmages and tryouts. No Director, no account.' },
+  { title: 'Paper rooms', body: 'Print scoresheets, then enter results and player stats.' },
+  { title: 'Other scorekeeping apps', body: 'Import results from anything that exports QBJ.' },
+  { title: 'Live is optional', body: 'Off by default. Player names can be hidden.' },
 ];
 
 /** What each program does during a round, and what it runs on. */
@@ -60,30 +48,29 @@ function PartSections() {
     <>
       <Feature
         id="director-part"
-        heading="Director runs the tournament"
+        heading="Director"
         picture="director-stats"
         alt="Standings for both pools in Director, during round 4"
       >
         <p>
-          You enter the teams, choose a format and start each round. During the round you see the score and
-          current tossup in every room, and a scorekeeper who needs help can call you.
+          Builds the schedule, sends games to rooms, collects results and fills in the playoffs as prelims
+          finish. Full stat reports, with SQBS, QBJ and YellowFruit export.
         </p>
-        <p>Finished games go into the standings and player stats.</p>
-        <p className="about-part-needs">Runs on one Mac, Windows or Linux computer.</p>
+        <p className="about-part-needs">Mac, Windows and Linux</p>
         <a href={directorUrl}>About Director</a>
       </Feature>
       <Feature
         id="scorer-part"
-        heading="Scorer keeps score in each room"
+        heading="Scorer"
         picture="scorer-bonus"
         alt="Scorer waiting for Greenwood A’s bonus, with buttons for 0, 10, 20 and 30"
         flipped
       >
         <p>
-          When a round starts, each room gets its game with the teams, players and rules filled in. The
-          scorekeeper selects the points beside the player who buzzed, and Scorer adds up the score.
+          An electronic scoresheet with configurable scoring, for touch or keyboard. It works offline.
+          Connected rooms report to Director tossup by tossup.
         </p>
-        <p className="about-part-needs">Runs in a browser on any laptop, tablet or phone.</p>
+        <p className="about-part-needs">Any current browser</p>
         <a href={scorerPageUrl}>About Scorer</a>
       </Feature>
     </>
@@ -96,12 +83,9 @@ function LiveSection() {
       <Picture name="tv-hall" alt="Live on a TV on a school wall, showing all six games in round 4" />
       <div className="about-wall-inner">
         <div className="about-section-heading about-reveal">
-          <h2 id="live-part-heading">Live shows the scores to everyone</h2>
-          <p>
-            Teams and parents see scores, the schedule, standings and stats. New scores appear within about 10
-            seconds.
-          </p>
-          <p className="about-part-needs">Opens from a link, on a phone or a TV.</p>
+          <h2 id="live-part-heading">Live</h2>
+          <p>Public scores, schedule, standings and stats, about 10 seconds behind the room.</p>
+          <p className="about-part-needs">Phone and TV views</p>
           <a href={livePageUrl}>About Live</a>
         </div>
         <div className="about-wall-phones">
@@ -121,7 +105,7 @@ function ChoiceSection() {
     <div className="about-band">
       <section className="about-section about-assurances" aria-labelledby="choices-heading">
         <div className="about-section-heading about-reveal">
-          <h2 id="choices-heading">Use the parts you need</h2>
+          <h2 id="choices-heading">Use what you need</h2>
         </div>
         <div className="about-assurance-grid about-reveal">
           {choices.map((choice) => (
@@ -160,11 +144,10 @@ export default function About() {
             },
           ]}
         >
-          <h1 id="about-title">Software for running quiz bowl tournaments</h1>
+          <h1 id="about-title">Quiz bowl tournament software</h1>
           <div>
             <p className="about-hero-copy">
-              QBSheet makes the schedule, keeps score in every room and publishes the results. It is free and
-              open source.
+              Scheduling, scorekeeping, stats and live results. Free and open source.
             </p>
             <ActionLinks slug={slug} primary={download} secondary={scorer} />
           </div>
@@ -178,33 +161,30 @@ export default function About() {
 
         <section className="about-section about-open" aria-labelledby="open-heading">
           <div className="about-section-heading about-section-heading-narrow">
-            <h2 id="open-heading">Files and source code</h2>
+            <h2 id="open-heading">Files and source</h2>
           </div>
           <dl className="about-definition-list">
             <div>
-              <dt>Tournament files</dt>
+              <dt>Import</dt>
+              <dd>Teams from YellowFruit, SQBS, QBJ and CSV. Results from QBJ.</dd>
+            </div>
+            <div>
+              <dt>Export</dt>
               <dd>
-                Director imports teams from YellowFruit, SQBS, QBJ and CSV files. It saves YellowFruit, SQBS
-                and QBJ files.
+                YellowFruit, SQBS, QBJ and HTML reports. <a href={qbjDocsUrl}>QBJ documentation</a>.
               </dd>
             </div>
             <div>
-              <dt>Game files</dt>
+              <dt>Source</dt>
               <dd>
-                Scorer opens and saves QBJ. <a href={qbjDocsUrl}>Read the QBJ documentation</a>.
+                AGPL-3.0-or-later. <a href={githubUrl}>GitHub repository</a>.
               </dd>
             </div>
             <div>
-              <dt>Source code</dt>
+              <dt>Hosting</dt>
               <dd>
-                QBSheet is licensed under the GNU AGPL. <a href={githubUrl}>View the source on GitHub</a>.
-              </dd>
-            </div>
-            <div>
-              <dt>Self-hosting</dt>
-              <dd>
-                You can run your own copy.{' '}
-                <a href={pageUrl(slug, 'self-host')}>Read the self-hosting guide</a>.
+                Static files, plus two optional services.{' '}
+                <a href={pageUrl(slug, 'self-host')}>Self-hosting guide</a>.
               </dd>
             </div>
           </dl>
@@ -212,7 +192,6 @@ export default function About() {
 
         <section className="about-final" aria-labelledby="start-heading">
           <h2 id="start-heading">Get started</h2>
-          <p>Set up a tournament in Director, or open Scorer to join a tournament or create a game.</p>
           <ActionLinks slug={slug} primary={download} secondary={scorer} />
         </section>
       </main>

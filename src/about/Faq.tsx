@@ -47,61 +47,52 @@ interface IQuestion {
 interface IGroup {
   id: string;
   heading: string;
-  kicker: string;
   questions: IQuestion[];
 }
 
 const groups: IGroup[] = [
   {
     id: 'devices',
-    kicker: 'Hardware',
     heading: 'Devices and browsers',
     questions: [
       {
         question: 'What has to be installed?',
         answer: (
           <>
-            Scorer and Live run in a browser. You can also install Scorer from the browser as an app. Director
-            is installed on the computer that runs the tournament.
+            Only Director, on the computer running the tournament. Scorer and Live run in a browser. Scorer
+            can also be installed as a web app.
           </>
         ),
       },
       {
         question: 'Does it work on Chromebooks, iPads, and phones?',
-        answer: <>Yes. On a phone you scroll to see both teams. A physical keyboard is optional.</>,
+        answer: <>Yes. Phones scroll between teams; a tablet or laptop shows both.</>,
       },
       {
         question: 'Which browsers are supported?',
         answer: (
           <>
-            Current versions of Chrome, Edge, Safari, and Firefox. Scorer has a device check for storage, file
-            downloads and offline use. Run it on each device before the tournament.
+            Current Chrome, Edge, Safari and Firefox. Scorer’s device check covers storage, downloads and
+            offline use.
           </>
         ),
       },
       {
         question: 'Do rooms have to stay online?',
-        answer: (
-          <>
-            No. Once a game is open, scoring does not require a network connection. A reload restores the game
-            from the device, and a connected room sends what it has when the connection returns.
-          </>
-        ),
+        answer: <>No. Once a game is open it scores offline and syncs on reconnect.</>,
       },
     ],
   },
   {
     id: 'formats',
-    kicker: 'Rules',
     heading: 'Formats and scoring',
     questions: [
       {
         question: 'Does it support our format?',
         answer: (
           <>
-            Tossup values, bonuses, the number of players and overtime all come from the tournament’s scoring
-            rules, so check those against your format. Relay rounds, games with three teams and individual
-            events are not supported.
+            Powers, negs, bonuses, bouncebacks, lightning, overtime, timed rounds and lineup size are all
+            configurable. Relay rounds, three-team games and individual events aren’t supported.
           </>
         ),
       },
@@ -109,8 +100,8 @@ const groups: IGroup[] = [
         question: 'Can rules differ between games?',
         answer: (
           <>
-            Yes. Scoring rules belong to the game. Breaks, the clock and when lineups may change are set
-            separately.
+            Yes. Scoring rules are set per game. Breaks, the clock and substitution rules are separate
+            settings.
           </>
         ),
       },
@@ -118,17 +109,8 @@ const groups: IGroup[] = [
         question: 'How are protests recorded?',
         answer: (
           <>
-            A room can mark a question as under protest and continue scoring. In a connected room the director
-            sees who protested, which question and why.
-          </>
-        ),
-      },
-      {
-        question: 'Can a scorekeeper correct an earlier question?',
-        answer: (
-          <>
-            Yes, at any point in the round. The score updates.{' '}
-            <a href={pageUrl(slug, 'scoring')}>About Scorer</a>.
+            The room flags the question and keeps scoring. Director shows who protested, the question and the
+            reason.
           </>
         ),
       },
@@ -136,24 +118,14 @@ const groups: IGroup[] = [
   },
   {
     id: 'tournaments',
-    kicker: 'Tournaments',
     heading: 'Running a tournament',
     questions: [
-      {
-        question: 'Which part runs the tournament?',
-        answer: (
-          <>
-            QBSheet Director. It has the teams, schedule, rooms, results and stats. Scorer keeps score in one
-            room. <a href={pageUrl(slug, 'director')}>About Director</a>.
-          </>
-        ),
-      },
       {
         question: 'What does Director run on?',
         answer: (
           <>
-            One Mac, Windows or Linux computer. Rooms only need a browser. You can also let someone else run
-            rounds from a phone.
+            Mac, Windows or Linux. Rooms only need a browser.{' '}
+            <a href={pageUrl(slug, 'director')}>About Director</a>.
           </>
         ),
       },
@@ -161,8 +133,8 @@ const groups: IGroup[] = [
         question: 'Can it use our YellowFruit or SQBS file?',
         answer: (
           <>
-            Director imports teams from YellowFruit, SQBS, QBJ and CSV files, and opens a YellowFruit
-            tournament that is already under way. It exports SQBS, QBJ and YellowFruit files.
+            Yes. Teams import from YellowFruit, SQBS, QBJ and CSV, and a YellowFruit tournament can be picked
+            up mid-event. Exports to YellowFruit, SQBS, QBJ and HTML.
           </>
         ),
       },
@@ -170,17 +142,8 @@ const groups: IGroup[] = [
         question: 'What if the venue has no internet?',
         answer: (
           <>
-            Rooms can connect over the venue’s Wi-Fi. Without any connection, you can carry a result over as a
-            file, scan it as a code or type it in.
-          </>
-        ),
-      },
-      {
-        question: 'How do parents and teams follow along?',
-        answer: (
-          <>
-            The director turns on Live and shares its link. It shows scores during games, the schedule,
-            standings and stats, on a phone or a TV. <a href={pageUrl(slug, 'qblive')}>About Live</a>.
+            Run rooms over local Wi-Fi. With no network at all, results transfer by file, QR code or manual
+            entry.
           </>
         ),
       },
@@ -188,24 +151,19 @@ const groups: IGroup[] = [
   },
   {
     id: 'data',
-    kicker: 'Data',
     heading: 'Files and storage',
     questions: [
       {
         question: 'What happens if the tab is closed during a game?',
-        answer: (
-          <>
-            Open Scorer again and the game comes back. Each question is saved on the device as it is scored.
-          </>
-        ),
+        answer: <>Reopen Scorer and it resumes. Every question is saved on the device.</>,
       },
       {
-        question: 'What if the browser cannot store data?',
+        question: 'What if the browser can’t store data?',
         answer: (
           <>
-            Scorer tells you. A restricted profile, private browsing or a full disk can prevent it. You can
-            keep scoring, but a closed tab would lose the game, so use another device or save a copy during
-            the game.
+            Scorer warns you. Restricted profiles, private browsing and full disks can all block storage.
+            Scoring still works, but closing the tab loses the game, so switch devices or save a copy as you
+            go.
           </>
         ),
       },
@@ -213,8 +171,7 @@ const groups: IGroup[] = [
         question: 'What format are results in?',
         answer: (
           <>
-            QBJ, a file format that other quiz bowl software also uses. Older <code>.qbg</code> files can be
-            read for compatibility. <a href={qbjDocsUrl}>Read the profile</a>.
+            QBJ. Older <code>.qbg</code> files still open. <a href={qbjDocsUrl}>QBJ documentation</a>.
           </>
         ),
       },
@@ -222,9 +179,8 @@ const groups: IGroup[] = [
         question: 'Where is game data sent?',
         answer: (
           <>
-            Games are stored on the device that scored them. There are no accounts and no analytics. A
-            connected room sends its game to the tournament’s own computer, sometimes through a mailbox this
-            project runs, which cannot read it. If the director turns on Live, scores are public.{' '}
+            To the tournament’s computer, directly or through an encrypted mailbox this project runs and can’t
+            read. Standalone games stay on the device. If Live is on, scores are public.{' '}
             <a href={pageUrl(slug, 'privacy')}>What is stored and transmitted</a>.
           </>
         ),
@@ -233,15 +189,13 @@ const groups: IGroup[] = [
   },
   {
     id: 'project',
-    kicker: 'Project',
     heading: 'Licensing and support',
     questions: [
       {
         question: 'What does QBSheet cost?',
         answer: (
           <>
-            Nothing. Director, Scorer and Live are free software under the GNU AGPL, version 3 or later. There
-            is no paid tier and no per-room charge. <a href={licenseUrl}>Read the license</a>.
+            Nothing. It’s AGPL-3.0-or-later, with no paid tier. <a href={licenseUrl}>License</a>.
           </>
         ),
       },
@@ -249,16 +203,15 @@ const groups: IGroup[] = [
         question: 'Can we host our own copy?',
         answer: (
           <>
-            Yes. Scorer builds into a folder of static files that any web host can serve.{' '}
-            <a href={pageUrl(slug, 'self-host')}>Self-hosting guide</a>.
+            Yes. Scorer is a static site. <a href={pageUrl(slug, 'self-host')}>Self-hosting guide</a>.
           </>
         ),
       },
       {
-        question: 'How are problems reported?',
+        question: 'Where do I report a bug?',
         answer: (
           <>
-            Open an issue on GitHub. <a href={githubUrl}>The repository</a>.
+            <a href={githubUrl}>Open an issue on GitHub</a>.
           </>
         ),
       },
@@ -277,7 +230,6 @@ function QuestionGroup({ group }: { group: IGroup }) {
   return (
     <section className="about-section about-faq" aria-labelledby={`${group.id}-heading`}>
       <div className="about-section-heading about-section-heading-narrow about-reveal">
-        <p className="about-kicker">{group.kicker}</p>
         <h2 id={`${group.id}-heading`}>{group.heading}</h2>
       </div>
       <dl className="about-definition-list about-faq-list">
@@ -310,7 +262,7 @@ export default function Faq() {
 
         <section className="about-final" aria-labelledby="faq-cta-heading">
           <h2 id="faq-cta-heading">Open Scorer</h2>
-          <p>The guided practice game runs in the browser and does not require a tournament.</p>
+          <p>There’s a practice game on the first screen.</p>
           <ActionLinks slug={slug} />
         </section>
       </main>

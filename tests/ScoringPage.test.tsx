@@ -1,9 +1,9 @@
 /**
- * What the Scorer page must say, and the words it must never use.
+ * What the Scorer page must say, and what it must never promise.
  *
- * This is the page most likely to name a ruling, because an example of a two-key sequence is what a reader
- * wants. `KeyboardScoring` takes every action from the tournament's own format, so the second key means
- * whatever that format says. Naming one would be wrong for a reader whose tournament does not have it.
+ * `KeyboardScoring` takes every action from the tournament's own format, so the second key means whatever that
+ * format says. The page may list powers, negs and bouncebacks as settings, which is what a director looks for,
+ * but it may not say that a key records one.
  */
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
@@ -20,26 +20,23 @@ describe('the Scorer page', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Keep score in a browser' })).toBeInTheDocument();
     const hero = words(container.querySelector('.about-hero'));
-    expect(hero).toContain('adds up the score, keeps player stats and saves every question on the device');
+    expect(hero).toContain('with player stats and configurable scoring');
   });
 
-  test('gives the sequence for a question as three steps', () => {
-    const { container } = render(<Scoring />);
+  test('names the scoring rules as settings', () => {
+    render(<Scoring />);
 
-    for (const name of ['Record the answer', 'Resolve the tossup', 'Score the bonus']) {
-      expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
-    }
-    const stages = words(container.querySelector('.about-stages'));
-    // A format may have no bonuses, so the step is conditional.
-    expect(stages).toContain('If the format uses bonuses');
-    expect(stages).toContain('The choices come from the tournament’s scoring rules');
+    const rules = words(screen.getByRole('region', { name: 'Scoring rules' }));
+    expect(rules).toContain('Rooms get the tournament’s rules');
+    expect(rules).toContain('Powers, negs and custom tossup values');
+    expect(rules).toContain('Bonuses, bouncebacks and lightning');
   });
 
   test('says how a room joins a tournament and gets help', () => {
     render(<Scoring />);
 
     const room = words(screen.getByRole('region', { name: 'In a tournament room' }));
-    expect(room).toContain('scan the room’s desk card or type its code at qbsheet.com/join');
+    expect(room).toContain('Scan the desk card or enter the room code at qbsheet.com/join');
     expect(room).toContain('Get the director');
     expect(screen.getByRole('link', { name: 'QBSheet Director' })).toHaveAttribute('href', '../director/');
   });
@@ -50,31 +47,31 @@ describe('the Scorer page', () => {
     const bands = container.querySelectorAll('.about-band');
     expect(bands).toHaveLength(1);
     const said = words(bands[0] ?? null);
-    expect(said).toContain('The score updates, and the change is recorded');
-    expect(said).toContain('Each question is saved on the device as it is scored');
+    expect(said).toContain('The score recalculates and the edit is logged');
+    expect(said).toContain('Every question is saved on the device');
     // When substitutions are allowed belongs to the tournament, never to Scorer.
-    expect(said).toContain('The tournament sets when they are allowed');
+    expect(said).toContain('The tournament controls when they’re allowed');
   });
 
   test('covers every way to start, and finishing without a connection', () => {
     const { container } = render(<Scoring />);
 
     const start = container.querySelector('.about-start') as HTMLElement;
-    for (const term of ['Create a game', 'Open a file', 'Practice', 'Finish']) {
+    for (const term of ['New game', 'QBJ', 'Practice', 'Results']) {
       expect(within(start).getByText(term, { selector: 'dt' })).toBeInTheDocument();
     }
-    expect(words(start)).toContain('send the result as a file, copy it, or show it as a code');
-    expect(words(start)).toContain('The game stays on the device');
+    expect(words(start)).toContain('hand off by file, clipboard or QR code');
+    expect(words(start)).toContain('Finished games stay on the device');
   });
 
-  test('covers the keyboard without naming a single ruling', () => {
+  test('covers the keyboard without saying which ruling a key records', () => {
     const { container } = render(<Scoring />);
 
     const keyboard = container.querySelector('.about-keyboard') as HTMLElement;
-    for (const term of ['Seats', 'Results', 'No answer', 'Undo and redo']) {
+    for (const term of ['Player', 'Ruling', 'No buzz', 'Undo and redo']) {
       expect(within(keyboard).getByText(term, { selector: 'dt' })).toBeInTheDocument();
     }
-    expect(words(keyboard)).toContain('Which keys work depends on the tournament’s scoring rules');
+    expect(words(keyboard)).toContain('set by the scoring rules');
   });
 
   test('links out from two directories deep', () => {
@@ -98,19 +95,12 @@ describe('the Scorer page', () => {
 
   test('assumes no quiz bowl format', () => {
     const { container } = render(<Scoring />);
-    const said = words(container).toLowerCase();
 
-    // The page most likely to break this rule, and the reason the rule is worth a test here. See the
-    // note at the top of this file.
-    for (const assumption of [
-      'naqt',
-      'acf',
-      'power',
-      'neg',
-      'bounce',
-      'four players a side',
-      'between tossups',
-    ]) {
+    // Powers, negs and bouncebacks are named once, as settings. Beside a key they would be a promise.
+    const keyboard = words(container.querySelector('.about-keyboard')).toLowerCase();
+    for (const ruling of ['power', 'neg', 'bounce']) expect(keyboard).not.toContain(ruling);
+    const said = words(container).toLowerCase();
+    for (const assumption of ['naqt', 'acf', 'four players a side', 'between tossups']) {
       expect(said).not.toContain(assumption);
     }
   });

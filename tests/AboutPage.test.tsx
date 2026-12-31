@@ -19,7 +19,7 @@ describe('the front page', () => {
     const { container } = render(<About />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Software for running quiz bowl tournaments' }),
+      screen.getByRole('heading', { level: 1, name: 'Quiz bowl tournament software' }),
     ).toBeInTheDocument();
     const pictures = within(container.querySelector('.about-scene') as HTMLElement).getAllByRole('img');
     expect(pictures.map((picture) => picture.getAttribute('alt')?.split(' on a ')[0])).toEqual([
@@ -32,12 +32,12 @@ describe('the front page', () => {
   test('says what each program does and what it runs on, and links to its page', () => {
     render(<About />);
 
-    for (const [name, heading, href, needs] of [
-      ['Director', 'Director runs the tournament', './director/', 'one Mac, Windows or Linux computer'],
-      ['Scorer', 'Scorer keeps score in each room', './scoring/', 'any laptop, tablet or phone'],
-      ['Live', 'Live shows the scores to everyone', './qblive/', 'on a phone or a TV'],
+    for (const [name, href, needs] of [
+      ['Director', './director/', 'Mac, Windows and Linux'],
+      ['Scorer', './scoring/', 'Any current browser'],
+      ['Live', './qblive/', 'Phone and TV views'],
     ] as const) {
-      const part = screen.getByRole('region', { name: heading });
+      const part = screen.getByRole('region', { name });
       expect(within(part).getByRole('link', { name: `About ${name}` })).toHaveAttribute('href', href);
       expect(words(part)).toContain(needs);
       for (const picture of within(part).getAllByRole('img')) {
@@ -52,27 +52,24 @@ describe('the front page', () => {
     const bands = container.querySelectorAll('.about-band');
     expect(bands).toHaveLength(1);
     const said = words(bands[0]);
-    expect(said).toContain('You don’t need Director or an account');
-    expect(said).toContain('Director prints scoresheets');
-    expect(said).toContain('any app that exports QBJ files');
-    expect(said).toContain('Live stays off until you turn it on');
+    expect(said).toContain('No Director, no account');
+    expect(said).toContain('Print scoresheets, then enter results');
+    expect(said).toContain('anything that exports QBJ');
+    expect(said).toContain('Off by default');
   });
 
   test('links to the file format, the source and the self-hosting guide', () => {
     render(<About />);
 
-    expect(screen.getByRole('link', { name: 'Read the QBJ documentation' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'QBJ documentation' })).toHaveAttribute(
       'href',
       'https://github.com/gbyo/qbsheet/blob/main/docs/QBJ_ASSIGNMENT_PROFILE.md',
     );
-    expect(screen.getByRole('link', { name: 'View the source on GitHub' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'GitHub repository' })).toHaveAttribute(
       'href',
       'https://github.com/gbyo/qbsheet',
     );
-    expect(screen.getByRole('link', { name: 'Read the self-hosting guide' })).toHaveAttribute(
-      'href',
-      './self-host/',
-    );
+    expect(screen.getByRole('link', { name: 'Self-hosting guide' })).toHaveAttribute('href', './self-host/');
   });
 
   test('opens and closes on the download and on Scorer', () => {

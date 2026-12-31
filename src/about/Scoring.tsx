@@ -6,8 +6,8 @@
  * Rendered to static HTML at build time like every page here; see `aboutPrerenderPlugin` in
  * `vite.config.ts`.
  *
- * It may not name a ruling. `KeyboardScoring` takes every action from the tournament's own format, so what a
- * second key means is up to that format. `ScoringPage.test.tsx` checks the words.
+ * Powers, negs and bouncebacks are named as settings, because each comes from the tournament's own format.
+ * The page may not say that a key or a button always means one of them. `ScoringPage.test.tsx` checks.
  */
 import { ActionLinks, PageFooter, PageHeader, pageUrl } from './PageChrome';
 import { Feature, Stage } from './Pictures';
@@ -15,70 +15,18 @@ import { Feature, Stage } from './Pictures';
 const slug = 'scoring' as const;
 const directorUrl = pageUrl(slug, 'director');
 
-const stages = [
-  {
-    number: '1',
-    name: 'Record the answer',
-    idea: 'Who answered, and the result',
-    detail:
-      'Select the points beside the player, or press two keys: the player’s seat number, then the result. The choices come from the tournament’s scoring rules.',
-  },
-  {
-    number: '2',
-    name: 'Resolve the tossup',
-    idea: 'The other team answers, or nobody does',
-    detail: 'Scorer shows only the answers that the rules still allow.',
-  },
-  {
-    number: '3',
-    name: 'Score the bonus',
-    idea: 'If the format uses bonuses',
-    detail: 'Enter the total, or score it part by part.',
-  },
-];
-
 const recoveries = [
-  {
-    title: 'Undo and redo',
-    body: 'Undo takes back the last thing you entered. You can go back several steps, and forward again.',
-  },
+  { title: 'Undo and redo', body: 'Multiple steps, in either direction.' },
   {
     title: 'Earlier questions',
-    body: 'Open any question to change who answered, what it was worth or the bonus. The score updates, and the change is recorded.',
+    body: 'Change the player, ruling or bonus on any question. The score recalculates and the edit is logged.',
   },
   {
     title: 'Substitutions',
-    body: 'Substitutions are recorded on the scoresheet. The tournament sets when they are allowed.',
+    body: 'Recorded on the scoresheet. The tournament controls when they’re allowed.',
   },
-  {
-    title: 'Closed tabs and lost connections',
-    body: 'Each question is saved on the device as it is scored. Open Scorer again to continue the game.',
-  },
+  { title: 'Recovery', body: 'Every question is saved on the device. Reopen Scorer to resume.' },
 ];
-
-function LoopSection() {
-  return (
-    <section className="about-section about-flow" aria-labelledby="loop-heading">
-      <div className="about-section-heading about-flow-heading about-reveal">
-        <h2 id="loop-heading">Score a question</h2>
-      </div>
-      <ol className="about-stages">
-        {stages.map((stage) => (
-          <li key={stage.number}>
-            <h3 className="about-stage-name">
-              <span className="about-stage-number" aria-hidden="true">
-                {stage.number}
-              </span>
-              {stage.name}
-            </h3>
-            <p className="about-stage-idea">{stage.idea}</p>
-            <p className="about-stage-detail">{stage.detail}</p>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
 
 function RecoverySection() {
   return (
@@ -123,27 +71,25 @@ export default function Scoring() {
           </div>
           <div>
             <p className="about-hero-copy">
-              Scorer is a quiz bowl scoresheet for laptops, tablets and phones. It adds up the score, keeps
-              player stats and saves every question on the device.
+              A scoresheet for laptops, tablets and phones, with player stats and configurable scoring. Works
+              offline.
             </p>
             <ActionLinks slug={slug} />
           </div>
         </Stage>
 
-        <LoopSection />
-
         <Feature
           id="rules"
-          heading="Your scoring rules"
+          heading="Scoring rules"
           picture="scorer-bonus"
           alt="Scorer waiting for Greenwood A’s bonus, with buttons for 0, 10, 20 and 30"
         >
-          <p>Scorer uses the rules of the game you open. In a game you create, you set them yourself.</p>
+          <p>Rooms get the tournament’s rules. For standalone games, set your own.</p>
           <ul className="about-points">
-            <li>Tossup values and bonuses</li>
-            <li>Number of players and substitutions</li>
-            <li>Overtime and a clock</li>
-            <li>A scoresheet or a table layout</li>
+            <li>Powers, negs and custom tossup values</li>
+            <li>Bonuses, bouncebacks and lightning</li>
+            <li>Overtime, timed rounds and lineup size</li>
+            <li>Scoresheet or table layout</li>
           </ul>
         </Feature>
 
@@ -155,17 +101,16 @@ export default function Scoring() {
           flipped
         >
           <p>
-            For a tournament run with <a href={directorUrl}>QBSheet Director</a>, scan the room’s desk card or
-            type its code at <code>qbsheet.com/join</code>. The room’s games are ready when each round starts.
+            Scan the desk card or enter the room code at <code>qbsheet.com/join</code>. Games load from{' '}
+            <a href={directorUrl}>QBSheet Director</a> each round.
           </p>
           <ul className="about-points">
-            <li>The director sees the score during the game, and the result sends itself</li>
+            <li>Live scores and automatic result submission</li>
             <li>
-              Press <strong>Get the director</strong>, choose what is wrong, and see when somebody is on the
-              way
+              <strong>Get the director</strong> sends the reason and shows when they’re coming
             </li>
-            <li>If a device stops working, another one can continue from what Director received</li>
-            <li>You can keep scoring if the connection drops. Scorer sends the game when it returns</li>
+            <li>Switch devices mid-game from the last question Director received</li>
+            <li>Offline scoring that syncs on reconnect</li>
           </ul>
         </Feature>
 
@@ -173,30 +118,26 @@ export default function Scoring() {
 
         <section className="about-section about-start" aria-labelledby="ways-heading">
           <div className="about-section-heading about-section-heading-narrow">
-            <h2 id="ways-heading">Start and finish a game</h2>
+            <h2 id="ways-heading">Games and results</h2>
           </div>
           <dl className="about-definition-list">
             <div>
-              <dt>Create a game</dt>
-              <dd>Enter the teams, players and rules for a practice, scrimmage or tryout.</dd>
+              <dt>New game</dt>
+              <dd>Enter teams, players and rules for a practice or scrimmage.</dd>
             </div>
             <div>
-              <dt>Open a file</dt>
-              <dd>Open a QBJ file from the tournament. Scorer asks for anything the file leaves out.</dd>
+              <dt>QBJ</dt>
+              <dd>Open a game file. Scorer asks for anything missing.</dd>
             </div>
             <div>
               <dt>Practice</dt>
-              <dd>
-                A guided practice game goes through a full round, with a correction and a substitution. A
-                separate drill covers the keyboard.
-              </dd>
+              <dd>A guided round and a keyboard drill.</dd>
             </div>
             <div>
-              <dt>Finish</dt>
+              <dt>Results</dt>
               <dd>
-                Check the completed scoresheet, then submit it. Without a connection, you can send the result
-                as a file, copy it, or show it as a code for the director to scan. The game stays on the
-                device, and you can download it again.
+                Submit to Director, or hand off by file, clipboard or QR code. Finished games stay on the
+                device for at least a week.
               </dd>
             </div>
           </dl>
@@ -205,26 +146,23 @@ export default function Scoring() {
         <section className="about-section about-keyboard" aria-labelledby="keyboard-heading">
           <div className="about-section-heading about-section-heading-narrow">
             <h2 id="keyboard-heading">Keyboard shortcuts</h2>
-            <p>Every action also has a button.</p>
           </div>
           <dl className="about-definition-list">
             <div>
-              <dt>Seats</dt>
+              <dt>Player</dt>
               <dd>
-                <code>1</code> to <code>4</code> are the left team’s seats, and <code>5</code> to{' '}
-                <code>8</code> are the right team’s. The numbers are beside the players.
+                <code>1</code> to <code>4</code> for the left team, <code>5</code> to <code>8</code> for the
+                right.
               </dd>
             </div>
             <div>
-              <dt>Results</dt>
-              <dd>
-                A second key records the result. Which keys work depends on the tournament’s scoring rules.
-              </dd>
+              <dt>Ruling</dt>
+              <dd>A second key, set by the scoring rules.</dd>
             </div>
             <div>
-              <dt>No answer</dt>
+              <dt>No buzz</dt>
               <dd>
-                <code>Space</code> records a question that neither team answered.
+                <code>Space</code>
               </dd>
             </div>
             <div>
@@ -238,7 +176,7 @@ export default function Scoring() {
 
         <section className="about-final" aria-labelledby="scoring-cta-heading">
           <h2 id="scoring-cta-heading">Open Scorer</h2>
-          <p>There is nothing to install. The practice game is on the first screen.</p>
+          <p>No install or account. There’s a practice game on the first screen.</p>
           <ActionLinks slug={slug} />
         </section>
       </main>

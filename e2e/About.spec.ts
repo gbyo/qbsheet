@@ -15,19 +15,14 @@ async function fits(page: Page): Promise<boolean> {
   return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 }
 
-const headline = 'Software for running quiz bowl tournaments';
+const headline = 'Quiz bowl tournament software';
 
 test('the front page introduces the three programs and links to them', async ({ page }) => {
   await page.goto('/about/');
 
-  await expect(page).toHaveTitle('QBSheet: software for quiz bowl tournaments');
+  await expect(page).toHaveTitle('QBSheet: quiz bowl tournament software');
   await expect(page.getByRole('heading', { level: 1, name: headline })).toBeVisible();
-  for (const name of [
-    'Director runs the tournament',
-    'Use the parts you need',
-    'Files and source code',
-    'Get started',
-  ]) {
+  for (const name of ['Use what you need', 'Files and source', 'Get started']) {
     await expect(page.getByRole('heading', { name })).toBeVisible();
   }
   const nav = page.getByRole('navigation', { name: 'Primary navigation' });
@@ -48,16 +43,16 @@ test('the front page introduces the three programs and links to them', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Follow a quiz bowl tournament' })).toBeVisible();
 });
 
-test('the steps for a question are visible once they have been scrolled to', async ({ page }) => {
-  await page.goto('/about/scoring/');
+test('the build steps are visible once they have been scrolled to', async ({ page }) => {
+  await page.goto('/about/self-host/');
 
   const stages = page.locator('.about-stages > li');
   await expect(stages).toHaveCount(3);
   await stages.first().scrollIntoViewIfNeeded();
   // The reveal is one-time and driven by an IntersectionObserver, so the assertion is that the stages
   // end up visible, not that they were hidden at some particular moment.
-  for (const [index, name] of ['Record the answer', 'Resolve the tossup', 'Score the bonus'].entries()) {
-    await expect(stages.nth(index).getByText(name)).toBeVisible();
+  for (const [index, name] of ['Build', 'Serve', 'Update'].entries()) {
+    await expect(stages.nth(index).getByRole('heading', { name })).toBeVisible();
   }
   await expect(page.locator('.about-stages')).not.toHaveAttribute('data-reveal', 'pending');
 });
@@ -90,9 +85,9 @@ test.describe('without JavaScript', () => {
     // assertion that fails the moment somebody puts the page back behind a client-side mount.
     await expect(page.getByRole('heading', { level: 1, name: headline })).toBeVisible();
     await expect(page.locator('.about-scene img')).toHaveCount(3);
-    await expect(page.getByRole('heading', { name: 'Scorer keeps score in each room' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Files and source code' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Read the QBJ documentation' })).toHaveAttribute(
+    await expect(page.getByRole('heading', { name: 'Scorer', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Files and source' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'QBJ documentation' })).toHaveAttribute(
       'href',
       'https://github.com/gbyo/qbsheet/blob/main/docs/QBJ_ASSIGNMENT_PROFILE.md',
     );
@@ -108,21 +103,21 @@ test.describe('with reduced motion', () => {
     // page under this project's context options. It has to be set before the navigation, because the
     // question is what `reveal.ts` decides as the document loads.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/about/scoring/');
+    await page.goto('/about/self-host/');
 
     // No block is ever marked pending, so there is no state in which the page is incomplete.
     await expect(page.locator('[data-reveal]')).toHaveCount(0);
 
-    for (const heading of ['Score a question', 'Corrections and recovery']) {
+    for (const heading of ['Building and updating', 'What you don’t have to run']) {
       await expect(page.getByRole('heading', { name: heading })).toBeVisible();
     }
-    await expect(page.getByText('If the format uses bonuses')).toBeVisible();
+    await expect(page.getByText('Rebuild when you want a newer version.')).toBeVisible();
 
     // The hero's entrance and the workflow's rules are both inside `prefers-reduced-motion:
     // no-preference`, so this device is given the finished composition with no transform on it.
     expect(
       await page.evaluate(() => {
-        const heading = document.querySelector('#scoring-title');
+        const heading = document.querySelector('#self-host-title');
         const rule = document.querySelector('.about-stages > li');
         return {
           heading: heading === null ? null : getComputedStyle(heading).animationName,
@@ -178,7 +173,7 @@ test.describe('the product pages', () => {
   test('the Director page offers the download', async ({ page }) => {
     await page.goto('/about/director/');
 
-    await expect(page).toHaveTitle('QBSheet Director: quiz bowl tournament software');
+    await expect(page).toHaveTitle('QBSheet Director: quiz bowl scheduling and stats');
     await expect(
       page.getByRole('heading', { level: 1, name: 'Run your tournament from one computer' }),
     ).toBeVisible();

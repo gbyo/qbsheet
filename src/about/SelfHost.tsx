@@ -46,8 +46,8 @@ const steps: { number: string; name: string; idea: string; detail: ReactNode }[]
     idea: 'Build the site.',
     detail: (
       <>
-        QBSheet needs Node.js 24.15 or later. Run <code>npm ci</code> to install dependencies, then{' '}
-        <code>npm run build</code>. The finished site lands in <code>dist/</code>.
+        Node.js 24.15 or later. Run <code>npm ci</code>, then <code>npm run build</code>. Output goes to{' '}
+        <code>dist/</code>.
       </>
     ),
   },
@@ -57,9 +57,8 @@ const steps: { number: string; name: string; idea: string; detail: ReactNode }[]
     idea: 'Put dist/ on a web host.',
     detail: (
       <>
-        You can use GitHub Pages, Cloudflare Pages, a school web server or a computer at the venue. Asset
-        paths are relative, so one build works at a domain root or inside a repository path without rebuilding
-        it. Set <code>BASE_PATH</code> only if your host needs an absolute prefix.
+        Asset paths are relative, so one build works at a domain root or a subpath. Set <code>BASE_PATH</code>{' '}
+        only if your host needs an absolute prefix.
       </>
     ),
   },
@@ -69,8 +68,8 @@ const steps: { number: string; name: string; idea: string; detail: ReactNode }[]
     idea: 'Rebuild when you want a newer version.',
     detail: (
       <>
-        Pull, build again, replace the folder. Devices already in a game keep running the build they started
-        on. The new one installs quietly and waits until somebody confirms the round is over.
+        Pull, build, replace the folder. Devices mid-game keep running the build they started on until someone
+        confirms the round is over.
       </>
     ),
   },
@@ -80,19 +79,19 @@ const steps: { number: string; name: string; idea: string; detail: ReactNode }[]
 const absences = [
   {
     title: 'No routing rules',
-    body: 'The scoresheet is one page at one address, so there is no single-page-app fallback to set up. The host’s default settings work.',
+    body: 'One page at one address, so no single-page-app fallback.',
   },
   {
     title: 'No database',
-    body: 'Games stay on the device that scored them. There is no storage to set up or back up.',
+    body: 'Games stay on the device that scored them.',
   },
   {
     title: 'No accounts',
-    body: 'Scorekeepers don’t sign in. ',
+    body: 'Scorekeepers don’t sign in.',
   },
   {
     title: 'No connection to our servers',
-    body: 'Scoring on your copy does not contact any server we run. A room that joins a tournament can use the mailbox this project runs, unless the director turns it off.',
+    body: 'Scoring contacts no server of ours. Rooms in a tournament can use this project’s mailbox unless the director turns it off.',
   },
 ];
 
@@ -102,7 +101,7 @@ function StepSection() {
     <section className="about-section about-flow" aria-labelledby="steps-heading">
       <div className="about-section-heading about-flow-heading about-reveal">
         <h2 id="steps-heading">Building and updating</h2>
-        <p>You need a computer with Node.js. Updating later uses the same steps.</p>
+        <p>The same steps cover updates.</p>
       </div>
       <ol className="about-stages">
         {steps.map((step) => (
@@ -158,8 +157,7 @@ export default function SelfHost() {
         <section className="about-hero" aria-labelledby="self-host-title">
           <h1 id="self-host-title">Host QBSheet yourself</h1>
           <p className="about-hero-copy">
-            Scorer and this website build into a folder of static files that any web host can serve. There is
-            no application server behind it and no accounts to manage.
+            Scorer and this site are static files. No application server, database or accounts.
           </p>
           <ActionLinks
             slug={slug}
@@ -174,32 +172,28 @@ export default function SelfHost() {
         <section className="about-section about-hosts" aria-labelledby="hosts-heading">
           <div className="about-section-heading about-section-heading-narrow">
             <h2 id="hosts-heading">Where to host it</h2>
-            <p>If a host serves static files over HTTPS, it can serve QBSheet.</p>
+            <p>Any static host with HTTPS.</p>
           </div>
           <dl className="about-definition-list">
             <div>
               <dt>GitHub Pages</dt>
-              <dd>
-                Project repositories are served from a subpath, which the relative asset paths already handle.
-                The default build works there with no configuration.
-              </dd>
+              <dd>The default build works from a project subpath.</dd>
             </div>
             <div>
               <dt>Cloudflare Pages</dt>
               <dd>
-                Set the build command to <code>npm run build</code> and the output directory to{' '}
-                <code>dist/</code>. Netlify and similar hosts take the same two settings.
+                Build command <code>npm run build</code>, output directory <code>dist/</code>. Same on
+                Netlify.
               </dd>
             </div>
             <div>
               <dt>Your own server</dt>
-              <dd>Apache, nginx, Caddy or your school’s static hosting.</dd>
+              <dd>Apache, nginx, Caddy or school hosting.</dd>
             </div>
             <div>
               <dt>A venue laptop</dt>
               <dd>
-                A laptop can serve <code>dist/</code> to the rooms around it. Once a game is open, QBSheet
-                doesn’t need anything past that laptop.
+                Serve <code>dist/</code> over the local network. No internet needed after that.
               </dd>
             </div>
           </dl>
@@ -210,21 +204,18 @@ export default function SelfHost() {
             <p className="about-kicker">Tournaments</p>
             <h2 id="services-heading">Your own mailbox and Live</h2>
             <p>
-              <a href={pageUrl(slug, 'director')}>QBSheet Director</a> uses two services that this project
-              runs. Either can be a copy in your own Cloudflare account, chosen on Director’s Rooms screen.
+              <a href={pageUrl(slug, 'director')}>QBSheet Director</a> uses two services this project runs.
+              You can deploy either to your own Cloudflare account and select it on the Rooms screen.
             </p>
           </div>
           <dl className="about-definition-list">
             <div>
               <dt>Mailbox</dt>
-              <dd>
-                Passes encrypted messages between rooms and Director when they are on different networks. It
-                can also be turned off.
-              </dd>
+              <dd>Relays encrypted messages between rooms and Director across networks. Optional.</dd>
             </div>
             <div>
               <dt>QBSheet Live</dt>
-              <dd>Holds the public page for a tournament. It is off until the director turns it on.</dd>
+              <dd>Serves a tournament’s public page. Off by default.</dd>
             </div>
           </dl>
         </section>
@@ -235,12 +226,9 @@ export default function SelfHost() {
           </div>
           <div className="about-prose">
             <p>
-              The offline shell is a service worker, and browsers only install one on a secure origin. In
-              practice that means HTTPS, or <code>localhost</code> while you’re testing. Over plain HTTP the
-              scorer still loads and still scores, but nothing is cached, so the next device that starts cold
-              needs the network again.
+              Offline support uses a service worker, which browsers only install over HTTPS or on{' '}
+              <code>localhost</code>. Over plain HTTP, Scorer works but isn’t cached for offline use.
             </p>
-            <p>Offline scoring needs a certificate.</p>
           </div>
         </section>
 
@@ -248,22 +236,21 @@ export default function SelfHost() {
           <div className="about-section-heading about-section-heading-narrow">
             <h2 id="license-heading">License</h2>
             <p>
-              QBSheet is licensed under the <a href={licenseUrl}>GNU AGPL, version 3 or later</a>. You can
-              host it, modify it, and run your league’s own version of it.
+              QBSheet is licensed under the <a href={licenseUrl}>GNU AGPL, version 3 or later</a>. Host it,
+              modify it or run a fork for your league.
             </p>
           </div>
           <div className="about-prose">
             <p>
-              If you change QBSheet and then let other people use your changed version over a network, the
-              AGPL asks you to offer them the source for what they’re using. You do not have to do this for an
-              unmodified copy.
+              If others use your modified version over a network, the AGPL requires you to offer them its
+              source. An unmodified copy has no such requirement.
             </p>
           </div>
         </section>
 
         <section className="about-final" aria-labelledby="host-it-heading">
           <h2 id="host-it-heading">Build steps</h2>
-          <p>The build steps on GitHub list every command.</p>
+          <p>Every command is in the README.</p>
           <ActionLinks
             slug={slug}
             primary={{ href: buildStepsUrl, label: 'Read the build steps', external: true }}

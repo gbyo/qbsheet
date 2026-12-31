@@ -52,25 +52,20 @@ describe('the QBSheet Live page', () => {
   test('keeps the promises that protect a participant', () => {
     render(<QbLive />);
 
-    for (const title of [
-      'Games appear when their round starts',
-      'Player names can be hidden',
-      'Viewers cannot change anything',
-      'No estimated times',
-    ]) {
+    for (const title of ['Pairings', 'Player names', 'Read-only link', 'Start times']) {
       expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
     }
     expect(
-      screen.getByText(/shown unless the director turns them off\. Grades are never sent/),
+      screen.getByText(/Shown with stats unless the director turns them off\. Grades are never sent/),
     ).toBeVisible();
-    expect(screen.getByText(/A round without one shows no time/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is estimated/)).toBeInTheDocument();
   });
 
   test('says who runs the service, and that a tournament needs its own link', () => {
     render(<QbLive />);
 
-    expect(screen.getByText(/This project runs the service/)).toBeInTheDocument();
-    expect(screen.getByText(/Use the tournament’s link, or scan its code/)).toBeInTheDocument();
+    expect(screen.getByText(/Run by this project, or self-hosted on Cloudflare/)).toBeInTheDocument();
+    expect(screen.getByText(/Use the tournament’s link or QR code/)).toBeInTheDocument();
   });
 
   test('resolves the chrome from one directory below the product page', () => {

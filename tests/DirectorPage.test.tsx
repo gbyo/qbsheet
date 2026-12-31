@@ -29,9 +29,9 @@ describe('the Director page', () => {
 
     const needs = words(container.querySelector('.about-install'));
     expect(needs).toContain('Mac, Windows or Linux');
-    expect(needs).toContain('Director is not signed');
-    expect(needs).toContain('does not update itself');
-    expect(needs).toContain('Relay rounds, games with three teams, and individual events');
+    expect(needs).toContain('Expect an OS warning on first launch');
+    expect(needs).toContain('no auto-update');
+    expect(needs).toContain('Relay rounds, three-team games and individual events');
   });
 
   test('describes every picture', () => {

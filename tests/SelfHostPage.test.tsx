@@ -23,11 +23,9 @@ describe('the self-hosting page', () => {
     render(<SelfHost />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Host QBSheet yourself' })).toBeInTheDocument();
-    expect(
-      screen.getByText(/build into a folder of static files that any web host can serve/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Scorer and this site are static files/)).toBeInTheDocument();
     // No application server and no accounts are the two things the reader is deciding about.
-    expect(screen.getByText(/no application server behind it and no accounts to manage/)).toBeInTheDocument();
+    expect(screen.getByText(/No application server, database or accounts/)).toBeInTheDocument();
   });
 
   test('gives the build as three ordered steps', () => {
@@ -69,7 +67,7 @@ describe('the self-hosting page', () => {
     expect(bands[0]?.querySelector('.about-assurance-grid')).not.toBeNull();
 
     // Why there are no rewrite rules to write, which is the claim a host operator will check first.
-    expect(screen.getByText(/The scoresheet is one page at one address/)).toBeInTheDocument();
+    expect(screen.getByText(/One page at one address/)).toBeInTheDocument();
   });
 
   test('lists the kinds of host it runs on as a definition list', () => {
@@ -79,7 +77,7 @@ describe('the self-hosting page', () => {
     for (const term of ['GitHub Pages', 'Cloudflare Pages', 'Your own server', 'A venue laptop']) {
       expect(screen.getByText(term, { selector: 'dt' })).toBeInTheDocument();
     }
-    expect(screen.getByText(/Project repositories are served from a subpath/)).toBeInTheDocument();
+    expect(screen.getByText(/The default build works from a project subpath/)).toBeInTheDocument();
   });
 
   test('does not promise offline without saying the origin has to be secure', () => {
@@ -90,9 +88,9 @@ describe('the self-hosting page', () => {
     // The whole point of the section. A reader self-hosting in order to get offline scoring has to be
     // told that plain HTTP does not install the worker, and told it here rather than in a footnote.
     const offline = container.querySelector('.about-offline');
-    expect(offline?.textContent ?? '').toContain('browsers only install one on a secure origin');
+    expect(offline?.textContent ?? '').toContain('browsers only install over HTTPS');
     expect(offline?.textContent ?? '').toContain('localhost');
-    expect(offline?.textContent ?? '').toContain('nothing is cached');
+    expect(offline?.textContent ?? '').toContain('isn’t cached for offline use');
   });
 
   test('states the AGPL network clause and limits it to modified copies', () => {
@@ -103,9 +101,9 @@ describe('the self-hosting page', () => {
     const license = container.querySelector('.about-license');
     const words = license?.textContent ?? '';
     // Both halves. The obligation, and the fact that it does not attach to an unmodified build.
-    expect(words).toContain('let other people use your changed version over a network');
-    expect(words).toContain('offer them the source');
-    expect(words).toContain('You do not have to do this for an unmodified copy');
+    expect(words).toContain('use your modified version over a network');
+    expect(words).toContain('offer them its source');
+    expect(words).toContain('An unmodified copy has no such requirement');
 
     // The license text is what governs, so the page has to reach it. The link is the licence name
     // itself rather than a sentence about the page's own authority.
@@ -150,7 +148,7 @@ describe('the self-hosting page', () => {
     const { container } = render(<SelfHost />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Build steps' })).toBeInTheDocument();
-    expect(screen.getByText(/list every command/)).toBeInTheDocument();
+    expect(screen.getByText(/Every command is in the README/)).toBeInTheDocument();
 
     // Same editorial floor as the product page: nothing here may narrow QBSheet to one format.
     const words = (container.textContent ?? '').toLowerCase();

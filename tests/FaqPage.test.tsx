@@ -42,8 +42,8 @@ describe('the questions page', () => {
     ]);
 
     // Each question is a term in a definition list rather than a heading, so the heading outline is
-    // the five groups rather than twenty questions.
-    expect(container.querySelectorAll('.about-faq-list > div')).toHaveLength(20);
+    // the five groups rather than every question.
+    expect(container.querySelectorAll('.about-faq-list > div')).toHaveLength(17);
   });
 
   test('answers the device questions within what is knowable', () => {
@@ -51,31 +51,29 @@ describe('the questions page', () => {
 
     const said = words(container.querySelector('.about-faq'));
     expect(said).toContain('Scorer and Live run in a browser');
-    expect(said).toContain('On a phone you scroll to see both teams');
+    expect(said).toContain('Phones scroll between teams');
     // The device check is what makes a room verifiable in advance, so it is named.
     expect(said).toContain('device check');
   });
 
-  test('sends the reader to the scoring rules, and names what is not supported', () => {
+  test('names the scoring settings, and what is not supported', () => {
     render(<Faq />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Formats and scoring' })).toBeInTheDocument();
     expect(screen.getByText('Does it support our format?', { selector: 'dt' })).toBeInTheDocument();
-    expect(screen.getByText(/all come from the tournament’s scoring rules/)).toBeInTheDocument();
-    expect(screen.getByText(/Relay rounds, games with three teams/)).toBeInTheDocument();
+    expect(screen.getByText(/lineup size are all configurable/)).toBeInTheDocument();
+    expect(screen.getByText(/Relay rounds, three-team games/)).toBeInTheDocument();
   });
 
   test('states that storage can fail', () => {
     const { container } = render(<Faq />);
 
-    expect(
-      screen.getByText('What if the browser cannot store data?', { selector: 'dt' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('What if the browser can’t store data?', { selector: 'dt' })).toBeInTheDocument();
 
     // The comfortable version of this answer would be that it cannot happen.
     const said = words(container);
-    expect(said).toContain('A restricted profile, private browsing or a full disk can prevent it');
-    expect(said).toContain('a closed tab would lose the game');
+    expect(said).toContain('Restricted profiles, private browsing and full disks can all block storage');
+    expect(said).toContain('closing the tab loses the game');
   });
 
   test('states the cost and the licence', () => {
@@ -83,20 +81,17 @@ describe('the questions page', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Licensing and support' })).toBeInTheDocument();
     const said = words(container);
-    expect(said).toContain(
-      'Nothing. Director, Scorer and Live are free software under the GNU AGPL, version 3 or later',
-    );
-    expect(said).toContain('no per-room charge');
+    expect(said).toContain('Nothing. It’s AGPL-3.0-or-later');
+    expect(said).toContain('no paid tier');
   });
 
   test('says which program runs a tournament, and sends the reader to it', () => {
     const { container } = render(<Faq />);
 
     const said = words(container);
-    expect(said).toContain('Scorer keeps score in one room');
-    expect(said).toContain('One Mac, Windows or Linux computer');
+    expect(said).toContain('Only Director, on the computer running the tournament');
+    expect(said).toContain('Mac, Windows or Linux');
     expect(screen.getByRole('link', { name: 'About Director' })).toHaveAttribute('href', '../director/');
-    expect(screen.getByRole('link', { name: 'About Live' })).toHaveAttribute('href', '../qblive/');
   });
 
   test('links out from two directories deep', () => {
@@ -111,7 +106,6 @@ describe('the questions page', () => {
     for (const link of screen.getAllByRole('link', { name: 'About' })) {
       expect(link).toHaveAttribute('href', '../');
     }
-    expect(screen.getByRole('link', { name: 'About Scorer' })).toHaveAttribute('href', '../scoring/');
     expect(screen.getByRole('link', { name: 'What is stored and transmitted' })).toHaveAttribute(
       'href',
       '../privacy/',
@@ -128,17 +122,8 @@ describe('the questions page', () => {
     const { container } = render(<Faq />);
     const said = words(container).toLowerCase();
 
-    // Hardest here of anywhere: this page answers "does it support our format", which is exactly the
-    // question that tempts a list of format names. A list is what would narrow the answer.
-    for (const assumption of [
-      'naqt',
-      'acf',
-      'power',
-      'neg',
-      'bounce',
-      'four players a side',
-      'between tossups',
-    ]) {
+    // The scoring settings are named, because that is the question. One format's name would narrow the answer.
+    for (const assumption of ['naqt', 'acf', 'four players a side', 'between tossups']) {
       expect(said).not.toContain(assumption);
     }
   });
