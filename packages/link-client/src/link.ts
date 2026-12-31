@@ -142,8 +142,8 @@ const MESSAGE_MS = 3 * 60 * 60 * 1000;
 /** This page asks again this often once Director has turned out to be too old. */
 const OUTDATED_MS = 30_000;
 /** Must match VERSION and OLDEST in crates/qb-link/src/proto.rs, which says when to raise them. */
-const VERSION = 1;
-const OLDEST = 1;
+export const VERSION = 1;
+export const OLDEST = 1;
 
 export function deviceName() {
   const ua = navigator.userAgent;

@@ -8,6 +8,14 @@ export {
   type LinkState,
   type LinkStatus,
 } from './link';
+export {
+  Directing,
+  NotDone,
+  type DirectingState,
+  type DirectorPages,
+  type Keeper,
+  type Seen,
+} from './directing';
 export { Outbox, type Act, type Call } from './outbox';
 export { openAny, type Pipe, type RouteName } from './routes';
 export { type WhileAway } from './mailbox';

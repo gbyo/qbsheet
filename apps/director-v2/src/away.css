@@ -1,0 +1,13 @@
+/* Only on a device somewhere else. */
+
+/* What is shown is old, and nothing on it can be used. */
+.place[inert],
+.sheet-body > div[inert] {
+  opacity: 0.6;
+}
+.sheet-off {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  background: var(--qbs-warning-bg);
+  color: var(--qbs-warning-fg);
+}

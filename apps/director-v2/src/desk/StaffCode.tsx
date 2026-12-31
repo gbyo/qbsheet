@@ -87,8 +87,8 @@ function StaffCode({ view, onClose }: { view: DeskPage; onClose: () => void }) {
         {renewing && (
           <div className="staff-renew" role="alert">
             <p>
-              Every staff device is signed out, and printed staff codes stop working. Rooms that are keeping
-              score carry on.
+              Every staff device is signed out, printed staff codes stop working, and nobody can direct from
+              another device. Rooms that are keeping score carry on.
             </p>
             <div className="actions">
               <Button

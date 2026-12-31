@@ -43,10 +43,11 @@ export function captureRoomCard(target: Window = window): boolean {
 }
 
 /** Whether this page was opened from qbsheet.com/join, which is a page that leads here. */
-export function captureJoinPage(target: Window = window): void {
-  if (target.location.hash !== '#join') return;
+export function captureJoinPage(target: Window = window): boolean {
+  if (target.location.hash !== '#join') return false;
   typing = true;
   target.history.replaceState(target.history.state, '', target.location.pathname + target.location.search);
+  return true;
 }
 export const wantsToType = () => typing;
 

@@ -1,22 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { Home as HomeView, UndoView } from '@qbsheet/hub-types';
 import { ConfirmDialog } from '@qbsheet/ui';
 import { useGo } from './Answers';
+import { AWAY, Off } from './away';
 import { Home } from './home/Home';
+import type { DeskPage as DeskStep } from './desk/pages';
 import { Host } from './Host';
 import { Importing } from './import/Import';
 import { hub, useView } from './hub';
 import { Run } from './run/Run';
 import { Setup, type SetupProps } from './setup/Setup';
 import { Stats } from './reports/Stats';
+import { leave } from './transport';
 import { Icon } from './ui/Icon';
+import { timeOf } from './ui/words';
 
 type Place = 'setup' | 'run' | 'stats';
 const PLACES: [Place, string][] = [
-  ['setup', 'Setup'],
+  ...(AWAY ? [] : [['setup', 'Setup'] as [Place, string]]),
   ['run', 'Run'],
   ['stats', 'Stats'],
 ];
+/** Files are only dropped and pasted on the laptop. */
+const Around = AWAY ? Fragment : Importing;
 
 export function App() {
   const [home, setHome] = useState<HomeView | null>(null);
@@ -29,6 +35,25 @@ export function App() {
   }, [refresh, home]);
   if (!home) return null;
   return home.open ? <Tournament key={home.open} onLeave={refresh} /> : <Home home={home} onOpen={refresh} />;
+}
+
+/** The same tournament from a device somewhere else. */
+export function Away() {
+  const [leaving, setLeaving] = useState(false);
+  return (
+    <>
+      <Tournament onLeave={() => setLeaving(true)} />
+      <ConfirmDialog
+        isOpen={leaving}
+        title="Stop directing on this device?"
+        confirmLabel="Stop directing"
+        onConfirm={leave}
+        onCancel={() => setLeaving(false)}
+      >
+        To direct here again, you need a new code from the laptop.
+      </ConfirmDialog>
+    </>
+  );
 }
 
 const whose = ({ by }: UndoView) => (by === null ? 'the laptop’s' : `${by}’s`);
@@ -48,7 +73,7 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
     setChosen(next);
   }, []);
   const started = day.view?.day.some((d) => d.kind === 'round' && d.state !== 'next' && d.state !== 'later');
-  const place = chosen ?? (started ? 'run' : 'setup');
+  const place = chosen ?? (started || AWAY ? 'run' : 'setup');
   const needs = day.view
     ? day.view.joining.length +
       day.view.calls.length +
@@ -59,6 +84,7 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
     : 0;
 
   const { undo } = day;
+  const off = AWAY && day.stale;
   /** Somebody else's change, which is asked about first. */
   const [undoing, setUndoing] = useState<UndoView | null>(null);
   const takeBack = useCallback(
@@ -73,23 +99,27 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
       if (PLACES[at]) {
         e.preventDefault();
         setPlace(PLACES[at][0]);
-      } else if (e.key === 'z' && !typing && undo) {
+      } else if (e.key === 'z' && !typing && undo && !off) {
         e.preventDefault();
         takeBack(undo);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [takeBack, undo, setPlace]);
+  }, [takeBack, undo, off, setPlace]);
 
-  if (!day.view) return null;
+  if (!day.view) return AWAY ? <p className="stale">Getting the tournament…</p> : null;
   return (
-    <Importing>
+    <Around>
       <div className="app">
         <header className="bar">
-          <button type="button" className="bar-home" onClick={() => void run(hub.close).then(onLeave)}>
+          <button
+            type="button"
+            className="bar-home"
+            onClick={() => (AWAY ? onLeave() : void run(hub.close).then(onLeave))}
+          >
             <Icon name="back" />
-            <span>Tournaments</span>
+            <span>{AWAY ? 'Leave' : 'Tournaments'}</span>
           </button>
           <strong className="bar-name">{day.view.name}</strong>
           <nav aria-label="Tournament">
@@ -113,7 +143,7 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
             type="button"
             className="bar-undo"
             title={undo?.label}
-            disabled={!undo}
+            disabled={!undo || off}
             onClick={() => undo && takeBack(undo)}
           >
             <Icon name="undo" />
@@ -132,23 +162,31 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
         >
           {undoing?.label}
         </ConfirmDialog>
-        {day.host && <Host host={day.host} />}
+        {!AWAY && day.host && <Host host={day.host} />}
         {day.stale && (
           <p className="stale" role="alert">
-            Director stopped answering. Trying again…
+            {off
+              ? `Not connected to the laptop. This is from ${timeOf(day.at ?? 0)}. Trying again…`
+              : 'Director stopped answering. Trying again…'}
           </p>
         )}
-        {place === 'setup' && <Setup at={at} onRun={() => setPlace('run')} />}
-        {place === 'run' && (
-          <Run
-            onSetup={() => setPlace('setup')}
-            onRoom={(room) => setPlace('setup', { step: 'rooms', room })}
-            onStandings={() => setPlace('stats')}
-            onDesk={(step) => setPlace('setup', { step })}
-          />
-        )}
-        {place === 'stats' && <Stats day={day.view} />}
+        <Off.Provider value={off}>
+          <div className="place" inert={off}>
+            {!AWAY && place === 'setup' && <Setup at={at} onRun={() => setPlace('run')} />}
+            {place === 'run' && (
+              <Run
+                onStandings={() => setPlace('stats')}
+                {...(!AWAY && {
+                  onSetup: () => setPlace('setup'),
+                  onRoom: (room: number) => setPlace('setup', { step: 'rooms', room }),
+                  onDesk: (step: DeskStep) => setPlace('setup', { step }),
+                })}
+              />
+            )}
+            {place === 'stats' && <Stats day={day.view} />}
+          </div>
+        </Off.Provider>
       </div>
-    </Importing>
+    </Around>
   );
 }

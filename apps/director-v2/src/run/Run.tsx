@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@qbsheet/ui';
+import { AWAY } from '../away';
 import { useView } from '../hub';
 import type { DeskPage } from '../desk/pages';
 import { PageHead } from '../ui/PageHead';
@@ -17,10 +18,11 @@ import { expected } from './times';
 import { useNow } from '../ui/useNow';
 
 interface RunProps {
-  onSetup: () => void;
-  onRoom: (room: number) => void;
   onStandings: () => void;
-  onDesk: (page: DeskPage) => void;
+  /** The rest lead to Setup, and are missing where that is not shown. */
+  onSetup?: () => void;
+  onRoom?: (room: number) => void;
+  onDesk?: (page: DeskPage) => void;
 }
 
 /** The whole day from one screen: where we are, what needs a person, and what to do next. */
@@ -42,12 +44,16 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
         <PageHead
           title="No schedule yet"
           actions={
-            <Button variant="primary" onPress={onSetup}>
-              Go to Setup
-            </Button>
+            onSetup && (
+              <Button variant="primary" onPress={onSetup}>
+                Go to Setup
+              </Button>
+            )
           }
         >
-          Add your teams and choose a format, then run the day from here.
+          {onSetup
+            ? 'Add your teams and choose a format, then run the day from here.'
+            : 'Add teams and choose a format on the laptop first.'}
         </PageHead>
         {/* A schedule can be cleared while rooms are still finishing games from it. */}
         <NeedsYou view={view} />
@@ -93,12 +99,14 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
           onOpen={setOpen}
         />
       )}
-      <Backup
-        name={view.name}
-        at={copied}
-        second={second}
-        said={view.notices.includes(second?.trouble ?? '')}
-      />
+      {!AWAY && (
+        <Backup
+          name={view.name}
+          at={copied}
+          second={second}
+          said={view.notices.includes(second?.trouble ?? '')}
+        />
+      )}
       {game && now && (
         <GameSheet
           key={game.id}

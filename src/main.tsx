@@ -13,6 +13,7 @@ import { registerServiceWorker } from './pwa/registerServiceWorker';
 import { watchForErrors } from './app/ErrorLog';
 import { startDisplayPreferences } from './app/displayPreference';
 import { watchForScannedLinks } from './app/ScannedQbsheetCode';
+import { captureDirectingCode, isDirecting } from './director-link/directing/capture';
 import { captureJoinPage, captureRoomCard } from './director-link/useRoomLink';
 // This is the only stylesheet loaded before the bootstrap chooses a mode. It contains the standalone
 // Recovery Mode and crash fallback rules; the normal shell/scorer styles are loaded only below.
@@ -41,6 +42,7 @@ async function loadNormalApplication() {
   await import('./app/contrast.css');
   await import('./scorer/scorer-interactions.css');
   await import('./scorer/presubmit-review.css');
+  if (directing) return import('./director-link/directing/DirectingPage');
   const [{ default: App }, { default: HomepageSecrets }] = await Promise.all([
     import('./app/App'),
     import('./app/HomepageSecrets'),
@@ -63,8 +65,10 @@ async function loadNormalApplication() {
 // immediately: ahead of the error logger, which records the page URL alongside anything thrown on the
 // way up, and ahead of the first render, which is however many milliseconds of the secret sitting in
 // the address bar of a device somebody is holding up in a room.
-captureRoomCard();
-captureJoinPage();
+const scoring = captureRoomCard() || captureJoinPage();
+captureDirectingCode();
+/** A device can do both. A room's code opens the room, and any other visit goes back to directing. */
+const directing = !scoring && isDirecting();
 watchForScannedLinks();
 
 // Installed before the application renders, so an error thrown on the way up is still recorded.
