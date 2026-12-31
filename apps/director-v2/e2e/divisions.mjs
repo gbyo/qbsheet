@@ -224,7 +224,11 @@ try {
   await sheet().getByRole('button', { name: 'Add team' }).click();
   await sheet().waitFor({ state: 'hidden' });
   await director.getByRole('heading', { name: 'JV 7 teams' }).waitFor();
-  await director.getByRole('button', { name: 'Run', exact: true }).click();
+  // The tab also counts what needs the director, such as a computer that cannot be kept awake.
+  await director
+    .getByRole('navigation', { name: 'Tournament' })
+    .getByRole('button', { name: /^Run/ })
+    .click();
   await playRest(2);
   await button('Start round 3').click();
   await playRest(3);
