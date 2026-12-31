@@ -49,10 +49,11 @@ const code = async () => {
   watch.close();
   return all.find((d) => d.link).link;
 };
-/** Nothing on a phone may be wider than the phone. */
+const tooWide = [];
+/** Nothing on a phone may be wider than the phone. Every screen is looked at before this fails. */
 const fits = async (frame, what) => {
   const [wide, page] = await frame.locator('html').evaluate((e) => [e.scrollWidth, e.clientWidth]);
-  assert.ok(wide <= page, `${what} is ${wide} wide on a page of ${page}`);
+  if (wide > page) tooWide.push(`${what} is ${wide} wide on a page of ${page}`);
 };
 
 let failed = false;
@@ -106,7 +107,7 @@ try {
   await shot(sam, 'directing-before');
   assert.equal(await button(his, 'Setup').count(), 0);
   await button(his, 'Start round 1').click();
-  await button(director, 'Run').click();
+  await director.locator('.bar nav button').filter({ hasText: /^Run/ }).click();
   await director.locator('.page-head h1', { hasText: 'Round 1' }).waitFor();
   await director.locator('.bar-undo', { hasText: 'Undo Sam Ortiz’s change: start round 1' }).waitFor();
   const games = await Promise.all(rooms.map(begin));
@@ -125,10 +126,7 @@ try {
   // A second device wants to score a room, and the phone turns it away.
   const stray = await phone('stray', (await roomLinks())[0]);
   await button(his, 'Don’t allow').click({ timeout: 40_000 });
-  await stray
-    .getByText(/did not let|not allowed|Ask the director/i)
-    .first()
-    .waitFor();
+  await stray.getByText('This device can no longer use this room.', { exact: false }).waitFor();
   await stray.context().close();
 
   // The laptop goes away.
@@ -141,6 +139,7 @@ try {
   await his.getByText('Not connected to the laptop.', { exact: false }).waitFor({ timeout: 40_000 });
   await his.locator('.side b', { hasText: '35' }).first().waitFor();
   await shot(sam, 'directing-away');
+  await firstTossup(rooms[1], games[1].teams[0], 0);
   await Promise.all(rooms.map(finish));
   say('with the laptop gone, the phone shows the last scores and nothing on it works');
 
@@ -168,7 +167,12 @@ try {
   await sam.locator('.directing-say').waitFor({ state: 'detached' });
   assert.equal(await sam.locator('iframe').count(), 0);
   say('the laptop removed the phone');
-  assert.deepEqual(problems, []);
+  assert.deepEqual(tooWide, []);
+  // Playwright turns service workers off in a way that fails in a sandboxed frame. The pages do not use them.
+  assert.deepEqual(
+    problems.filter((p) => !p.includes("'serviceWorker' property")),
+    [],
+  );
 } catch (error) {
   failed = true;
   console.error(error);
