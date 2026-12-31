@@ -144,7 +144,8 @@ jobs:
               # The zip, from a folder of its own, with nothing installed.
               MSYS_NO_PATHCONV=1 "$LOCALAPPDATA/QBSheet Director 2/uninstall.exe" /S
               node apps/director-v2/zip-app.mjs "$MODE"
-              unzip -q apps/director-v2/zip/*.zip -d "$RUNNER_TEMP/usb stick"
+              # Git's shell on Windows has no unzip. This is what Windows itself has.
+              powershell -NoProfile -Command "Expand-Archive -Path apps/director-v2/zip/*.zip -DestinationPath '$RUNNER_TEMP/usb stick'"
               node apps/director-v2/e2e/app.mjs "$RUNNER_TEMP/usb stick/QBSheet Director 2/QBSheet Director.exe"
               ;;
             Linux)
