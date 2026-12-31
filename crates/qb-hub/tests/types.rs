@@ -3,7 +3,7 @@
 #![cfg(feature = "types")]
 
 use qb_engine::{formats::Tier, plan::*, view::*, *};
-use qb_hub::{api::*, core::*, form::FormCheck, import::*, live::{LiveStatus, LiveView}, rooms::*};
+use qb_hub::{api::*, core::*, form::FormCheck, import::*, live::{LiveChange, LiveNote, LiveStatus, LiveView}, rooms::*};
 use qb_engine::late::{LatePlace, LateSpot};
 use qb_hub::elsewhere::{FoundPlace, PlaceKind, SecondPlace};
 use qb_hub::directing::Director;
@@ -33,7 +33,7 @@ fn typescript_types_are_up_to_date() {
         RunView, OpenProtest, Protest, RunMessage, DayState, DayItem, RoundView, GameState, RunGame, Ask, Choice, NextStep, TiedTeam, BracketGroup, BracketSeat,
         Elsewhere, Joining, RoomsView, OwnMailbox, Way, Connect, RoomCard, RoomCopyLink, RoomDevice, RoomCopy,
         Screen, Watch, UndoView, Home, Saved, Head, WireEntry, Op, RoomProtest, FromScorer, Refused, FromDirector, RoomMessage, RoomState, RoomGameState,
-        RoomGame, RoomTeam, Left, MailboxStatus, LiveStatus, LiveView, PlaceKind, FoundPlace, SecondPlace, HostView, HeirView,
+        RoomGame, RoomTeam, Left, MailboxStatus, LiveStatus, LiveNote, LiveChange, LiveView, PlaceKind, FoundPlace, SecondPlace, HostView, HeirView,
         SendTo, SendForm, FormFill, FormCheck, SendWay, ImportFile, ImportChoice, ImportedAs, Imported,
         Player, Tag, Details, NewTeam, Tier, ReportView, TeamLine, ReportStage, ReportGroup, StandingRow,
         TeamReport, PlayerReport, GameReport, SideReport, PlayerGame, RoundReport, PacketReport, QuestionReport, BestList, BestRow,

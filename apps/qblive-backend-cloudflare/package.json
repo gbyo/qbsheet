@@ -7,9 +7,10 @@
   "scripts": {
     "sync-protocol": "node scripts/sync-protocol.mjs",
     "check-protocol": "node scripts/sync-protocol.mjs --check",
+    "bundle": "esbuild src/index.ts --bundle --format=esm --target=es2022 '--external:cloudflare:*' '--external:node:*' --outfile=dist/index.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "vitest --run",
+    "test": "vitest --run && vitest --run --config vitest.hosted.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

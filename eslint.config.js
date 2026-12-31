@@ -62,6 +62,7 @@ export default tseslint.config(
       // `.mjs` as well as `.ts`: the scripts here are run by `node` directly rather than compiled,
       // and one that reports what it wrote needs `console` to exist.
       'scripts/**/*.{ts,mjs}',
+      'deploy/**/*.mjs',
       '**/scripts/**/*.{ts,mjs}',
       'packages/*/tests/**/*.ts',
       'packages/*/vitest.config.ts',

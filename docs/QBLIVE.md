@@ -50,7 +50,7 @@ PRIVATE / AUTHORITATIVE                    PUBLIC / OPTIONAL
                 async publishing ─────────────▶
 ```
 
-QBSheet-operated infrastructure never carries ordinary tournament traffic. `live.qbsheet.com` serves
+A publication lives on one backend: the one QBSheet hosts, or a copy the director runs. `live.qbsheet.com` serves
 static assets and the Apple association files; `push.qbsheet.com` exists only because an APNs
 provider key cannot be handed to arbitrary Directors. See [§13](#13-apple-push).
 
@@ -352,6 +352,12 @@ POST   /qblive/v1/manage/claim
 
 `claim` exchanges a **one-time setup token**, minted by a freshly deployed backend, for a long-lived
 management credential. Only the short-lived value ever travels through a browser address bar.
+
+A publisher may bring its own `managementToken` instead: 64 lowercase hexadecimal characters. The publication id then has
+to be the one made from it, which is the first 20 bytes of `SHA-256("qbsheet live v1/" + token)`, each taken modulo 30 as
+a place in `0123456789bcdfghjkmnpqrstvwxyz`. Claiming again with the same token changes nothing, and on a server that has
+lost its data it starts the same publication again. The copy QBSheet hosts needs no setup token, accepts only this kind of
+claim, and answers `429` over its limits and `403 removed` for a page that was taken down.
 
 ### 11.1 Unpublish versus delete
 

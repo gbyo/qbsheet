@@ -117,8 +117,13 @@ pub enum Msg {
     /// Also use a copy of the mailbox that the director deployed, or stop using it.
     OwnMailbox { own: Option<Own>, reply: oneshot::Sender<Answer> },
     UseLive { saved: live::Saved, reply: oneshot::Sender<Answer> },
+    /// Turning it on for the first time makes a page on the copy QBSheet runs.
     ShowLive { on: bool, reply: oneshot::Sender<Answer> },
-    Live(LiveStatus),
+    /// Go from the director's own copy to the one QBSheet runs.
+    HostedLive { reply: oneshot::Sender<Answer> },
+    /// Change what the page shows.
+    LiveShows { change: live::LiveChange, reply: oneshot::Sender<Answer> },
+    Live(live::News),
     /// How one room keeps score, or every room.
     KeepScore { room: Option<RoomId>, way: Way, reply: oneshot::Sender<Answer> },
     /// One game's scoresheet, to type into. `None` if the game is gone or has no teams yet.
@@ -237,6 +242,10 @@ struct Page {
     feed: watch::Sender<Feed>,
     saved: Option<live::Saved>,
     status: LiveStatus,
+    /// The director's own copy is older than this Director.
+    old: bool,
+    /// The copy QBSheet runs. `None` leaves only a director's own.
+    url: Option<String>,
 }
 
 /// The second place for copies. See [`crate::elsewhere`].
@@ -607,9 +616,9 @@ impl Core {
     }
 
     /// Give QBSheet Live the public facts, if the director set it up.
-    pub fn with_live(mut self, feed: watch::Sender<Feed>) -> Result<Core, StoreError> {
+    pub fn with_live(mut self, feed: watch::Sender<Feed>, url: Option<String>) -> Result<Core, StoreError> {
         let saved = self.store.fact("live")?.and_then(|b| serde_json::from_slice(&b).ok());
-        self.page = Some(Page { feed, saved, status: LiveStatus::Off });
+        self.page = Some(Page { feed, saved, status: LiveStatus::Off, old: false, url });
         self.feed_live();
         Ok(self)
     }
@@ -735,10 +744,22 @@ impl Core {
                 let _ = reply.send(self.save_live(saved));
             }
             Msg::ShowLive { on, reply } => {
-                let saved = self.page.as_ref().and_then(|p| p.saved.clone());
-                let _ = reply.send(match saved {
+                let _ = reply.send(match self.page.as_ref().and_then(|p| p.saved.clone()) {
                     Some(s) => self.save_live(live::Saved { on, ..s }),
-                    None => Err(Refusal::new("Set up QBSheet Live first.")),
+                    None if on => self.hosted_live(),
+                    None => Ok(()),
+                });
+            }
+            Msg::HostedLive { reply } => {
+                let _ = reply.send(self.hosted_live());
+            }
+            Msg::LiveShows { change, reply } => {
+                let _ = reply.send(match self.page.as_ref().and_then(|p| p.saved.clone()) {
+                    Some(mut s) => match s.shows.change(change, self.history.state(), now()) {
+                        Ok(()) => self.save_live(s),
+                        Err(why) => Err(Refusal::new(why)),
+                    },
+                    None => Err(Refusal::new("Turn on QBSheet Live first.")),
                 });
             }
             Msg::KeepScore { room, way, reply } => {
@@ -800,9 +821,12 @@ impl Core {
                 }
                 let _ = reply.send(saved.map_err(broken));
             }
-            Msg::Live(status) => {
+            Msg::Live(news) => {
                 if let Some(p) = &mut self.page {
-                    p.status = status;
+                    match news {
+                        live::News::Status(status) => p.status = status,
+                        live::News::Old(old) => p.old = old,
+                    }
                 }
             }
             Msg::Staff { change, reply } => {
@@ -1032,12 +1056,22 @@ impl Core {
         self.use_mailbox(true)
     }
 
+    fn hosted_live(&mut self) -> Answer {
+        let page = self.page.as_ref().and_then(|p| p.url.as_deref()).map(live::Saved::hosted);
+        match page {
+            Some(page) => self.save_live(page),
+            None => Err(Refusal::new("This Director was started without QBSheet’s copy of Live. Use your own.")),
+        }
+    }
+
     fn save_live(&mut self, mut saved: live::Saved) -> Answer {
         let Some(page) = &mut self.page else { return Err(Refusal::new("QBSheet Live is not available here.")) };
         if let Some(old) = page.saved.clone() {
             saved = saved.after(old);
         }
         self.store.set_fact("live", &serde_json::to_vec(&saved).unwrap_or_default()).map_err(broken)?;
+        // Until the new copy says otherwise.
+        page.old &= page.saved.as_ref().is_some_and(|was| was.publication == saved.publication);
         page.saved = Some(saved);
         self.changed = true;
         Ok(())
@@ -1642,14 +1676,15 @@ impl Core {
         let Some(page) = &self.page else { return };
         // Only the computer that runs the tournament publishes it, or two would take turns.
         let saved = page.saved.as_ref().filter(|_| self.hosting());
-        let to = saved.filter(|s| s.on).cloned();
+        let to = saved.filter(|s| s.on).map(live::Saved::place);
         let replaced = saved.map(|s| s.replaced.clone()).unwrap_or_default();
-        let hide = saved.filter(|s| !s.on).cloned();
+        let hide = saved.filter(|s| !s.on).map(live::Saved::place);
         let same = |was: &Feed| was.replaced == replaced && was.hide == hide;
         if to.is_none() && page.feed.borrow().to.is_none() && same(&page.feed.borrow()) {
             return;
         }
-        let public = live::public(self.history.state());
+        let shows = saved.map(|s| s.shows.clone()).unwrap_or_default();
+        let public = live::public(self.history.state(), &self.live(), &shows);
         page.feed.send_if_modified(|was| {
             let changed = was.to != to || !same(was) || *was.public != public;
             if changed {
@@ -1671,6 +1706,12 @@ impl Core {
             status: page.filter(|_| saved.is_some_and(|s| s.on)).map_or(LiveStatus::Off, |p| p.status),
             host: saved.map(|s| host(&s.origin).to_string()),
             link: saved.map(live::link),
+            hosted: saved.is_some_and(|s| s.hosted),
+            ahead: saved.is_some_and(|s| s.shows.ahead),
+            players: saved.is_some_and(|s| s.shows.players),
+            over: saved.is_some_and(|s| s.shows.is_over(self.history.state())),
+            notes: saved.map(|s| s.shows.notes.iter().rev().cloned().collect()).unwrap_or_default(),
+            old: page.is_some_and(|p| p.old),
         }
     }
 

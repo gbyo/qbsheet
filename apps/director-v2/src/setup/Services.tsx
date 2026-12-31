@@ -3,6 +3,8 @@ import type { LiveStatus, MailboxStatus, RoomsView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
+import { LiveCard } from '../print/LivePaper';
+import { Code } from '../ui/Code';
 import { Icon, type IconName } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
 
@@ -21,7 +23,9 @@ const LIVE: Record<LiveStatus, string> = {
   behind: 'The page cannot be reached, so it is out of date.',
   'over-limit': 'The page has used up its Cloudflare allowance and may stop until tomorrow.',
   refused: 'The page does not accept this tournament any more. Set it up again.',
+  removed: 'This page was taken down by whoever runs it.',
 };
+const OLD = 'Your copy of QBSheet Live is out of date. Deploy a new one, then set it up again.';
 
 /** One line about something that uses the internet, with the way to change it at the end. */
 export function Service({
@@ -81,8 +85,11 @@ export function InternetConnection({ view }: { view: RoomsView }) {
 
 /** The page for spectators, which has nothing to do with how rooms keep score. */
 export function LivePage({ view }: { view: RoomsView }) {
+  const { run } = useGo();
   const [open, setOpen] = useState(false);
-  const { status, host } = view.live;
+  const { status, host, old } = view.live;
+  // The first time, there is nothing to choose. Without QBSheet's copy it is refused, and the sheet has the other way.
+  const start = () => void run(() => hub.live(true)).then(() => setOpen(true));
   return (
     <section className="for-spectators" aria-labelledby="live-title">
       <h2 id="live-title">For spectators</h2>
@@ -91,9 +98,9 @@ export function LivePage({ view }: { view: RoomsView }) {
         status={status}
         icon="live"
         title={`QBSheet Live: ${status === 'off' ? 'Off' : 'On'}.`}
-        about={LIVE[status]}
-        action={host ? 'Change' : 'Set up'}
-        onPress={() => setOpen(true)}
+        about={old && status === 'on' ? OLD : LIVE[status]}
+        action={host ? 'Change' : 'Turn on'}
+        onPress={host ? () => setOpen(true) : start}
       />
       {open && <Live view={view} onClose={() => setOpen(false)} />}
     </section>
@@ -151,44 +158,103 @@ function Internet({ view, onClose }: { view: RoomsView; onClose: () => void }) {
 
 function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
   const { run } = useGo();
-  const { host, link, status } = view.live;
-  const [again, setAgain] = useState(false);
-  const [copied, setCopied] = useState(false);
-  if (!host || !link || again)
+  const { host, link, status, hosted, ahead, players, over, old } = view.live;
+  const [deploying, setDeploying] = useState(false);
+  /** The link that was copied. Another one since then has not been. */
+  const [copied, setCopied] = useState('');
+  if (deploying || !link)
     return (
-      <Sheet title="Set up QBSheet Live" onClose={onClose}>
+      <Sheet title="Use my own QBSheet Live" onClose={onClose}>
         <Deploy
           app="qblive-backend-cloudflare"
           secretName="QBLIVE_SETUP_TOKEN"
-          action="Turn on"
+          action="Use it"
           onDone={async (address, secret) => {
-            if (await run(() => hub.setUpLive({ address, secret }))) setAgain(false);
+            if (await run(() => hub.setUpLive({ address, secret }))) setDeploying(false);
           }}
         >
-          Anyone with the link can see team names, rooms, scores and standings, but not player names.
+          {link
+            ? 'The page moves to your own Cloudflare account and gets a new link. The old link stops working.'
+            : 'The page goes on your own Cloudflare account.'}
         </Deploy>
       </Sheet>
     );
   return (
     <Sheet title="QBSheet Live" onClose={onClose}>
       <div className="fields">
-        <p>{LIVE[status]}</p>
+        <p>{old && status === 'on' ? OLD : LIVE[status]}</p>
         <label>
           Link to share
-          <input className="input" readOnly value={link} onFocus={(e) => e.target.select()} />
+          <span className="with-button">
+            <input className="input" readOnly value={link} onFocus={(e) => e.target.select()} />
+            <Button
+              onPress={() => void navigator.clipboard.writeText(link).then(() => setCopied(link))}
+              isDisabled={status === 'off'}
+            >
+              {copied === link ? 'Copied' : 'Copy link'}
+            </Button>
+          </span>
         </label>
+        {status !== 'off' && (
+          <div className="live-code">
+            <Code link={link} />
+            <Button onPress={() => window.print()}>
+              <Icon name="print" /> Print
+            </Button>
+            <LiveCard name={view.name} link={link} />
+          </div>
+        )}
+        <p className="muted">
+          Anyone with the link can see team names, rooms, scores and standings
+          {players ? ', and players’ names and stats.' : ', but not player names.'}
+        </p>
+        <div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={ahead}
+              onChange={(e) => void run(() => hub.liveShows({ set: 'ahead', on: e.target.checked }))}
+            />
+            Show rounds before they start
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={players}
+              onChange={(e) => void run(() => hub.liveShows({ set: 'players', on: e.target.checked }))}
+            />
+            Show players’ names and stats to everyone
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={over}
+              onChange={(e) => void run(() => hub.liveShows({ set: 'over', on: e.target.checked }))}
+            />
+            The tournament is over, and these are the final results
+          </label>
+        </div>
+        <p className="muted">
+          {hosted ? 'QBSheet runs this page. ' : `This page is on your own copy, at ${host}. `}
+          <button type="button" className="link" onClick={() => setDeploying(true)}>
+            {hosted ? 'Use my own' : 'Set up again'}
+          </button>
+          {!hosted && (
+            <>
+              {' or '}
+              <button type="button" className="link" onClick={() => void run(hub.hostedLive)}>
+                use QBSheet’s
+              </button>
+              . Either one changes the link.
+            </>
+          )}
+        </p>
         <footer>
-          <Button variant="quiet" onPress={() => setAgain(true)}>
-            Set up again
-          </Button>
-          <Button onPress={() => void run(() => hub.live(status === 'off'))}>
-            {status === 'off' ? 'Turn on' : 'Turn off'}
-          </Button>
           <Button
-            variant="primary"
-            onPress={() => void navigator.clipboard.writeText(link).then(() => setCopied(true))}
+            variant={status === 'off' ? 'primary' : 'quiet'}
+            onPress={() => void run(() => hub.live(status === 'off'))}
           >
-            {copied ? 'Copied' : 'Copy link'}
+            {status === 'off' ? 'Turn on' : 'Turn off'}
           </Button>
         </footer>
       </div>

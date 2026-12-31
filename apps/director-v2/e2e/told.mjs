@@ -34,7 +34,7 @@ const button = (page, name, exact = false) => page.getByRole('button', { name, e
 const dialog = () => director.getByRole('dialog').last();
 const closed = () => director.getByRole('dialog').waitFor({ state: 'detached' });
 async function tell(text, room) {
-  await button(director, 'Message rooms').click();
+  await button(director, 'Send a message').click();
   if (room) await dialog().getByRole('combobox', { name: /^To/ }).selectOption(room);
   await dialog().getByLabel('Message', { exact: true }).fill(text);
   await dialog().getByRole('button', { name: 'Send', exact: true }).click();
@@ -96,7 +96,7 @@ try {
   say('backups go to a second place');
 
   // One room has nobody in it yet, and the director is told before sending.
-  await button(director, 'Message rooms').click();
+  await button(director, 'Send a message').click();
   await dialog().getByText('Room 2 has no device, so it will not see this.').waitFor();
   await shot(director, 'told-message');
   await onPhone('told-message');

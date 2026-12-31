@@ -1,2 +1,6 @@
 /.well-known/apple-app-site-association
   Content-Type: application/json
+
+# Their names change when they do, so a phone needs each of them once.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

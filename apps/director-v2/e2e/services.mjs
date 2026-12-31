@@ -1,5 +1,5 @@
 /**
- * The director's own copy of the mailbox, QBSheet Live, and what happens to a tournament when they fail or
+ * The director's own copy of the mailbox, QBSheet Live on QBSheet's copy and on the director's, and what happens to a tournament when they fail or
  * Director moves. Everything is real except Live's outages, which a proxy in front of it makes.
  *
  * Build as for internet.mjs, also run `npm ci` in apps/qblive-backend-cloudflare, then:
@@ -11,10 +11,14 @@ import { begin, end, finish, firstTossup, killHub, open, player, PORT, problems,
 import { roomLinks, say, shot, startHub } from './support.mjs';
 import { cutOff, serveScorer, startWorker, stopWorker } from './workers.mjs';
 
-const [HOSTED, SITE, OWN, LIVE, PROXY] = [48950, 48951, 48952, 48954, 48955];
+const [HOSTED, SITE, OWN, LIVE, PROXY, PUBLIC] = [48950, 48951, 48952, 48954, 48955, 48956];
 /** Below the ports computers hand out on their own, so that nothing is already on it when Director moves. */
 const MOVED = 28940;
 const HUB = ['--mailbox', `ws://127.0.0.1:${HOSTED}`, '--scorer-url', `http://localhost:${SITE}/`];
+HUB.push('--live', `http://127.0.0.1:${PUBLIC}`);
+/** Live as QBSheet runs it for everyone. Each start is a server that has lost everything. */
+const startPublic = () =>
+  startWorker('qblive-backend-cloudflare', PUBLIC, { config: 'wrangler.hosted.jsonc' });
 const SIZE = { width: 1080, height: 810 };
 const button = (page, name) => page.getByRole('button', { name });
 const pages = {};
@@ -87,6 +91,7 @@ try {
     startWorker('mailbox', HOSTED, { config: 'wrangler.hosted.jsonc' }),
     startWorker('mailbox', OWN, { vars: { SETUP_SECRET: 'open-sesame' } }),
     startWorker('qblive-backend-cloudflare', LIVE, { vars: { QBLIVE_SETUP_TOKEN: 'live-token' } }),
+    startPublic(),
     new Promise((ok) => proxy.listen(PROXY, ok)),
   ]);
   await startHub(undefined, HUB);
@@ -121,18 +126,57 @@ try {
   assert.ok(after[0].length > before[0].length, 'the code says where the new copy is');
   say('the director’s own copy is in use, and a wrong secret was refused');
 
-  await service('live').getByRole('button').click();
-  await deploy('live', `http://127.0.0.1:${PROXY}`, 'live-token', 'Turn on');
-  const link = await director.getByLabel('Link to share').inputValue();
+  const linkToShare = async () => {
+    const link = await director.getByLabel('Link to share').inputValue();
+    return { link, id: /\/t\/(\w{20})\?/.exec(link)[1] };
+  };
+  const published = async (from = LIVE, page = id) => {
+    const response = await fetch(`http://127.0.0.1:${from}/qblive/v1/tournaments/${page}/snapshot`);
+    return { code: response.status, page: await response.json() };
+  };
+  /** Live waits up to 10 seconds between changes, and longer after a failure. */
+  const publishes = async (what, fits, ...where) => {
+    for (let i = 0; i < 120; i++) {
+      const now = await published(...where).catch(() => null);
+      if (now && fits(now)) return now;
+      await wait(500);
+    }
+    throw new Error(`Live never showed ${what}`);
+  };
+
+  await service('live').getByRole('button', { name: 'Turn on' }).click();
+  const first = await linkToShare();
+  await status('live', 'on');
+  await shot(director, 'services-live-hosted');
+  const early = await publishes('the tournament', (now) => now.code === 200, PUBLIC, first.id);
+  assert.equal(early.page.tournament.name, 'Two Services');
+  assert.equal(early.page.schedule.length, 0, 'no matchups before a round starts');
+  await director.getByLabel('Show rounds before they start').click();
+  await publishes('later rounds', (now) => now.page.schedule?.length > 0, PUBLIC, first.id);
+  say('one press started a page on QBSheet’s copy, and later rounds show only when asked');
+
+  stopWorker(PUBLIC);
+  await startPublic();
+  assert.equal((await published(PUBLIC, first.id)).code, 404, 'the server has lost the page');
+  await director.getByLabel('Show rounds before they start').click();
+  await publishes('the page again', (now) => now.code === 200, PUBLIC, first.id);
+  assert.equal((await linkToShare()).link, first.link);
+  say('the server lost everything, and Director put the page back at the same link');
+
+  await button(director, 'Use my own').click();
+  await deploy('live', `http://127.0.0.1:${PROXY}`, 'live-token', 'Use it');
+  await director.getByText('This page is on your own copy').waitFor();
+  const { id } = await linkToShare();
+  assert.notEqual(id, first.id);
   await status('live', 'on');
   await shot(director, 'services-live');
   await button(director, 'Close').click();
-  const id = /\/t\/(\w{20})\?/.exec(link)[1];
-  const published = async () => {
-    const response = await fetch(`http://127.0.0.1:${LIVE}/qblive/v1/tournaments/${id}/snapshot`);
-    return { code: response.status, page: await response.json() };
-  };
-  assert.equal((await published()).page.tournament.name, 'Two Services');
+  await publishes('nothing at the old link', (now) => now.code === 410, PUBLIC, first.id);
+  assert.equal(
+    (await publishes('the new page', (now) => now.code === 200)).page.tournament.name,
+    'Two Services',
+  );
+  say('the director’s own copy took over, and the old link stopped working');
 
   // Room 1 has a card from before, and room 2 one from after. Neither can reach Director locally.
   const [one, two] = await Promise.all([join('one', cutOff(before[0])), join('two', cutOff(after[1]))]);
@@ -142,6 +186,11 @@ try {
   await button(director, 'Start round 1').click();
   const games = await Promise.all([begin(one), begin(two)]);
   await firstTossup(two, games[1].teams[0], 10);
+  const playing = await publishes('a score so far', (now) =>
+    now.page.liveGames?.some((g) => g.scores[0].score > 0 || g.scores[1].score > 0),
+  );
+  assert.equal(playing.page.results.length, 0);
+  say('Live shows the score of a game being played');
   stopWorker(OWN);
   let t = Date.now();
   await firstTossup(one, games[0].teams[0], 10);
@@ -164,6 +213,33 @@ try {
   assert.ok(page.standings[0].rows.length === 6);
   assert.ok(!JSON.stringify(page).includes(player(games[0].teams[0], 1)), 'no player is ever named');
   say('Live shows both results and the standings, and no player names');
+
+  await toRun();
+  await button(director, 'Send a message').click();
+  await director.getByRole('combobox', { name: /^To/ }).selectOption('Everyone on QBSheet Live');
+  await director.getByLabel('Message', { exact: true }).fill('Lunch is ready');
+  await shot(director, 'services-live-say');
+  await button(director, 'Send').last().click();
+  const told = await publishes('the announcement', (now) => now.page.announcements?.length === 1);
+  assert.equal(told.page.announcements[0].title, 'Lunch is ready');
+  await toRooms();
+  await service('live').getByRole('button').click();
+  await director.getByLabel('Show players’ names and stats to everyone').click();
+  const name = player(games[0].teams[0], 1);
+  const stats = await publishes('players', (now) => now.page.statistics?.length === 1);
+  assert.ok(JSON.stringify(stats.page.statistics).includes(name));
+  await shot(director, 'services-live-players');
+  await director.getByLabel('Show players’ names and stats to everyone').click();
+  const without = await publishes('no players', (now) => now.page.statistics?.length === 0);
+  assert.ok(!JSON.stringify(without.page).includes(name));
+  const events = await fetch(`http://127.0.0.1:${LIVE}/qblive/v1/tournaments/${id}/events?after=0`);
+  assert.ok(!(await events.text()).includes(name), 'the history names no player either');
+  await director.getByLabel('The tournament is over').click();
+  await publishes('final results', (now) => now.page.final === true);
+  await button(director, 'Close').click();
+  say(
+    'an announcement, player stats and final results reached Live, and the names were gone again when asked',
+  );
 
   // One round for each way Live can fail. Room 1 plays; results must arrive as fast as ever.
   const local = await join('local', before[2]);
@@ -201,6 +277,7 @@ try {
   await button(director, 'Close').click();
   await status('live', 'on');
   assert.equal((await published()).page.results.length, 6);
+  assert.equal((await published()).page.final, false, 'another round opened the page again');
   say('Live came back and caught up with every result');
 
   // Director moves in the middle of a game: same tournament, but nothing answers where the rooms knew it.
@@ -231,5 +308,5 @@ try {
 site?.close();
 proxy.closeAllConnections();
 proxy.close();
-for (const port of [HOSTED, OWN, LIVE]) stopWorker(port);
+for (const port of [HOSTED, OWN, LIVE, PUBLIC]) stopWorker(port);
 await end(failed);

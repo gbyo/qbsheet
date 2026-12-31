@@ -189,6 +189,27 @@ describe('what the page must not invent', () => {
     expect(article.textContent).toContain('<b>bold</b>');
     expect((window as unknown as { __pwned?: boolean }).__pwned).toBeUndefined();
   });
+
+  test('a new announcement is on the first screen, and an old one only under Updates', async () => {
+    const said = (id: string, title: string, minutesAgo: number) => ({
+      id,
+      title,
+      body: '',
+      severity: 'important' as const,
+      publishedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+      updatedAt: null,
+      expiresAt: null,
+      audienceTeamIds: [],
+    });
+    const snapshot = structuredClone(defaultSnapshot) as unknown as QbliveSnapshot;
+    snapshot.announcements = [said('b', 'Lunch is ready', 5), said('a', 'Welcome', 400)];
+    vi.stubGlobal('fetch', stubBackend(snapshot));
+    const user = await openFollowing();
+    expect(await screen.findByText('Lunch is ready')).toBeInTheDocument();
+    expect(screen.queryByText('Welcome')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Updates/ }));
+    expect(await screen.findByText('Welcome')).toBeInTheDocument();
+  });
 });
 
 describe('staleness', () => {

@@ -185,6 +185,17 @@ export default function Privacy() {
               so anyone who has the link can see them. They are in the part after the #, which browsers do not
               send to this website. Whatever app the link is sent with has a copy.
             </p>
+            <p>
+              A director can turn on QBSheet Live, a public page. This project runs the service that holds it,
+              on its own server, reached through Cloudflare. The page has the tournament&apos;s name, date and
+              place, its teams, rooms, schedule, scores and standings, and what the director announces. It has
+              players&apos; names and statistics only if the director turns them on, and turning them off
+              deletes them from the page. Anyone with the link can read it. Turning Live off deletes what was
+              on the page. A page nobody has updated for 90 days is deleted, or a year if the director marked
+              its results as final. The service uses network addresses to limit how many pages one network can
+              start, and does not store them. A director can use their own copy of the service, in their own
+              Cloudflare account, and then this project holds none of it.
+            </p>
             <p>A room that is not connected transmits none of this.</p>
           </div>
         </section>

@@ -627,11 +627,22 @@ account. It needs a setup secret, so strangers cannot use it. Its address is on 
 first and the hosted one 2 seconds later, and Director stays connected to both and leaves the same things in
 both. So one copy failing changes nothing, and cards printed before the change still work.
 
+**Where QBSheet Live runs.** QBSheet hosts the service for everyone, in one container on a server of its own
+([deploy/live](../../deploy/live/README.md), planned in [HOSTED_LIVE.md](HOSTED_LIVE.md)). Turning it on is one press.
+Director makes the page's key, and the page's address is made from the key, so a server that lost everything gets the
+same page back at the same link. Director sends only the parts that changed. A director can use a copy in their own
+Cloudflare account instead. The page itself, `live.qbsheet.com`, is static and works with either.
+
+**What Live shows** is the director's choice, under Rooms. Team names, rooms, scores and standings always show. Rounds
+that have not started, and players' names and stats, are off until the director turns them on. Turning players off, or
+taking back an announcement, also removes them from the server's history of updates. The director can mark the results as
+final. Starting another round opens the page again. The page's code can be printed for a wall.
+
 **QBSheet Live can never stop a tournament.** Live is a separate choice, off by default, and only for
 spectators. Cloudflare counts its free allowance for a whole account, and has no limit for one service in
 it. Directors are not asked for a second account. Instead:
 
-- If Live uses up the account, rooms carry on through the hosted mailbox, which is in a different account.
+- If a director's own Live uses up the account, rooms carry on through the hosted mailbox, which is in a different account.
 - Live runs on its own thread in Director. It reads the newest state, skips what it missed, sends at most
   every 10 seconds, and waits 5 minutes after "over the limit".
 - Nothing in scoring, starting a round or saving waits for it.
@@ -723,7 +734,8 @@ room link has no button, because nothing would hear it.
 
 ### 6.14 Telling rooms something
 
-**Message rooms** on Run sends one line, up to 200 characters, to every room or to one. It is part of the room's
+**Send a message** on Run sends one line, up to 200 characters, to every room, to one, or to everyone who follows
+QBSheet Live. It is part of the room's
 state, so a room that was away gets it on reconnecting. Scorer shows it above the next game, or above the scoresheet
 during one, until somebody presses **OK**. That is `seen`, named by the time the message was sent, and is sent again
 after a reconnect until Director has it. Director shows which rooms have not read it, says before sending which

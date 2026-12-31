@@ -50,15 +50,18 @@ export interface QbliveManagementAck {
 }
 
 /**
- * The one-time claim a freshly deployed backend issues.
+ * Starting a page.
  *
- * A tournament director deploys the template, the deployment mints this, and Director exchanges it
- * once for a long-lived management credential. The short-lived value is the one that travels
- * through a browser address bar; the durable one never does.
+ * On a copy that a director deployed, `setupToken` proves it is theirs. The copy that QBSheet hosts is open
+ * to every Director and ignores it. A Director that brings its own `managementToken` can ask again with the
+ * same one, which starts the same page on a server that has lost it. Its `publicationId` has to be the one made
+ * from that token, so nobody else can take the address. Without one, the server makes a token, once.
  */
 export interface QbliveClaimRequest {
-  setupToken: string;
+  setupToken?: string;
   publicationId: QbliveId;
+  /** 64 lowercase hexadecimal characters. */
+  managementToken?: string;
   displayName?: string;
 }
 

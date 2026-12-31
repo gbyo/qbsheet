@@ -215,6 +215,21 @@
   .desk-card .room-paper td {
     padding-block: 1.2mm;
   }
+  .live-card {
+    display: grid;
+    justify-items: center;
+    gap: 6mm;
+    text-align: center;
+  }
+  .live-card h1 {
+    font: 600 34pt / 1.1 var(--qbs-font-sans);
+  }
+  .live-card p {
+    font-size: 16pt;
+  }
+  .live-card .code svg {
+    width: 130mm;
+  }
   .door-sign > h1 {
     margin-left: -1.5mm;
     font: 600 64pt / 1.05 var(--qbs-font-sans);

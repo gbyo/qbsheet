@@ -1,0 +1,51 @@
+# QBSheet Live on one server. See README.md.
+name: qbsheet-live
+
+services:
+  live:
+    image: ghcr.io/gbyo/qbsheet-live:${LIVE_VERSION:?Set LIVE_VERSION in .env}
+    restart: unless-stopped
+    environment:
+      OWNER_TOKEN: ${OWNER_TOKEN:?Set OWNER_TOKEN in .env}
+    volumes:
+      - data:/data
+    # Only the tunnel can reach it, and it can reach nothing: not the internet, nor anything else on the server.
+    networks: [inside]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # Live comes before other apps: qbsheet.slice gives it more processor time when the server is busy. 1 GB is kept
+    # for it, and it can use more. The most it can have only stops a fault from taking the whole server's memory.
+    cgroup_parent: qbsheet.slice
+    mem_reservation: 1g
+    mem_limit: ${LIVE_MEMORY_MAX:-4g}
+    oom_score_adj: -500
+    pids_limit: 200
+    logging: &logging
+      driver: json-file
+      options: { max-size: 5m, max-file: '2' }
+
+  tunnel:
+    image: docker.io/cloudflare/cloudflared:${CLOUDFLARED_VERSION:?Set CLOUDFLARED_VERSION in .env}
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    networks: [inside, outside]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # Every viewer goes through it, so it needs the same priority.
+    cgroup_parent: qbsheet.slice
+    mem_reservation: 128m
+    mem_limit: 512m
+    oom_score_adj: -500
+    logging: *logging
+
+networks:
+  inside:
+    internal: true
+  outside:
+
+volumes:
+  data:

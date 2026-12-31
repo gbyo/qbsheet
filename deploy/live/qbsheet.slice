@@ -1,0 +1,9 @@
+# Puts QBSheet Live ahead of everything else on the server. Copy this to /etc/systemd/system/. See README.md.
+[Unit]
+Description=QBSheet Live
+
+[Slice]
+# Kept for Live and its tunnel when the server runs short of memory. Others can use it while Live does not.
+MemoryLow=1152M
+# Ten times the usual share, which counts only while the processor is busy.
+CPUWeight=1000

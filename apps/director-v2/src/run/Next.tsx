@@ -41,7 +41,7 @@ export function RunHead({ view, times, byHand, current, onShow, onStandings, onM
         <>
           {onMessage && (
             <Button onPress={onMessage}>
-              <Icon name="message" /> Message rooms
+              <Icon name="message" /> Send a message
             </Button>
           )}
           {importing && (

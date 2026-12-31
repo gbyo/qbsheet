@@ -3,9 +3,10 @@
 A Cloudflare Worker and SQLite Durable Object that serves [QBLive v1](../../docs/QBLIVE.md) for one
 tournament.
 
-**This runs in the tournament director's own Cloudflare account.** QBSheet does not operate it, has
-no credentials for it, and does not pay for its traffic. Spectator load belongs to the tournament
-that created it.
+Nobody has to deploy this. QBSheet runs a copy for everyone, from the same code: see
+[`deploy/live`](../../deploy/live/README.md). This page is for a director who wants one in their own Cloudflare
+account. QBSheet has no access to that copy and does not pay for it, and it does not get updates by itself.
+Director says when it is out of date.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/gbyo/qbsheet/tree/main/apps/qblive-backend-cloudflare)
 
@@ -27,7 +28,7 @@ any other QBLive-compatible host.
 1. Click **Deploy to Cloudflare** above. Cloudflare clones the repository, reads `wrangler.jsonc`,
    provisions the Durable Object, and deploys.
 2. Cloudflare asks for `QBLIVE_SETUP_TOKEN`. Director V2 makes one for you under **Setup → Rooms → QBSheet
-   Live → Set up**. Otherwise paste any long random string, and keep it.
+   Live → Change → Use my own**. Otherwise paste any long random string, and keep it.
 3. Copy the deployed Worker URL (`https://qblive-backend.<subdomain>.workers.dev`).
 4. Paste the URL and the setup token into Director.
 

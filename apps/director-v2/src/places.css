@@ -837,7 +837,7 @@
   padding-left: 20px;
   list-style: decimal;
 }
-.deploy .with-button {
+.with-button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
@@ -2247,7 +2247,8 @@ small.warn {
 .staff-code .room-code {
   margin: 0;
 }
-.staff-code .code {
+.staff-code .code,
+.live-code .code {
   flex: none;
   width: fit-content;
   padding: 4px;
@@ -2255,8 +2256,14 @@ small.warn {
   border-radius: var(--qbs-radius);
   background: #fff;
 }
-.staff-code .code svg {
+.staff-code .code svg,
+.live-code .code svg {
   width: 200px;
+}
+.live-code {
+  display: flex;
+  align-items: end;
+  gap: 16px;
 }
 .staff-code .actions {
   margin-top: 16px;

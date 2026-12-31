@@ -93,7 +93,7 @@ describe('the QBLive page', () => {
     ).toBeInTheDocument();
     for (const title of [
       'Read-only, and unauthenticated',
-      'Nothing publishes ahead of its round',
+      'Nothing publishes ahead of its round, unless the director chooses',
       'Player names are a separate decision',
       'No invented times',
     ]) {
@@ -102,7 +102,9 @@ describe('the QBLive page', () => {
 
     // The three sentences that would be the easiest to soften, and the most harmful to soften.
     expect(
-      screen.getByText(/A game becomes public when its round is released or closed\./),
+      screen.getByText(
+        /A game becomes public when its round starts, or earlier if the director turns that on\./,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/off unless the tournament turns them on/)).toBeInTheDocument();
     expect(screen.getByText(/no estimated, projected, or inferred time/)).toBeInTheDocument();
@@ -115,7 +117,9 @@ describe('the QBLive page', () => {
     // Opening the client with no tournament link shows no tournament, so the page says where the
     // link comes from rather than implying the front door is a tournament.
     expect(screen.getByText(/A tournament is reached through the link it published/)).toBeInTheDocument();
-    expect(screen.getByText(/never pass through anything QBSheet operates/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/from a server this project runs, or from the tournament's own copy/),
+    ).toBeInTheDocument();
   });
 
   test('resolves the chrome from one directory below the product page', () => {

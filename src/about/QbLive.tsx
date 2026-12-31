@@ -85,12 +85,12 @@ const guarantees = [
     body: 'Every public QBLive route is a GET that takes no credential. A QBLive link is the ability to read one tournament and nothing else; it cannot change a schedule, a result, or a standing.',
   },
   {
-    title: 'Nothing publishes ahead of its round',
-    body: 'A game becomes public when its round is released or closed. Brackets and tiebreakers exist in Director long before they go on the wall, and even a bracket’s name is a disclosure, so an unreleased phase contributes no table.',
+    title: 'Nothing publishes ahead of its round, unless the director chooses',
+    body: 'A game becomes public when its round starts, or earlier if the director turns that on. Brackets and tiebreakers exist in Director long before they go on the wall, and even a bracket’s name is a disclosure, so an unreleased phase contributes no table.',
   },
   {
     title: 'Player names are a separate decision',
-    body: 'Many of these tournaments are school events. Player names and individual statistics are off unless the tournament turns them on. QBSheet Director does not publish them.',
+    body: 'Many of these tournaments are school events. Player names and individual statistics are off unless the tournament turns them on.',
   },
   {
     title: 'No invented times',
@@ -217,15 +217,14 @@ export default function QbLive() {
           <div className="about-prose">
             <p>
               A tournament is reached through the link it published — a URL or a printed QR code from
-              tournament control. Open it, choose a team to follow, and optionally a player whose statistics
-              you want highlighted.
+              tournament control. Open it, choose a team to follow or see every game, and optionally a player
+              whose statistics you want highlighted.
             </p>
             <p>
-              The tournament&apos;s data comes from the server the tournament runs, not from us.{' '}
-              <code>live.qbsheet.com</code> serves this client; a tournament&apos;s schedule, results, and
-              standings never pass through anything QBSheet operates. Coming back later reopens the last
-              tournament this device saw, with the last information it received and how old that information
-              is, until the network returns.
+              The tournament&apos;s data comes from a server this project runs, or from the tournament&apos;s
+              own copy of it. <code>live.qbsheet.com</code> serves this client and holds no tournament. Coming
+              back later reopens the last tournament this device saw, with the last information it received
+              and how old that information is, until the network returns.
             </p>
           </div>
         </section>
