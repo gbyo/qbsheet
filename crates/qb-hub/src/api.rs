@@ -118,6 +118,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/send-to", post(send_to))
         .route("/form", post(check_form))
         .route("/calls", post(answer_call))
+        .route("/staff", post(staff))
         .route("/templates", get(templates).post(keep_template))
         .route("/links", post(gave_links))
         // The largest file any known app writes is a whole tournament, at a few megabytes.
@@ -430,6 +431,10 @@ async fn import(State(hub): State<Arc<Hub>>, Json(file): Json<ImportFile>) -> Re
 struct CallAnswer {
     room: u32,
     coming: bool,
+}
+
+async fn staff(State(hub): State<Arc<Hub>>, Json(change): Json<crate::staff::StaffChange>) -> Response {
+    answer(hub.ask(|reply| Msg::Staff { change, reply }).await)
 }
 
 async fn answer_call(State(hub): State<Arc<Hub>>, Json(CallAnswer { room, coming }): Json<CallAnswer>) -> Response {

@@ -158,11 +158,22 @@ export default function Privacy() {
               project&apos;s kept as a spare.
             </p>
             <p>
-              Typing a room&apos;s code at qbsheet.com/join sends the code to this project&apos;s mailbox. The
-              mailbox knows which encrypted mailbox each code belongs to, not which tournament or room. It
-              passes the request to Director and does not store it. The kind of device and browser is
-              encrypted, and is shown to the director. Codes are given up when the director turns the mailbox
+              Typing a code at qbsheet.com/join sends the code to this project&apos;s mailbox. The mailbox
+              knows which encrypted mailbox each code belongs to, not which tournament or room. It passes the
+              request to Director and does not store it. Your name and the kind of device and browser are
+              encrypted, and are shown to the director. Codes are given up when the director turns the mailbox
               off, or 30 days after Director last used it.
+            </p>
+            <p>
+              Joining there without a code asks the mailbox which tournaments are run from the network this
+              device is on. For that, the mailbox keeps the staff code of each connected Director beside a
+              hash of its network address, until Director disconnects or for 14 hours at most. It does not
+              keep the address of the device that asks. The director can turn this off.
+            </p>
+            <p>
+              A device that joins with the staff code gets the names on the staff list, the teams, and which
+              of them have arrived. It gets schools&apos; contacts and fees only if the director shares them.
+              It keeps this in the browser until someone signs out on it.
             </p>
             <p>
               A director can ask for results by Google Form, email or shared folder, and can write a message

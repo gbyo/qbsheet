@@ -6,6 +6,8 @@ use qb_engine::Command;
 use qb_hub::core::{Core, Msg, Own, Reach};
 use qb_hub::import::*;
 use qb_hub::rooms::{Connect, Way};
+use qb_hub::staff::StaffChange;
+use qb_engine::desk::{DeskChange, Kind};
 use qb_link::asking::{Device as Typed, FromAsker, Me, ToAsker};
 use qb_link::join::Card;
 use qb_link::proto::*;
@@ -13,7 +15,9 @@ use qb_link::result::{as_text, canonical, sha, Packed};
 use qb_link::routes::mailbox::Slots;
 use qb_link::routes::{Conn, Incoming};
 use qb_link::seal::{Purpose, Seal};
+use qb_link::staff::*;
 use qb_store::Store;
+use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 
@@ -88,27 +92,46 @@ impl Hub {
     }
 }
 
+/// What Director says next, or `None` if it hung up. Fails instead of waiting for ever.
+fn next(got: &mut UnboundedReceiver<(u64, Option<String>)>) -> Option<String> {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        match got.try_recv() {
+            Ok((_, text)) => return text,
+            Err(TryRecvError::Disconnected) => return None,
+            Err(TryRecvError::Empty) => assert!(std::time::Instant::now() < until, "nothing more from Director"),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 struct Phone {
     id: u64,
     device: String,
     core: UnboundedSender<Msg>,
     got: UnboundedReceiver<(u64, Option<String>)>,
+    /// What the staff page shows.
+    shows: Option<StaffState>,
 }
 impl Phone {
     fn new(hub: &Hub, id: u64) -> Phone {
         let (conn, got) = Conn::pair(id);
         hub.core.send(Msg::Link(Incoming::Open(conn))).ok().unwrap();
-        Phone { id, device: format!("device-{id}"), core: hub.core.clone(), got }
+        Phone { id, device: format!("device-{id}"), core: hub.core.clone(), got, shows: None }
     }
     fn say(&self, m: &FromScorer) {
         self.core.send(Msg::Link(Incoming::Text(self.id, serde_json::to_string(m).unwrap()))).ok().unwrap();
     }
     fn hello(&self, (room, secret): (u32, String), key: Option<String>, logs: Vec<Head>) {
-        self.say(&FromScorer::Hello { v: VERSION, device: self.device.clone(), name: "Test".into(), room, secret: Some(secret), key, logs });
+        self.say(&FromScorer::Hello { v: VERSION, device: self.device.clone(), name: "Test".into(), room, secret: Some(secret), key, logs, who: None });
     }
     /// The next message, or `None` if Director hung up.
     fn hear(&mut self) -> Option<FromDirector> {
-        self.got.blocking_recv()?.1.map(|t| serde_json::from_str(&t).unwrap())
+        let said = next(&mut self.got).map(|t| serde_json::from_str(&t).unwrap());
+        if let Some(FromDirector::Staff { staff, .. }) = &said {
+            self.shows = Some(staff.clone());
+        }
+        said
     }
     fn hear_until(&mut self, f: impl Fn(&FromDirector) -> bool) -> FromDirector {
         loop {
@@ -342,7 +365,7 @@ fn each_room_finds_its_newest_games_in_the_mailbox() {
     assert_eq!(left(&mut slots, &two.1, |_| true).room.room, "Room 2");
     // Only the scanned cards have anything left for them. The typed ones are places to connect to.
     let all = slots.borrow().rooms.clone().unwrap();
-    assert_eq!((all.len(), all.iter().filter(|s| s.state.is_some()).count()), (4, 2));
+    assert_eq!((all.len(), all.iter().filter(|s| s.state.is_some()).count()), (6, 3), "the staff code and two rooms");
 
     // The director swaps the rooms' first games.
     let (game, room) = (first.room.games[0].id, two.0);
@@ -865,7 +888,7 @@ impl Asker {
         self.core.send(Msg::Link(Incoming::Text(self.id, text))).ok().unwrap();
     }
     fn hear(&mut self) -> Option<serde_json::Value> {
-        self.got.blocking_recv()?.1.map(|t| serde_json::from_str(&t).unwrap())
+        next(&mut self.got).map(|t| serde_json::from_str(&t).unwrap())
     }
     fn show(&mut self, code: &str) -> (Seal, String) {
         let device = Typed::new();
@@ -882,7 +905,8 @@ fn with_codes(path: &Path) -> (Hub, watch::Receiver<Slots>, String) {
     hub.view("rooms");
     let codes = slots.borrow().codes.clone();
     hub.core.send(Msg::Link(Incoming::Codes { codes: codes.clone(), taken: vec![] })).ok().unwrap();
-    (hub, slots, codes[0].clone())
+    // The staff code comes first.
+    (hub, slots, codes[1].clone())
 }
 
 #[test]
@@ -924,7 +948,7 @@ fn a_device_already_in_the_tournament_can_type_its_way_to_another_room() {
     let path = dir.path().join("Day.qbst");
     day(&path).close();
     let (hub, slots, _) = with_codes(&path);
-    let code = slots.borrow().codes[1].clone();
+    let code = slots.borrow().codes[2].clone();
     let key_of = |p: &mut Phone| match p.hear_until(|m| matches!(m, FromDirector::Welcome { .. })) {
         FromDirector::Welcome { key, .. } => key,
         _ => unreachable!(),
@@ -1010,7 +1034,7 @@ fn a_room_keeps_its_code_unless_another_tournament_has_it() {
     assert_eq!(same, code, "it is in the file");
     hub.core.send(Msg::Link(Incoming::Codes { codes: vec![code.clone()], taken: vec![code.clone()] })).ok().unwrap();
     assert_eq!(shown(&hub), None, "the new one is not shown until the mailbox has it");
-    let new = slots.borrow().codes[0].clone();
+    let new = slots.borrow().codes[1].clone();
     assert_ne!(new, code);
     hub.core.send(Msg::Link(Incoming::Codes { codes: vec![new.clone()], taken: vec![] })).ok().unwrap();
     assert_eq!(shown(&hub), Some(new));
@@ -1372,5 +1396,304 @@ fn a_room_hears_who_reads_there_and_never_a_phone_number() {
     let hub = Hub::open(&path);
     assert_eq!(hub.view("desk")["things"], things);
     assert_eq!(things.as_array().unwrap().iter().filter(|x| x["state"] == "broken").count(), 1);
+    hub.close();
+}
+
+// ---- The staff code. See docs/director-v2/SPEC.md, section 6.14.
+
+impl Hub {
+    fn staff_card(&self) -> (u32, String) {
+        let link = self.view("desk")["sign_in"]["link"].as_str().unwrap().to_string();
+        let card = Card::decode(link.split("#j=").nth(1).unwrap()).unwrap();
+        (card.room, qb_link::join::hex(&card.secret))
+    }
+    fn staffing(&self, change: StaffChange) {
+        let (reply, answer) = oneshot::channel();
+        self.core.send(Msg::Staff { change, reply }).ok().unwrap();
+        answer.blocking_recv().unwrap().unwrap();
+    }
+    fn desk(&self, change: DeskChange) {
+        self.go(Command::Desk { change });
+    }
+    fn undo(&self) {
+        let (reply, answer) = oneshot::channel();
+        self.core.send(Msg::Undo { reply }).ok().unwrap();
+        answer.blocking_recv().unwrap().unwrap();
+    }
+}
+impl Phone {
+    /// A phone that scanned the staff code, and what it shows first.
+    fn staff(hub: &Hub, id: u64) -> (Phone, StaffState) {
+        let mut p = Phone::new(hub, id);
+        p.hello(hub.staff_card(), None, vec![]);
+        p.hear_until(|m| matches!(m, FromDirector::Welcome { .. }));
+        let first = p.staff_state(|_| true);
+        (p, first)
+    }
+    fn staff_state(&mut self, f: impl Fn(&StaffState) -> bool) -> StaffState {
+        while !self.shows.as_ref().is_some_and(&f) {
+            self.hear().expect("still connected");
+        }
+        self.shows.clone().unwrap()
+    }
+    /// Why it could not be done, or `None`.
+    fn act(&mut self, id: &str, act: StaffAct) -> Option<String> {
+        let id = format!("staff-act-{id}");
+        self.say(&FromScorer::Act { id: id.clone(), act });
+        match self.hear_until(|m| matches!(m, FromDirector::Did { id: done, .. } if *done == id)) {
+            FromDirector::Did { problem, .. } => problem,
+            _ => unreachable!(),
+        }
+    }
+}
+fn person(s: &StaffState, name: &str) -> u32 {
+    s.people.iter().find(|p| p.name == name).unwrap_or_else(|| panic!("no {name}")).id
+}
+
+#[test]
+fn staff_scan_one_code_say_who_they_are_and_check_teams_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    hub.desk(DeskChange::AddStaff { text: "Jordan Hill\nSam Lee, 555-0100".into() });
+    let (mut one, first) = Phone::staff(&hub, 1);
+    let (mut two, _) = Phone::staff(&hub, 2);
+    assert_eq!((first.me, first.lead, first.joining.len()), (None, false, 0));
+    assert!(!serde_json::to_string(&first).unwrap().contains("555"), "no phone numbers unless the director shares them");
+
+    assert_eq!(one.act("me", StaffAct::Me { person: person(&first, "Jordan Hill") }), None);
+    let team = first.schools[0].teams[0].id;
+    assert_eq!(one.act("team", StaffAct::Team { team, here: true }), None);
+    let seen = two.staff_state(|s| s.schools[0].teams[0].here && s.people.iter().any(|p| p.here));
+    assert_eq!(seen.me, None, "it is only about the first phone");
+
+    // What the director did last is undone, not what staff did since.
+    hub.desk(DeskChange::Arrived { teams: vec![first.schools[1].teams[0].id], here: true });
+    assert_eq!(two.act("another", StaffAct::Team { team: first.schools[2].teams[0].id, here: true }), None);
+    hub.undo();
+    let now = two.staff_state(|s| !s.schools[1].teams[0].here);
+    assert!(now.schools[0].teams[0].here && now.schools[2].teams[0].here);
+
+    // Sending it again does not bring back what has changed since.
+    hub.desk(DeskChange::Arrived { teams: vec![team], here: false });
+    assert_eq!(one.act("team", StaffAct::Team { team, here: true }), None);
+    let desk = hub.view("desk");
+    assert_eq!(desk["schools"][0]["teams"][0]["here"], false);
+    let devices = desk["sign_in"]["devices"].as_array().unwrap();
+    assert_eq!((devices.len(), devices[0]["person"].is_null(), devices[1]["person"].is_null()), (2, false, true));
+    hub.close();
+}
+
+#[test]
+fn staff_do_only_what_the_director_allows() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (mut p, first) = Phone::staff(&hub, 1);
+    let game = hub.view("run")["round"]["games"][0]["id"].as_u64().unwrap() as u32;
+    let school = first.schools[0].name.clone();
+    assert!(first.paper.is_empty() && first.schools[0].contact.is_none() && first.schools[0].owes.is_none());
+    assert!(p.act("score", StaffAct::Score { game, points: [200, 100] }).unwrap().contains("turned this off"));
+    assert!(p.act("paid", StaffAct::Paid { school: school.clone(), owed: 0 }).unwrap().contains("turned this off"));
+    assert!(p.act("join", StaffAct::Join { device: "device-9".into(), allow: true }).unwrap().contains("Only the director"));
+    // A room's device is not staff, whatever it sends.
+    let mut room = Phone::new(&hub, 5);
+    room.hello(hub.secret(0), None, vec![]);
+    room.hear_until(|m| matches!(m, FromDirector::Welcome { .. }));
+    assert!(room.act("not-staff", StaffAct::Team { team: first.schools[0].teams[0].id, here: true }).is_some());
+
+    let jobs = StaffJobs { check_in: false, scores: true, ..StaffJobs::default() };
+    hub.staffing(StaffChange::Jobs { jobs });
+    let off = p.staff_state(|s| !s.jobs.check_in);
+    assert!(off.schools.is_empty());
+    assert!(p.act("off", StaffAct::Team { team: 1, here: true }).unwrap().contains("turned this off"));
+    // This room keeps score with QBSheet, so its score does not come from paper.
+    assert!(p.act("score2", StaffAct::Score { game, points: [200, 100] }).is_some());
+    let first_room = hub.secret(0).0;
+    let (reply, answer) = oneshot::channel();
+    hub.core.send(Msg::KeepScore { room: Some(first_room), way: Way::Paper, reply }).ok().unwrap();
+    answer.blocking_recv().unwrap().unwrap();
+    let paper = p.staff_state(|s| !s.paper.is_empty()).paper;
+    assert_eq!(p.act("score3", StaffAct::Score { game: paper[0].id, points: [200, 100] }), None);
+    assert!(p.act("score4", StaffAct::Score { game: paper[0].id, points: [10, 100] }).unwrap().contains("already has a score"));
+    assert_eq!(hub.first_points(), serde_json::json!([200, 100]));
+    hub.close();
+}
+
+#[test]
+fn fees_are_marked_paid_only_at_the_amount_that_was_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let fees = serde_json::from_value(serde_json::json!({ "team": 8000 })).unwrap();
+    hub.desk(DeskChange::Fees { fees });
+    hub.staffing(StaffChange::Jobs { jobs: StaffJobs { fees: true, ..StaffJobs::default() } });
+    let (mut p, first) = Phone::staff(&hub, 1);
+    let (school, owed) = (first.schools[0].name.clone(), first.schools[0].owes.unwrap());
+    assert!(owed > 0);
+    assert!(p.act("wrong", StaffAct::Paid { school: school.clone(), owed: owed - 100 }).unwrap().contains("has changed"));
+    assert_eq!(p.act("right", StaffAct::Paid { school: school.clone(), owed }), None);
+    let after = p.staff_state(|s| s.schools[0].owes == Some(0));
+    assert_eq!(after.schools[1].owes, Some(owed));
+    hub.close();
+}
+
+#[test]
+fn a_helper_answers_a_call_and_moves_buzzers() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    hub.desk(DeskChange::AddStaff { text: "Jordan Hill".into() });
+    hub.desk(DeskChange::AddThings { kind: Kind::Buzzers, count: 1, name: "Buzzers".into(), from: "".into() });
+    let mut room = Phone::new(&hub, 1);
+    room.hello(hub.secret(0), None, vec![]);
+    let FromDirector::Welcome { room: seen, .. } = room.hear_until(|m| matches!(m, FromDirector::Welcome { .. })) else { unreachable!() };
+    assert!(seen.calls);
+    room.say(&FromScorer::Call { reason: "Buzzers not working".into(), packet: false, game: None, at: 5 });
+    let (mut helper, first) = Phone::staff(&hub, 2);
+    helper.act("me", StaffAct::Me { person: person(&first, "Jordan Hill") });
+    let call = first.calls[0].clone();
+    assert_eq!(helper.act("coming", StaffAct::Call { room: call.room, at: call.at, coming: true }), None);
+    let told = |m: &FromDirector| matches!(m, FromDirector::Room { room, .. } if room.call.as_ref().is_some_and(|c| c.coming));
+    let FromDirector::Room { room: news, .. } = room.hear_until(told) else { unreachable!() };
+    assert_eq!(news.call.unwrap().who.as_deref(), Some("Jordan Hill"));
+    assert_eq!(hub.view("run")["calls"][0]["who"], "Jordan Hill");
+
+    assert!(first.rooms[0].no_buzzers);
+    assert_eq!(helper.act("move", StaffAct::Buzzers { thing: first.buzzers[0].id, room: Some(call.room) }), None);
+    assert!(!helper.staff_state(|s| s.buzzers[0].room.is_some()).rooms[0].no_buzzers);
+    assert_eq!(helper.act("done", StaffAct::Call { room: call.room, at: call.at, coming: false }), None);
+    assert!(hub.view("run")["calls"].as_array().unwrap().is_empty());
+    // Late news about that call does not bring it back.
+    assert_eq!(helper.act("late", StaffAct::Call { room: call.room, at: call.at, coming: true }), None);
+    assert!(hub.view("run")["calls"].as_array().unwrap().is_empty());
+    hub.close();
+}
+
+#[test]
+fn staff_go_into_a_free_room_and_come_back_and_a_taken_one_asks() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let hub = day(&path);
+    let (mut p, first) = Phone::staff(&hub, 1);
+    let card = |p: &mut Phone, room: u32| {
+        p.say(&FromScorer::Go { room });
+        let FromDirector::Card { card } = p.hear_until(|m| matches!(m, FromDirector::Card { .. })) else { unreachable!() };
+        let card = Card::decode(&card).unwrap();
+        (card.room, qb_link::join::hex(&card.secret))
+    };
+    let (free, taken) = (first.rooms[0].id, first.rooms[1].id);
+    let mut other = Phone::new(&hub, 7);
+    other.hello(hub.secret(1), None, vec![]);
+    other.hear_until(|m| matches!(m, FromDirector::Welcome { .. }));
+
+    let to = card(&mut p, free);
+    assert_eq!(to.0, free);
+    p.hello(to, None, vec![]);
+    let FromDirector::Welcome { key, room, .. } = p.hear_until(|m| matches!(m, FromDirector::Welcome { .. })) else { unreachable!() };
+    assert_eq!(room.room, "Room 1");
+    assert_eq!(hub.view("desk")["sign_in"]["devices"][0]["room"], "Room 1");
+    // Going straight from one room to another asks, because there is a device in it.
+    let to = card(&mut p, taken);
+    p.hello(to, Some(key.clone()), vec![]);
+    p.hear_until(|m| matches!(m, FromDirector::Wait));
+    hub.device("device-1", false);
+    p.hear_until(|m| matches!(m, FromDirector::No { .. }));
+    // It was only turned away from that room.
+    p.hello(hub.staff_card(), Some(key.clone()), vec![]);
+    p.hear_until(|m| matches!(m, FromDirector::Welcome { .. }));
+    assert_eq!(p.staff_state(|_| true).rooms.iter().filter(|r| r.taken).count(), 1);
+    hub.close();
+
+    // And Director remembers, with the key it gave out.
+    let hub = Hub::open(&path);
+    let mut p = Phone::new(&hub, 1);
+    p.hello(hub.staff_card(), Some(key), vec![]);
+    p.hear_until(|m| matches!(m, FromDirector::Welcome { .. }));
+    hub.close();
+}
+
+#[test]
+fn a_new_staff_code_signs_staff_out_and_leaves_rooms_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let old = hub.staff_card();
+    let (mut p, _) = Phone::staff(&hub, 1);
+    let mut room = Phone::new(&hub, 2);
+    room.hello(hub.secret(0), None, vec![]);
+    room.hear_until(|m| matches!(m, FromDirector::Welcome { .. }));
+    hub.staffing(StaffChange::NewCode);
+    p.hear_until(|m| matches!(m, FromDirector::No { why: Refused::NotAllowed }));
+    assert_ne!(hub.staff_card(), old);
+    let mut late = Phone::new(&hub, 3);
+    late.hello(old, None, vec![]);
+    late.hear_until(|m| matches!(m, FromDirector::No { .. }));
+    assert!(hub.view("desk")["sign_in"]["devices"].as_array().unwrap().is_empty());
+    assert_eq!(hub.view("rooms")["rooms"][0]["devices"].as_array().unwrap().len(), 1);
+    room.say(&FromScorer::Ping);
+    room.hear_until(|m| matches!(m, FromDirector::Pong));
+    hub.close();
+}
+
+#[test]
+fn a_typed_staff_code_and_a_name_ask_and_a_trusted_phone_can_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let made = day(&path);
+    made.desk(DeskChange::AddStaff { text: "Jordan Hill\nDana Cruz".into() });
+    made.close();
+    let (hub, slots, _) = with_codes(&path);
+    let code = hub.view("desk")["sign_in"]["code"].as_str().unwrap().to_string();
+    assert_eq!(slots.borrow().near.as_deref(), Some(code.as_str()));
+    // Beside one for each room.
+    assert_eq!(slots.borrow().codes.len(), 3);
+
+    let (mut lead, first) = Phone::staff(&hub, 1);
+    lead.act("me", StaffAct::Me { person: person(&first, "Dana Cruz") });
+    hub.staffing(StaffChange::Lead { device: "device-1".into(), on: true });
+
+    let mut asker = Asker::new(&hub, 50, &code);
+    let device = Typed::new();
+    asker.say(device.ask());
+    let key: ToAsker = serde_json::from_value(asker.hear().unwrap()).unwrap();
+    let (show, seal, number) = device.show_as(&code, key, " jordan  hill / iPad (Safari)");
+    asker.say(show);
+    let ask = lead.staff_state(|s| !s.joining.is_empty()).joining[0].clone();
+    assert_eq!(ask.number.as_deref(), Some(number.as_str()));
+    let shown = hub.view("run")["joining"][0].clone();
+    assert_eq!((shown["who"].as_str(), shown["name"].as_str(), shown["room_name"].as_str()), (Some("jordan  hill"), Some("iPad (Safari)"), Some("")));
+    assert!(shown["known"].is_string());
+
+    assert_eq!(lead.act("allow", StaffAct::Join { device: ask.device, allow: true }), None);
+    let card = asker.hear().unwrap()["card"].as_str().unwrap().to_string();
+    let card = Card::decode(&seal.open(Purpose::Card, &card).unwrap()).unwrap();
+    assert_eq!(card.room, STAFF);
+    let me = serde_json::to_string(&Me { device: "device-2".into(), key: None }).unwrap();
+    asker.say(serde_json::to_string(&FromAsker::Me { me: seal.close(Purpose::Me, &me) }).unwrap());
+    assert_eq!(asker.hear().unwrap()["t"], "done");
+    let (_two, state) = Phone::staff(&hub, 2);
+    assert_eq!(state.me, Some(person(&state, "Jordan Hill")), "the name they typed was on the list");
+    assert!(state.people.iter().find(|p| p.name == "Jordan Hill").unwrap().here);
+
+    hub.staffing(StaffChange::Jobs { jobs: StaffJobs { near: false, ..StaffJobs::default() } });
+    hub.view("desk");
+    assert_eq!(slots.borrow().near, None);
+    hub.close();
+}
+
+#[test]
+fn someone_not_on_the_list_is_added_and_given_no_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (mut p, _) = Phone::staff(&hub, 1);
+    assert_eq!(p.act("new", StaffAct::New { name: "Alex, 555-0111".into() }), None);
+    let staff = hub.view("desk")["staff"].clone();
+    assert_eq!((staff[0]["name"].as_str(), staff[0]["phone"].as_str(), staff[0]["can"].as_str()), (Some("Alex 555-0111"), Some(""), Some("other")));
+    assert_eq!(staff[0]["state"], "here");
+    // A name that is already there keeps what the list says about it.
+    hub.desk(DeskChange::AddStaff { text: "Jordan Hill".into() });
+    let (mut r, _) = Phone::staff(&hub, 3);
+    assert_eq!(r.act("new3", StaffAct::New { name: "jordan hill".into() }), None);
+    assert_eq!(hub.view("desk")["staff"].as_array().unwrap().iter().find(|p| p["name"] == "Jordan Hill").unwrap()["can"], "both");
+    // Someone else with the same name is the same person, not a second entry.
+    let (mut q, _) = Phone::staff(&hub, 2);
+    assert_eq!(q.act("new2", StaffAct::New { name: "alex  555-0111 ".into() }), None);
+    assert_eq!(hub.view("desk")["staff"].as_array().unwrap().len(), 2);
     hub.close();
 }

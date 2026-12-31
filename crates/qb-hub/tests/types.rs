@@ -5,7 +5,9 @@
 use qb_engine::{formats::Tier, plan::*, view::*, *};
 use qb_hub::{api::*, core::*, form::FormCheck, import::*, live::{LiveStatus, LiveView}, rooms::*};
 use qb_engine::late::{LatePlace, LateSpot};
+use qb_hub::staff::{DeskPage, SignIn, StaffChange, StaffDevice};
 use qb_hub::templates::Template;
+use qb_link::staff::*;
 use qb_engine::desk::*;
 use qb_engine::day::{NewDay, NewGame, NewGroup, NewStage};
 use qb_engine::swaps::Style;
@@ -23,7 +25,7 @@ macro_rules! all {
 fn typescript_types_are_up_to_date() {
     let decls = all![
         Part, RoomPart, RoomCalling, TieStep, Times, Reading, StandIn, LatePlace, LateSpot, PlayerGames, PacketAsk, RoomCall, ReportSection, Template,
-        Person, Can, Presence, Thing, Kind, Condition, School, Fees, Task, When, DeskChange, Job, DeskView, DutyRound, DutyRoom, Clash, SchoolLine, BillLine, ArrivalTeam, Missing, MissingKind, BeforeRound,
+        Person, Can, Presence, Thing, Kind, Condition, School, Fees, Task, When, DeskChange, Job, DeskView, DeskPage, SignIn, StaffDevice, StaffChange, StaffJobs, StaffAct, StaffState, StaffPerson, StaffDuty, StaffRoom, StaffSchool, StaffTeam, StaffRound, StaffCall, StaffBuzzers, StaffGame, StaffAsk, DutyRound, DutyRoom, Clash, SchoolLine, BillLine, ArrivalTeam, Missing, MissingKind, BeforeRound,
         NewDay, NewStage, NewGroup, NewGame, PlaceSwap, Scoresheet, SheetTeam, SheetPlayer, SheetView, OfferStage, Rules, RoomRules, Team, Room, Outcome, HoldReason, Command, Refusal, Style, Shape, Offer, SetupView, SetupTeam, ScheduleRound, ScheduleGame,
         RunView, DayState, DayItem, RoundView, GameState, RunGame, Ask, Choice, NextStep, TiedTeam, BracketGroup, BracketSeat,
         Elsewhere, Joining, RoomsView, OwnMailbox, Way, Connect, RoomCard, RoomCopyLink, RoomDevice, RoomCopy,

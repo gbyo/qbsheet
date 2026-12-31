@@ -10,8 +10,8 @@ const MAX_DEVICES = 400;
 /** Different devices that may have something waiting in one room. */
 const MAX_KEPT = 12;
 const MAX_CODES = 200;
-/** People waiting for the director to say yes: for one room, and in all. */
-const MAX_ASKING_ROOM = 3;
+/** People waiting for the director to say yes: for one code, and in all. Director itself allows rooms fewer. */
+const MAX_ASKING_CODE = 10;
 const MAX_ASKING = 30;
 /** Nothing that somebody who typed a code has to say is longer. */
 const MAX_ASK = 2048;
@@ -21,7 +21,7 @@ const QUIET_MS = 25_000;
 
 type Who =
   /** `ready` once it has said which rooms there are. */
-  | { is: 'director'; of: string; since: number; ready: boolean }
+  | { is: 'director'; of: string; since: number; ready: boolean; network: string; near?: string }
   | { is: 'room'; c: string; slot: string }
   /** Typed a room's code, and has no key. */
   | { is: 'asker'; c: string }
@@ -48,7 +48,14 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
       await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
       this.ctx.acceptWebSocket(server, ['director']);
       const of = searchParams.get('of') ?? '';
-      server.serializeAttachment({ is: 'director', of, since: Date.now(), ready: false } satisfies Who);
+      const network = searchParams.get('network') ?? '';
+      server.serializeAttachment({
+        is: 'director',
+        of,
+        since: Date.now(),
+        ready: false,
+        network,
+      } satisfies Who);
     } else if (CODE.test(who)) {
       this.ask(server, who);
     } else {
@@ -149,7 +156,7 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
       this.ctx.getWebSockets(tag).filter((other) => whoIs(other).is === 'asker').length;
     const refuse = !director
       ? DIRECTOR_AWAY
-      : waiting(code) >= MAX_ASKING_ROOM || waiting('asker') >= MAX_ASKING
+      : waiting(code) >= MAX_ASKING_CODE || waiting('asker') >= MAX_ASKING
         ? BUSY
         : 0;
     if (!director || refuse) {
@@ -167,7 +174,21 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     return codes?.get(codes.idFromName(code));
   };
 
-  private async keepCodes(ws: WebSocket, of: string, codes: string[]) {
+  /** Let people on Director's own network find it, or stop. */
+  private async showNear(ws: WebSocket, near: string | undefined) {
+    const who = whoIs(ws);
+    if (who.is !== 'director' || who.near === near) return;
+    ws.serializeAttachment({ ...who, near } satisfies Who);
+    if (who.near) await this.near(who.network)?.remove(who.near);
+    // It may have gone while that was on its way.
+    if (near && whoIs(ws).is === 'director') await this.near(who.network)?.add(near);
+  }
+  private near = (network: string) => {
+    const near = this.env.NEAR;
+    return network ? near?.get(near.idFromName(network)) : undefined;
+  };
+
+  private async keepCodes(ws: WebSocket, of: string, codes: string[], near?: string | null) {
     // Only the copy that qbsheet.com/join asks has any use for them.
     if (!this.env.CODES) return;
     if (codes.length > MAX_CODES || !codes.every((c) => CODE.test(c)))
@@ -183,6 +204,7 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     const taken = codes.filter((_, i) => !mine[i]);
     if (this.exists()) for (const c of taken) this.sql.exec('DELETE FROM codes WHERE code = ?', c);
     tell(ws, { t: 'codes', codes, taken });
+    await this.showNear(ws, near && codes.includes(near) && !taken.includes(near) ? near : undefined);
   }
 
   private codes = () =>
@@ -223,7 +245,7 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
         return;
       }
       case 'codes':
-        return this.keepCodes(ws, who.of, said.codes);
+        return this.keepCodes(ws, who.of, said.codes, said.near);
       case 'took':
         this.sql.exec('DELETE FROM kept WHERE id = ?', said.id);
         return;
@@ -287,6 +309,7 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     if (who.is === 'gone') return;
     ws.serializeAttachment({ is: 'gone' } satisfies Who);
     if (who.is === 'director') {
+      if (who.near) this.ctx.waitUntil(this.near(who.network)?.remove(who.near) ?? Promise.resolve());
       if (who.ready) for (const [room, them] of this.rooms()) room.send(`a${this.leftFor(them.slot)}`);
       for (const asker of this.ctx.getWebSockets('asker'))
         this.dismiss(asker, DIRECTOR_AWAY, 'Director is away');

@@ -78,6 +78,7 @@ function Call({
   packet,
   at,
   coming,
+  who,
   phone,
   send,
   onPacket,
@@ -97,7 +98,8 @@ function Call({
             </span>
           ))}
           <small>
-            {coming ? 'They know you are coming. ' : ''}Asked {ago(at, now)} ago
+            {coming ? (who ? `${who} is on the way. ` : 'They know you are coming. ') : ''}Asked{' '}
+            {ago(at, now)} ago
           </small>
         </>
       }
@@ -141,17 +143,28 @@ export function NeedLettingIn({ joining }: { joining: Joining[] }) {
   );
 }
 
-function Asking({ device, name, room_name, number }: Joining) {
+function Asking({ device, name, room_name, who, known, number }: Joining) {
   const { run } = useGo();
-  const text = number ? (
+  const asker = who ? `${who}, on ${name},` : name;
+  const listed = who && (known === null ? 'Not on your staff list.' : `On your staff list as ${known}.`);
+  const wants = !room_name
+    ? `${asker} is asking to join as staff.`
+    : number
+      ? `${asker} typed this room’s code.`
+      : `${who ? asker : `Another device, ${name},`} is asking to keep score in this room.`;
+  const text = (
     <>
-      {name} typed this room’s code. Allow it only if its screen shows <b className="join-number">{number}</b>
+      {wants} {listed}
+      {number && (
+        <>
+          {' '}
+          Allow it only if its screen shows <b className="join-number">{number}</b>
+        </>
+      )}
     </>
-  ) : (
-    `Another device, ${name}, is asking to keep score in this room.`
   );
   return (
-    <Item where={room_name} text={text}>
+    <Item where={room_name || 'Staff'} text={text}>
       <Button onPress={() => void run(() => hub.device(device, true))}>Allow</Button>
       <Button onPress={() => void run(() => hub.device(device, false))}>Don’t allow</Button>
     </Item>

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Card } from '../src/card';
-import { askToJoin, JoinError, numberFor, readCode } from '../src/join';
+import { askToJoin, introduce, JoinError, nearby, numberFor, readCode } from '../src/join';
 import { fromText, sealWith, toText } from '../src/mailbox';
 
 const utf8 = new TextEncoder();
@@ -145,5 +145,33 @@ describe('joining with a typed code', () => {
   it('knows a code from a mistake without asking anyone', () => {
     expect(readCode('k7m 4px')).toBe('K7M4PX');
     for (const bad of ['', 'K7M4P', 'K7M4PXX', 'K7M4P0', 'K7M4PO']) expect(readCode(bad)).toBeNull();
+  });
+});
+
+describe('joining without a code', () => {
+  it('says who is asking the way Director reads it', () => {
+    // `names` in crates/qb-hub/src/staff.rs.
+    expect(introduce(' Jordan Hill ', 'iPad (Safari)')).toBe('Jordan Hill / iPad (Safari)');
+    expect(introduce('  ', 'iPad (Safari)')).toBe('iPad (Safari)');
+  });
+  it('finds only codes, and nothing when the mailbox cannot say', async () => {
+    const answers = (body: unknown, ok = true) =>
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ ok, json: async () => body })),
+      );
+    answers(['K7M4PX', 'nonsense', 5]);
+    expect(await nearby('wss://m')).toEqual(['K7M4PX']);
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('https://m/v1/near');
+    for (const [body, ok] of [
+      [['K7M4PX'], false],
+      ['K7M4PX', true],
+      [null, true],
+    ] as const) {
+      answers(body, ok);
+      expect(await nearby('wss://m')).toEqual([]);
+    }
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+    expect(await nearby('wss://m')).toEqual([]);
   });
 });

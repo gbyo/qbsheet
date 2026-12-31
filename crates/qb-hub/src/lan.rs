@@ -49,7 +49,7 @@ async fn page(State(lan): State<Lan>) -> Html<String> {
     };
     Html(format!(
         "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content=\"width=device-width\">\
-         <title>Pick your room</title><style>{STYLE}</style><main><h1>Which room are you in?</h1>\
+         <title>Join the tournament</title><style>{STYLE}</style><main><h1>Pick your room, or help with other jobs</h1>\
          <nav>{}</nav>{copy}</main></html>",
         list(&lan.scorer_url)
     ))

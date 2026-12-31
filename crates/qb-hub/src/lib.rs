@@ -14,6 +14,7 @@ mod links;
 pub mod live;
 pub mod rooms;
 pub mod session;
+pub mod staff;
 pub mod templates;
 pub mod web;
 

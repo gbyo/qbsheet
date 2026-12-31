@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { DeskView, Fees, SchoolLine } from '@qbsheet/hub-types';
+import type { DeskPage, Fees, SchoolLine } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Bills } from '../print/DeskPaper';
@@ -7,9 +7,10 @@ import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
 import { Sheet } from '../ui/Sheet';
 import { cents, count, money } from '../ui/words';
+import { StaffCodeButton } from './StaffCode';
 
 /** Which teams have arrived, who to phone about the others, and what each school still owes. */
-export function CheckIn({ view }: { view: DeskView }) {
+export function CheckIn({ view }: { view: DeskPage }) {
   const { go } = useGo();
   const [fees, setFees] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -26,6 +27,7 @@ export function CheckIn({ view }: { view: DeskView }) {
         aside={`${teams.filter((t) => t.here).length} of ${count(teams.length, 'team')} here`}
         actions={
           <>
+            <StaffCodeButton view={view}>Check in on phones</StaffCodeButton>
             <Button onPress={() => setFees(true)}>{charged ? 'Change fees' : 'Set fees'}</Button>
             {charged && (
               <Button onPress={() => window.print()}>
@@ -96,8 +98,7 @@ export function CheckIn({ view }: { view: DeskView }) {
 function Owing({ school: { name, about, total }, onOpen }: { school: SchoolLine; onOpen: () => void }) {
   const { go } = useGo();
   const due = total - about.paid;
-  const pay = () =>
-    void go({ do: 'desk', change: { set: 'school', school: name, about: { ...about, paid: total } } });
+  const pay = () => void go({ do: 'desk', change: { set: 'paid', school: name, paid: total } });
   return (
     <span className="owing">
       <button type="button" className="who" aria-label={`Fees for ${name}`} onClick={onOpen}>

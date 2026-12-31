@@ -33,12 +33,12 @@ async function device(name, size = { width: 820, height: 1000 }) {
   });
   // As printed on the card, with no slash at the end.
   await page.goto(`http://localhost:${SITE}/join`);
-  await page.getByLabel('Code on your desk card').waitFor();
+  await page.getByLabel('Code', { exact: true }).waitFor();
   assert.equal(new URL(page.url()).pathname + new URL(page.url()).hash, '/');
   return page;
 }
 async function type(page, code) {
-  await page.getByLabel('Code on your desk card').fill(code);
+  await page.getByLabel('Code', { exact: true }).fill(code);
   await button(page, 'Join').click();
 }
 /** The number on a device, once Director shows the same one. */
@@ -98,7 +98,7 @@ try {
   await shot(first, 'typed-empty');
   const wrong = one === 'TTTTTT' ? 'VVVVVV' : 'TTTTTT';
   await type(first, wrong);
-  await first.getByText('No room has that code').waitFor();
+  await first.getByText('No tournament has that code').waitFor();
   await shot(first, 'typed-wrong');
   await type(first, `${one.slice(0, 3)} ${one.slice(3)}`.toLowerCase());
   let ask = await compared(first);
@@ -173,7 +173,7 @@ try {
   await director.locator('.room-code').getByText('No camera?').waitFor({ state: 'detached' });
   const off = await device('off');
   await type(off, one);
-  await off.getByText('No room has that code').waitFor();
+  await off.getByText('No tournament has that code').waitFor();
   say('with the internet connection off, codes are hidden and do nothing');
   assert.deepEqual(problems, []);
 } catch (error) {

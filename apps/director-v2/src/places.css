@@ -2172,3 +2172,50 @@ small.warn {
     margin: 0;
   }
 }
+
+/* The staff code, and what it lets people do. */
+.staff-code {
+  display: grid;
+  gap: 16px;
+}
+.staff-code .room-code {
+  margin: 0;
+}
+.staff-code .code {
+  flex: none;
+  width: fit-content;
+  padding: 4px;
+  border: 1px solid var(--qbs-border-strong);
+  border-radius: var(--qbs-radius);
+  background: #fff;
+}
+.staff-code .code svg {
+  width: 200px;
+}
+.staff-code .actions {
+  margin-top: 16px;
+}
+.staff-code h3 {
+  margin-top: 8px;
+}
+.staff-options {
+  display: grid;
+  gap: 12px;
+}
+.staff-options label {
+  display: grid;
+  grid-template-columns: 18px 20px minmax(0, 1fr);
+  gap: 0 12px;
+  cursor: pointer;
+}
+.staff-options :is(input, .icon) {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+.staff-options small,
+.staff-code th small {
+  display: block;
+  color: var(--qbs-text-muted);
+  font-weight: 400;
+}

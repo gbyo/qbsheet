@@ -27,8 +27,11 @@ export type FromDirector =
   | { t: 'x'; c: string }
   /** Something kept for Director is on its disk now. */
   | { t: 'took'; id: number }
-  /** Every room's typed code. The answer says which of them another tournament has. */
-  | { t: 'codes'; codes: string[] }
+  /**
+   * Every typed code. The answer says which of them another tournament has. `near` is the one that people on
+   * Director's own network may use without typing it.
+   */
+  | { t: 'codes'; codes: string[]; near?: string | null }
   /** Erase this mailbox. */
   | { t: 'forget' };
 

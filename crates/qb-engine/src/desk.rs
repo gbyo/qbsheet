@@ -217,6 +217,8 @@ pub enum DeskChange {
     RemoveThing { thing: ThingId },
     Arrived { teams: Vec<TeamId>, here: bool },
     School { school: String, about: School },
+    /// All it has paid so far, in cents.
+    Paid { school: String, paid: i32 },
     Fees { fees: Fees },
     AddTask { when: When, text: String },
     /// `text` is the job as it was on the screen, in case the list has changed since.
@@ -225,6 +227,9 @@ pub enum DeskChange {
 }
 
 /// One part of the desk as it is after a change.
+///
+/// What several people do at once changes one thing, not a whole list. Otherwise undoing something the director did
+/// would change nothing once somebody else had ticked off a team.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
@@ -236,6 +241,12 @@ pub enum DeskPart {
     Schools(BTreeMap<String, School>),
     Fees(Fees),
     Tasks(Vec<Task>),
+    /// Added, or as they are now.
+    Someone(Person),
+    Seen { person: PersonId, state: Presence },
+    Came { teams: Vec<TeamId>, here: bool },
+    Put { thing: ThingId, room: Option<RoomId>, state: Condition },
+    Paid { school: String, paid: i32 },
 }
 
 impl DeskPart {
@@ -243,6 +254,7 @@ impl DeskPart {
         match self {
             DeskPart::Staff(all) => all.iter().map(|p| p.id).max(),
             DeskPart::Things(all) => all.iter().map(|x| x.id).max(),
+            DeskPart::Someone(p) => Some(p.id),
             _ => None,
         }
     }
@@ -257,6 +269,17 @@ pub(crate) fn apply(desk: &mut Desk, part: DeskPart) {
         DeskPart::Schools(x) => desk.schools = x,
         DeskPart::Fees(x) => desk.fees = x,
         DeskPart::Tasks(x) => desk.tasks = Some(x),
+        DeskPart::Someone(p) => match desk.staff.iter_mut().find(|x| x.id == p.id) {
+            Some(x) => *x = p,
+            None => desk.staff.push(p),
+        },
+        // What these are about may be gone, if adding it was undone.
+        DeskPart::Seen { person, state } => desk.staff.iter_mut().filter(|p| p.id == person).for_each(|p| p.state = state),
+        DeskPart::Came { teams, here } => teams.iter().for_each(|t| {
+            if here { desk.arrived.insert(*t) } else { desk.arrived.remove(t) };
+        }),
+        DeskPart::Put { thing, room, state } => desk.things.iter_mut().filter(|x| x.id == thing).for_each(|x| (x.room, x.state) = (room, state)),
+        DeskPart::Paid { school, paid } => desk.schools.entry(school).or_default().paid = paid,
     }
 }
 
@@ -417,6 +440,7 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
     match change {
         DeskChange::AddStaff { text } => {
             let mut staff = d.staff.clone();
+            let mut events = vec![];
             let mut id = t.next_id;
             for line in text.lines() {
                 let Some(mut p) = read_person(t, line) else { continue };
@@ -425,6 +449,7 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
                 }
                 p.id = id;
                 id += 1;
+                events.push(Event::DeskSet { part: DeskPart::Someone(p.clone()) });
                 staff.push(p);
             }
             if staff.len() > MOST {
@@ -433,7 +458,7 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             if staff.len() == d.staff.len() {
                 return no("Everyone there is already on the staff list.");
             }
-            set(DeskPart::Staff(staff))
+            Ok(events)
         }
         DeskChange::Person { person, name, phone, school, can, job } => {
             let name = tidy(name, 60);
@@ -447,12 +472,12 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             let p = staff.iter_mut().find(|p| p.id == *person).ok_or_else(gone)?;
             let job = if *can == Can::Other { tidy(job, 60) } else { String::new() };
             (p.name, p.phone, p.school, p.can, p.job) = (name, tidy(phone, 40), school_named(t, school), *can, job);
-            if staff == d.staff { Ok(vec![]) } else { set(DeskPart::Staff(staff)) }
+            let now = p.clone();
+            if staff == d.staff { Ok(vec![]) } else { set(DeskPart::Someone(now)) }
         }
         DeskChange::Presence { person, state } => {
-            let mut staff = d.staff.clone();
-            staff.iter_mut().find(|p| p.id == *person).ok_or_else(gone)?.state = *state;
-            let mut events = set(DeskPart::Staff(staff))?;
+            t.person(*person).ok_or_else(gone)?;
+            let mut events = set(DeskPart::Seen { person: *person, state: *state })?;
             if *state == Presence::Gone {
                 // What they did in earlier rounds stays.
                 events.extend(set_posts(t, without(&d.posts, *person, |room| t.next_in(room, t.open_round())))?);
@@ -579,17 +604,14 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             if things == d.things { Ok(vec![]) } else { set(DeskPart::Things(things)) }
         }
         DeskChange::Place { thing, room } => {
-            let mut things = d.things.clone();
-            let x = things.iter_mut().find(|x| x.id == *thing).ok_or_else(lost)?;
+            let x = d.things.iter().find(|x| x.id == *thing).ok_or_else(lost)?;
             if room.is_some_and(|r| t.room(r).is_none()) {
                 return no("That room is gone.");
             }
-            x.room = *room;
             // Nobody sends a broken one to a room, so it works again.
-            if room.is_some() && matches!(x.state, Condition::Broken | Condition::Returned) {
-                x.state = Condition::Works;
-            }
-            if things == d.things { Ok(vec![]) } else { set(DeskPart::Things(things)) }
+            let mended = room.is_some() && matches!(x.state, Condition::Broken | Condition::Returned);
+            let state = if mended { Condition::Works } else { x.state };
+            if (x.room, x.state) == (*room, state) { Ok(vec![]) } else { set(DeskPart::Put { thing: *thing, room: *room, state }) }
         }
         DeskChange::Replace { thing, room, with } => {
             let mut things = d.things.clone();
@@ -624,11 +646,8 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             set(DeskPart::Things(d.things.iter().filter(|x| x.id != *thing).cloned().collect()))
         }
         DeskChange::Arrived { teams, here } => {
-            let mut arrived = d.arrived.clone();
-            for id in teams.iter().filter(|id| t.team(**id).is_some()) {
-                if *here { arrived.insert(*id) } else { arrived.remove(id) };
-            }
-            if arrived == d.arrived { Ok(vec![]) } else { set(DeskPart::Arrived(arrived)) }
+            let teams: Vec<TeamId> = teams.iter().copied().filter(|id| t.team(*id).is_some() && d.arrived.contains(id) != *here).collect();
+            if teams.is_empty() { Ok(vec![]) } else { set(DeskPart::Came { teams, here: *here }) }
         }
         DeskChange::School { school, about } => {
             if !t.teams.iter().any(|x| school_of(x) == school) {
@@ -646,6 +665,15 @@ pub(crate) fn decide(t: &Tournament, change: &DeskChange) -> Decision {
             let mut schools = d.schools.clone();
             schools.insert(school.clone(), about);
             if schools == d.schools { Ok(vec![]) } else { set(DeskPart::Schools(schools)) }
+        }
+        DeskChange::Paid { school, paid } => {
+            if !t.teams.iter().any(|x| school_of(x) == school) {
+                return no("That school has no teams here any more.");
+            }
+            if !(-MONEY..=MONEY).contains(paid) {
+                return no("That amount is too large.");
+            }
+            set(DeskPart::Paid { school: school.clone(), paid: *paid })
         }
         DeskChange::Fees { fees } => {
             if [fees.team, fees.more.unwrap_or(0), fees.buzzers, fees.staff].iter().any(|x| !(0..=FEE).contains(x)) {

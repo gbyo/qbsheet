@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::staff::{StaffAct, StaffState};
+
 pub const VERSION: u32 = 1;
 
 /// How far one game log goes.
@@ -67,6 +69,10 @@ pub enum FromScorer {
         /// Given to this device when it joined.
         key: Option<String>,
         logs: Vec<Head>,
+        /// Who is holding it, as they typed it, for the director to see.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "types", ts(optional))]
+        who: Option<String>,
     },
     Push { log: String, game: u32, entries: Vec<WireEntry> },
     /// The device that was scoring this game is gone, and this one carries on. Ask for what it recorded.
@@ -77,6 +83,10 @@ pub enum FromScorer {
     Call { reason: String, #[serde(default)] packet: bool, game: Option<u32>, at: i64 },
     /// The room does not need the director any more.
     CallOff,
+    /// Something done on a staff device. `id` names it, however often it is sent.
+    Act { id: String, act: StaffAct },
+    /// A staff device wants to score in this room.
+    Go { room: u32 },
     Ping,
 }
 
@@ -127,6 +137,12 @@ pub enum FromDirector {
     /// What became of a result this device handed over, in words for the person holding it. `kept` is false
     /// if Director could not use it.
     Handed { title: String, score: Option<String>, text: String, kept: bool },
+    /// What a staff device shows. Its `Welcome` and `Room` are about no room.
+    Staff { staff: StaffState, at: i64 },
+    /// An act is on Director's disk, or cannot be done and why.
+    Did { id: String, problem: Option<String> },
+    /// The card for the room a staff device asked for.
+    Card { card: String },
     Pong,
 }
 
@@ -137,6 +153,10 @@ pub enum FromDirector {
 pub struct Left {
     pub at: i64,
     pub room: RoomState,
+    /// For staff devices. It names nobody in particular.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub staff: Option<StaffState>,
 }
 
 /// Everything a room needs, including its later games, so it can carry on alone.
@@ -167,6 +187,10 @@ pub struct RoomCalling {
     pub at: i64,
     /// Somebody is on the way.
     pub coming: bool,
+    /// Who, if it is not the director.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub who: Option<String>,
 }
 
 /// What the director asks scorekeepers to do with a result, besides leaving QBSheet to send it.

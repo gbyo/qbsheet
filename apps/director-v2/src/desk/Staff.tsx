@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { Can, DeskChange, DeskView, Job, Person } from '@qbsheet/hub-types';
+import type { Can, DeskChange, DeskPage, DeskView, Job, Person } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { StaffPaper } from '../print/DeskPaper';
@@ -11,6 +11,7 @@ import { count } from '../ui/words';
 import { CAN, inRoom, JOB, placeOf, roundWords } from './duty';
 import { PickPerson } from './PickPerson';
 import { Schools } from './Schools';
+import { StaffCodeButton } from './StaffCode';
 
 const DIALS = '+0123456789';
 
@@ -22,14 +23,17 @@ function dial(phone: string): string {
 }
 
 /** Who is in each room, and everyone who is helping. Two lists, one at a time. */
-export function Staff({ view }: { view: DeskView }) {
+export function Staff({ view }: { view: DeskPage }) {
   const { go } = useGo();
   const [list, setList] = useState<'rooms' | 'people'>('rooms');
   const [adding, setAdding] = useState(false);
   if (!view.staff.length)
     return (
       <>
-        <PageHead title="Who is helping?">
+        <PageHead
+          title="Who is helping?"
+          actions={<StaffCodeButton view={view}>Let staff add themselves</StaffCodeButton>}
+        >
           Type or paste one person per line. A phone number, their school and “moderator” or “scorekeeper” can
           follow, after commas.
         </PageHead>
@@ -58,6 +62,7 @@ export function Staff({ view }: { view: DeskView }) {
         title="Staff"
         actions={
           <>
+            <StaffCodeButton view={view}>Staff code</StaffCodeButton>
             <Button onPress={() => window.print()}>
               <Icon name="print" /> Print
             </Button>
@@ -149,7 +154,7 @@ function ByRoom({ view }: { view: DeskView }) {
   );
 }
 
-function ByPerson({ view }: { view: DeskView }) {
+function ByPerson({ view }: { view: DeskPage }) {
   const { go } = useGo();
   const [open, setOpen] = useState<number | null>(null);
   const person = view.staff.find((p) => p.id === open);
@@ -195,6 +200,7 @@ function ByPerson({ view }: { view: DeskView }) {
                 >
                   <span>{p.name}</span>
                   {p.school && <small>{p.school}</small>}
+                  {signedIn(view, p.id) && <small>{signedIn(view, p.id)}</small>}
                 </button>
               </th>
               <td>
@@ -208,6 +214,14 @@ function ByPerson({ view }: { view: DeskView }) {
       {person && <EditPerson key={person.id} person={person} view={view} onClose={() => setOpen(null)} />}
     </>
   );
+}
+
+/** What somebody is doing on their own phone. */
+function signedIn(view: DeskPage, person: number) {
+  const mine = view.sign_in.devices.filter((d) => d.person === person);
+  const d = mine.find((x) => x.connected) ?? mine[0];
+  if (!d) return null;
+  return d.room ? `Scoring in ${d.room}` : `Signed in on ${d.name}${d.connected ? '' : ', not connected'}`;
 }
 
 /** One room, and the rounds somewhere else under it. Printed too. */

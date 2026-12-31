@@ -4,7 +4,7 @@
  * An entry is written here before anything is sent, and stays until long after Director has it. If the
  * browser refuses to store anything, a copy in memory still works until the page closes.
  */
-import type { Op, RoomState, WireEntry } from '@qbsheet/hub-types';
+import type { Op, RoomState, StaffAct, StaffState, WireEntry } from '@qbsheet/hub-types';
 import type { Card } from './card';
 import { entryHash } from './hash';
 
@@ -17,6 +17,20 @@ export interface Call {
   at: number;
   /** Director has it. */
   known?: boolean;
+}
+
+/** Something done on a staff device that Director has not confirmed. */
+export interface Act {
+  id: string;
+  act: StaffAct;
+}
+
+/** This device signed in with the staff code, and can come back to the staff page from any room. */
+export interface StaffPlace {
+  card: Card;
+  state: StaffState | null;
+  /** When Director wrote `state`, by Director's clock. */
+  at: number;
 }
 
 export interface Membership {
@@ -36,6 +50,11 @@ export interface Membership {
   call?: Call;
   /** When a call this room has taken back was made, until Director no longer has it. */
   calledOff?: number;
+  staff?: StaffPlace;
+  /** In the order they were done. */
+  acts?: Act[];
+  /** The name typed on this device, until Director has it. */
+  who?: string;
   joined: number;
 }
 

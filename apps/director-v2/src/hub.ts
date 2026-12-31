@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   Command,
   Connect,
-  DeskView,
+  DeskPage,
   FormCheck,
   Home,
   Imported,
@@ -15,6 +15,7 @@ import type {
   SendTo,
   SetupView,
   SheetView,
+  StaffChange,
   Template,
   Way,
   Offer,
@@ -26,7 +27,7 @@ interface Views {
   run: RunView;
   reports: ReportView;
   rooms: RoomsView;
-  desk: DeskView;
+  desk: DeskPage;
 }
 
 /** The hub opens this page with its token after the `#`. Keep it for reloads and take it out of sight. */
@@ -102,6 +103,8 @@ export const hub = {
   import: (file: ImportFile) => request('/import', file) as Promise<Imported[]>,
   /** The director is on the way to a room, or the room no longer needs anyone. */
   answerCall: (room: number, coming: boolean) => request('/calls', { room, coming }),
+  /** What staff devices may do, which may let others in, or a new staff code. */
+  staff: (change: StaffChange) => request('/staff', change),
   /** Rules the director saved, on this computer, for any tournament. */
   templates: () => request('/templates') as Promise<Template[]>,
   /** Save one under a name, or delete the one with that name. Answers with them all. */

@@ -85,11 +85,7 @@ export function Rooms({
           </>
         }
       />
-      <NeedLettingIn
-        joining={view.rooms.flatMap((r) =>
-          r.devices.filter((d) => d.waiting).map((d) => ({ ...d, device: d.id, room_name: r.name })),
-        )}
-      />
+      <NeedLettingIn joining={view.joining} />
       <NeedNewLinks rooms={view.rooms} />
       {view.settled ? (
         <Service

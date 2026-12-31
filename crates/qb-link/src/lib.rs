@@ -12,4 +12,5 @@ pub mod result;
 pub mod room_link;
 pub mod routes;
 pub mod seal;
+pub mod staff;
 pub mod sync;

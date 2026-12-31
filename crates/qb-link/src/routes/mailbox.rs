@@ -58,6 +58,8 @@ pub struct Slots {
     pub rooms: Option<Vec<Slot>>,
     /// Every room's typed code. Only the copy that QBSheet hosts is told.
     pub codes: Vec<String>,
+    /// The one that people on Director's own network can use without typing it.
+    pub near: Option<String>,
     /// Which copy of the service to use.
     pub place: Place,
     /// Goes up when the director turns the mailbox on or off, chooses another copy, or asks for it back from another computer.
@@ -86,7 +88,11 @@ enum Say<'a> {
     M { c: &'a str, d: String },
     X { c: &'a str },
     Took { id: u64 },
-    Codes { codes: &'a [String] },
+    Codes {
+        codes: &'a [String],
+        #[serde(skip_serializing_if = "Option::is_none")]
+        near: Option<&'a str>,
+    },
     Forget,
 }
 #[derive(Serialize)]
@@ -205,9 +211,10 @@ impl Mailbox {
 
         let mut left = self.slots.borrow_and_update().rooms.clone().unwrap_or_default();
         let mut codes = self.slots.borrow().codes.clone();
+        let mut near = self.slots.borrow().near.clone();
         let mut waiting = vec![rooms(&left, None)];
         if !codes.is_empty() {
-            waiting.push(json(&Say::Codes { codes: &codes }));
+            waiting.push(json(&Say::Codes { codes: &codes, near: near.as_deref() }));
         }
         let mut last = Instant::now();
         let mut ping = tokio::time::interval(PING);
@@ -300,9 +307,9 @@ impl Mailbox {
                     if changed.is_err() {
                         break End::Over;
                     }
-                    let (now, now_codes, now_decided) = {
+                    let (now, now_codes, now_near, now_decided) = {
                         let s = self.slots.borrow_and_update();
-                        (s.rooms.clone().filter(|_| s.place == *place), s.codes.clone(), s.decided)
+                        (s.rooms.clone().filter(|_| s.place == *place), s.codes.clone(), s.near.clone(), s.decided)
                     };
                     let Some(now) = now else {
                         // Devices are first told where to look from now on.
@@ -321,9 +328,9 @@ impl Mailbox {
                             self.unpack(parcel, done.clone());
                         }
                     }
-                    if codes != now_codes {
-                        codes = now_codes;
-                        waiting.push(json(&Say::Codes { codes: &codes }));
+                    if codes != now_codes || near != now_near {
+                        (codes, near) = (now_codes, now_near);
+                        waiting.push(json(&Say::Codes { codes: &codes, near: near.as_deref() }));
                     }
                 }
                 _ = ping.tick() => {
@@ -350,12 +357,12 @@ impl Mailbox {
         }
         let _ = self.events.send(Incoming::Closed(id));
         // Director lets go of the connection once it has worked through all of it. It may not have saved it:
-        // the device may not have been let in yet. The mailbox keeps it until every push is acknowledged.
-        let pushes = parcel.texts.iter().filter(|t| kind(t).as_deref() == Some("push")).count();
+        // the device may not have been let in yet. The mailbox keeps it until every push and act is answered.
+        let pushes = parcel.texts.iter().filter(|t| matches!(kind(t).as_deref(), Some("push" | "act"))).count();
         tokio::spawn(async move {
             let mut saved = 0;
             while let Some((_, answer)) = answers.recv().await {
-                saved += usize::from(answer.is_some_and(|a| kind(&a).as_deref() == Some("ack")));
+                saved += usize::from(answer.is_some_and(|a| matches!(kind(&a).as_deref(), Some("ack" | "did"))));
             }
             let _ = done.send((parcel, saved >= pushes));
         });

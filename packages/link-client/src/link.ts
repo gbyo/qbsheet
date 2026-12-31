@@ -1,9 +1,22 @@
-import type { FromDirector, FromScorer, Left, Op, RoomCopy, RoomState } from '@qbsheet/hub-types';
-import type { Card } from './card';
+import type {
+  FromDirector,
+  FromScorer,
+  Left,
+  Op,
+  RoomCopy,
+  RoomState,
+  StaffAct,
+  StaffState,
+} from '@qbsheet/hub-types';
+import { readCard, type Card } from './card';
 import type { WhileAway } from './mailbox';
-import { newId, Outbox, type Call, type Membership } from './outbox';
+import { newId, Outbox, type Act, type Call, type Membership } from './outbox';
 import { pack, type Labels, type Packed } from './result';
 import { openAny, openWebRtc, type Pipe, type RouteName } from './routes';
+import { queued, withActs } from './staff';
+
+/** The staff code's place, beside the rooms. Must match `STAFF` in crates/qb-link/src/staff.rs. */
+const STAFF = 0;
 
 export type LinkStatus =
   /** Not part of a tournament. */
@@ -34,6 +47,14 @@ export interface LinkState {
   version: number | null;
   /** False when this browser is not saving anything. */
   durable: boolean;
+  /** This device is on the staff page rather than in a room. */
+  staffed: boolean;
+  /** What that page shows, with everything done here already in it. Kept while in a room, to come back to. */
+  staff: StaffState | null;
+  /** Things done on it that Director has not confirmed. */
+  acts: number;
+  /** Why the last of them could not be done. */
+  problem: string | null;
 }
 
 export interface LinkOptions {
@@ -77,6 +98,7 @@ const UNANSWERED_MS = 8000;
 const DIRECT_WAITS = [0, 15_000, 60_000, 300_000];
 /** A direct connection opens well within this, or not at all. */
 const DIRECT_MS = 8000;
+const NO_ACTS: Act[] = [];
 const WAITS = [300, 800, 2000, 4000, 8000, 15_000];
 const VERSION = 1;
 
@@ -134,6 +156,10 @@ export class RoomLink {
   private writes: Promise<unknown> = Promise.resolve();
   private copies = new Map<number, (entries: string[]) => void>();
   private handed: ((answer: Handed) => void) | null = null;
+  private went: ((card: Card | null) => void) | null = null;
+  private problem: string | null = null;
+  /** The last answer of `staffNow`, so that the same news is the same object. */
+  private shown: { state: StaffState; acts: Act[]; as: StaffState } | null = null;
   private tab = newId();
   private tabs: BroadcastChannel | null = null;
 
@@ -149,6 +175,10 @@ export class RoomLink {
       call: null,
       version: null,
       durable: outbox.durable,
+      staffed: false,
+      staff: null,
+      acts: 0,
+      problem: null,
     };
   }
 
@@ -187,9 +217,13 @@ export class RoomLink {
    * Join the room on a card. Scanning another room's card moves this device there. `device` is the name it
    * has already given Director, if it has.
    */
-  async join(card: Card, device?: string): Promise<void> {
+  async join(card: Card, device?: string, who?: string): Promise<void> {
     const before = this.outbox.member(card.identity);
     const moved = !before || roomOf(before) !== card.room;
+    const staff =
+      card.room === STAFF
+        ? { card, state: before?.staff?.state ?? null, at: before?.staff?.at ?? 0 }
+        : before?.staff;
     this.member = {
       identity: card.identity,
       device: before?.device ?? device ?? newId(),
@@ -199,6 +233,9 @@ export class RoomLink {
       ...(moved ? {} : { link: before.link }),
       room: moved ? null : before.room,
       roomAt: moved ? 0 : (before.roomAt ?? 0),
+      ...(staff ? { staff } : {}),
+      ...(before?.acts ? { acts: before.acts } : {}),
+      ...(who ? { who } : {}),
       joined: Date.now(),
     };
     await this.outbox.saveMember(this.member);
@@ -229,6 +266,7 @@ export class RoomLink {
       ...(kept ? { link: before?.link } : { link: copy.version }),
       room: kept ?? copy.room,
       roomAt: kept ? before?.roomAt : copy.at,
+      ...(before?.staff ? { staff: before.staff, acts: before.acts } : {}),
       joined: Date.now(),
     };
     await this.outbox.saveMember(this.member);
@@ -361,6 +399,57 @@ export class RoomLink {
     this.say({ t: 'call', reason, packet, game, at });
   }
 
+  /** Do something as staff. It shows at once, and is sent whenever that is possible. */
+  async act(act: StaffAct): Promise<void> {
+    if (!this.member) return;
+    const next = { id: newId(), act };
+    this.problem = null;
+    // Shown before it is saved, so that a tick does not flicker.
+    this.member = { ...this.member, acts: queued(this.member.acts ?? NO_ACTS, next) };
+    this.publish();
+    await this.remember(this.member);
+    if (this.status === 'connected') this.say({ t: 'act', ...next });
+    this.renew?.();
+  }
+
+  /** Say who is holding this device while the director is being asked about it. */
+  async introduce(who: string): Promise<void> {
+    if (!this.member) return;
+    await this.remember({ ...this.member, who });
+    if (this.pipe && this.member.card) this.say(this.hello(this.member, this.member.card));
+  }
+
+  /** Go from the staff page to score in a room. False when Director is out of reach. */
+  async go(room: number): Promise<boolean> {
+    if (!this.pipe || this.status !== 'connected') return false;
+    const card = await new Promise<Card | null>((ok) => {
+      const timer = setTimeout(() => ok(null), UNANSWERED_MS);
+      this.went = (found) => {
+        clearTimeout(timer);
+        this.went = null;
+        ok(found);
+      };
+      this.say({ t: 'go', room });
+    });
+    if (card) await this.join(card);
+    return card !== null;
+  }
+
+  /** Go back to the staff page. Everything scored in the room is still sent. */
+  async toStaff(): Promise<void> {
+    const card = this.member?.staff?.card;
+    if (card) await this.join(card);
+  }
+
+  private staffNow(): StaffState | null {
+    const state = this.member?.staff?.state;
+    if (!state) return null;
+    const acts = this.member?.acts ?? NO_ACTS;
+    if (this.shown?.state !== state || this.shown.acts !== acts)
+      this.shown = { state, acts, as: withActs(state, acts) };
+    return this.shown.as;
+  }
+
   /** Whether Director has confirmed a game's final score, and everything recorded for it. */
   delivered(game: number): boolean {
     const log = this.member && this.outbox.current(this.member.identity, game);
@@ -395,13 +484,18 @@ export class RoomLink {
 
   private publish() {
     const logs = this.member ? this.outbox.unsent(this.member.identity) : [];
+    const staffed = this.member !== null && roomOf(this.member) === STAFF;
     const next: LinkState = {
       status: this.status,
-      room: this.member?.room ?? null,
+      room: staffed ? null : (this.member?.room ?? null),
       unsent: logs.reduce((n, l) => n + l.seq - l.acked, 0),
       call: this.member?.call ?? null,
       version: this.member?.link ?? null,
       durable: this.outbox.durable,
+      staffed,
+      staff: this.staffNow(),
+      acts: this.member?.acts?.length ?? 0,
+      problem: this.problem,
     };
     const now = this.snapshot;
     if ((Object.keys(next) as (keyof LinkState)[]).every((k) => next[k] === now[k])) return;
@@ -549,6 +643,7 @@ export class RoomLink {
       key: member.key,
       // Every log, not only unsent ones: Director may have come back from an older copy of its file.
       logs: this.outbox.logsOf(member.identity).map((l) => ({ log: l.id, seq: l.seq, hash: l.hash })),
+      ...(member.who ? { who: member.who } : {}),
     };
   }
 
@@ -564,12 +659,17 @@ export class RoomLink {
     this.status = 'offline';
     if (left) {
       await this.use(left.room, left.at);
+      // That one is the same for everybody, so keep what is only about this device.
+      const mine = this.member?.staff?.state;
+      if (left.staff)
+        await this.useStaff({ ...left.staff, me: mine?.me ?? null, duties: mine?.duties ?? [] }, left.at);
     }
     this.publish();
     const member = this.member;
     await this.writes;
     const logs = this.outbox.unsent(member.identity);
-    if (!logs.length) return null;
+    const acts = member.acts ?? NO_ACTS;
+    if (!logs.length && !acts.length) return null;
     // A device with a key says nothing about its card, so that a parcel opened late cannot move it back
     // to a room it has left.
     const hello = {
@@ -582,6 +682,7 @@ export class RoomLink {
         const entries = await this.outbox.entries(log.id, from(log), 100_000);
         if (entries.length) messages.push({ t: 'push', log: log.id, game: log.game, entries });
       }
+      for (const a of acts) messages.push({ t: 'act', ...a });
       return messages.map((m) => JSON.stringify(m));
     };
     // The whole of each game, not only what is unacknowledged: Director may come back from an older copy
@@ -598,6 +699,12 @@ export class RoomLink {
     const member = this.member;
     if (member && (!member.room || at >= (member.roomAt ?? 0)))
       await this.remember({ ...member, room, roomAt: at, link: undefined });
+  }
+
+  private async useStaff(state: StaffState, at: number) {
+    const member = this.member;
+    if (member?.staff && at >= member.staff.at)
+      await this.remember({ ...member, staff: { ...member.staff, state, at } });
   }
 
   /** Director said what it knows about this room's call. */
@@ -632,14 +739,38 @@ export class RoomLink {
         this.attempt = 0;
         const card = { ...member.card, certificate: m.certificate, host: m.host };
         if (m.addresses.length) card.addresses = m.addresses;
-        await this.remember({ ...member, key: m.key, card, room: m.room, roomAt: m.at, link: undefined });
+        await this.remember({
+          ...member,
+          key: m.key,
+          card,
+          room: m.room,
+          roomAt: m.at,
+          link: undefined,
+          who: undefined,
+          ...(member.staff && card.room === STAFF ? { staff: { ...member.staff, card } } : {}),
+        });
         for (const h of m.logs) await this.resume(h.log, h.seq, h.hash);
         await this.settleCall();
         this.set('connected');
         this.sayCall();
+        for (const a of this.member?.acts ?? []) this.say({ t: 'act', ...a });
         void this.pump();
         return;
       }
+      case 'staff':
+        await this.useStaff(m.staff, m.at);
+        this.publish();
+        return;
+      case 'did': {
+        const acts = member.acts?.filter((a) => a.id !== m.id);
+        this.problem = m.problem ?? this.problem;
+        await this.remember({ ...member, acts: acts?.length ? acts : undefined });
+        this.publish();
+        return;
+      }
+      case 'card':
+        this.went?.(readCard(m.card));
+        return;
       case 'wait':
         return this.set('waiting');
       case 'no':
@@ -647,6 +778,11 @@ export class RoomLink {
           // The director removed this device, and then someone gave it a link. The games in that still count.
           await this.remember({ ...member, card: null });
           return this.stop('link');
+        }
+        if (m.why !== 'version' && member.staff && roomOf(member) !== STAFF) {
+          // Director took it back to the staff page, if it is still signed in there.
+          this.problem = 'The director did not let this device score that room.';
+          return this.toStaff();
         }
         return this.stop(m.why === 'version' ? 'version' : 'refused');
       case 'ack':
