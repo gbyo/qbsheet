@@ -19,7 +19,6 @@ import scoringRulesToScorekeeperFormat from './rules';
 import { CommonRuleSets, ScoringRules } from './rules';
 import AnswerType from './AnswerType';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 
 const leftTeam = { name: 'Ninety Six', players: [{ name: 'Sarah Mitchell' }, { name: 'James Robinson' }] };
 const rightTeam = { name: 'Greenwood', players: [{ name: 'Emma Turner' }, { name: 'Jordan Lee' }] };
@@ -44,7 +43,6 @@ function renderScorer(format: IScorekeeperFormat) {
       rightTeam={rightTeam}
       tournamentName="Ninety Six Invitational"
       roundName="Round 4"
-      connection={RoomConnectionState.Connected}
       onDownload={() => undefined}
       onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
     />,

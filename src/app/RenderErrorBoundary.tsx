@@ -44,7 +44,7 @@ import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { downloadFile } from '../integrations/file/QbjDownload';
 import { describeThrown, errorLog, ErrorLog, messageLimit } from './ErrorLog';
-import { redact } from './ConnectionTimeline';
+import { redact } from './Redact';
 import { downloadDiagnostics } from './Diagnostics';
 import { exportJournals } from '../scorer/GameSession';
 import {
@@ -196,10 +196,10 @@ export default class RenderErrorBoundary extends Component<IProps, IState> {
   };
 
   private saveDiagnostics = (): void => {
-    // The bundle collects the timeline and the error log from their module-level singletons, so it
+    // The bundle collects the error log from its module-level singleton, so it
     // carries the crash that produced this screen without anything being threaded down here.
     const outcome = this.props.write
-      ? downloadDiagnostics({ now: this.now() }, [], this.props.write)
+      ? downloadDiagnostics({ now: this.now() }, this.props.write)
       : downloadDiagnostics({ now: this.now() });
     this.setState({ diagnostics: outcome.ok ? 'saved' : 'failed' });
   };

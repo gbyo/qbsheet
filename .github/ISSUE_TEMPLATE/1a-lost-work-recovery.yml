@@ -8,7 +8,7 @@ body:
         Losing scored work is treated separately from an ordinary bug because the details around storage,
         reloads, and recovery matter.
 
-        **Do not paste room access tokens, session tokens, pairing codes, or private tournament data into this issue.**
+        **Do not paste room access tokens, room codes, session tokens, or private tournament data into this issue.**
         If you still have a QBJ or recovery record containing private roster data, say so below rather than posting it publicly.
 
         If this is a security vulnerability, close this form and follow
@@ -21,7 +21,7 @@ body:
       options:
         - label: I searched existing issues and this is not a duplicate.
           required: true
-        - label: I have removed tokens, pairing codes, and private tournament data from anything I am posting publicly.
+        - label: I have removed tokens, room codes, and private tournament data from anything I am posting publicly.
           required: true
 
   - type: dropdown
@@ -60,7 +60,7 @@ body:
       label: How was the game being scored?
       options:
         - File-only — opened a QBJ, no server
-        - Connected — paired to tournament control
+        - Tournament room — joined to Director
         - Practice mode
         - Not sure
     validations:

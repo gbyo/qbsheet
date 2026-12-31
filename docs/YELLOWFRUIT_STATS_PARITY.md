@@ -32,10 +32,9 @@ welcome but listed as such; they are not parity failures.
 Owning work: #746 (TUH/normalized scoring/fractional GP), #747 (lightning),
 #748 (bouncebacks), #749 (player metadata), #750 (Director), #751
 (printable/exports), #753 (QBLive/iOS). Gate tests: `parityMatrix.test.ts`
-(domain goldens incl. numerators/denominators/final values/applicability),
-`tests/ParityMatrixSurfaces.test.ts` (Director/print/CSV/JSON/QBLive agreement),
-`tests/QbLiveParity.test.ts` (Director/QBLive reconciliation),
-per-surface suites named below.
+(domain goldens incl. numerators/denominators/final values/applicability) and the per-surface suites
+named below. The `src/director` paths and suites in this document were the first Director's, which has
+been deleted; the formulas still apply.
 
 ## Shared knownness contract
 

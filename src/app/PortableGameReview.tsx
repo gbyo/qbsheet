@@ -55,7 +55,7 @@ export function PortableGameSummary({ input }: { input: IManualGameInput }) {
   );
 }
 
-/** In-memory review only. The owning screen retains all of its pairing form state behind the modal. */
+/** In-memory review only. The owning screen keeps its own state behind the modal. */
 export default function PortableGameReview(
   props: PortableGameActions & {
     input: IManualGameInput;

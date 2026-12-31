@@ -3,7 +3,7 @@
 Status, 2026-12-30: phases 0 to 3 and most of 4 and 5 are built. Section 9 says what is left, and most of that
 needs real devices, a signing certificate or a real tournament.
 
-Director V2 is a new program, not a refactor. V1 keeps working until V2 can run a real tournament.
+Director V2 is a new program, not a refactor. V1, the first Director, was deleted on 2026-12-30.
 
 ## 1. What must be true when this is done
 
@@ -33,8 +33,7 @@ complexity should be caused by the tournament, not by QBSheet.
 
 ### One consequence to know about
 
-QBTCP is also how Scorer talks to the current Director. Scorer **keeps its QBTCP client, frozen and in its
-own folder** (`src/integrations/qbtcp`), until V2 replaces that Director. Nothing in V2 uses it.
+QBTCP was also how Scorer talked to V1. It left with V1, so Scorer joins only V2 rooms and scores files.
 
 ## 3. Architecture
 
@@ -808,11 +807,11 @@ person who has run a tournament but never seen Director finishes setup without h
 | `packages/tournament-formats` (YFT, SQBS, QBJ, reports) | Kept. Called from the UI at first, ported only if needed                                                                                         |
 | `packages/ui`                                           | Kept                                                                                                                                             |
 | QBSheet Live                                            | Kept. Gets a new adapter from hub views                                                                                                          |
-| `src/director`, `apps/director`                         | Frozen now except for lost-data bugs. Deleted at the end of phase 4                                                                              |
-| `crates/qbtcp-server`                                   | Deleted with V1                                                                                                                                  |
-| `crates/tournament-store`                               | Not reused; only its own tests use it                                                                                                            |
+| `src/director`, `apps/director`                         | Deleted                                                                                                                                          |
+| `crates/qbtcp-server`                                   | Deleted                                                                                                                                          |
+| `crates/tournament-store`                               | Deleted                                                                                                                                          |
 | Scorer's scoring code                                   | Unchanged                                                                                                                                        |
-| Scorer's `useConnectedRuntime`, `ResultDelivery`        | Replaced by `link-client`; the old path stays for the current Director                                                                           |
+| Scorer's `useConnectedRuntime`, `ResultDelivery`        | Replaced by `link-client` and deleted                                                                                                            |
 | V1 tournament files                                     | Opened by an importer (`setup/readOld.ts`), with teams, games and box scores. The original is not changed. V1's raw `.json` backups are not read |
 
 ## 9. Build order
@@ -825,7 +824,7 @@ Each phase ends with something a person can use.
 | **1. One thin slice**        | Hub, QBLink, link client and a plain Run screen for one round robin   | Two real iPads, a Chromebook, a phone and a Windows Director finish a ten-team day with the Wi-Fi switched off twice |
 | **2. The normal Saturday**   | Setup, Run, Standings, printing, QR hand-in, wave 1 formats           | An outside director sets up ten teams in two minutes and runs a mock day                                             |
 | **3. Real brackets**         | Wave 2 formats, manual repair, V1 import, reports                     | Every wave 1–2 golden tournament matches exactly                                                                     |
-| **4. Replace V1**            | Signed installers for Mac and Windows, QBSheet Live, a full rehearsal | It runs a real tournament with V1 beside it. Then V1 is deleted                                                      |
+| **4. Replace V1**            | Signed installers for Mac and Windows, QBSheet Live, a full rehearsal | It runs a real tournament                                                                                            |
 | **5. Everything else**       | Waves 3 and 4                                                         | Per format                                                                                                           |
 
 Where each phase stands:
@@ -836,7 +835,7 @@ Where each phase stands:
 | 1     | All of it, plus the internet connection, joining with a code, results as codes, text or files, and room links | The ten-team day on real iPads, a Chromebook, a phone and Windows, and the mailbox put online |
 | 2     | All of it                                                                                                     | An outside director trying it                                                                 |
 | 3     | All of it, plus building a format, box scores, tiebreakers and saving `.yft`                                  | Real published tournaments to compare with (5.4)                                              |
-| 4     | Installers for Mac, Windows and Linux, and QBSheet Live                                                       | Signing certificates, updates, a rehearsal and a real tournament. V1 stays until then         |
+| 4     | Installers for Mac, Windows and Linux, and QBSheet Live                                                       | Signing certificates, updates, a rehearsal and a real tournament                              |
 | 5     | Wave 3, and the parts of wave 4 that are only scoring rules                                                   | Three-sided games and individual events                                                       |
 
 Phase 1 comes before the rich engine because the connection is the largest unknown. Its test list
@@ -870,5 +869,4 @@ managed Chromebook.
 
 1. Does route 1 work on a real iPad, in Firefox, and through Windows Firewall? Phase 1 answers this first.
    If WebRTC fails on real iPads, WebTransport becomes the main route there.
-2. When does the current Director retire? Scorer's QBTCP client goes with it.
-3. Should a second laptop be able to follow along as a live spare? Left out for now; backups cover it.
+2. Should a second laptop be able to follow along as a live spare? Left out for now; backups cover it.

@@ -25,8 +25,8 @@ QBJ is JSON, and the extension is normally `.qbj`. The supported serialization v
 
 ## Before you generate anything
 
-1. Decide which real entry point the test represents: the file picker, a QBTCP response, a result
-   import, or a report export.
+1. Decide which real entry point the test represents: the file picker, a result import, or a report
+   export.
 2. Start with the nearest existing fixture builder in the list below.
 3. Keep the identifiers stable and meaningful. A filename is a label, and identity comes from the
    identifiers inside the document.
@@ -91,9 +91,6 @@ following:
 
 Do not add a zero score, `tossups_read: 0`, an empty result statistic, or fabricated question data. The
 absence of scoring content separates an assignment from a game that ended nil-nil.
-
-For an end-to-end fixture, take the assignment from a QBTCP response of a running Director, because that
-exercises the production serializer.
 
 ### Result and partial QBJ
 
@@ -232,4 +229,3 @@ npm test -- --run tests/QbjAssignment.test.ts tests/QbjFileWorkflow.test.tsx tes
 - [`QBJ_ASSIGNMENT_PROFILE.md`](QBJ_ASSIGNMENT_PROFILE.md) — the required QBJ graph, graceful
   degradation, `_qbtcp`, privacy, and filenames
 - [`QBG_MIGRATION.md`](QBG_MIGRATION.md) — the legacy `.qbg` migration and the field mapping
-- [`QBTCP.md`](QBTCP.md) — the live protocol that transports the same QBJ assignments and results

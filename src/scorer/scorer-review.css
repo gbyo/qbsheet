@@ -104,45 +104,6 @@
 }
 
 /*
- * The connection history inside the connection dialog.
- *
- * Monospaced and tabular so the clock times line up into a column that can be read down: the thing
- * being looked for is almost always a gap between two timestamps, and a proportional font hides it.
- */
-.scorer-timeline {
-  margin: 16px 0 0;
-}
-
-.scorer-timeline-heading {
-  margin: 0 0 6px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--room-muted);
-}
-
-.scorer-timeline-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: 180px;
-  overflow-y: auto;
-}
-
-.scorer-timeline-row {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8125rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.6;
-  white-space: pre-wrap;
-}
-
-.scorer-timeline-more {
-  margin: 6px 0 0;
-  font-size: 0.8125rem;
-  color: var(--room-muted);
-}
-
-/*
  * The keyboard legend.
  *
  * A strip, not a panel. It has to be readable in peripheral vision on the third tossup and to have

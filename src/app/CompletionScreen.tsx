@@ -4,8 +4,8 @@
  * # A receipt, not a toolbox
  *
  * A scorekeeper who has just submitted a result is holding three questions and no others: what was
- * the final, did tournament control get it, am I free to go back to my room. This screen answers
- * those three in that order and then stops. An ordinary accepted game is four lines, one button and
+ * the final, did the director get it, am I done. This screen answers
+ * those three in that order and then stops. An ordinary delivered game is four lines, one button and
  * a quiet way into everything else; it is deliberately the least interesting screen in the
  * application, because it is the one a room sees eleven times a day.
  *
@@ -15,18 +15,10 @@
  *
  * # Two copies, and which one the room is made to produce
  *
- * A connected game has two independent result paths: the submission tournament control received,
- * and the file somebody carries. They fail independently — a server can accept a result and then be
- * restored from a backup, a laptop can be reimaged, a submission can be filed against the wrong
- * game — so the backup is always offered, always available, and never deleted.
- *
- * What changed is when it is *demanded*. A result tournament control has accepted has arrived, and
- * requiring a download, a manual handoff and a confirmation on top of that is asking a room to
- * deliver the same game twice, eleven times a day. The predictable result is a scorekeeper who
- * presses the acknowledgement without handing anything over, which costs it the only thing it was
- * worth. So the handoff is required exactly where delivery did not happen or the tournament asked
- * for the file by name: a pending or refused submission, a game with no tournament control behind
- * it, or an assignment carrying its own handoff instruction.
+ * A result the director already has is not asked for twice: requiring a download, a manual handoff and
+ * a confirmation on top of delivery predictably produces a scorekeeper who presses the acknowledgement
+ * without handing anything over. The handoff is required where delivery did not happen or the
+ * tournament asked for the file by name. The QBJ is always offered and never deleted.
  *
  * # A game nobody is waiting for
  *
@@ -46,13 +38,13 @@
  *
  * # Nothing is deleted here
  *
- * Not on send, not on download, not on acknowledgement. The QBJ stays downloadable for as long as
+ * Not on download, not on acknowledgement. The QBJ stays downloadable for as long as
  * the record does, because the second most common thing that goes wrong with a downloads folder is
  * that somebody cleared it.
  *
  * # Exactly one primary action
  *
- * At every stage there is one blue button and it is the thing to do next: `Back to Room 3`, `Done`,
+ * At every stage there is one blue button and it is the thing to do next: `Done`,
  * `Download game file`, `I handed off the result`. A disabled continuation sitting beside the action that
  * would enable it is two targets for one decision, so the locked states simply do not draw one.
  */
@@ -93,24 +85,13 @@ export default function CompletionScreen(props: {
    * than `Next game in Room 3` because at this moment nothing knows there is a next game. The room
    * screen is where an assignment appears, or where waiting is shown honestly.
    */
-  continueLabel?: string;
   /** Reopen the saved game in the scorer so the result can be corrected. */
   onBackToScorekeeper: () => void | Promise<void>;
   onHome: () => void | Promise<void>;
   /** Start another local game with the same manual setup, when this was a manual game. */
   onRematch?: () => void | Promise<void>;
-  /** True only on the navigation caused by a server-accepted submission. */
-  acceptedJustNow?: boolean;
 }) {
-  const {
-    record,
-    onUpdate,
-    continueLabel = 'Done',
-    onBackToScorekeeper,
-    onHome,
-    onRematch,
-    acceptedJustNow = false,
-  } = props;
+  const { record, onUpdate, onBackToScorekeeper, onHome, onRematch } = props;
   const [qbjWriteFailed, setQbjWriteFailed] = useState(false);
   const [qbjRecordFailed, setQbjRecordFailed] = useState(false);
   const [qbjRecordPending, setQbjRecordPending] = useState(false);
@@ -231,36 +212,21 @@ export default function CompletionScreen(props: {
       });
   };
 
-  const accepted = record.serverDelivery === 'sent';
-  const rejected = record.serverDelivery === 'rejected';
-  /** Accepted, or saved somewhere nobody is waiting on: the states that earn a check mark. */
-  const settled = accepted || stage === 'manual-complete';
+  /** Delivered, or saved somewhere nobody is waiting on: the states that earn a check mark. */
+  const settled = record.serverDelivery === 'sent' || stage === 'manual-complete';
   const headline = deliveryHeadline(record);
   const subline = deliverySubline(record);
 
   /**
    * The delivery line, directly under the score, inside one polite live region.
    *
-   * A pending result that is accepted while the scorekeeper is still standing here has to change
+   * A result that is delivered while the scorekeeper is still standing here has to change
    * this text and unlock continuation without taking focus off whatever they were reaching for, so
    * the region wraps the whole status rather than any one sentence inside it.
    */
   const deliveryStatus = (
     <div className="completion-status" role="status">
-      <p
-        className={[
-          'completion-headline',
-          settled ? 'final-ok' : rejected ? 'completion-rejected' : 'final-pending',
-          // `final-accepted` is the server's own receipt and carries its motion. It stays off every
-          // other state on purpose: a screen that has never spoken to tournament control must not
-          // be able to grow the class that means tournament control accepted this.
-          accepted ? 'final-accepted' : '',
-          accepted && acceptedJustNow ? 'is-newly-accepted' : '',
-        ]
-          .filter(Boolean)
-          .join(' ')}
-        data-acceptance-motion={accepted && acceptedJustNow ? 'new' : undefined}
-      >
+      <p className={`completion-headline ${settled ? 'final-ok' : 'final-pending'}`}>
         {settled && (
           <svg className="final-accepted-mark" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
             <path d="m4 10 4 4 8-9" />
@@ -269,15 +235,6 @@ export default function CompletionScreen(props: {
         {headline}
         {settled && <span className="visually-hidden"> ✓</span>}
       </p>
-      {/*
-        Whatever tournament control actually said, verbatim and above our own sentence. A room
-        explaining a refusal to a director needs the specific reason — "Round 6 has already been
-        closed" — and a generic apology in its place is the difference between sorting it out at
-        the table and walking to the control room to ask.
-      */}
-      {rejected && record.serverDeliveryDetail && (
-        <p className="completion-status-detail">{record.serverDeliveryDetail}</p>
-      )}
       {subline && <p className="shell-hint">{subline}</p>}
     </div>
   );
@@ -327,7 +284,7 @@ export default function CompletionScreen(props: {
    */
   const outstanding = stage === 'needs-download' || stage === 'needs-handoff-confirmation';
   const showInstruction = outstanding && Boolean(record.package.handoffInstruction);
-  // Connected rooms without a tournament-supplied instruction still get told what to do with
+  // Tournament games without a supplied instruction still get told what to do with
   // the file, in transport-neutral words: the tournament's actual channel (drive, folder,
   // email) is outside what this application can see (#832).
   const showRoomHint = outstanding && connected && !record.package.handoffInstruction;
@@ -396,7 +353,7 @@ export default function CompletionScreen(props: {
   ) : (
     <button type="button" className="shell-button is-primary" onClick={() => void onHome()}>
       <ControlIcon name="check" />
-      {continueLabel}
+      Done
     </button>
   );
 

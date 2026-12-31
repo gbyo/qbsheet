@@ -55,8 +55,8 @@ test.describe('without JavaScript', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 3, name: 'No analytics' })).toBeVisible();
     // The two things that are sent, which is the half of the page it would be easier to omit.
-    await expect(page.getByText(/scorekeeper's name/)).toBeVisible();
-    await expect(page.getByText(/an opaque per-device identifier/)).toBeVisible();
+    await expect(page.getByText(/what kind of device and browser it is/)).toBeVisible();
+    await expect(page.getByText(/a random identifier for the device/)).toBeVisible();
     // And the sentence that keeps the hosting claim honest.
     await expect(page.getByText(/web servers commonly log requests/)).toBeVisible();
   });

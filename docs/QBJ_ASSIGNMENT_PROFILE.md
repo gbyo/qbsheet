@@ -56,9 +56,8 @@ All three inputs converge on one normalization pipeline:
 takes on none of that role. QBSheet does not write `GameDefinition` to disk and does not send it over
 the network, and it carries no public version contract.
 
-`GameDefinition` gives the scorer one thing to build against, so that a file assignment and a QBTCP
-assignment cannot drift apart. QBTCP delivers document form A over HTTP, and that document goes
-through this same parser.
+`GameDefinition` gives the scorer one thing to build against, so that the forms above cannot drift
+apart.
 
 ## A one-game assignment
 
@@ -316,8 +315,7 @@ string in that field.
 
 ## Validation of untrusted input
 
-Every imported document is untrusted. This includes a document that arrived over an authenticated
-QBTCP connection. QBSheet enforces all of the following:
+Every imported document is untrusted. QBSheet enforces all of the following:
 
 - A file-size bound before the parse
 - JSON shape checks on every object that it reads
@@ -390,8 +388,7 @@ device that is no longer available, and it does not replace the journal.
 
 ## Privacy boundary
 
-One sanitization boundary applies to everything that leaves the device: a download, a QBTCP progress
-snapshot, and a QBTCP result.
+One sanitization boundary applies to everything that leaves the device.
 
 Portable QBJ MUST NEVER contain any of the following:
 
@@ -411,7 +408,7 @@ QBSheet continues to strip the legacy key `_yf_scorekeeper_recovery` from a port
 
 ## Result identity and deduplication
 
-The same result can arrive twice. It can arrive automatically over QBTCP, and then again as a QBJ file
+The same result can arrive twice. It can arrive automatically from a tournament room, and then again as a QBJ file
 that the scorekeeper downloaded and uploaded. Two arrivals must not create two matches.
 
 Matching order:
@@ -452,7 +449,4 @@ time.
 
 ## See also
 
-- [`QBTCP.md`](QBTCP.md) — the live protocol, and the delivery of an assignment over HTTP
-- [`TRANSFERS.md`](TRANSFERS.md) — the same documents delivered and returned by USB, watched folders,
-  cloud-synced folders and downloads, and the one pipeline every returned result converges on
 - [`QBG_MIGRATION.md`](QBG_MIGRATION.md) — the retirement of the legacy `.qbg` package

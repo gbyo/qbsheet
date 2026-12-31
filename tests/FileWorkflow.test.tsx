@@ -210,7 +210,7 @@ describe('the status word on a game with no tournament control', () => {
     expect(screen.queryByText('Connected')).toBeNull();
   });
 
-  test('the connection detail reports no server rather than a snapshot that failed to send', async () => {
+  test('the detail behind the status word answers the same way the header does', async () => {
     await openApp();
     await openGameFile();
     await startLineups();
@@ -220,13 +220,6 @@ describe('the status word on a game with no tournament control', () => {
     // The dialog agrees with the header instead of answering the same question a second way.
     const dialog = screen.getByLabelText('Connection');
     expect(within(dialog).getByText('On this device')).toBeInTheDocument();
-    // "Last sent to the director — Not yet sent", in the colour this dialog paints problems, is a report of a
-    // failure. Nothing failed: there is no server, and a room sent looking for the fault would be
-    // looking for something that was never there.
-    expect(within(dialog).queryByText('Last sent to the director')).toBeNull();
-    expect(within(dialog).queryByText('Not yet sent')).toBeNull();
-    expect(within(dialog).getByText('Tournament')).toBeInTheDocument();
-    expect(within(dialog).getByText('None for this game')).toBeInTheDocument();
     // The rows that are about this device, and are true, stay.
     expect(within(dialog).getByText('Kept if this page closes')).toBeInTheDocument();
     expect(within(dialog).getByText('Stays on this device')).toBeInTheDocument();

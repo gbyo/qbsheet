@@ -128,10 +128,6 @@ describe('the scoring page', () => {
     for (const link of screen.getAllByRole('link', { name: 'About' })) {
       expect(link).toHaveAttribute('href', '../');
     }
-    expect(screen.getByRole('link', { name: 'How connected rooms work' })).toHaveAttribute(
-      'href',
-      '../tournaments/',
-    );
 
     const footer = container.querySelector('.about-footer nav');
     const self = within(footer as HTMLElement).getByRole('link', { name: 'Scoring' });

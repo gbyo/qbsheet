@@ -68,7 +68,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete window.__QBSHEET_LIVE_LOCAL__;
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -85,24 +84,6 @@ async function openFollowing(teamName = 'Ninety Six A') {
 }
 
 describe('bootstrapping', () => {
-  test('the embedded local page bootstraps every API request to its local server origin', async () => {
-    window.__QBSHEET_LIVE_LOCAL__ = {
-      publicationId,
-      backendOrigin: 'http://192.168.1.20:49152',
-    };
-    navigateTo(`https://live.qbsheet.com/live/${publicationId}`);
-    const fetchStub = stubBackend(defaultSnapshot);
-    vi.stubGlobal('fetch', fetchStub);
-    render(<App />);
-    await screen.findByText('Saturday Invitational');
-    expect(fetchStub.mock.calls.map((call) => String(call[0]))).toEqual(
-      expect.arrayContaining([
-        `http://192.168.1.20:49152/qblive/v1/tournaments/${publicationId}/manifest`,
-        `http://192.168.1.20:49152/qblive/v1/tournaments/${publicationId}/snapshot`,
-      ]),
-    );
-  });
-
   test('loads the tournament from its own backend, not from live.qbsheet.com', async () => {
     const fetchStub = stubBackend(defaultSnapshot);
     vi.stubGlobal('fetch', fetchStub);

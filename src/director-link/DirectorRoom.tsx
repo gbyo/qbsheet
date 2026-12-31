@@ -339,7 +339,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           onType={onTypeCode}
           onDecoded={(text) =>
             parseScannedQbsheetCode(text).kind === 'room-card'
-              ? readScannedQbsheetCode(text, setScanning, ignore, ignore)
+              ? readScannedQbsheetCode(text, setScanning, ignore)
               : 'That is not a room’s code. Look for the code on your room’s door, or ask the director.'
           }
         />

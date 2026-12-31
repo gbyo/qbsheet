@@ -1,8 +1,8 @@
 # Contributing to QBSheet
 
 Thank you for your interest. QBSheet is an offline-first browser scoresheet for quiz bowl. It is also
-the canonical home of the scorer core, the QBJ reader, and the QBTCP and QBJ-profile specifications
-that other software implements. Those two roles set most of the rules below.
+the canonical home of the scorer core, the QBJ reader, and the QBJ assignment profile that other
+software implements. Those two roles set most of the rules below.
 
 The [Code of Conduct](CODE_OF_CONDUCT.md) governs participation.
 
@@ -11,12 +11,8 @@ The [Code of Conduct](CODE_OF_CONDUCT.md) governs participation.
 | Change | Repository |
 | --- | --- |
 | The scoresheet app, the scoring engine, QBJ parsing and output, practice mode, PWA and static hosting | this one |
-| Running a tournament: Director, the room host, reports, `.yft` and SQBS | this one |
-| The QBTCP specification or the QBJ assignment profile | this one — `docs/` is the specification, not a copy of it |
-
-QBSheet is one scoresheet implementation of QBTCP, and Director is one tournament-control
-implementation. Neither product owns the protocol. A change to the wire surface usually changes both,
-in the same pull request.
+| Running a tournament: Director, its mailbox, reports, `.yft` and SQBS | this one |
+| The QBJ assignment profile | this one — `docs/` is the specification, not a copy of it |
 
 ## Two boundaries that shape most reviews
 
@@ -32,8 +28,6 @@ journal. The privacy rules are in
 
 The tests also defend two invariants:
 
-* **A QBTCP assignment body is a QBJ document.** The connected path and the file path go through one
-  parser, and they cannot drift apart.
 * **The local event journal is authoritative for recovery,** and a partial QBJ is not. A downloaded
   partial cannot represent the event history, the undo state, the clock internals, the connection
   state, or the outbox.
@@ -57,21 +51,13 @@ file with no server. Open a game file and score.
 This repository holds three applications, and the root build serves only the first of them.
 
 * **Scorer** — the root Vite application, and the whole of what the website deploys. `npm start`.
-* **Director** — the desktop application under `apps/director`, with its own Vite config and its own
-  Tauri shell. `npm run director:dev` serves its user interface on `http://127.0.0.1:1420`, and
-  `npm run director:tauri:dev` runs the real native window, which is the only place the QBTCP
-  listener and the local tournament database exist. The root build emits no Director entry: there is
-  no `director.html` and no URL on the deployed site that launches tournament control.
+* **Director** — the desktop application: its engine in `crates/`, its interface and window in
+  `apps/director-v2`. `npm run director-v2` builds both and opens it, and needs Rust.
 * **QBSheet Live** — the participant-facing client under `apps/live-web`, deployed separately to
   `live.qbsheet.com`. `npm run live:dev`.
 
-Director and QBLive have static marketing pages on the website, prerendered from `src/about/` to
-`/about/director/` and `/about/qblive/`. Those are pages describing an application, not the
-application.
-
-To exercise the connected path, start a tournament in Director, then enter the address it shows in
-the scoresheet. Director already accepts the Vite origin, `http://localhost:5173`. The origin allowlist covers CORS only. Every operation on a paired room still needs a valid room or
-session credential.
+To exercise a tournament room, start Director and join with the room's code. How rooms connect is in
+[`docs/director-v2/SPEC.md`](docs/director-v2/SPEC.md).
 
 ## Repository layout
 
@@ -80,20 +66,20 @@ session credential.
 | `src/scoring/` | score events, the guard that decides what applies, and the reducers that derive a game |
 | `src/scorer/` | the scoring UI over those reducers |
 | `src/qbj/` | QBJ serialization, assignment parsing, scoring rules, the `_qbtcp` extension |
-| `src/qbtcp/` | the route table, exported so a server can route on the same table the client calls |
+| `src/director-link/` | how a scorer joins a Director room and keeps it up to date |
 | `src/game/` | game definition, packages, portable QBJ, rosters |
-| `src/app/` | the application shell: welcome, file open, connected setup, scoring screen |
+| `src/app/` | the application shell: welcome, file open, scoring screen |
 | `src/persistence/` | IndexedDB store and tab claim |
 | `src/practice/` | guided practice mode |
-| `docs/` | the QBTCP and QBJ profile specifications, the `.qbg` migration, and the test-file guide |
-| `src/about/` | the prerendered marketing pages, including the Director and QBLive product pages |
-| `src/director/` | the Director user interface, consumed by `apps/director` and by nothing else |
-| `apps/director/` | the Director desktop application: its Vite config, Tauri shell, and native crate |
+| `docs/` | the QBJ profile specification, the Director spec, and the test-file guide |
+| `src/about/` | the prerendered marketing pages |
+| `crates/` | Director's engine, storage and connection |
+| `apps/director-v2/` | Director's interface, window and end-to-end tests |
+| `apps/mailbox/` | the internet mailbox rooms fall back to |
+| `packages/` | what the applications share: file formats, the room link, UI primitives |
 | `apps/live-web/` | QBSheet Live Web, deployed separately to `live.qbsheet.com` |
 | `tests/`, `e2e/` | application and integration tests, and the Playwright torture test |
-| `e2e/director/` | the Director browser tests, run against `apps/director` by `playwright.director.config.ts` |
 | `scripts/ci/` | the change-impact classifier that routes the `CI` workflow |
-| `scripts/release/` | the version guard the Director release workflow runs before it builds anything |
 
 ## Before you open a pull request
 
@@ -150,13 +136,11 @@ that can reach the scoresheet does.
 | Domain | What it runs | What turns it on |
 | --- | --- | --- |
 | `quality` | formatting, lint, typecheck | any `.ts`, `.tsx`, `.js`, `.mjs`, `.cjs`, or `.css` file, and their configs |
-| `scorer` | the root Vitest suite, and the project-path build | `src/` outside `src/director/`, `tests/`, `index.html`, `about/`, `public/`, `wiki/` |
+| `scorer` | the root Vitest suite, and the project-path build | `src/`, `tests/`, `index.html`, `about/`, `public/`, `wiki/` |
 | `browser` | `npm run test:browser` | anything that changes scorer runtime behaviour or its browser environment, plus `e2e/` and `playwright.config.ts` |
-| `director-ui` | the Director application build, its tests, and `e2e/director/Director.spec.ts` against `apps/director` | `src/director/`, `apps/director/` outside `src-tauri/`, `e2e/director/`, and the packages Director imports |
-| `tournament-js` | the tournament-core, -formats, and -domain suites | `packages/tournament-*/` |
+| `tournament-js` | the UI primitive, tournament-formats and tournament-domain suites | `packages/tournament-*/` and `packages/ui/` |
 | `qblive-js` | the QBLive package suites and Live Web | only a *shared* change, because `qblive.yml` owns the QBLive paths |
 | `rust-hub` | `cargo test` for the Director V2 crates | `crates/Cargo.*` and `crates/qb-*/` |
-| `rust-director`, `rust-tournament-store`, `rust-qbtcp` | `cargo fmt`, `clippy`, `test` for one crate | that crate, plus `crates/qbtcp-server/` for the Director crate, which path-depends on it |
 
 `verify` runs last and is the aggregate: it passes when every job that was relevant passed, and a
 job that was skipped because it was irrelevant is a pass. It is the check to read first, because it
@@ -206,11 +190,11 @@ New behaviour needs a test. A bug fix needs a test that fails without the fix.
 
 The build needs no backend.
 
-* No analytics, no telemetry, no font or script CDNs, and no runtime call to any origin except a
-  tournament-control server that the operator entered.
+* No analytics, no telemetry, no font or script CDNs. The scorer makes no runtime call to another
+  origin except to reach the tournament room that the scorekeeper joined.
 * Assets must keep working from a domain root, from below a repository path, and from a local
   directory. Use relative paths or `BASE_PATH`.
-* The service worker does not cache a response from a tournament-control origin. A cached room
+* The service worker does not cache a response from a tournament room. A cached room
   assignment or a cached result is a correctness defect.
 * When persistence is unavailable, the scoresheet stays usable and reports the limit. Do not add a code
   path that fails hard when IndexedDB is absent.
@@ -219,24 +203,17 @@ The build needs no backend.
 
 ## Changing the specifications
 
-`docs/QBTCP.md` and `docs/QBJ_ASSIGNMENT_PROFILE.md` are normative documents that other people
-implement.
+`docs/QBJ_ASSIGNMENT_PROFILE.md` is a normative document that other people implement.
 
 * **Write for an implementer who will not read this codebase.** Another tournament manager must be able
   to implement the specification without an import of QBSheet. A rule that makes sense only
   next to our source is underspecified.
-* **QBTCP does not restate QBJ.** `Tournament`, `Phase`, `Round`, `Team`, `Player`, `Match`,
-  `ScoringRules`, and the statistics belong to QBJ. Where the protocol needs them, it carries a QBJ
-  document and says so. A parallel team schema or a parallel match schema is a defect.
-* **The protocol version is a single integer in the path.** Increment it only for a change that a
-  version-1 client cannot tolerate. Optional fields, optional endpoints, and new capabilities are
-  additive and stay in v1. Say in your pull request which of the two your change is.
-* **`/api/v1` aliases stay working.** They are deprecated from their introduction, and they carry no
-  independent behaviour. Never give an alias its own implementation.
-* **Legacy names are opaque strings.** Do not rename a wire field for tidiness, because a deployed
-  client reads it.
-* Update the specification and the implementation in the same pull request, on both the scoresheet
-  side and the Director side.
+* **The profile does not restate QBJ.** `Tournament`, `Phase`, `Round`, `Team`, `Player`, `Match`,
+  `ScoringRules`, and the statistics belong to QBJ. A parallel team schema or a parallel match schema
+  is a defect.
+* **Legacy names are opaque strings.** Do not rename a field for tidiness, because files already
+  written carry it.
+* Update the specification and the implementation in the same pull request.
 
 ## Code style
 
@@ -254,13 +231,13 @@ implement.
 ## Commits and pull requests
 
 * Branch off `main`. A branch name in this repository looks like `topic/short-description`, for example
-  `gibby/qbtcp-qbj-architecture-spec`.
+  `gibby/scorekeeper-postgame-receipt`.
 * Write an imperative commit subject, for example "Read a round's number from Round.name". A `docs:`
   prefix marks a documentation-only change. Other prefixes are not required.
 * One concern per pull request. The pull request template asks what changed, how you tested it, and
   which of the boundaries above it touches. Delete the sections that do not apply.
-* State whether the change affects the core export surface, the contents of a portable file, or the
-  wire surface. Those are the three surfaces that a downstream implementation can break on.
+* State whether the change affects the contents of a portable file, or what Scorer and Director say
+  to each other. Those are the surfaces that something already out there can break on.
 * CI must be green: lint, typecheck, tests, the project-path build, and the Playwright torture test —
   for whichever of those your change can affect. See "What CI runs, and when". `verify` is the check
   that says the whole of it passed.
@@ -269,11 +246,11 @@ implement.
 
 Open an issue, and choose the form that fits.
 
-For a scoring problem, two details help most. State whether the game was **file-only or connected**.
+For a scoring problem, two details help most. State whether the game was **from a file or in a tournament room**.
 State the **browser and device** in the room, because a Chromebook in a tournament and a desktop Chrome
 tab are not the same environment.
 
-**Do not paste a room access token, a session token, or a pairing code into a public issue.** Remove
+**Do not paste a room link, a room code, or a desk card into a public issue.** Remove
 roster data too, unless the tournament data is already public.
 
 For a security vulnerability, do not open a public issue. Follow [`SECURITY.md`](SECURITY.md).

@@ -365,34 +365,6 @@ a:focus-visible {
   list-style: none;
 }
 
-/*
- * The four-stage variant, which only the tournaments page uses.
- *
- * A connected round has a step before scoring — the room has to become a room the tournament knows
- * about — so that sequence is four rather than three, and four of these at 1120px is about 250px of
- * measure each, which a two-line stage detail still reads at.
- *
- * It does not stay four all the way down. Between the full width and the point where every sequence
- * on the site goes vertical, four columns would be under 190px each, which is a column of two-word
- * lines. Two by two is the honest arrangement in that range, and the arrowheads come off there because
- * the one after the second stage would be pointing at the right-hand edge rather than at stage three.
- */
-.about-stages-wide {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 32px;
-}
-
-@media (max-width: 1100px) and (min-width: 821px) {
-  .about-stages-wide {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 40px 56px;
-  }
-
-  .about-stages-wide li:not(:last-child)::after {
-    display: none;
-  }
-}
-
 .about-stages li {
   position: relative;
   min-width: 0;
@@ -1302,21 +1274,6 @@ a:focus-visible {
     transition-delay: 420ms;
   }
 
-  /* The fourth stage exists only on the tournaments page. Without these it would have no delay at
-     all, arrive first, and break the left-to-right reading the sequence is drawn for. The arrowhead
-     after stage three lands as stage four's rule starts, exactly as the earlier pairs do. */
-  .about-stages li:nth-child(3)::after {
-    transition-delay: 500ms;
-  }
-
-  .about-stages li:nth-child(4)::before {
-    transition-delay: 510ms;
-  }
-
-  .about-stages li:nth-child(4) > * {
-    transition-delay: 590ms;
-  }
-
   /* A press should feel like a press. One pixel, and it comes back down on the way in. */
   .about-button {
     transition:
@@ -1334,4 +1291,12 @@ a:focus-visible {
   .about-button:active {
     transform: none;
   }
+}
+
+.about-wiki-notice {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  font-size: 0.875rem;
 }

@@ -17,7 +17,6 @@ import { IScorekeeperFormat } from '../src/scoring/ScorekeeperFormat';
 import scoringRulesToScorekeeperFormat from './rules';
 import { CommonRuleSets, ScoringRules } from './rules';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 import { loadGame } from '../src/scorer/GameSession';
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
 import {
@@ -68,7 +67,6 @@ function renderScorer(
       rightTeam={rightTeam}
       tournamentName="Ninety Six Invitational"
       roundName="Round 4"
-      connection={RoomConnectionState.Connected}
       onDownload={() => undefined}
       onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
     />,
@@ -214,7 +212,6 @@ describe('rearranging the rows', () => {
         rightTeam={rightTeam}
         tournamentName="Ninety Six Invitational"
         roundName="Round 4"
-        connection={RoomConnectionState.Connected}
         onDownload={() => undefined}
         onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
       />,

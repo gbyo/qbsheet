@@ -6,9 +6,7 @@ import { openRecordStore } from '../src/persistence/GameDatabase';
 import { encodePortableGameSetup } from '../src/game/PortableGameSetup';
 import { defineManualGame } from '../src/game/ManualGame';
 import { manualDraftStorageKey } from '../src/app/ManualGameDraft';
-import ConnectedSetup from '../src/app/ConnectedSetup';
 import PortableGameReview from '../src/app/PortableGameReview';
-import QbtcpClient from '../src/integrations/qbtcp/QbtcpClient';
 import { portableInput } from './portableSetupFixtures';
 
 const scanner = vi.hoisted(() => ({ decoded: undefined as undefined | ((text: string) => string | null) }));
@@ -90,54 +88,6 @@ test('Edit opens the existing editor populated with the scan and only then saves
   await waitFor(() =>
     expect(JSON.parse(localStorage.getItem(manualDraftStorageKey)!)).toEqual(portableInput(true)),
   );
-});
-
-test('ConnectedSetup preserves address, selected room, pairing code, stage and error after canceling a package review', async () => {
-  const onPaired = vi.fn(),
-    onPairingLaunch = vi.fn();
-  const client = new QbtcpClient('http://control.example');
-  const join = vi.spyOn(client, 'join').mockRejectedValue(new Error('offline'));
-  render(
-    <ConnectedSetup
-      initialBaseUrl="http://control.example"
-      initialConnection={{
-        client,
-        tournamentName: 'Saved tournament',
-        rooms: [{ id: '204', name: 'Room 204' }],
-        roomsError: 'Saved room-list warning',
-      }}
-      onPaired={onPaired}
-      onPairingLaunch={onPairingLaunch}
-      onCancel={vi.fn()}
-    />,
-  );
-  fireEvent.change(screen.getByLabelText('Room'), { target: { value: '204' } });
-  fireEvent.change(screen.getByLabelText('Pairing code'), { target: { value: '12345678' } });
-  await press('Pair this room');
-  expect(screen.getByRole('alert')).toHaveTextContent('This room could not be paired');
-  expect(screen.getAllByRole('button', { name: 'Scan code' })).toHaveLength(1);
-  await scan();
-  await press('Cancel');
-  expect(screen.getByLabelText('Room')).toHaveValue('204');
-  expect(screen.getByLabelText('Pairing code')).toHaveValue('12345678');
-  expect(screen.getByText('Saved tournament')).toBeInTheDocument();
-  expect(screen.getByText('Saved room-list warning')).toBeInTheDocument();
-  expect(screen.getByRole('alert')).toHaveTextContent('This room could not be paired');
-  expect(join).toHaveBeenCalledOnce();
-  expect(onPaired).not.toHaveBeenCalled();
-  expect(onPairingLaunch).not.toHaveBeenCalled();
-  cleanup();
-  render(
-    <ConnectedSetup
-      initialBaseUrl="http://typed-address.example"
-      onPaired={onPaired}
-      onPairingLaunch={onPairingLaunch}
-      onCancel={vi.fn()}
-    />,
-  );
-  await scan();
-  await press('Cancel');
-  expect(screen.getByLabelText('Tournament control address')).toHaveValue('http://typed-address.example');
 });
 
 test('review validates again before starting and blocks duplicate clicks while saving', async () => {

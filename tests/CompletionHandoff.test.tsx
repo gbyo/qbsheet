@@ -66,7 +66,6 @@ type Overrides = {
   ) => boolean | void | Promise<boolean | void>;
   onRematch?: () => void | Promise<void>;
   onBackToScorekeeper?: () => void | Promise<void>;
-  continueLabel?: string;
 };
 
 function show(candidate: IStoredGameRecord, overrides: Overrides = {}) {
@@ -79,7 +78,6 @@ function show(candidate: IStoredGameRecord, overrides: Overrides = {}) {
       onBackToScorekeeper={onBackToScorekeeper}
       onHome={vi.fn()}
       onRematch={overrides.onRematch}
-      continueLabel={overrides.continueLabel}
     />
   );
   const view = render(element(candidate));
@@ -110,49 +108,22 @@ afterEach(cleanup);
  * stage where a scorekeeper has to decide which of two things finishing means.
  */
 describe('exactly one primary action, at every stage', () => {
-  // `continueLabel` is what the application would pass for each of these: a connected room goes
-  // back to its room, and everything else is simply done.
-  const stages: {
-    name: string;
-    candidate: IStoredGameRecord;
-    primary: string;
-    continueLabel: string;
-  }[] = [
+  const stages: { name: string; candidate: IStoredGameRecord; primary: string }[] = [
     {
-      name: 'a delivered connected result',
-      candidate: record({ connected: true, serverDelivery: 'sent' }),
-      primary: 'Back to Room 204',
-      continueLabel: 'Back to Room 204',
+      name: 'a delivered result',
+      candidate: record({ serverDelivery: 'sent' }),
+      primary: 'Done',
     },
     {
       name: 'a manual game nobody is waiting for',
       candidate: record({ package: manualPackage() }),
       primary: 'Done',
-      continueLabel: 'Done',
     },
-    {
-      name: 'a file game that owes its result',
-      candidate: record(),
-      primary: 'Download game file',
-      continueLabel: 'Done',
-    },
-    {
-      name: 'a pending submission',
-      candidate: record({ connected: true, serverDelivery: 'pending' }),
-      primary: 'Download game file',
-      continueLabel: 'Back to Room 204',
-    },
-    {
-      name: 'a refused submission',
-      candidate: record({ connected: true, serverDelivery: 'rejected' }),
-      primary: 'Download game file',
-      continueLabel: 'Back to Room 204',
-    },
+    { name: 'a file game that owes its result', candidate: record(), primary: 'Download game file' },
     {
       name: 'a downloaded file awaiting its handoff',
       candidate: record({ connected: true, serverDelivery: 'pending', qbjDownloadedAt: AT }),
       primary: 'I handed off the result',
-      continueLabel: 'Back to Room 204',
     },
     {
       name: 'a completed handoff',
@@ -162,13 +133,12 @@ describe('exactly one primary action, at every stage', () => {
         qbjDownloadedAt: AT,
         handoffAcknowledgedAt: AT,
       }),
-      primary: 'Back to Room 204',
-      continueLabel: 'Back to Room 204',
+      primary: 'Done',
     },
   ];
 
-  test.each(stages)('$name has only $primary', ({ candidate, primary, continueLabel }) => {
-    show(candidate, { continueLabel });
+  test.each(stages)('$name has only $primary', ({ candidate, primary }) => {
+    show(candidate);
 
     const buttons = primaryButtons();
     expect(buttons).toHaveLength(1);
@@ -177,21 +147,20 @@ describe('exactly one primary action, at every stage', () => {
   });
 
   test('a locked gate draws no disabled continuation beside the action that unlocks it', () => {
-    show(record(), { continueLabel: 'Back to Room 204' });
+    show(record());
 
-    expect(screen.queryByRole('button', { name: 'Back to Room 204' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
   });
 });
 
-describe('a connected result tournament control accepted', () => {
-  test('says so, offers the way back, and puts nothing optional on the screen', () => {
-    show(record({ connected: true, serverDelivery: 'sent' }), { continueLabel: 'Back to Room 204' });
+describe('a result the director has', () => {
+  test('says so, offers the way out, and puts nothing optional on the screen', () => {
+    show(record({ serverDelivery: 'sent' }));
 
     expect(screen.getByText(/Result sent/)).toBeInTheDocument();
-    expect(screen.getByText('Tournament control has this result.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Back to Room 204' })).toBeEnabled();
+    expect(screen.getByText('The director has this result.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
 
     // Nothing exportable, nothing corrective, nothing celebratory: one door, and it is closed.
     expect(screen.queryByRole('button', { name: /Download game file/ })).toBeNull();
@@ -203,106 +172,18 @@ describe('a connected result tournament control accepted', () => {
     expect(screen.getByRole('button', { name: 'Game details' })).toBeEnabled();
   });
 
-  test('an acceptance held for director review is still an acceptance', () => {
-    show(
-      record({
-        connected: true,
-        serverDelivery: 'sent',
-        serverDeliveryLedger: {
-          attemptCount: 1,
-          retryable: false,
-          outcome: 'accepted',
-          reviewRequired: true,
-        },
-      }),
-    );
-
-    expect(screen.getByText(/Result received/)).toBeInTheDocument();
-    expect(screen.getByText('Tournament control will review it.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
-    expect(primaryButtons()).toHaveLength(1);
-  });
-
-  test('a result already on record names that and still lets the room leave', () => {
-    show(
-      record({
-        connected: true,
-        serverDelivery: 'sent',
-        serverDeliveryLedger: {
-          attemptCount: 2,
-          retryable: false,
-          outcome: 'accepted',
-          acceptedAsDuplicate: true,
-        },
-      }),
-    );
-
-    expect(screen.getByText(/Result already on record/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
-    expect(primaryButtons()).toHaveLength(1);
-  });
-});
-
-describe('a submission that has not arrived yet', () => {
-  const pending = () =>
-    record({
-      connected: true,
-      serverDelivery: 'pending',
-      serverDeliveryLedger: { attemptCount: 2, retryable: true, outcome: 'pending' },
-    });
-
-  test('reads as still trying rather than as a failure, and offers the file as the fallback', () => {
-    show(pending(), { continueLabel: 'Back to Room 204' });
-
-    expect(screen.getByText('Sending result…')).toBeInTheDocument();
-    expect(screen.getByText('Still trying to send it.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
-    expect(screen.queryByRole('button', { name: 'Back to Room 204' })).toBeNull();
-  });
-
-  test('acceptance while the room is still standing here updates in place and unlocks the way out', () => {
-    const { rerenderWith } = show(pending(), { continueLabel: 'Back to Room 204' });
+  test('a delivery while the room is still standing here updates in place and unlocks the way out', () => {
+    const { rerenderWith } = show(record());
 
     // The status is a polite live region, so a delivery that lands does not steal focus from
     // whatever the scorekeeper was reaching for.
     expect(document.querySelector('.completion-status')).toHaveAttribute('role', 'status');
 
-    rerenderWith(
-      record({
-        connected: true,
-        serverDelivery: 'sent',
-        serverDeliveryLedger: {
-          attemptCount: 3,
-          retryable: false,
-          outcome: 'accepted',
-          acceptedAt: '2026-08-12T12:31:00.000Z',
-        },
-      }),
-    );
+    rerenderWith(record({ serverDelivery: 'sent' }));
 
     expect(screen.getByText(/Result sent/)).toBeInTheDocument();
-    expect(screen.queryByText('Sending result…')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Download game file' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Back to Room 204' })).toBeEnabled();
-    expect(primaryButtons()).toHaveLength(1);
-  });
-});
-
-describe('a submission tournament control refused', () => {
-  test('keeps the reason control gave, verbatim, and makes the file the way out', () => {
-    show(
-      record({
-        connected: true,
-        serverDelivery: 'rejected',
-        serverDeliveryDetail: 'Round 7 has already been closed by tournament control.',
-      }),
-    );
-
-    expect(screen.getByText('Result was not accepted')).toBeInTheDocument();
-    // The specific reason, not a generic apology: this is the sentence a room reads to a director.
-    expect(screen.getByText('Round 7 has already been closed by tournament control.')).toBeInTheDocument();
-    expect(screen.getByText('Your game is still saved on this device.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
     expect(primaryButtons()).toHaveLength(1);
   });
 });

@@ -57,30 +57,18 @@ export function dayAndTime(iso: string | undefined): string {
  * for one of them to be wrong on the day it matters.
  */
 export function deliveryHeadline(record: IStoredGameRecord): string {
-  if (record.serverDelivery === 'sent') {
-    if (record.serverDeliveryLedger?.reviewRequired) return 'Result received';
-    if (record.serverDeliveryLedger?.acceptedAsDuplicate) return 'Result already on record';
-    return 'Result sent';
-  }
-  if (record.serverDelivery === 'pending') return 'Sending result…';
-  if (record.serverDelivery === 'rejected') return 'Result was not accepted';
+  if (record.serverDelivery === 'sent') return 'Result sent';
   return gameRequiresHandoff(record) ? 'Result needs to be handed over' : 'Saved on this device';
 }
 
 /**
  * The quieter second line, where there is one worth saying.
  *
- * Absent by design for the states whose headline is the whole story: a duplicate acceptance, a
- * saved practice game. A successful screen should be the quietest one in the application.
+ * Absent by design for the states whose headline is the whole story, such as a saved practice game. A
+ * successful screen should be the quietest one in the application.
  */
 export function deliverySubline(record: IStoredGameRecord): string | undefined {
-  if (record.serverDelivery === 'sent') {
-    if (record.serverDeliveryLedger?.reviewRequired) return 'Tournament control will review it.';
-    if (record.serverDeliveryLedger?.acceptedAsDuplicate) return undefined;
-    return 'Tournament control has this result.';
-  }
-  if (record.serverDelivery === 'pending') return 'Still trying to send it.';
-  if (record.serverDelivery === 'rejected') return 'Your game is still saved on this device.';
+  if (record.serverDelivery === 'sent') return 'The director has this result.';
   if (gameRequiresHandoff(record)) return 'Save the tournament result file before leaving.';
   return undefined;
 }
@@ -145,7 +133,6 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
     onClose,
   } = props;
   const score = record.finalScore;
-  const ledger = record.serverDeliveryLedger;
 
   return (
     <NativeDialog title="Game details" className="completion-details" onClose={onClose}>
@@ -177,12 +164,7 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
           )}
           {stats?.game.endedEarly && <Fact label="Ended early" value={stats.game.endedEarly.reason} />}
           <Fact label="Delivery" value={deliveryHeadline(record)} />
-          {record.serverDeliveryDetail && (
-            <Fact label="Tournament control said" value={record.serverDeliveryDetail} />
-          )}
           {record.completedAt && <Fact label="Finished" value={dayAndTime(record.completedAt)} />}
-          {ledger?.lastAttemptedAt && <Fact label="Last sent" value={dayAndTime(ledger.lastAttemptedAt)} />}
-          {ledger?.acceptedAt && <Fact label="Accepted" value={dayAndTime(ledger.acceptedAt)} />}
           {record.qbjDownloadedAt && (
             <Fact label="QBJ downloaded" value={dayAndTime(record.qbjDownloadedAt)} />
           )}

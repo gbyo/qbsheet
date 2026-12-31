@@ -7,7 +7,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RoomPart, RoomRules } from '@qbsheet/hub-types';
 import { directorDefinition, procedureOf } from '../src/director-link/directorGame';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 import ScorerHost from '../src/scorer/ScorerHost';
 import type { ScoreEvent } from '../src/scoring/ScoreEvents';
 import deriveGame, { type IGameSetup } from '../src/scoring/deriveGame';
@@ -162,7 +161,6 @@ describe('on the screen', () => {
         tournamentName="Winter Classic"
         roundName="Round 2"
         procedure={made.procedure}
-        connection={RoomConnectionState.Connected}
         onDownload={() => undefined}
         onSubmit={vi.fn(async () => ({ ok: true as const, message: 'Sent' }))}
         onEventsChanged={(all: readonly ScoreEvent[]) => {

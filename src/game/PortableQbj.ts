@@ -3,13 +3,11 @@
  *
  * # Two payloads that look alike and are not
  *
- * The scorer builds one QBJ object per render and hands the same object to three places: the live
- * snapshot going back to tournament control, the final submission, and the download. The first two
- * are transport between this browser and a server that is already holding the game; the third is a
- * file that goes onto a USB stick, into an email, into whatever folder a tournament chose, and into
- * an import on somebody else's laptop.
+ * The scorer builds one QBJ object per render. The download is a file that goes onto a USB stick, into
+ * an email, into whatever folder a tournament chose, and into an import on somebody else's laptop.
  *
- * Those are not the same object and must not be. The internal payload carries
+ * The scorer's payload and that file are not the same object and must not be. The internal payload
+ * carries
  * `_yf_scorekeeper_recovery` — the complete `ScoreEvent` history and the frozen setup — because
  * that is what lets a wiped Chromebook be handed its half-scored game back intact. The portable
  * payload must not, because it is a scorer's private state model shipped inside a file that claims
@@ -75,21 +73,6 @@ export interface IQbjSourceMetadata {
   resultFingerprint?: string;
 }
 
-/** The non-secret identity fields a roster-add or recovery amendment may return. */
-export interface ICanonicalRosterIdentity {
-  playerId?: string;
-  playerName?: string;
-  teamId?: string;
-  teamName?: string;
-}
-
-/** A canonical amendment as it appears in a recovery response. */
-export interface ICanonicalRosterAmendment extends ICanonicalRosterIdentity {
-  /** The original display vocabulary, when the caller still has it. */
-  requestedTeamName?: string;
-  requestedPlayerName?: string;
-}
-
 /**
  * Keys stripped from anything leaving the device, matched after removing separators and case.
  *
@@ -124,8 +107,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /**
  * A deep copy with the recovery layer and anything credential-shaped removed.
  *
- * Deliberately a copy. The caller keeps the exact bytes it will send to the server, and preparing a
- * download must not be able to change what tournament control eventually receives.
+ * Deliberately a copy. Preparing a download must not be able to change what the caller holds.
  */
 export function stripInternalState(value: unknown): unknown {
   if (Array.isArray(value)) return value.map((entry) => stripInternalState(entry));
@@ -154,111 +136,12 @@ export function sourceMetadata(packageValue: IGamePackage): IQbjSourceMetadata {
   };
 }
 
-function identityText(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' && value.length <= 500 ? value : undefined;
-}
-
-function sideForName(packageValue: IGamePackage, name: string): 'left' | 'right' | undefined {
-  const exact = (['left', 'right'] as const).filter((side) => packageValue[side].name === name);
-  if (exact.length === 1) return exact[0];
-  const folded = name.toLocaleLowerCase();
-  const insensitive = (['left', 'right'] as const).filter(
-    (side) => packageValue[side].name.toLocaleLowerCase() === folded,
-  );
-  return insensitive.length === 1 ? insensitive[0] : undefined;
-}
-
 /**
- * Add a canonical player id to the durable package identity map.
+ * Preserve canonical QBJ ids in the results built by the scorer.
  *
- * The package's display names remain the scorer's local vocabulary. Matching an amendment therefore
- * uses a known team id first and a uniquely resolved team name second; an ambiguous amendment is left
- * untouched rather than assigning an id to the wrong side. Both the requested and canonical player
- * names are keyed when they differ, because the next QBJ may contain either spelling.
- */
-export function applyCanonicalRosterIdentity(
-  packageValue: IGamePackage,
-  requestedTeamName: string,
-  requestedPlayerName: string,
-  canonical: ICanonicalRosterIdentity,
-): IGamePackage {
-  const definition = packageValue as IGameDefinition;
-  const identity = definition.qbjIdentity;
-  const playerId = identityText(canonical.playerId);
-  const requestedTeam = identityText(requestedTeamName);
-  const requestedPlayer = identityText(requestedPlayerName);
-  if (!identity || !playerId || !requestedTeam || !requestedPlayer) return packageValue;
-
-  const sides = ['left', 'right'] as const;
-  const idMatches = canonical.teamId
-    ? sides.filter((side) => identity.teamIds?.[side] === canonical.teamId)
-    : [];
-  if (idMatches.length > 1) return packageValue;
-  const idSide = idMatches[0];
-  const namedSides = [requestedTeam, identityText(canonical.teamName)]
-    .filter((name): name is string => name !== undefined)
-    .map((name) => sideForName(packageValue, name))
-    .filter((side): side is (typeof sides)[number] => side !== undefined);
-  const distinctNamedSides = [...new Set(namedSides)];
-  if (idSide && distinctNamedSides.some((side) => side !== idSide)) return packageValue;
-  const side = idSide ?? (distinctNamedSides.length === 1 ? distinctNamedSides[0] : undefined);
-  if (!side) return packageValue;
-
-  const canonicalPlayer = identityText(canonical.playerName) ?? requestedPlayer;
-  const playerNames = [...new Set([requestedPlayer, canonicalPlayer].filter(Boolean))] as string[];
-  const playerIds = { ...(identity.playerIds ?? {}) };
-  let changed = false;
-  for (const playerName of playerNames) {
-    const key = playerIdentityKey(packageValue[side].name, playerName);
-    if (playerIds[key] === playerId) continue;
-    playerIds[key] = playerId;
-    changed = true;
-  }
-  const roster = packageValue[side].players;
-  const hasRequested = roster.some(
-    (player) => player.name.toLocaleLowerCase() === requestedPlayer.toLocaleLowerCase(),
-  );
-  const hasCanonical = roster.some(
-    (player) => player.name.toLocaleLowerCase() === canonicalPlayer.toLocaleLowerCase(),
-  );
-  const nextRoster = !hasRequested && !hasCanonical ? [...roster, { name: canonicalPlayer }] : roster;
-  if (!changed && nextRoster === roster) return packageValue;
-  return {
-    ...packageValue,
-    [side]: {
-      ...packageValue[side],
-      ...(nextRoster !== roster ? { players: nextRoster } : {}),
-    },
-    qbjIdentity: {
-      ...identity,
-      playerIds,
-    },
-  } as IGamePackage;
-}
-
-/** Apply all recovery amendments in one pure package transition. */
-export function applyCanonicalRosterAmendments(
-  packageValue: IGamePackage,
-  amendments: readonly ICanonicalRosterAmendment[],
-): IGamePackage {
-  return amendments.reduce(
-    (current, amendment) =>
-      applyCanonicalRosterIdentity(
-        current,
-        amendment.requestedTeamName ?? amendment.teamName ?? amendment.teamId ?? '',
-        amendment.requestedPlayerName ?? amendment.playerName ?? '',
-        amendment,
-      ),
-    packageValue,
-  );
-}
-
-/**
- * Preserve canonical QBJ ids in the snapshots built by the scorer.
- *
- * The scoring engine intentionally works in display names. A roster add can nevertheless return a
- * durable tournament player id, so the client grafts that id onto the existing name-shaped match at
- * the transport/file boundary. Unknown ids and unknown match fields remain untouched.
+ * The scoring engine intentionally works in display names. A game package can name tournament player
+ * ids, so they are grafted onto the name-shaped match at the file boundary. Unknown ids and unknown
+ * match fields remain untouched.
  */
 export function withQbjIdentity(qbj: object, packageValue: IGamePackage): object {
   const identity = (packageValue as IGameDefinition).qbjIdentity;
@@ -297,7 +180,7 @@ export function withQbjIdentity(qbj: object, packageValue: IGamePackage): object
  * Extension blocks that describe how a result travelled rather than what happened in the game.
  *
  * All three are excluded from the fingerprint, because the same game scored once must produce one
- * fingerprint whether it arrived automatically over QBTCP or as a file a scorekeeper carried. A
+ * fingerprint whether it was sent automatically or carried as a file by a scorekeeper. A
  * fingerprint that moved when the transport metadata moved would report every backup as a conflict,
  * which is the exact failure the fingerprint exists to prevent.
  */
@@ -334,18 +217,6 @@ export function portableResultFingerprint(qbj: object): string {
     hash = BigInt.asUintN(64, hash * 0x100000001b3n);
   }
   return hash.toString(16).padStart(16, '0');
-}
-
-/** Attach source identity to the internal payload sent to control without removing recovery data. */
-export function qbjWithSourceMetadata(qbj: object, packageValue: IGamePackage): object {
-  const identified = withQbjIdentity(qbj, packageValue);
-  return {
-    ...identified,
-    [sourceExtensionKey]: {
-      ...sourceMetadata(packageValue),
-      resultFingerprint: portableResultFingerprint(identified),
-    },
-  };
 }
 
 /**

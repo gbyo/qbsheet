@@ -50,7 +50,6 @@ describe('shared scoring motion primitives', () => {
     expect(reduced).toContain('.qbsheet-motion-number[data-motion-direction]::before');
     expect(reduced).toContain('.scorer-no-buzz-sweep');
     expect(reduced).toContain('.scorer-bonus-exit');
-    expect(reduced).toContain('.scorer-conn.is-recovered .scorer-dot::after');
     expect(reduced).toContain('.scorer-rail-item.is-motion-ghost');
     expect(reduced).toContain('transform: none !important');
   });

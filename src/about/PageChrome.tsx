@@ -29,21 +29,8 @@ import BrandLogo from '../BrandLogo';
 
 export const githubUrl = 'https://github.com/gbyo/qbsheet';
 export const qbliveUrl = 'https://live.qbsheet.com/';
-/**
- * Where a tournament director gets Director.
- *
- * Deliberately the releases index rather than a file name. Director is a Tauri application built per
- * platform, and this repository publishes no installer URL of its own — `createUpdaterArtifacts` is
- * still disabled pending a release signing key, see `apps/director/README.md`. A hand-written
- * `Director-1.0.0.dmg` here would be a link this project cannot keep, so the page points at the page
- * that lists whatever has actually been released and says, in the copy, that Director can also be
- * built from source.
- */
-export const releasesUrl = `${githubUrl}/releases`;
 export const qbjDocsUrl = `${githubUrl}/blob/main/docs/QBJ_ASSIGNMENT_PROFILE.md`;
-export const qbtcpDocsUrl = `${githubUrl}/blob/main/docs/QBTCP.md`;
 export const qbliveDocsUrl = `${githubUrl}/blob/main/docs/QBLIVE.md`;
-export const directorDocsUrl = `${githubUrl}/blob/main/apps/director/README.md`;
 export const licenseUrl = `${githubUrl}/blob/main/LICENSE`;
 export const documentationUrl = `${githubUrl}#documentation`;
 export const buildStepsUrl = `${githubUrl}#deployment`;
@@ -55,8 +42,7 @@ export const buildStepsUrl = `${githubUrl}#deployment`;
  * below it. `wiki` names the section as a whole, whose articles each sit a directory below that; see
  * `depthOf`.
  */
-export type PageSlug =
-  '' | 'scoring' | 'tournaments' | 'director' | 'qblive' | 'self-host' | 'faq' | 'privacy' | 'wiki';
+export type PageSlug = '' | 'scoring' | 'qblive' | 'self-host' | 'faq' | 'privacy' | 'wiki';
 
 /**
  * How many directories below `about/` a document sits.
@@ -98,8 +84,7 @@ export function pageUrl(slug: PageSlug, target: PageSlug, nested = false): strin
  * choice the rest of the site is built around — and without this entry a reader three pages deep would
  * have no route back to the overview except the footer.
  *
- * Then scoring and tournaments, which are the two the reader is choosing between: one is written for
- * the person at the table and the other for the person putting sixteen rooms on this.
+ * Then scoring, which is written for the person at the table.
  *
  * Privacy is added separately below because it is the one page nobody browses to and everybody
  * arrives at from a link or a search.
@@ -110,9 +95,8 @@ interface INavPage {
   /**
    * Where the link goes, when that is not the slug's own directory.
    *
-   * The wiki is the only entry needing one. It has no index page of its own — the wiki's `Home` is
-   * its front page, written by the same people who write the rest of it — so the navigation points
-   * at that article rather than at a directory nothing would be served from.
+   * The wiki is the only entry needing one. It has no index page of its own, so the navigation points
+   * at its `Start-here` article rather than at a directory nothing would be served from.
    */
   path?: string;
 }
@@ -120,36 +104,23 @@ interface INavPage {
 /**
  * The products this navigation names, which is not the same list as the pages the footer names.
  *
- * `Scorer` is the application itself, one directory above `about/`. Director and QBLive
- * are *pages*, because none of those applications is served from this website: Director
- * is installed on the machine running the tournament, and QBLive is served from
- * `live.qbsheet.com` by whoever is publishing the tournament. A header link that jumped straight
- * into any of them would be describing a deployment this site does not have — which is exactly what
- * `Director` used to do, pointing at a browser build of tournament control that the production site
- * no longer contains.
+ * `Scorer` is the application itself, one directory above `about/`. QBLive is a *page*, because the
+ * application is not served from this website: whoever is publishing a tournament serves it from
+ * `live.qbsheet.com`.
  *
- * # Why these are not also in the footer
- *
- * The footer is this site's writing: the overview, the two audience pages, self-hosting, the
- * questions, the wiki, the privacy notice. Director and QBLive are the other products, and
- * the header carries them on every page including the ones with a footer, so listing them again
- * below would both double every product link on the site and present them as siblings of `FAQ` and
- * `Privacy` rather than of `Scorer`. `About` remains the route back into the writing.
+ * It is not also in the footer. The footer is this site's writing: the overview, scoring,
+ * self-hosting, the questions, the wiki, the privacy notice.
  */
-const productPages: { slug: PageSlug; label: string }[] = [
-  { slug: 'director', label: 'Director' },
-  { slug: 'qblive', label: 'QBLive' },
-];
+const productPages: { slug: PageSlug; label: string }[] = [{ slug: 'qblive', label: 'QBLive' }];
 
 const primaryPages: INavPage[] = [
   { slug: '', label: 'About' },
   { slug: 'scoring', label: 'Scoring' },
-  { slug: 'tournaments', label: 'Tournaments' },
   { slug: 'self-host', label: 'Self-host' },
   { slug: 'faq', label: 'FAQ' },
-  // One entry for the whole wiki, whose own sidebar carries its sixteen pages. A section that
+  // One entry for the whole wiki, whose own sidebar carries its pages. A section that
   // navigates itself does not need the site navigation to enumerate it.
-  { slug: 'wiki', label: 'Wiki', path: 'wiki/home' },
+  { slug: 'wiki', label: 'Wiki', path: 'wiki/start-here' },
 ];
 
 /** Where a navigation entry points, which is the slug's directory unless it names another. */
@@ -260,8 +231,8 @@ export function PageFooter({ slug, nested = false }: { slug: PageSlug; nested?: 
  * An action a page closes on: a button-shaped link, and whether it leaves the site.
  *
  * Named as a type because there are now three shapes of page rather than one. The scorer pages act
- * into the scorer; the self-hosting page acts into the build steps; and the two product pages act on
- * software this website does not serve at all, so both of their actions leave.
+ * into the scorer; the self-hosting page acts into the build steps; and the QBLive page acts on
+ * software this website does not serve at all, so both of its actions leave.
  */
 export interface IActionLink {
   href: string;
@@ -290,12 +261,9 @@ function ActionLink({ link, primary }: { link: IActionLink; primary: boolean }) 
  * self-hosting page sends a reader to the build steps, and the scorer pages send them into the
  * scorer.
  *
- * `secondary` exists for the product pages, and for nothing else so far. On a page about the scorer,
- * "Open QBSheet" beside the page's own action is exactly right — the reader is one click from the
- * thing being described. On the Director page it would be wrong: it is not the scorer,
- * neither is on this website, and offering the scorer as the runner-up action to downloading it
- * invites the misreading the whole page exists to prevent. So those pages state both of their
- * actions, and the default — the scorer, then the repository — is untouched.
+ * `secondary` exists for the QBLive page, and for nothing else so far. That page is not about the
+ * scorer, so it states both of its actions, and the default — the scorer, then the repository — is
+ * untouched.
  */
 export function ActionLinks({
   slug,

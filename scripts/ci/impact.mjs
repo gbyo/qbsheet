@@ -21,25 +21,10 @@
  * The facts below were read out of the imports, the package manifests, the build configs and the
  * `Cargo.toml` files rather than assumed. They are what the rules encode.
  *
- * * Nothing outside `src/director/` imports `src/director/`, and `src/director/` reaches back into
- *   the scorer tree for exactly two modules (`src/BrandLogo`, `src/qbj/ParseQbjAssignment`). So
- *   Director code cannot change scorer runtime behaviour, and the browser torture test does not
- *   need to run for it. `e2e/director/Director.spec.ts` still does — the `director-ui` job runs it,
- *   against Director's own dev server rather than the website's.
- * * `apps/director/` is a thin Vite/Tauri shell whose `src/main.tsx` imports `src/director/`. Its
- *   build is therefore the real compile of Director's user interface. The website emits no Director
- *   entry at all, which is why the domain is `director-ui` rather than the `director-web` it was
- *   called while a browser build of tournament control was deployed beside the scorer: Director uses
- *   web technology for its Tauri window, and is not a web product.
- * * The scorer proper imports no `@qbsheet/*` workspace package. Only `src/director/` does
- *   (`tournament-core`, `tournament-domain`, `tournament-formats`, `qblive-protocol`,
- *   `qblive-projection`), which is why a tournament or QBLive package change routes to
- *   `director-ui` and not to the scorer.
- * * The Director V2 crates (`crates/qb-*`) are one Cargo workspace with one lockfile. Every other crate
- *   has its own `Cargo.toml` and `Cargo.lock`, so the Rust jobs are genuinely independent — with one
- *   real edge:
- *   `apps/director/src-tauri/Cargo.toml` path-depends on `crates/qbtcp-server`, so a QBTCP change
- *   must also build the Director crate.
+ * * The scorer imports only `@qbsheet/hub-types` and `@qbsheet/link-client`, the two packages it
+ *   shares with Director. The tournament and QBLive packages cannot reach it.
+ * * Director's Rust is one Cargo workspace in `crates/` with one lockfile. Its interface,
+ *   `apps/director-v2`, is tested by `director-v2.yml`.
  * * `wiki/` is not prose to CI. `vite.config.ts` reads it at build time to prerender
  *   `about/wiki/<slug>/index.html`, and `e2e/Wiki.spec.ts` opens those pages.
  * * `.github/workflows/qblive.yml` owns the QBLive packages, apps, and iOS. It has its own path
@@ -54,30 +39,15 @@
  */
 
 /** Every domain `ci.yml` can route to. These strings are the `changes` job's output names. */
-export const DOMAINS = [
-  'quality',
-  'scorer',
-  'scorer-browser',
-  'director-ui',
-  'tournament-js',
-  'qblive-js',
-  'rust-director',
-  'rust-tournament-store',
-  'rust-qbtcp',
-  'rust-hub',
-];
+export const DOMAINS = ['quality', 'scorer', 'scorer-browser', 'tournament-js', 'qblive-js', 'rust-hub'];
 
 /** A one-line description of each domain, for the step summary. */
 export const DOMAIN_LABELS = {
   quality: 'Formatting, lint, and typecheck',
   scorer: 'Scorer unit and integration tests, and the project-path build',
   'scorer-browser': 'Playwright scorer torture test',
-  'director-ui': 'Director application build, unit tests, and browser UI tests',
-  'tournament-js': 'Tournament core, formats, and domain packages',
+  'tournament-js': 'UI primitives, and the tournament formats and domain packages',
   'qblive-js': 'QBSheet Live protocol, projection, activity, conformance, and Live Web',
-  'rust-director': 'Director native crate (apps/director/src-tauri)',
-  'rust-tournament-store': 'tournament-store crate',
-  'rust-qbtcp': 'qbtcp-server crate',
   'rust-hub': 'Director V2 crates (crates/qb-*)',
 };
 
@@ -85,7 +55,7 @@ export const DOMAIN_LABELS = {
 const ALL = DOMAINS;
 
 /** Every JavaScript domain. What a change to the root manifest or the root TypeScript config means. */
-const ALL_JS = ['quality', 'scorer', 'scorer-browser', 'director-ui', 'tournament-js', 'qblive-js'];
+const ALL_JS = ['quality', 'scorer', 'scorer-browser', 'tournament-js', 'qblive-js'];
 
 const SCORER = ['scorer', 'scorer-browser'];
 
@@ -112,18 +82,8 @@ export const RULES = [
   },
 
   // ---------------------------------------------------------------------------------------------
-  // Rust. The Director V2 crates share a workspace; the rest are independent but for one path dependency.
+  // Rust. One Cargo workspace.
   // ---------------------------------------------------------------------------------------------
-  {
-    glob: 'crates/qbtcp-server/**',
-    domains: ['rust-qbtcp', 'rust-director'],
-    why: 'apps/director/src-tauri/Cargo.toml path-depends on crates/qbtcp-server',
-  },
-  {
-    glob: 'crates/tournament-store/**',
-    domains: ['rust-tournament-store'],
-    why: 'a standalone crate; nothing else depends on it',
-  },
   {
     glob: 'crates/qb-*/**',
     domains: ['rust-hub'],
@@ -131,16 +91,6 @@ export const RULES = [
   },
   { glob: 'crates/Cargo.*', domains: ['rust-hub'], why: 'the Director V2 workspace and its lockfile' },
   { glob: 'crates/.gitignore', domains: [], why: 'ignores build output' },
-  {
-    glob: 'crates/qblive-server/**',
-    domains: ['rust-director'],
-    why: 'apps/director/src-tauri/Cargo.toml path-depends on crates/qblive-server; its own fmt/clippy/tests run in the qblive.yml rust job',
-  },
-  {
-    glob: 'apps/director/src-tauri/**',
-    domains: ['rust-director'],
-    why: 'the Director native crate',
-  },
 
   // ---------------------------------------------------------------------------------------------
   // Owned by `.github/workflows/qblive.yml`, which has its own path filter over these paths.
@@ -161,16 +111,14 @@ export const RULES = [
     why: 'Live Web is built, tested, and size-gated by qblive.yml',
   },
   {
-    // `src/director/` imports the protocol and the projection, so Director still has to compile.
-    // The protocol and projection suites themselves belong to qblive.yml.
     glob: 'packages/qblive-protocol/**',
-    domains: ['director-ui'],
-    why: 'src/director/live imports @qbsheet/qblive-protocol; the protocol suite is in qblive.yml',
+    domains: [],
+    why: 'the QBLive protocol suite is in qblive.yml',
   },
   {
     glob: 'packages/qblive-projection/**',
-    domains: ['director-ui'],
-    why: 'src/director/live imports @qbsheet/qblive-projection; the privacy sweep is in qblive.yml',
+    domains: [],
+    why: 'the privacy sweep is in qblive.yml',
   },
   {
     glob: 'packages/qblive-activity/**',
@@ -184,32 +132,23 @@ export const RULES = [
   },
 
   // ---------------------------------------------------------------------------------------------
-  // Tournament packages. Consumed by `src/director/` and `apps/director/`, and by nothing in the
-  // scorer. `tournament-domain` is also a QBLive dependency, and qblive.yml lists it in its filter.
+  // Packages the scorer does not import. `tournament-domain` is also a QBLive dependency, and
+  // qblive.yml lists it in its filter.
   // ---------------------------------------------------------------------------------------------
-  // --------------------------------------------------------------------------------------------
-  // The shared design system. Director renders from it, so a token or a primitive changing
-  // has to be checked by the Director build.
-  // --------------------------------------------------------------------------------------------
   {
     glob: 'packages/ui/**',
-    domains: ['director-ui'],
-    why: 'QBSheet tokens and primitives; Director builds against them',
-  },
-  {
-    glob: 'packages/tournament-core/**',
-    domains: ['tournament-js', 'director-ui'],
-    why: 'consumed by src/director and apps/director',
+    domains: ['tournament-js'],
+    why: 'QBSheet tokens and primitives; director-v2.yml builds against them',
   },
   {
     glob: 'packages/tournament-formats/**',
-    domains: ['tournament-js', 'director-ui'],
-    why: 'consumed by src/director and apps/director',
+    domains: ['tournament-js'],
+    why: 'file formats and reports, used by Director',
   },
   {
     glob: 'packages/tournament-domain/**',
-    domains: ['tournament-js', 'director-ui'],
-    why: 'consumed by src/director; the QBLive side is covered by qblive.yml',
+    domains: ['tournament-js'],
+    why: 'the QBLive side is covered by qblive.yml',
   },
   {
     glob: 'packages/link-client/**',
@@ -223,8 +162,7 @@ export const RULES = [
   },
 
   // ---------------------------------------------------------------------------------------------
-  // Director. The desktop application's user interface and the shell that hosts it. There is no
-  // `director.html` rule any more: the root website no longer has a Director entry to build.
+  // Director and its mailbox, each tested by its own workflow.
   // ---------------------------------------------------------------------------------------------
   { glob: 'apps/mailbox/**', domains: [], why: 'the internet mailbox, tested by mailbox.yml' },
   {
@@ -232,19 +170,7 @@ export const RULES = [
     domains: [],
     why: 'the Director V2 interface and app, tested by director-v2.yml',
   },
-  { glob: 'apps/director/README.md', domains: [], why: 'prose' },
-  {
-    glob: 'apps/director/**',
-    domains: ['director-ui'],
-    why: 'the Director Vite/Tauri shell and its frontend sources',
-  },
 
-  // --------------------------------------------------------------------------------------------
-  {
-    glob: 'src/director/**',
-    domains: ['director-ui'],
-    why: 'nothing else imports the rest of src/director, so the scorer cannot be affected',
-  },
   // ---------------------------------------------------------------------------------------------
   // Scorer.
   // ---------------------------------------------------------------------------------------------
@@ -273,11 +199,6 @@ export const RULES = [
     why: 'the root Vitest suite, which the scorer job runs',
   },
   {
-    glob: 'e2e/director/**',
-    domains: ['director-ui'],
-    why: 'the Director browser spec, run against apps/director by the director-ui job alone',
-  },
-  {
     glob: 'e2e/support/**',
     domains: ['scorer-browser'],
     why: 'shared Playwright helpers, read by the scorer specs',
@@ -286,12 +207,7 @@ export const RULES = [
   {
     glob: 'playwright.config.ts',
     domains: ['scorer-browser'],
-    why: 'the scorer browser run; it ignores e2e/director entirely',
-  },
-  {
-    glob: 'playwright.director.config.ts',
-    domains: ['director-ui'],
-    why: 'the Director browser run, including the dev server it starts',
+    why: 'the scorer browser run',
   },
   {
     glob: 'vite.config.ts',
@@ -300,7 +216,7 @@ export const RULES = [
   },
   {
     glob: 'vitest.config.ts',
-    domains: ['scorer', 'director-ui'],
+    domains: ['scorer'],
     why: 'the root unit-test projects; it cannot reach the browser suite',
   },
   {
@@ -312,11 +228,6 @@ export const RULES = [
     glob: 'scripts/qblive-demo/**',
     domains: ['scorer'],
     why: 'the QBSheet Live demo backend; its tests are in the root Node project and nothing is built',
-  },
-  {
-    glob: 'scripts/release/**',
-    domains: ['scorer'],
-    why: 'the Director release guards; tests/release holds them, and the scorer job runs the root suite',
   },
   { glob: 'scripts/**', domains: SCORER, why: 'an unmapped build script; assume it reaches the build' },
 
@@ -372,15 +283,6 @@ export const RULES = [
   { glob: '.github/FUNDING.yml', domains: [], docs: true, why: 'repository furniture' },
   { glob: '.github/dependabot.yml', domains: [], docs: true, why: 'repository furniture' },
   { glob: '.github/labeler.yml', domains: [], docs: true, why: 'repository furniture' },
-  {
-    // One of the two workflows with no path filter to include itself in: they are triggered by a
-    // tag, so the push that changes one is never the event that runs it. A `workflow_dispatch` run
-    // is what validates it, and routing it through the scorer jobs would test nothing about the
-    // change.
-    glob: '.github/workflows/director-release.yml',
-    domains: [],
-    why: 'the Director release pipeline; a dispatch run validates it, not CI',
-  },
   {
     // Every other workflow carries its own path filter, and that filter includes the workflow file.
     // Routing a qblive.yml edit through the scorer jobs would test nothing about the edit.
@@ -648,14 +550,12 @@ export function lockfileProjects(base, head) {
  */
 export const LOCKFILE_PROJECT_DOMAINS = {
   '': ALL_JS,
-  'apps/director': ['director-ui'],
-  'packages/ui': ['director-ui'],
+  'packages/ui': ['tournament-js'],
   'apps/live-web': ['qblive-js'],
-  'packages/tournament-core': ['tournament-js', 'director-ui'],
-  'packages/tournament-domain': ['tournament-js', 'director-ui'],
-  'packages/tournament-formats': ['tournament-js', 'director-ui'],
-  'packages/qblive-protocol': ['qblive-js', 'director-ui'],
-  'packages/qblive-projection': ['qblive-js', 'director-ui'],
+  'packages/tournament-domain': ['tournament-js'],
+  'packages/tournament-formats': ['tournament-js'],
+  'packages/qblive-protocol': ['qblive-js'],
+  'packages/qblive-projection': ['qblive-js'],
   'packages/qblive-activity': ['qblive-js'],
   'packages/qblive-conformance': ['qblive-js'],
 };
