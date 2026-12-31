@@ -121,7 +121,7 @@ try {
         if (g.names.includes(second) && g.names.includes(third)) return { ...g, round, second, third };
   })();
   await director
-    .getByRole('button', { name: new RegExp(`Round ${wrong.round}`) })
+    .getByRole('button', { name: `Round ${wrong.round}` })
     .first()
     .click();
   await director.locator('.game', { hasText: wrong.third }).click();
