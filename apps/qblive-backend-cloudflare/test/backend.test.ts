@@ -10,7 +10,9 @@ import { env, SELF, runInDurableObject } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import snapshotFixture from '../../../packages/qblive-protocol/fixtures/snapshot-default.json';
+import { publicationIdFor } from '../src/ids';
 import type { QbliveSnapshot } from '../src/protocol/types';
+import { RELEASE } from '../src/release';
 
 const publicationId = 'bcdfghjkmnpqrstvwxyz';
 const base = `https://backend.example/qblive/v1`;
@@ -85,6 +87,21 @@ describe('claiming a freshly deployed backend', () => {
       body: JSON.stringify({ setupToken: 'wrong', publicationId }),
     });
     expect(response.status).toBe(401);
+  });
+});
+
+describe('a key that Director brings', () => {
+  const key = 'ab'.repeat(32);
+  const ask = async (body: object) =>
+    SELF.fetch(`${base}/manage/claim`, { method: 'POST', body: JSON.stringify(body) });
+
+  it('still needs the setup token on a copy somebody deployed', async () => {
+    const id = await publicationIdFor(key);
+    expect((await ask({ publicationId: id, managementToken: key })).status).toBe(400);
+    expect((await ask({ setupToken: 'wrong', publicationId: id, managementToken: key })).status).toBe(401);
+    const right = { setupToken: 'test-setup-token', publicationId: id, managementToken: key };
+    expect(await (await ask(right)).json()).toMatchObject({ managementToken: key });
+    expect((await ask(right)).status).toBe(200);
   });
 });
 
@@ -430,6 +447,10 @@ describe('routing', () => {
 
   it('does not disclose which tournaments exist at the root', async () => {
     const response = await SELF.fetch('https://backend.example/health');
-    expect(await response.json()).toEqual({ service: 'qblive', protocolVersion: 1 });
+    expect(await response.json()).toEqual({
+      service: 'qblive',
+      protocolVersion: 1,
+      release: RELEASE,
+    });
   });
 });

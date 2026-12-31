@@ -34,16 +34,19 @@ export type Env = Cloudflare.Env;
 /** How many superseded revisions to keep for replay. */
 const replayWindow = 256;
 
-/**
- * The largest management body accepted.
- *
- * A snapshot for a 512-team tournament with full player statistics is comfortably under this; a
- * body above it is a mistake or an attack, and either way the right answer is `413` rather than an
- * out-of-memory in somebody's Durable Object.
- */
-const maxBodyBytes = qbliveLimits.maxBodyBytes;
+/** `removed` is whoever runs this copy taking a page down. Its publisher cannot undo that. */
+type Lifecycle = 'live' | 'final' | 'unpublished' | 'removed';
 
-type Lifecycle = 'live' | 'final' | 'unpublished';
+/** On the hosted copy, a page nobody has updated for this long is deleted. */
+export const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** What one page may use on the hosted copy, which every tournament shares. */
+export const hostedLimits = {
+  maxBodyBytes: 2 * 1024 * 1024,
+  maxViewers: 2000,
+  /** Director sends at most one every 10 seconds, and a repair now and then. */
+  maxUpdatesPerMinute: 30,
+} as const;
 
 interface PublicationRow extends Record<string, SqlStorageValue> {
   publication_id: string;
@@ -57,6 +60,8 @@ interface PublicationRow extends Record<string, SqlStorageValue> {
 
 export class QblivePublication extends DurableObject<Env> {
   private readonly sql: SqlStorage;
+  /** Kept in memory: an object that has slept long enough to forget it has not been busy. */
+  private readonly updates = new Limiter(hostedLimits.maxUpdatesPerMinute, 60_000);
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -114,7 +119,7 @@ export class QblivePublication extends DurableObject<Env> {
   private requireLive(): PublicationRow {
     const row = this.publication();
     if (!row) throw new HttpError(404, 'not-found', 'No such tournament.');
-    if (row.lifecycle === 'unpublished')
+    if (row.lifecycle === 'unpublished' || row.lifecycle === 'removed')
       throw new HttpError(410, 'gone', 'This tournament is no longer published.');
     return row;
   }
@@ -208,7 +213,20 @@ export class QblivePublication extends DurableObject<Env> {
     return row;
   }
 
+  private get hosted(): boolean {
+    return this.env.HOSTED === 'yes';
+  }
+
+  /** The publisher, for anything that changes the page. */
+  private async publisher(request: Request): Promise<PublicationRow> {
+    const row = await this.authorize(request);
+    if (row.lifecycle === 'removed') throw removed();
+    if (this.hosted && !this.updates.allow('page')) throw tooMany();
+    return row;
+  }
+
   private async readJson(request: Request): Promise<unknown> {
+    const maxBodyBytes = this.hosted ? hostedLimits.maxBodyBytes : qbliveLimits.maxBodyBytes;
     const declared = Number(request.headers.get('content-length') ?? '0');
     if (Number.isFinite(declared) && declared > maxBodyBytes) {
       throw new HttpError(413, 'payload-too-large', 'That publication update is too large.');
@@ -271,6 +289,10 @@ export class QblivePublication extends DurableObject<Env> {
         return this.destroy(request);
       case 'POST manage/claim':
         return this.claim(request);
+      case 'POST owner/remove':
+        return this.remove();
+      case 'POST owner/restore':
+        return this.restore();
       default:
         throw new HttpError(404, 'not-found', 'No such QBLive route.');
     }
@@ -347,6 +369,8 @@ export class QblivePublication extends DurableObject<Env> {
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
       throw new HttpError(400, 'bad-request', 'The stream endpoint requires a WebSocket upgrade.');
     }
+    // A page that cannot open a socket asks every 30 seconds instead, so nobody is shut out.
+    if (this.hosted && this.ctx.getWebSockets().length >= hostedLimits.maxViewers) throw tooMany();
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     // Hibernation-aware accept. The object may be evicted between messages; that is the point.
@@ -404,56 +428,131 @@ export class QblivePublication extends DurableObject<Env> {
   // -------------------------------------------------------------------------
 
   /**
-   * Claim a freshly deployed backend.
+   * Start a page.
    *
-   * Exchanges the deployment's one-time setup token for a durable management credential, exactly
-   * once. The setup token is compared in constant time and the exchange is recorded, so a second
-   * attempt fails even with the right token — a token that leaks after a successful claim is worth
-   * nothing.
+   * A Director that brings its own key may ask again with the same one, so a server that lost its data can be
+   * given the page back at the same address. Otherwise the server makes the key and hands it out exactly once:
+   * a setup token that leaks after that is worth nothing for this page.
    */
   private async claim(request: Request): Promise<Response> {
-    const expected = this.env.QBLIVE_SETUP_TOKEN;
-    if (!expected) {
-      throw new HttpError(403, 'forbidden', 'This backend has no setup token configured.');
+    const body = (await this.readJson(request)) as {
+      setupToken?: unknown;
+      publicationId?: unknown;
+      managementToken?: unknown;
+    };
+    const { publicationId, managementToken: brought } = body;
+    if (typeof publicationId !== 'string') {
+      throw new HttpError(400, 'bad-request', 'A publication id is required.');
     }
-    const body = (await this.readJson(request)) as { setupToken?: unknown; publicationId?: unknown };
-    if (typeof body.setupToken !== 'string' || typeof body.publicationId !== 'string') {
-      throw new HttpError(400, 'bad-request', 'A setup token and a publication id are required.');
+    if (!this.hosted) {
+      const expected = this.env.QBLIVE_SETUP_TOKEN;
+      if (!expected) throw new HttpError(403, 'forbidden', 'This backend has no setup token configured.');
+      if (typeof body.setupToken !== 'string') {
+        throw new HttpError(400, 'bad-request', 'A setup token is required.');
+      }
+      if (brought === undefined && this.claimed()) throw alreadyClaimed();
+      if (!timingSafeEqual(await sha256Hex(body.setupToken), await sha256Hex(expected))) {
+        throw new HttpError(401, 'unauthorized', 'That setup token is not valid.');
+      }
+    } else if (brought === undefined) {
+      throw new HttpError(400, 'bad-request', 'A management token is required.');
     }
-    const consumed = this.sql
-      .exec<{ consumed_at: string | null }>('SELECT consumed_at FROM setup WHERE id = 1')
-      .toArray()[0];
-    if (consumed?.consumed_at) {
-      throw new HttpError(403, 'forbidden', 'This backend has already been claimed.');
+    if (brought !== undefined) {
+      if (!isSha256Hex(brought) || (await publicationIdFor(brought)) !== publicationId) {
+        throw new HttpError(400, 'bad-request', 'That management token does not belong to that page.');
+      }
     }
-    if (!timingSafeEqual(await sha256Hex(body.setupToken), await sha256Hex(expected))) {
-      throw new HttpError(401, 'unauthorized', 'That setup token is not valid.');
+    const managementToken = brought ?? randomToken();
+    const hash = await sha256Hex(managementToken);
+    const row = this.publication();
+    if (row?.lifecycle === 'removed') throw removed();
+    if (this.claimed()) {
+      if (row?.management_token_hash !== hash) throw alreadyClaimed();
+    } else {
+      const now = new Date().toISOString();
+      this.sql.exec(
+        'INSERT INTO publication (id, publication_id, revision, lifecycle, generated_at, management_token_hash, created_at, updated_at) ' +
+          "VALUES (1, ?, 0, 'live', ?, ?, ?, ?) " +
+          'ON CONFLICT(id) DO UPDATE SET publication_id = excluded.publication_id, ' +
+          'management_token_hash = excluded.management_token_hash, updated_at = excluded.updated_at',
+        publicationId,
+        now,
+        hash,
+        now,
+        now,
+      );
+      this.sql.exec(
+        'INSERT INTO setup (id, consumed_at) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET consumed_at = excluded.consumed_at',
+        now,
+      );
+      if (this.hosted) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
     }
-    const managementToken = randomToken();
-    const now = new Date().toISOString();
+    return json({ publicationId, managementToken, origin: new URL(request.url).origin });
+  }
+
+  private claimed(): boolean {
+    const row = this.sql.exec<{ consumed_at: string | null }>('SELECT consumed_at FROM setup WHERE id = 1');
+    return Boolean(row.toArray()[0]?.consumed_at);
+  }
+
+  /** Delete a page nobody has updated for a while, or look again when it would be due. */
+  async alarm(): Promise<void> {
+    this.ensureSchema();
+    const row = this.publication();
+    // A page that was taken down stays down.
+    if (!row || row.lifecycle === 'removed') return;
+    const due = Date.parse(row.updated_at) + KEEP_MS;
+    if (due > Date.now()) return this.ctx.storage.setAlarm(due);
+    this.hangUp('deleted');
+    await this.ctx.storage.deleteAll();
+  }
+
+  // -------------------------------------------------------------------------
+  // For whoever runs this copy. The router checks their token.
+  // -------------------------------------------------------------------------
+
+  private remove(): Response {
+    const row = this.publication();
+    if (!row) throw new HttpError(404, 'not-found', 'No such tournament.');
+    this.sql.exec('DELETE FROM section');
+    this.sql.exec('DELETE FROM event');
+    this.setLifecycle('removed');
+    this.hangUp('removed');
+    return json({ publicationId: row.publication_id, removed: true });
+  }
+
+  /** Let the publisher use it again. What was on it is gone until Director sends it. */
+  private async restore(): Promise<Response> {
+    const row = this.publication();
+    if (row?.lifecycle !== 'removed') throw new HttpError(404, 'not-found', 'That page was not removed.');
+    this.setLifecycle('unpublished');
+    if (this.hosted) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
+    return json({ publicationId: row.publication_id, removed: false });
+  }
+
+  private setLifecycle(lifecycle: Lifecycle): void {
     this.sql.exec(
-      'INSERT INTO publication (id, publication_id, revision, lifecycle, generated_at, management_token_hash, created_at, updated_at) ' +
-        "VALUES (1, ?, 0, 'live', ?, ?, ?, ?) " +
-        'ON CONFLICT(id) DO UPDATE SET publication_id = excluded.publication_id, ' +
-        'management_token_hash = excluded.management_token_hash, updated_at = excluded.updated_at',
-      body.publicationId,
-      now,
-      await sha256Hex(managementToken),
-      now,
-      now,
+      'UPDATE publication SET lifecycle = ?, updated_at = ? WHERE id = 1',
+      lifecycle,
+      new Date().toISOString(),
     );
-    this.sql.exec(
-      'INSERT INTO setup (id, consumed_at) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET consumed_at = excluded.consumed_at',
-      now,
-    );
-    return json({ publicationId: body.publicationId, managementToken, origin: new URL(request.url).origin });
+  }
+
+  private hangUp(why: string): void {
+    for (const socket of this.ctx.getWebSockets()) {
+      try {
+        socket.close(1000, why);
+      } catch {
+        // Already gone.
+      }
+    }
   }
 
   private async putSnapshot(request: Request): Promise<Response> {
     // Deliberately accepted while unpublished: publishing a full snapshot is how a director who
     // unpublished by mistake puts the tournament back. Delete, which is the irreversible one, has
     // already destroyed the credential by the time it could matter.
-    const row = await this.authorize(request);
+    const row = await this.publisher(request);
     const body = (await this.readJson(request)) as { snapshot?: unknown };
     const snapshot = parseSnapshot(body.snapshot ?? body);
     if (snapshot.publicationId !== row.publication_id) {
@@ -485,7 +584,7 @@ export class QblivePublication extends DurableObject<Env> {
   }
 
   private async postSections(request: Request): Promise<Response> {
-    const row = await this.authorize(request);
+    const row = await this.publisher(request);
     if (row.lifecycle !== 'live') {
       throw new HttpError(409, 'conflict', 'This tournament is no longer accepting updates.', row.revision);
     }
@@ -529,7 +628,7 @@ export class QblivePublication extends DurableObject<Env> {
    * to be able to tell an announcement from a score tick without diffing.
    */
   private async postAnnouncement(request: Request): Promise<Response> {
-    const row = await this.authorize(request);
+    const row = await this.publisher(request);
     if (row.lifecycle !== 'live') {
       throw new HttpError(409, 'conflict', 'This tournament is no longer accepting updates.', row.revision);
     }
@@ -555,7 +654,7 @@ export class QblivePublication extends DurableObject<Env> {
   }
 
   private async finalize(request: Request): Promise<Response> {
-    const row = await this.authorize(request);
+    const row = await this.publisher(request);
     const body = (await this.readJson(request)) as { revision?: unknown; snapshot?: unknown };
     const snapshot = parseSnapshot(body.snapshot);
     if (snapshot.revision <= row.revision) {
@@ -584,18 +683,9 @@ export class QblivePublication extends DurableObject<Env> {
    * would otherwise keep showing a tournament that is no longer public.
    */
   private async unpublish(request: Request): Promise<Response> {
-    const row = await this.authorize(request);
-    this.sql.exec(
-      "UPDATE publication SET lifecycle = 'unpublished', updated_at = ? WHERE id = 1",
-      new Date().toISOString(),
-    );
-    for (const socket of this.ctx.getWebSockets()) {
-      try {
-        socket.close(1000, 'unpublished');
-      } catch {
-        // Already gone.
-      }
-    }
+    const row = await this.publisher(request);
+    this.setLifecycle('unpublished');
+    this.hangUp('unpublished');
     return json({ publicationId: row.publication_id, revision: row.revision, final: false });
   }
 
@@ -603,18 +693,12 @@ export class QblivePublication extends DurableObject<Env> {
    * Destroy the publication.
    *
    * `deleteAll` rather than dropping tables, so nothing survives in key-value storage either. The
-   * object stops existing; a later request to the same id gets a fresh, unclaimed one that cannot
-   * be claimed without the setup token.
+   * object stops existing; a later request to the same id gets a fresh, unclaimed one. Only a Director with
+   * the setup token, or on the hosted copy with the key that the id was made from, can start it again.
    */
   private async destroy(request: Request): Promise<Response> {
-    const row = await this.authorize(request);
-    for (const socket of this.ctx.getWebSockets()) {
-      try {
-        socket.close(1000, 'deleted');
-      } catch {
-        // Already gone.
-      }
-    }
+    const row = await this.publisher(request);
+    this.hangUp('deleted');
     await this.ctx.storage.deleteAll();
     return json({ publicationId: row.publication_id, revision: row.revision, final: false });
   }
@@ -667,6 +751,10 @@ export class HttpError extends Error {
   }
 }
 
+const removed = () => new HttpError(403, 'removed', 'This page was taken down.');
+const alreadyClaimed = () => new HttpError(403, 'forbidden', 'This backend has already been claimed.');
+export const tooMany = () => new HttpError(429, 'rate-limited', 'Too many requests. Try again later.');
+
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -681,7 +769,9 @@ export function json(body: unknown, status = 200, headers: Record<string, string
   });
 }
 
-import { randomToken, sha256Hex, timingSafeEqual } from './runtime/credentials';
+import { publicationIdFor } from './ids';
+import { Limiter } from './limiter';
+import { isSha256Hex, randomToken, sha256Hex, timingSafeEqual } from './runtime/credentials';
 import { clampPage as clamp } from './runtime/replay';
 
 export { clamp, randomToken, sha256Hex, timingSafeEqual };

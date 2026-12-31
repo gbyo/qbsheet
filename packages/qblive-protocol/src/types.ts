@@ -374,6 +374,8 @@ export type QbliveErrorCode =
   | 'not-found'
   | 'unauthorized'
   | 'forbidden'
+  /** Whoever runs the server took the page down. Asking again does not help. */
+  | 'removed'
   | 'conflict'
   | 'bad-request'
   | 'payload-too-large'

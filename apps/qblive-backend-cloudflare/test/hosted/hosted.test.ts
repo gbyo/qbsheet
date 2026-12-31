@@ -1,0 +1,148 @@
+/** The copy QBSheet runs for everyone: open to any Director, so it has limits, and pages do not stay for ever. */
+import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+
+import snapshotFixture from '../../../../packages/qblive-protocol/fixtures/snapshot-default.json';
+import { publicationIdFor } from '../../src/ids';
+import { hostedLimits, KEEP_MS } from '../../src/publication';
+
+const base = 'https://live.example/qblive/v1';
+let made = 0;
+/** Every test has pages and an address of its own, because the limits are kept for each. */
+async function director(address = `192.0.2.${(made += 1)}`) {
+  const key = crypto.randomUUID().replaceAll('-', '').repeat(2);
+  const id = await publicationIdFor(key);
+  const headers = { 'cf-connecting-ip': address, authorization: `Bearer ${key}` };
+  const manage = (method: string, action = '', body?: object) =>
+    SELF.fetch(`${base}/manage/tournaments/${id}${action}`, { method, headers, body: JSON.stringify(body) });
+  return {
+    id,
+    key,
+    manage,
+    claim: (body: object = {}) =>
+      SELF.fetch(`${base}/manage/claim`, {
+        method: 'POST',
+        headers: { 'cf-connecting-ip': address },
+        body: JSON.stringify({ publicationId: id, managementToken: key, ...body }),
+      }),
+    publish: (revision: number) =>
+      manage('PUT', '/snapshot', { ...snapshotFixture, publicationId: id, revision }),
+    read: (what = 'snapshot') =>
+      SELF.fetch(`${base}/tournaments/${id}/${what}`, { headers: { 'cf-connecting-ip': address } }),
+    stub: env.QBLIVE_PUBLICATION.get(env.QBLIVE_PUBLICATION.idFromName(id)),
+  };
+}
+const owner = (id: string, action: string, token = 'test-owner-token') =>
+  SELF.fetch(`${base}/owner/tournaments/${id}/${action}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'cf-connecting-ip': '198.51.100.1' },
+  });
+
+describe('starting a page', () => {
+  it('needs no setup token, and asking again changes nothing', async () => {
+    const d = await director();
+    expect((await d.claim()).status).toBe(200);
+    expect((await d.publish(1)).status).toBe(200);
+    expect((await d.claim()).status).toBe(200);
+    expect(await (await d.read()).json()).toMatchObject({ revision: 1 });
+  });
+
+  it('refuses a key that the address was not made from', async () => {
+    const [d, other] = [await director(), await director()];
+    expect((await other.claim({ publicationId: d.id })).status).toBe(400);
+    expect((await d.claim({ managementToken: undefined })).status).toBe(400);
+  });
+
+  it('gives the same page back after the server lost everything', async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(7);
+    await runInDurableObject(d.stub, (_page, state) => state.storage.deleteAll());
+    expect((await d.publish(8)).status).toBe(404);
+    expect((await d.claim()).status).toBe(200);
+    expect((await d.publish(8)).status).toBe(200);
+    expect((await d.read()).status).toBe(200);
+  });
+
+  it('keeps two tournaments apart', async () => {
+    const [d, other] = [await director(), await director()];
+    await d.claim();
+    await other.claim();
+    const response = await SELF.fetch(`${base}/manage/tournaments/${d.id}/snapshot`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${other.key}` },
+      body: JSON.stringify({ ...snapshotFixture, publicationId: d.id, revision: 1 }),
+    });
+    expect(response.status).toBe(401);
+    expect((await d.read()).status).toBe(404);
+  });
+});
+
+describe('limits', () => {
+  it('stops one address from starting pages without end', async () => {
+    const codes = [];
+    for (let i = 0; i < 32; i++) codes.push((await (await director('203.0.113.1')).claim()).status);
+    expect(codes.filter((c) => c === 200)).toHaveLength(30);
+    expect(codes.at(-1)).toBe(429);
+    expect((await (await director()).claim()).status).toBe(200);
+  });
+
+  it('stops one address from guessing at pages', async () => {
+    const codes = [];
+    for (let i = 0; i < 62; i++) codes.push((await (await director('203.0.113.2')).read()).status);
+    expect(codes.slice(0, 60).every((c) => c === 404)).toBe(true);
+    expect(codes.at(-1)).toBe(429);
+  });
+
+  it('refuses updates that come too fast or are too large', async () => {
+    const d = await director();
+    await d.claim();
+    const large = 'x'.repeat(hostedLimits.maxBodyBytes);
+    expect((await d.manage('PUT', '/snapshot', { large })).status).toBe(413);
+    const codes = [];
+    for (let i = 1; i <= hostedLimits.maxUpdatesPerMinute; i++) codes.push((await d.publish(i)).status);
+    expect(codes[0]).toBe(200);
+    expect(codes.at(-1)).toBe(429);
+  });
+});
+
+describe('old pages', () => {
+  const age = (d: Awaited<ReturnType<typeof director>>, ms: number) =>
+    runInDurableObject(d.stub, (_page, state) => {
+      const then = new Date(Date.now() - ms).toISOString();
+      state.storage.sql.exec('UPDATE publication SET updated_at = ?', then);
+    });
+
+  it('are deleted once nobody has updated them for long enough', async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(1);
+    await age(d, KEEP_MS - 60_000);
+    expect(await runDurableObjectAlarm(d.stub)).toBe(true);
+    expect((await d.read()).status).toBe(200);
+    await age(d, KEEP_MS + 60_000);
+    expect(await runDurableObjectAlarm(d.stub)).toBe(true);
+    expect((await d.read()).status).toBe(404);
+  });
+});
+
+describe('taking a page down', () => {
+  it('needs the owner, and its publisher cannot undo it', async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(1);
+    expect((await owner(d.id, 'remove', 'wrong')).status).toBe(401);
+    expect((await d.read()).status).toBe(200);
+
+    expect((await owner(d.id, 'remove')).status).toBe(200);
+    expect((await d.read()).status).toBe(410);
+    for (const answer of [await d.publish(2), await d.claim(), await d.manage('DELETE')]) {
+      expect(answer.status).toBe(403);
+      expect(await answer.json()).toMatchObject({ error: 'removed' });
+    }
+
+    expect((await owner(d.id, 'restore')).status).toBe(200);
+    expect((await d.publish(2)).status).toBe(200);
+    expect((await d.read()).status).toBe(200);
+  });
+});
