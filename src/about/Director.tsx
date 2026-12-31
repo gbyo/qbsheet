@@ -179,7 +179,10 @@ function InstallSection() {
         </div>
         <div>
           <dt>Import</dt>
-          <dd>Teams from YellowFruit, SQBS or QBJ files or a pasted list, or a YellowFruit tournament in progress.</dd>
+          <dd>
+            Teams from YellowFruit, SQBS or QBJ files or a pasted list, or a YellowFruit tournament in
+            progress.
+          </dd>
         </div>
         <div>
           <dt>Unsupported</dt>

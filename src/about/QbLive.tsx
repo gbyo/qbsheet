@@ -153,8 +153,8 @@ function DirectorSection() {
           <dt>Retention</dt>
           <dd>
             On the hosted service, pages are deleted 90 days after the last update, or a year if results are
-            marked final, and turning Live off deletes the page. A self-hosted copy keeps them until you delete
-            them.
+            marked final, and turning Live off deletes the page. A self-hosted copy keeps them until you
+            delete them.
           </dd>
         </div>
         <div>
