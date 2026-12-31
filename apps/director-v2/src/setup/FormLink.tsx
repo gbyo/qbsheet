@@ -71,19 +71,12 @@ export function FormLink(props: { to: string; found: FormCheck | null; onChange:
       <details>
         <summary>How to make the form</summary>
         <ol className="how">
-          {FORM_TEMPLATE ? (
-            <li>
-              <a className="link" href={FORM_TEMPLATE} target="_blank" rel="noreferrer">
-                Copy QBSheet’s form
-              </a>{' '}
-              into your own Google account.
-            </li>
-          ) : (
-            <li>
-              In Google Forms, make a form with two short answer questions, Room and Round, and a paragraph
-              question, Result.
-            </li>
-          )}
+          <li>
+            <a className="link" href={FORM_TEMPLATE} target="_blank" rel="noreferrer">
+              Copy QBSheet’s form
+            </a>{' '}
+            into your own Google account.
+          </li>
           <li>Publish it, and let anyone with the link respond.</li>
           <li>Paste its link above. The one in the address bar works too.</li>
           <li>
