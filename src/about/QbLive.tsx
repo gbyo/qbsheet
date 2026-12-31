@@ -207,11 +207,11 @@ export default function QbLive() {
         >
           <div>
             <p className="about-kicker">QBSheet Live</p>
-            <h1 id="qblive-title">Follow every game live</h1>
+            <h1 id="qblive-title">Live scores from every room</h1>
           </div>
           <div>
             <p className="about-hero-copy">
-              Scores, standings and stats from every room, on your phone or the cafeteria TV.
+              Plus the schedule, standings and player stats, on phones and TVs. Built into Director.
             </p>
             <ActionLinks slug={slug} primary={open} secondary={director} />
           </div>

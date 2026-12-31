@@ -40,7 +40,7 @@ test('the front page introduces the three programs and links to them', async ({ 
 
   await page.getByRole('link', { name: 'About Live' }).click();
   await expect(page).toHaveURL(/\/about\/qblive\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Follow every game live' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Live scores from every room' })).toBeVisible();
 });
 
 test('the build steps are visible once they have been scrolled to', async ({ page }) => {
@@ -157,7 +157,7 @@ test.describe('the product pages', () => {
     await page.goto('/about/qblive/');
 
     await expect(page).toHaveTitle('QBSheet Live: live quiz bowl scores and stats');
-    await expect(page.getByRole('heading', { level: 1, name: 'Follow every game live' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Live scores from every room' })).toBeVisible();
     const open = page.getByRole('link', { name: /^Open Live/ });
     await expect(open).toHaveCount(2);
     await expect(open.first()).toHaveAttribute('href', 'https://live.qbsheet.com/');
