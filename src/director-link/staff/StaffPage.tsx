@@ -14,6 +14,8 @@ import { clockTime } from '../directorGame';
 import RoomStatus from '../RoomStatus';
 import type { Room } from '../useRoomLink';
 import CheckInJob from './CheckInJob';
+import { useChime } from '@qbsheet/ui/chime';
+import { callSound, rememberCallSound } from './callSound';
 import HelpJob from './HelpJob';
 import { myName, rememberName } from './myName';
 import PaperJob from './PaperJob';
@@ -44,6 +46,8 @@ export default function StaffPage(props: {
   const [renaming, setRenaming] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [sound, setSound] = useState(callSound);
+  useChime(staff?.jobs.help ? staff.calls.map((c) => `${c.room} ${c.at}`) : null, sound);
   const act: Act = async (a) => link?.act(a);
   const open = (next: Job | null) => {
     setJob(next);
@@ -96,7 +100,17 @@ export default function StaffPage(props: {
                 </button>
               </div>
               {shown === 'check-in' && <CheckInJob staff={staff} act={act} />}
-              {shown === 'help' && <HelpJob staff={staff} act={act} />}
+              {shown === 'help' && (
+                <HelpJob
+                  staff={staff}
+                  act={act}
+                  sound={sound}
+                  onSound={(on) => {
+                    rememberCallSound(on);
+                    setSound(on);
+                  }}
+                />
+              )}
               {shown === 'paper' && <PaperJob staff={staff} act={act} />}
               {shown === 'rooms' && <Rooms room={room} staff={staff} />}
             </>

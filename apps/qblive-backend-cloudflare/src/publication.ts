@@ -253,9 +253,20 @@ export class QblivePublication extends DurableObject<Env> {
 
   /** The publisher, for anything that changes the page. */
   private async publisher(request: Request): Promise<PublicationRow> {
-    const row = await this.authorize(request);
-    if (row.lifecycle === 'removed') throw removed();
+    await this.authorize(request);
+    const row = this.writable();
     if (this.hosted && !this.updates.allow('page')) throw tooMany();
+    return row;
+  }
+
+  /**
+   * The page as it is now, if it may be written to. Whoever runs the copy can take it down while a request
+   * waits, so this is read again after the last wait and before anything is written.
+   */
+  private writable(): PublicationRow {
+    const row = this.publication();
+    if (!row) throw new HttpError(404, 'not-found', 'No such tournament.');
+    if (row.lifecycle === 'removed') throw removed();
     return row;
   }
 
@@ -610,8 +621,9 @@ export class QblivePublication extends DurableObject<Env> {
     // Deliberately accepted while unpublished: publishing a full snapshot is how a director who
     // unpublished by mistake puts the tournament back. Delete, which is the irreversible one, has
     // already destroyed the credential by the time it could matter.
-    const row = await this.publisher(request);
+    await this.publisher(request);
     const body = (await this.readJson(request)) as { snapshot?: unknown };
+    const row = this.writable();
     const snapshot = parseSnapshot(body.snapshot ?? body);
     if (snapshot.publicationId !== row.publication_id) {
       throw new HttpError(400, 'bad-request', 'That snapshot is for a different publication.');
@@ -643,16 +655,17 @@ export class QblivePublication extends DurableObject<Env> {
   }
 
   private async postSections(request: Request): Promise<Response> {
-    const row = await this.publisher(request);
-    if (row.lifecycle !== 'live') {
-      throw new HttpError(409, 'conflict', 'This tournament is no longer accepting updates.', row.revision);
-    }
+    await this.publisher(request);
     const body = (await this.readJson(request)) as {
       baseRevision?: unknown;
       revision?: unknown;
       generatedAt?: unknown;
       sections?: unknown;
     };
+    const row = this.writable();
+    if (row.lifecycle !== 'live') {
+      throw new HttpError(409, 'conflict', 'This tournament is no longer accepting updates.', row.revision);
+    }
     if (typeof body.baseRevision !== 'number' || typeof body.revision !== 'number') {
       throw new HttpError(400, 'bad-request', '`baseRevision` and `revision` are required.');
     }
@@ -719,11 +732,12 @@ export class QblivePublication extends DurableObject<Env> {
    * to be able to tell an announcement from a score tick without diffing.
    */
   private async postAnnouncement(request: Request): Promise<Response> {
-    const row = await this.publisher(request);
+    await this.publisher(request);
+    const body = (await this.readJson(request)) as { revision?: unknown; announcement?: unknown };
+    const row = this.writable();
     if (row.lifecycle !== 'live') {
       throw new HttpError(409, 'conflict', 'This tournament is no longer accepting updates.', row.revision);
     }
-    const body = (await this.readJson(request)) as { revision?: unknown; announcement?: unknown };
     if (typeof body.revision !== 'number' || body.revision <= row.revision) {
       throw new HttpError(409, 'conflict', 'That revision has already been published.', row.revision);
     }
@@ -745,8 +759,9 @@ export class QblivePublication extends DurableObject<Env> {
   }
 
   private async finalize(request: Request): Promise<Response> {
-    const row = await this.publisher(request);
+    await this.publisher(request);
     const body = (await this.readJson(request)) as { revision?: unknown; snapshot?: unknown };
+    const row = this.writable();
     const snapshot = parseSnapshot(body.snapshot);
     if (snapshot.revision <= row.revision) {
       throw new HttpError(409, 'conflict', 'That revision has already been published.', row.revision);

@@ -337,7 +337,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
       {asking && link && (
         <GetDirectorDialog
           state={state}
-          onCall={(reason, packet) => void link.call(reason, { packet, game: now?.id ?? null })}
+          onCall={(reason, about) => void link.call(reason, { ...about, game: now?.id ?? null })}
           onCallOff={() => void link.callOff()}
           onClose={() => setAsking(false)}
         />

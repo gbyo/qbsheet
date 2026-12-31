@@ -13,6 +13,8 @@ export interface Call {
   reason: string;
   /** It is about the packet, so Director can offer another one. */
   packet: boolean;
+  /** Only somebody directing can settle it, so helpers cannot say that it is done with. */
+  ruling?: boolean;
   game: number | null;
   at: number;
   /** Director has it. */

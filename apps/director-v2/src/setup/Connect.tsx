@@ -1,5 +1,5 @@
 /** Choosing how rooms connect and how results come back, with what each choice gives up side by side. */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Label, Radio, RadioGroup, Text } from 'react-aria-components';
 import type { Connect, RoomsView } from '@qbsheet/hub-types';
 import { useGo } from '../Answers';
@@ -123,14 +123,21 @@ export function ResultModes({ view, onForm }: { view: RoomsView; onForm: () => v
   const { run } = useGo();
   const links = view.connect === 'links';
   const { form } = view.send;
-  const pick = (value: string) =>
-    value === 'form' ? onForm() : void run(() => hub.sendTo({ ...view.send, form: null }));
+  // The form is chosen until the director chooses otherwise.
+  const [plain, setPlain] = useState(false);
+  const pick = (value: string) => {
+    setPlain(value === 'plain');
+    if (value === 'form') onForm();
+    else void run(() => hub.sendTo({ ...view.send, form: null }));
+  };
   return (
-    <RadioGroup className="ways" value={form ? 'form' : 'plain'} onChange={pick}>
+    <RadioGroup className="ways" value={form || !plain ? 'form' : 'plain'} onChange={pick}>
       <Label>How will results reach you?</Label>
       <Text slot="description">Director counts each result once, however many ways it arrives.</Text>
-      <div>
-        <Radio value="form" className="way">
+      {/* Pressing a choice that is already chosen is not a change, and it still has to open the form. The radio
+          stops its click there, so it is caught on the way in. The radio inside takes the keyboard. */}
+      <div onClickCapture={(e) => !form && !plain && (e.target as Element).closest('.form-way') && onForm()}>
+        <Radio value="form" className="way form-way">
           <Icon name="paper" />
           <span className="way-name">
             {links ? 'A Google Form' : 'Automatically and by Google Form'}

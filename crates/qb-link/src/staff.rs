@@ -148,6 +148,10 @@ pub struct StaffCall {
     pub coming: bool,
     /// Who is on the way, if they have said who they are.
     pub who: Option<String>,
+    /// Only somebody directing can say that it is done with, or the room itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "types", ts(optional, as = "Option<bool>"))]
+    pub ruling: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -8,6 +8,10 @@ test('the code on a room’s door is recognized, whichever address Director prin
     card: 'abc_12-Z',
   });
   expect(parseScannedQbsheetCode('https://qbsheet.com/#j=')).toEqual({ kind: 'other' });
+  expect(parseScannedQbsheetCode('https://qbsheet.com/#d=abc_12-Z')).toEqual({
+    kind: 'directing',
+    code: 'abc_12-Z',
+  });
   expect(parseScannedQbsheetCode('https://qbsheet.com/#r=abZz12')).toEqual({
     kind: 'room-link',
     link: 'abZz12',

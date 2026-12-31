@@ -12,6 +12,7 @@ use qb_link::staff::*;
 use serde::{Deserialize, Serialize};
 
 use crate::core::{broken, say, Answer, Core};
+use crate::directing::Director;
 use crate::rooms::Way;
 
 /// Kept in the tournament file.
@@ -42,6 +43,10 @@ pub struct Who {
 pub enum StaffChange {
     Jobs { jobs: StaffJobs },
     Lead { device: String, on: bool },
+    /// Make a code that lets one device direct.
+    Direct { name: String },
+    /// That device cannot direct any more.
+    EndDirect { place: u32 },
     /// Everyone has to sign in again. Rooms carry on.
     NewCode,
 }
@@ -66,6 +71,8 @@ pub struct SignIn {
     pub devices: Vec<StaffDevice>,
     /// Asking to sign in as staff.
     pub joining: Vec<Joining>,
+    /// Who can direct from another device.
+    pub directors: Vec<Director>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -151,7 +158,10 @@ impl Core {
                 Some(w) => w.lead = on,
                 None => return Err(Refusal::new("That device is not signed in any more.")),
             },
+            StaffChange::Direct { name } => return self.let_direct(&name),
+            StaffChange::EndDirect { place } => return self.end_directing(|p| p == place),
             StaffChange::NewCode => {
+                self.end_directing(|_| true)?;
                 next.turn += 1;
                 next.who.values_mut().for_each(|w| (w.staff, w.lead) = (false, false));
                 self.keep_staffing(next)?;
@@ -212,7 +222,7 @@ impl Core {
             round: round.filter(|_| jobs.help),
             calls: if jobs.help { self.calls.iter().filter_map(|c| {
                 let room_name = t.room(c.room)?.name.clone();
-                Some(StaffCall { room: c.room, room_name, reason: c.reason.clone(), at: c.at, coming: c.coming, who: c.who.clone() })
+                Some(StaffCall { room: c.room, room_name, reason: c.reason.clone(), at: c.at, coming: c.coming, who: c.who.clone(), ruling: c.ruling })
             }).collect() } else { vec![] },
             buzzers: if jobs.help { t.desk.things.iter().filter(|x| x.kind == Kind::Buzzers && works(x.state)).map(|x| StaffBuzzers { id: x.id, name: x.name.clone(), room: x.room }).collect() } else { vec![] },
             paper: if jobs.scores { paper.filter_map(|g| {
@@ -358,6 +368,9 @@ impl Core {
             StaffAct::Call { room, at, coming } => {
                 let who = self.holder(device);
                 let mut calls = self.calls.clone();
+                if !*coming && calls.iter().any(|c| (c.room, c.at) == (*room, *at) && c.ruling) {
+                    return no("Only the director can settle this. They press Done when it is.");
+                }
                 // It may have been dealt with already, and a newer call is a different one.
                 if *coming {
                     calls.iter_mut().filter(|c| c.room == *room && c.at == *at).for_each(|c| (c.coming, c.who) = (true, who.clone()));
@@ -428,6 +441,7 @@ impl Core {
                 jobs: self.staffing.jobs.clone(),
                 devices: devices.collect(),
                 joining: live.devices.iter().filter(|d| d.waiting && d.room == STAFF).map(|d| joining(t, d)).collect(),
+                directors: self.directors(),
             },
         }
     }

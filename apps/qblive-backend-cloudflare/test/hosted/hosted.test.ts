@@ -321,3 +321,33 @@ describe('taking a page down', () => {
     expect((await d.read()).status).toBe(200);
   });
 });
+
+describe('a takedown while a publish is on its way', () => {
+  it('is not undone by the publish', async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(1);
+    // Asked of the page itself, because the router in front of it sends a body only once it has all of it.
+    const status = await runInDurableObject(d.stub, async (page) => {
+      const body = new TransformStream<Uint8Array, Uint8Array>();
+      const sending = page.fetch(
+        new Request('https://publication/manage/snapshot', {
+          method: 'PUT',
+          headers: { authorization: `Bearer ${d.key}` },
+          body: body.readable,
+        }),
+      );
+      const text = JSON.stringify({ ...snapshotFixture, publicationId: d.id, revision: 2 });
+      const writer = body.writable.getWriter();
+      const written = writer.write(new TextEncoder().encode(text));
+      // Long enough for the publisher to be let in, and to be waiting for the end of what it sends.
+      await new Promise((done) => setTimeout(done, 100));
+      await page.fetch(new Request('https://publication/owner/remove', { method: 'POST' }));
+      await written;
+      await writer.close();
+      return (await sending).status;
+    });
+    expect(status).toBe(403);
+    expect((await d.read()).status).toBe(410);
+  });
+});

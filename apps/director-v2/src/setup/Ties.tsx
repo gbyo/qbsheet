@@ -8,7 +8,7 @@ import { Sheet } from '../ui/Sheet';
 import { TIE_SETS, TIES } from './rules';
 
 export function TieSheet({ order: now, onClose }: { order: TieStep[]; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [order, setOrder] = useState(now);
   const left = TIES.filter((t) => !order.includes(t.step));
   const set = TIE_SETS.find((s) => s.order.join() === order.join());

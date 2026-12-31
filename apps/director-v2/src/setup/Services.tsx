@@ -88,8 +88,8 @@ export function LivePage({ view }: { view: RoomsView }) {
   const { run } = useGo();
   const [open, setOpen] = useState(false);
   const { status, host, old } = view.live;
-  // The first time, there is nothing to choose.
-  const start = () => void run(() => hub.live(true)).then((ok) => ok && setOpen(true));
+  // The first time, there is nothing to choose. Without QBSheet's copy it is refused, and the sheet has the other way.
+  const start = () => void run(() => hub.live(true)).then(() => setOpen(true));
   return (
     <section className="for-spectators" aria-labelledby="live-title">
       <h2 id="live-title">For spectators</h2>
@@ -160,8 +160,8 @@ function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
   const { run } = useGo();
   const { host, link, status, hosted, ahead, players, over, old } = view.live;
   const [deploying, setDeploying] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [copiedTv, setCopiedTv] = useState(false);
+  /** The link that was copied. Another one since then has not been. */
+  const [copied, setCopied] = useState('');
   if (deploying || !link)
     return (
       <Sheet title="Use my own QBSheet Live" onClose={onClose}>
@@ -173,10 +173,13 @@ function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
             if (await run(() => hub.setUpLive({ address, secret }))) setDeploying(false);
           }}
         >
-          The page moves to your own Cloudflare account and gets a new link. The old link stops working.
+          {link
+            ? 'The page moves to your own Cloudflare account and gets a new link. The old link stops working.'
+            : 'The page goes on your own Cloudflare account.'}
         </Deploy>
       </Sheet>
     );
+  const tv = `${link}#tv`;
   return (
     <Sheet title="QBSheet Live" onClose={onClose}>
       <div className="fields">
@@ -193,10 +196,10 @@ function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
           <span className="with-button">
             <input className="input" readOnly value={link} onFocus={(e) => e.target.select()} />
             <Button
-              onPress={() => void navigator.clipboard.writeText(link).then(() => setCopied(true))}
+              onPress={() => void navigator.clipboard.writeText(link).then(() => setCopied(link))}
               isDisabled={status === 'off'}
             >
-              {copied ? 'Copied' : 'Copy link'}
+              {copied === link ? 'Copied' : 'Copy link'}
             </Button>
           </span>
         </label>
@@ -213,9 +216,9 @@ function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
               <button
                 type="button"
                 className="link"
-                onClick={() => void navigator.clipboard.writeText(`${link}#tv`).then(() => setCopiedTv(true))}
+                onClick={() => void navigator.clipboard.writeText(tv).then(() => setCopied(tv))}
               >
-                {copiedTv ? 'Copied' : 'Copy TV link'}
+                {copied === tv ? 'Copied' : 'Copy TV link'}
               </button>
             </div>
             <LiveCard name={view.name} link={link} />

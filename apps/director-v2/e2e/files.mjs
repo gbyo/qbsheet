@@ -85,7 +85,7 @@ try {
   await button(director, 'Use the suggested format').click();
   await button(director, 'Next: Rooms').click();
   await shot(director, 'files-rooms');
-  await button(director, 'Choose how').click();
+  await button(director, 'Set up the form').click();
   await shot(director, 'files-ways');
   const way = (name) => director.getByRole('checkbox', { name });
   await way(/^Google Form/).check();
@@ -101,6 +101,7 @@ try {
   // The link in the address bar right after copying the form.
   await director.getByLabel('Link to the form').fill('https://docs.google.com/forms/d/1a2b/edit');
   await director.getByText('This form opens with the result already in it.').waitFor();
+  await director.getByText('More options').click();
   await way(/^Email/).check();
   await director.getByLabel('Your email address').fill('director@example.org');
   await way(/^Shared folder/).check();
@@ -108,7 +109,7 @@ try {
   await director
     .getByLabel('Message to scorekeepers')
     .fill('Bring the packet back to the library after each round.');
-  await director.getByText('How to make the form').click();
+  await director.getByText('Can’t copy the form?').click();
   await shot(director, 'files-ways-all');
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await director

@@ -245,13 +245,26 @@ code: string | null, jobs: StaffJobs, devices: Array<StaffDevice>,
 /**
  * Asking to sign in as staff.
  */
-joining: Array<Joining>, };
+joining: Array<Joining>, 
+/**
+ * Who can direct from another device.
+ */
+directors: Array<Director>, };
+export type Director = { place: number, name: string, 
+/**
+ * What they use, once they have scanned the code.
+ */
+device: string | null, connected: boolean, 
+/**
+ * The code's contents, until it is used.
+ */
+link: string | null, };
 export type StaffDevice = { id: string, name: string, person: number | null, 
 /**
  * The room it is scoring in.
  */
 room: string | null, connected: boolean, lead: boolean, };
-export type StaffChange = { "set": "jobs", jobs: StaffJobs, } | { "set": "lead", device: string, on: boolean, } | { "set": "new-code" };
+export type StaffChange = { "set": "jobs", jobs: StaffJobs, } | { "set": "lead", device: string, on: boolean, } | { "set": "direct", name: string, } | { "set": "end-direct", place: number, } | { "set": "new-code" };
 export type StaffJobs = { check_in: boolean, 
 /**
  * Answer rooms' calls and move buzzers.
@@ -325,7 +338,11 @@ export type StaffCall = { room: number, room_name: string, reason: string, at: n
 /**
  * Who is on the way, if they have said who they are.
  */
-who: string | null, };
+who: string | null, 
+/**
+ * Only somebody directing can say that it is done with, or the room itself.
+ */
+ruling?: boolean, };
 export type StaffBuzzers = { id: number, name: string, room: number | null, };
 export type StaffGame = { id: number, round: number, room_name: string, teams: [string, string], };
 export type StaffAsk = { device: string, name: string, room_name: string, number: string | null, };
@@ -557,7 +574,12 @@ export type Refusal = { message: string,
 /**
  * Sending the same command with `force` would work.
  */
-can_force: boolean, };
+can_force: boolean, 
+/**
+ * The tournament has changed since the screen this came from. Sending the same command again as one that
+ * has seen up to here would work.
+ */
+newer: number | null, };
 export type Style = "round-robin" | "elimination" | "double-elimination" | "swiss" | "advantage-final" | "done";
 export type Shape = { "kind": "round-robin", legs: number, last_game: boolean, } | { "kind": "some-rounds", rounds: number, } | { "kind": "pools", pools: number, per_tier: number, } | { "kind": "stages", first: Tier, cards: number, then: Array<Array<Tier>>, last_game: boolean, advantage: boolean, } | { "kind": "file" };
 export type Offer = { shape: Shape, 
@@ -892,6 +914,15 @@ export type Watch = { screen: Screen,
  * For Run: look at this round instead of the current one.
  */
 round: number | null, };
+export type UndoView = { seq: number, label: string, 
+/**
+ * Whoever is looking made it, on this device.
+ */
+mine: boolean, 
+/**
+ * Who made it, if it was not made at the computer that runs the tournament.
+ */
+by: string | null, };
 export type Home = { 
 /**
  * The open tournament's file name, if there is one.
@@ -942,9 +973,9 @@ who?: string,
 /**
  * The newest host this device has heard from. See [`FromDirector::Welcome`].
  */
-term?: number, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "act", id: string, act: StaffAct, } | { "t": "go", room: number, } | { "t": "seen", at: number, } | { "t": "ping" } | { "t": "unknown" };
+term?: number, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, ruling?: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "act", id: string, act: StaffAct, } | { "t": "go", room: number, } | { "t": "seen", at: number, } | { "t": "ask", id: string, route: string, body: JsonValue, } | { "t": "was-done", id: string, } | { "t": "look", view: number, what: JsonValue | null, } | { "t": "send-pages" } | { "t": "ping" } | { "t": "unknown" };
 export type Refused = "not-allowed" | "version" | "moved";
-export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, term?: number, } | { "t": "wait" } | { "t": "no", why: Refused, v?: number, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, term?: number, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "staff", staff: StaffState, at: number, } | { "t": "did", id: string, problem: string | null, } | { "t": "card", card: string, } | { "t": "pong" };
+export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, term?: number, } | { "t": "wait" } | { "t": "no", why: Refused, v?: number, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, term?: number, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "staff", staff: StaffState, at: number, } | { "t": "did", id: string, problem: string | null, } | { "t": "card", card: string, } | { "t": "directing", name: string, tournament: string, pages: string | null, addresses: Array<string>, certificate: string, host?: string, term?: number, } | { "t": "answer", id: string, ok: boolean, body: JsonValue, } | { "t": "done", id: string, done: boolean, } | { "t": "shown", view: number, z: string, } | { "t": "pages", name: string, part: number, parts: number, z: string, } | { "t": "pong" };
 export type RoomMessage = { 
 /**
  * When it was sent, in milliseconds since 1970. No two have the same.

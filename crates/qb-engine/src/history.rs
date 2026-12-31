@@ -13,6 +13,14 @@ pub enum Actor {
     Room,
 }
 
+/// Who made a change, when it was not made at the computer that runs the tournament.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MadeBy {
+    pub device: String,
+    /// What to call them.
+    pub name: String,
+}
+
 /// One command and what it did. This is what gets stored; it is never changed or removed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Recorded {
@@ -24,6 +32,8 @@ pub struct Recorded {
     pub events: Vec<Event>,
     /// This entry cancels an earlier one.
     pub undoes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<MadeBy>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -64,6 +74,7 @@ impl History {
             label: label(&self.state, command),
             events,
             undoes: None,
+            by: None,
         }))
     }
 
@@ -96,6 +107,7 @@ impl History {
             label: format!("Undid: {}", target.label),
             events: vec![],
             undoes: Some(target.seq),
+            by: None,
         })
     }
 
@@ -120,7 +132,7 @@ impl History {
     }
 
     fn next_seq(&self) -> u64 {
-        self.records.last().map_or(1, |r| r.seq + 1)
+        self.last_seq() + 1
     }
     fn cancelled(&self) -> Vec<u64> {
         self.records.iter().filter_map(|r| r.undoes).collect()

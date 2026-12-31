@@ -38,7 +38,8 @@ try {
   await room.getByText('The director has this result').waitFor();
   await shot(room, 'again-finished');
 
-  await director.locator('.game').first().click();
+  // The row changes as the result arrives, and a press during that can miss it.
+  await director.locator('.game.final').first().click();
   await button(director, 'Erase this score').click();
   await room.getByRole('heading', { name: 'Needs a new score' }).waitFor();
   assert.equal(await room.getByText('The director has this result').count(), 0);

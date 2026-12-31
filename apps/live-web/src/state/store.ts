@@ -183,6 +183,9 @@ export interface ConnectionHooks {
   onConnection(connection: ConnectionState, error?: string): void;
 }
 
+/** Director looks every five minutes that its page is still there, so this is longer than two of those. */
+const WAIT_FOR_PAGE_MS = 12 * 60_000;
+
 /**
  * Keep a snapshot current, by whatever means the backend supports.
  *
@@ -200,6 +203,10 @@ export class LiveConnection {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private attempts = 0;
+  /** Sockets that closed since one last opened. A full page refuses them though it answers everything else. */
+  private socketFailures = 0;
+  /** When the server first said it had no such page, if it is still saying so. */
+  private missingSince: number | null = null;
   private stopped = false;
   private removed = false;
   private snapshot: QbliveSnapshot | null = null;
@@ -248,6 +255,7 @@ export class LiveConnection {
       if (!this.isCurrentRequest(requestEpoch)) return;
       this.snapshot = snapshot;
       this.attempts = 0;
+      this.missingSince = null;
       this.hooks.onSnapshot(snapshot);
       if (manifest.capabilities.stream) this.openStream(manifest);
       else {
@@ -271,10 +279,6 @@ export class LiveConnection {
       this.startPolling();
       return;
     }
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
     // Close any existing socket before opening a new one – a manual refresh,
     // visibility refresh, or reconnect must not leak another socket.
     if (this.socket) {
@@ -288,6 +292,10 @@ export class LiveConnection {
     socket.addEventListener('open', () => {
       if (this.stopped || generation !== this.generation) return;
       this.attempts = 0;
+      this.socketFailures = 0;
+      // Polling goes on until the socket is really open.
+      if (this.pollTimer) clearInterval(this.pollTimer);
+      this.pollTimer = null;
       this.hooks.onConnection('live');
     });
     socket.addEventListener('message', (event) => {
@@ -297,6 +305,7 @@ export class LiveConnection {
     socket.addEventListener('close', () => {
       if (this.stopped || this.socket !== socket || generation !== this.generation) return;
       this.socket = null;
+      this.socketFailures += 1;
       // Fall back to polling immediately so the page keeps updating, and try the socket again with
       // backoff. A reconnect storm after a WiFi blip is the failure mode to avoid here.
       this.startPolling();
@@ -397,12 +406,14 @@ export class LiveConnection {
         // `offline` once connectivity comes back without the revision having moved.
         this.hooks.onConnection('polling');
         this.attempts = 0;
+        this.missingSince = null;
         return;
       }
       const snapshot = await this.client.snapshot();
       if (!this.isCurrentRequest(requestEpoch)) return;
       this.snapshot = snapshot;
       this.attempts = 0;
+      this.missingSince = null;
       this.hooks.onSnapshot(snapshot);
       this.hooks.onConnection('polling');
     } catch (reason) {
@@ -414,7 +425,8 @@ export class LiveConnection {
   private scheduleReconnect(): void {
     if (this.stopped || this.removed || this.retryTimer) return;
     this.attempts += 1;
-    const delay = Math.min(60_000, 1_000 * 2 ** Math.min(this.attempts, 6));
+    const tries = Math.max(this.attempts, this.socketFailures);
+    const delay = Math.min(60_000, 1_000 * 2 ** Math.min(tries, 6));
     // Full jitter, so a building's worth of phones does not reconnect in the same millisecond.
     this.retryTimer = setTimeout(
       () => {
@@ -427,9 +439,12 @@ export class LiveConnection {
 
   private handleFailure(reason: unknown): void {
     const code = reason instanceof QbliveClientError ? reason.code : null;
-    // A server that lost its data has no page until Director puts it back, usually within a minute or two. Somebody who
-    // is already watching waits for it.
-    const waiting = code === 'not-found' && this.snapshot !== null && this.attempts < 10;
+    // A server that lost its data has no page until Director puts it back. Somebody who is already watching waits.
+    this.missingSince = code === 'not-found' ? (this.missingSince ?? Date.now()) : null;
+    const waiting =
+      this.missingSince !== null &&
+      this.snapshot !== null &&
+      Date.now() - this.missingSince < WAIT_FOR_PAGE_MS;
     const fatal = code === 'gone' || (code === 'not-found' && !waiting);
     if (fatal && reason instanceof QbliveClientError) {
       // A permanent 404/410 is not an outage. Stop every automatic retry and make the removed

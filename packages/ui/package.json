@@ -6,6 +6,7 @@
   "description": "QBSheet design tokens and the React Aria-backed primitives every QBSheet surface shares",
   "exports": {
     ".": "./src/index.ts",
+    "./chime": "./src/chime.ts",
     "./tokens.css": "./src/tokens.css",
     "./room-compat.css": "./src/room-compat.css",
     "./components.css": "./src/components.css"

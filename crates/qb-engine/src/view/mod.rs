@@ -65,6 +65,9 @@ pub struct LiveCall {
     /// Who, if it is not the director.
     #[serde(default)]
     pub who: Option<String>,
+    /// It needs a ruling, so only somebody directing can say that it is done with, or the room itself.
+    #[serde(default)]
+    pub ruling: bool,
 }
 
 /// Something the director told rooms.

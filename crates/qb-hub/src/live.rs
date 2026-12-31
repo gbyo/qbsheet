@@ -347,6 +347,8 @@ async fn serve(mut feed: watch::Receiver<Feed>, tell: impl Fn(News)) {
             status(LiveStatus::Off);
             failures = 0;
             sent = None;
+            // Hiding the page takes it away, on QBSheet's copy by deleting it. All of it goes again when it is back.
+            page.forget();
             // Asked until the page says it is hidden. Being off is saved, so this goes on after a restart.
             if let Some(old) = &now.hide {
                 tokio::select! {
@@ -364,7 +366,7 @@ async fn serve(mut feed: watch::Receiver<Feed>, tell: impl Fn(News)) {
             match tokio::time::timeout(CHECK, feed.changed()).await {
                 Ok(Ok(())) => {}
                 Ok(Err(_)) => return,
-                Err(_) => again = !is_there(&to).await,
+                Err(_) => again = !is_there(&to, page.revision).await,
             }
             continue;
         }
@@ -514,10 +516,11 @@ async fn publish(to: &Saved, t: &Public, page: &mut Page) -> LiveStatus {
                 page.over = t.over;
                 return LiveStatus::On;
             }
-            // Its count is ahead, because Director was restarted or an answer was lost, or it was turned off and
-            // may have deleted everything. Carry on from there.
+            // The counts differ. The server's is ahead if Director was restarted or an answer was lost: carry on from
+            // there. It is behind if the server was put back from a backup: phones have seen ours, so it does not go down.
+            // It may also have been turned off, and have deleted everything.
             409 => {
-                page.revision = answer["currentRevision"].as_u64().unwrap_or(next);
+                page.revision = answer["currentRevision"].as_u64().unwrap_or(next).max(page.revision);
                 page.forget();
             }
             // Not started yet, or the server lost it. The count goes on, so that phones notice the difference.
@@ -611,9 +614,11 @@ async fn begin(to: &Saved) -> Result<(), LiveStatus> {
     }
 }
 
-async fn is_there(to: &Saved) -> bool {
+async fn is_there(to: &Saved, revision: u64) -> bool {
     let url = format!("{}/qblive/v1/tournaments/{}/manifest", to.origin, to.publication);
-    matches!(ask("GET", &url, &[], String::new()).await, Some((200, _)))
+    let Some((200, text)) = ask("GET", &url, &[], String::new()).await else { return false };
+    // A server put back from a backup still has the page, as it was some time ago.
+    serde_json::from_str::<Value>(&text).is_ok_and(|said| said["revision"].as_u64() == Some(revision))
 }
 
 /// Whether a director's own copy is missing changes that this Director knows of. No answer is not a reason to say so.
@@ -697,7 +702,7 @@ fn sections(public: &Public, publication: &str, zone: &TimeZone) -> Map<String, 
                 "id": format!("game-{}", g.id), "roundId": format!("round-{}", g.round), "roundName": format!("Round {}", g.round),
                 "roundNumber": g.round, "sequence": g.round * 2, "phaseId": format!("stage-{}", g.stage), "phaseName": stage.map(|s| &s.name),
                 "poolId": group.map(|_| format!("stage-{}-{}", g.stage, g.group)), "poolName": group.map(|x| &x.name),
-                "teamIds": ids(sides), "roomId": g.room.map(|r| format!("room-{r}")), "scheduledStart": t.planned(g.round).and_then(at), "state": state,
+                "teamIds": ids(sides), "roomId": g.room.map(|r| format!("room-{r}")), "scheduledStart": t.planned_past_midnight(g.round).and_then(at), "state": state,
             })
         })
         .collect();
@@ -725,7 +730,7 @@ fn sections(public: &Public, publication: &str, zone: &TimeZone) -> Map<String, 
     let breaks = t.breaks.iter().filter(|b| public.ahead || shown(t, b.after_round)).filter(|b| !t.started.iter().any(|r| *r > b.after_round));
     let timeline: Vec<Value> = breaks
         .map(|b| {
-            let start = t.planned(b.after_round).map(|round| round + t.times.each);
+            let start = t.planned_past_midnight(b.after_round).map(|round| round + t.times.each);
             let end = start.map(|x| x + b.minutes).filter(|_| b.minutes > 0);
             let kind = if b.name.to_lowercase().contains("lunch") { "lunch" } else { "break" };
             json!({
@@ -841,6 +846,95 @@ mod tests {
             assert!(request.starts_with("POST /qblive/v1/manage/tournaments/p/unpublish"), "{request}");
         }
         drop(feed);
+    }
+
+    /// A server that gives each request the next answer, and says what it was asked.
+    fn server(answers: Vec<(&'static str, &'static str)>) -> (String, std::sync::mpsc::Receiver<String>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let (heard, said) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for (stream, (status, answer)) in listener.incoming().zip(answers) {
+                let mut stream = BufReader::new(stream.unwrap());
+                let mut asked = String::new();
+                stream.read_line(&mut asked).unwrap();
+                let mut length = 0u64;
+                loop {
+                    let mut line = String::new();
+                    stream.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = n.trim().parse().unwrap();
+                    }
+                }
+                (&mut stream).take(length).read_to_string(&mut asked).unwrap();
+                write!(stream.get_mut(), "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len()).unwrap();
+                let _ = heard.send(asked);
+            }
+        });
+        (origin, said)
+    }
+
+    fn page_at(origin: String) -> Saved {
+        Saved { origin, publication: "p".into(), credential: "c".into(), on: true, hosted: true, shows: Shows::default(), replaced: vec![] }
+    }
+
+    #[test]
+    fn a_page_turned_on_again_is_sent_again() {
+        let (origin, said) = server(vec![("200 OK", ""); 3]);
+        let to = page_at(origin);
+        let on = Feed { to: Some(to.clone()), ..Feed::default() };
+        let (feed, to_serve) = watch::channel(on.clone());
+        let (sent, published) = std::sync::mpsc::channel();
+        start(to_serve, move |news| {
+            if news == News::Status(LiveStatus::On) {
+                let _ = sent.send(());
+            }
+        })
+        .unwrap();
+        let next = || said.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert!(next().starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"));
+        published.recv_timeout(Duration::from_secs(20)).unwrap();
+        feed.send_replace(Feed { hide: Some(to), ..Feed::default() });
+        assert!(next().starts_with("POST /qblive/v1/manage/tournaments/p/unpublish"));
+        // Nothing in the tournament has changed.
+        feed.send_replace(on);
+        assert!(next().starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"));
+    }
+
+    #[test]
+    fn a_server_put_back_from_a_backup_is_brought_up_to_date() {
+        let (origin, said) = server(vec![
+            ("200 OK", r#"{"revision":2}"#),
+            ("409 Conflict", r#"{"currentRevision":2}"#),
+            ("200 OK", ""),
+        ]);
+        let to = page_at(origin);
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let mut page = Page { id: "p".into(), revision: 5, sections: Some(Map::new()), ..Page::default() };
+        assert!(!runtime.block_on(is_there(&to, page.revision)));
+        assert_eq!(runtime.block_on(publish(&to, &Public::default(), &mut page)), LiveStatus::On);
+        let asked: Vec<String> = said.iter().take(3).collect();
+        assert!(asked[2].starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"), "{asked:?}");
+        // Above what phones have already seen, not only above what the server has.
+        assert_eq!(page.revision, 6);
+    }
+
+    #[test]
+    fn a_round_after_midnight_has_no_time() {
+        let (mut t, live) = morning();
+        t.times.start = Some(23 * 60 + 50);
+        let page = sections(&public(&t, &live, &Shows { ahead: true, ..Shows::default() }), "p", &TimeZone::UTC);
+        let starts = |round: &str| {
+            let games = page["schedule"].as_array().unwrap().iter().filter(|g| g["roundId"] == round);
+            games.map(|g| g["scheduledStart"].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(starts("round-1"), [json!("2026-07-04T23:50:00Z"), json!("2026-07-04T23:50:00Z")]);
+        assert_eq!(starts("round-2"), [Value::Null, Value::Null]);
+        assert_eq!(page["timeline"][0]["scheduledStart"], Value::Null);
     }
 
     #[test]

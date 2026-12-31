@@ -18,6 +18,7 @@ const exe = triple.includes('windows') ? '.exe' : '';
 
 const vite = path.resolve(here, '../../node_modules/vite/bin/vite.js');
 run(process.execPath, [vite, 'build'], here);
+run(process.execPath, [vite, 'build', '--mode', 'away'], here);
 run(process.execPath, [vite, 'build'], path.resolve(here, '../..'));
 
 function hub(target) {
