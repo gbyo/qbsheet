@@ -29,54 +29,18 @@
      allowed to illuminate the page, but is not a palette for cards, controls, or other screens. */
   --update-wash-strong: #d7ecff;
   --update-wash-soft: #edf6ff;
-
-  /*
-   * The arcade promotion, and the only place in QBSheet allowed to be this bright.
-   *
-   * Named for the arcade rather than for a state on purpose: these are decoration, and borrowing
-   * `--room-success` or `--room-warning` for a bit of fun would make an advertisement look like a
-   * ruling. The three bands are washes light enough to keep `--room-text` above 4.5:1 on any of
-   * them, because the heading is real text on a moving ground and has to stay readable at every
-   * frame of it.
-   */
-  --arcade-promo-band-a: #f3e6ff;
-  --arcade-promo-band-b: #e2f2ff;
-  --arcade-promo-band-c: #ffeede;
-  --arcade-promo-border: #d3c0ea;
-  --arcade-promo-accent: #6d28a8;
-  --arcade-promo-accent-hover: #571f87;
-  --arcade-promo-on-accent: #ffffff;
-  --arcade-promo-dot: rgb(109 40 168 / 22%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --update-wash-strong: #102c4a;
     --update-wash-soft: #152231;
-
-    --arcade-promo-band-a: #241a3a;
-    --arcade-promo-band-b: #13273a;
-    --arcade-promo-band-c: #2c2015;
-    --arcade-promo-border: #453564;
-    --arcade-promo-accent: #cfa6f5;
-    --arcade-promo-accent-hover: #e2c6ff;
-    --arcade-promo-on-accent: #1b1024;
-    --arcade-promo-dot: rgb(207 166 245 / 26%);
   }
 }
 
 :root[data-theme='dark'] {
   --update-wash-strong: #102c4a;
   --update-wash-soft: #152231;
-
-  --arcade-promo-band-a: #241a3a;
-  --arcade-promo-band-b: #13273a;
-  --arcade-promo-band-c: #2c2015;
-  --arcade-promo-border: #453564;
-  --arcade-promo-accent: #cfa6f5;
-  --arcade-promo-accent-hover: #e2c6ff;
-  --arcade-promo-on-accent: #1b1024;
-  --arcade-promo-dot: rgb(207 166 245 / 26%);
 }
 
 /*
@@ -481,18 +445,6 @@ body:has(.welcome-shell .update-notice-hero) {
   margin-top: 16px;
 }
 
-.connect-form {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: 420px;
-}
-
-.connect-form .shell-button {
-  align-self: flex-start;
-  margin-top: 8px;
-}
-
 /* The ways to start, one per row: what it is on the left, the button that does it on the right. */
 /* Each way to start is a block of its own, joining a tournament first. */
 .welcome-choices {
@@ -559,10 +511,6 @@ body:has(.welcome-shell .update-notice-hero) {
   grid-column: 1 / -1;
 }
 
-.welcome-address {
-  grid-column: 2 / -1;
-}
-
 .welcome-type {
   display: inline-flex;
   align-items: center;
@@ -575,46 +523,6 @@ body:has(.welcome-shell .update-notice-hero) {
   color: var(--room-accent);
   font: inherit;
   cursor: pointer;
-}
-.welcome-address > summary {
-  width: max-content;
-  padding: 4px 0;
-  color: var(--room-accent);
-  cursor: pointer;
-}
-
-.welcome-address form {
-  max-width: 460px;
-  margin-top: 8px;
-}
-
-.welcome-option-copy {
-  margin: 4px 0 12px;
-  color: var(--room-muted);
-}
-
-.welcome-connect-fields {
-  display: flex;
-  gap: 8px;
-}
-
-.welcome-connect-fields .shell-input {
-  min-width: 0;
-}
-
-.welcome-connect-fields .shell-button {
-  flex: 0 0 auto;
-  margin-top: 0;
-}
-
-.welcome-scan-button {
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.setup-connect-fields {
-  align-items: flex-start;
 }
 
 .welcome-footer {
@@ -654,8 +562,7 @@ body:has(.welcome-shell .update-notice-hero) {
   }
 
   .welcome-choice-action,
-  .welcome-type,
-  .welcome-address {
+  .welcome-type {
     grid-column: 1 / -1;
   }
 
@@ -679,209 +586,6 @@ body:has(.welcome-shell .update-notice-hero) {
 /* #endregion */
 
 /* #region Arcade promotion */
-
-/*
- * The waiting room's arcade banner, which is on purpose the least QBSheet-looking thing in QBSheet.
- *
- * Everything else on this page is flat, quiet and grey because it is about a game somebody is
- * responsible for. This is about a bird. It gets a colour wash and a little movement so it reads as
- * an aside rather than as another row of the same list -- and it stays inside the house rules that
- * matter: no shadow, no card stack, the same 3px radius, the same rem type, and no asset fetched
- * from anywhere.
- *
- * The movement is a background and two dots. Nothing here animates a property that can reflow, so a
- * banner mid-animation occupies exactly the box a still one does.
- */
-.arcade-promo {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  overflow: hidden;
-  /*
-   * The same 16px the sections above and below breathe with. `.welcome-shell` zeroes the header's
-   * own bottom margin and lets each section's padding do the spacing, so without a top margin here
-   * the banner butts straight up against the rule under the logo. Ordinary block siblings, so this
-   * collapses against a warning's bottom margin rather than doubling it.
-   */
-  margin: 16px 0;
-  padding: 12px 14px;
-  border: 1px solid var(--arcade-promo-border);
-  border-radius: 3px;
-  /*
-   * Three washes on a ground twice the width of the banner, slid slowly from one end to the other.
-   * `background-position` is not a layout property and not a repaint of anything above it, and at
-   * this duration the change is below the threshold at which it reads as motion at all -- which is
-   * the intent: alive, not animated.
-   */
-  background-image: linear-gradient(
-    100deg,
-    var(--arcade-promo-band-a),
-    var(--arcade-promo-band-b),
-    var(--arcade-promo-band-c),
-    var(--arcade-promo-band-a)
-  );
-  background-size: 220% 100%;
-  background-position: 0% 50%;
-  animation: qbsheet-arcade-promo-drift 38s linear infinite;
-}
-
-@keyframes qbsheet-arcade-promo-drift {
-  to {
-    background-position: 200% 50%;
-  }
-}
-
-/*
- * The arcade, drawn as two dots and nothing else.
- *
- * A radial-gradient pair rather than an image, a sprite or an icon font: the rule the arcade is
- * built under is that it fetches nothing, and a decoration advertising it should not be the one
- * thing on the page that does. They drift a few pixels each, out of phase, on a `transform` -- which
- * composites and cannot move the text beside it.
- */
-.arcade-promo-decoration {
-  position: absolute;
-  top: -14px;
-  right: 96px;
-  width: 120px;
-  height: 120px;
-  pointer-events: none;
-  background-image:
-    radial-gradient(circle at 22% 30%, var(--arcade-promo-dot) 0 7px, transparent 8px),
-    radial-gradient(circle at 74% 66%, var(--arcade-promo-dot) 0 4px, transparent 5px),
-    radial-gradient(circle at 46% 88%, var(--arcade-promo-dot) 0 3px, transparent 4px);
-  animation: qbsheet-arcade-promo-float 14s ease-in-out infinite alternate;
-}
-
-@keyframes qbsheet-arcade-promo-float {
-  to {
-    transform: translate3d(-6px, 5px, 0);
-  }
-}
-
-.arcade-promo-copy {
-  position: relative;
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-
-.arcade-promo-heading {
-  margin: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--room-text);
-}
-
-.arcade-promo-detail {
-  margin: 2px 0 0;
-  font-size: 0.8125rem;
-  color: var(--room-muted);
-}
-
-/* Wraps to its own line under the copy on a phone, which is what `flex-wrap` above is for. */
-.arcade-promo-controls {
-  position: relative;
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-}
-
-.arcade-promo-action {
-  padding: 8px 14px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--arcade-promo-on-accent);
-  background: var(--arcade-promo-accent);
-  border: 1px solid var(--arcade-promo-accent);
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .arcade-promo-action:hover {
-    background: var(--arcade-promo-accent-hover);
-    border-color: var(--arcade-promo-accent-hover);
-  }
-}
-
-.arcade-promo-dismiss {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  font: inherit;
-  font-size: 1.125rem;
-  line-height: 1;
-  color: var(--room-muted);
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .arcade-promo-dismiss:hover {
-    color: var(--room-text);
-    border-color: var(--arcade-promo-border);
-  }
-}
-
-/* Above the decoration, which is absolutely positioned and would otherwise clip the ring. */
-.arcade-promo-action:focus-visible,
-.arcade-promo-dismiss:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid var(--room-text);
-  outline-offset: 2px;
-}
-
-/*
- * Asked for stillness, and given something that was worth looking at while it was still.
- *
- * `motion.css` already reduces every duration to nothing globally, which would leave this banner
- * frozen at whatever frame the gradient happened to be on. Naming it here instead sets the ground
- * back to the position the animation starts from and takes the drifting dots off the page, so what
- * remains is a deliberate picture rather than a paused one.
- */
-@media (prefers-reduced-motion: reduce) {
-  .arcade-promo {
-    background-size: 100% 100%;
-    background-position: 0% 50%;
-    animation: none;
-  }
-
-  .arcade-promo-decoration {
-    animation: none;
-  }
-}
-
-@media (max-width: 520px) {
-  /* The controls take their own line, and the CTA takes the width rather than crowding the ×. */
-  .arcade-promo-controls {
-    flex: 1 0 100%;
-  }
-
-  .arcade-promo-action {
-    flex: 1 1 auto;
-  }
-
-  /*
-   * Out from under the copy, which now runs the full width of the banner -- but not past its right
-   * edge. `overflow: hidden` would clip a bleed, and the page would not scroll either way, but an
-   * absolutely positioned child sticking out still counts towards the banner's own `scrollWidth`,
-   * and "no horizontal overflow at 320px" is a claim worth being able to measure.
-   */
-  .arcade-promo-decoration {
-    top: -20px;
-    right: 8px;
-  }
-}
 
 /* #endregion */
 
@@ -937,72 +641,6 @@ body:has(.welcome-shell .update-notice-hero) {
 .resume-context,
 .resume-matchup {
   overflow-wrap: anywhere;
-}
-
-.room-title-line {
-  margin: 18px 0 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.connected-room-shell .shell-header {
-  margin-bottom: 16px;
-}
-
-.room-assignment,
-.room-resume {
-  padding-top: 20px;
-}
-
-.assignment-context {
-  margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--room-muted);
-}
-
-.assignment-team {
-  margin: 12px 0 0;
-  font-size: 1.625rem;
-  line-height: 1.2;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.assignment-team + .assignment-vs {
-  margin-top: 2px;
-}
-
-.assignment-vs {
-  margin: 8px 0 0;
-  color: var(--room-muted);
-  font-size: 0.9375rem;
-}
-
-.room-primary-actions {
-  margin-top: 24px;
-}
-
-.room-recovery {
-  border-bottom: 1px solid var(--room-border);
-}
-
-.room-recovery .shell-warning {
-  margin-bottom: 8px;
-}
-
-.room-repair-dialog,
-.assignment-problem-dialog {
-  max-width: 520px;
-}
-
-.assignment-problem-choices {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.assignment-problem-form .shell-heading {
-  margin-top: 0;
 }
 
 /*
@@ -1146,10 +784,6 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .operator-identity-form .shell-input {
   width: 100%;
-}
-
-.operator-identity-form .welcome-option-copy {
-  margin: 0 0 12px;
 }
 
 /*
@@ -1316,12 +950,6 @@ body:has(.welcome-shell .update-notice-hero) {
 .settings-facts dd,
 .settings-shortcuts dd {
   margin: 0;
-}
-
-.settings-address {
-  overflow-wrap: anywhere;
-  font-family: var(--qbs-font-mono);
-  font-size: 0.8125rem;
 }
 
 /*
@@ -1539,15 +1167,11 @@ body:has(.welcome-shell .update-notice-hero) {
 }
 
 .recent-status dd,
-.recent-status-detail,
-.recent-status-secondary,
-.recent-receipt {
+.recent-status-detail {
   display: block;
 }
 
-.recent-status-detail,
-.recent-status-secondary,
-.recent-receipt {
+.recent-status-detail {
   margin-top: 2px;
   color: var(--room-muted);
   font-size: 0.8125rem;
@@ -1557,14 +1181,6 @@ body:has(.welcome-shell .update-notice-hero) {
 .recent-status-detail {
   max-width: 260px;
   white-space: normal;
-}
-
-.recent-receipt summary {
-  cursor: pointer;
-}
-
-.recent-receipt span {
-  overflow-wrap: anywhere;
 }
 
 /*
@@ -1670,11 +1286,10 @@ body:has(.welcome-shell .update-notice-hero) {
   font-weight: 600;
 }
 
-.final-accepted {
+.completion-headline.final-ok {
   display: flex;
   align-items: center;
   gap: 7px;
-  transform-origin: left center;
 }
 
 .final-accepted-mark {
@@ -1825,23 +1440,6 @@ body:has(.welcome-shell .update-notice-hero) {
   font-weight: 600;
 }
 
-/*
- * A refusal, said once and in ordinary text.
- *
- * Not the boxed `.shell-warning`: this line already sits under the score with tournament control's
- * own sentence beneath it, and wrapping an explanation the room has to read aloud in a coloured
- * panel makes it look like a system error rather than a fact about round 6.
- */
-.completion-rejected {
-  margin: 0;
-  color: var(--room-error);
-  font-weight: 600;
-}
-
-.completion-status-detail {
-  margin: 6px 0 0;
-}
-
 .completion-handoff {
   margin-top: 24px;
   padding-inline: 20px;
@@ -1943,96 +1541,6 @@ body:has(.welcome-shell .update-notice-hero) {
   .completion-detail-row dd {
     text-align: left;
   }
-}
-
-.assignment-matchup {
-  margin: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-/*
- * The room's situation, and whether the software is still asking about it.
- *
- * The state block moves and the line under it does not, which is the whole arrangement: a matchup
- * arriving after ten minutes of Waiting is a change worth a few pixels of rise, and the timestamp
- * beneath it changing every ten seconds is not worth anything at all. So the animation is on the
- * keyed block only — see `assignmentStateKey` — and the status line is ordinary quiet text that
- * simply reads differently the next time somebody looks at it.
- *
- * Nothing here pulses, spins or counts. A room between rounds should be able to be ignored.
- */
-.assignment-state {
-  margin: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .assignment-state-body {
-    animation: qbsheet-rise-in var(--room-motion-standard) var(--room-ease-out) both;
-  }
-}
-
-.assignment-check {
-  margin: 6px 0 0;
-  font-size: 0.8125rem;
-  color: var(--room-faint);
-}
-
-.assignment-next {
-  display: flex;
-  gap: 8px;
-  margin: 14px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--room-border);
-  color: var(--room-muted);
-}
-
-.assignment-next-label {
-  flex: none;
-  color: var(--room-faint);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.room-connection-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 4px 0 0;
-  font-size: 0.8125rem;
-  color: var(--room-success);
-}
-
-.room-connection-indicator::before {
-  width: 7px;
-  height: 7px;
-  content: '';
-  background: currentcolor;
-  border-radius: 50%;
-}
-
-.room-secondary-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-  margin-top: 12px;
-}
-
-.assignment-details {
-  margin-top: 14px;
-  border-top: 1px solid var(--room-border);
-}
-
-.assignment-details summary {
-  padding-top: 10px;
-  color: var(--room-muted);
-  font-size: 0.8125rem;
-  cursor: pointer;
-}
-
-.assignment-details .shell-hint {
-  margin-top: 8px;
 }
 
 /* #endregion */
@@ -2903,27 +2411,6 @@ body:has(.welcome-shell .update-notice-hero) {
   font-weight: 600;
 }
 
-.pregame-packet {
-  margin: 12px 0 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* A round with no packet named is not an error, but it is the case where a wrong packet cannot be
-   caught by reading the screen, so it does not get to look like a confirmed fact. */
-.pregame-packet.is-missing {
-  font-size: 1.125rem;
-  font-weight: 400;
-  color: var(--room-muted);
-}
-
-.pregame-tournament {
-  margin: 4px 0 0;
-  font-size: 0.8125rem;
-  color: var(--room-muted);
-}
-
 .pregame-confirm {
   display: block;
   width: 100%;
@@ -2949,11 +2436,6 @@ body:has(.welcome-shell .update-notice-hero) {
 .pregame-report {
   margin-top: 16px;
   text-align: left;
-}
-
-.pregame-note {
-  width: 100%;
-  resize: vertical;
 }
 
 .pregame-back {

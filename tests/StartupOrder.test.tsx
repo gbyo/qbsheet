@@ -5,21 +5,16 @@
 /**
  * The order of the first three things this application does.
  *
- * A pairing code in the address bar is acceptable for exactly as long as it takes to read it, and
- * "before the app starts" is not a comment somebody can be trusted to preserve — it is an ordering
- * between statements in `main.tsx` that a well-meaning import sort would happily break. So the order
- * is asserted: by the time the error logger is installed, the fragment is gone, and by the time React
- * is handed a tree, it is still gone.
- *
- * The error logger matters specifically because of what it records. It stamps `event.filename` on an
- * uncaught exception, and on a document that threw during startup that filename is the page URL —
- * which, for the few milliseconds before this ordering was made explicit, was a URL with a live
- * pairing code in it, on its way into a diagnostics file somebody emails to a stranger.
+ * A room card in the address bar is a secret, and it is acceptable for exactly as long as it takes to
+ * read it. That is an ordering between statements in `main.tsx` that a well-meaning import sort would
+ * happily break, so the order is asserted: by the time the error logger is installed the fragment is
+ * gone, and by the time React is handed a tree it is still gone. The logger matters because it stamps
+ * `event.filename` on an uncaught exception, which during startup is the page URL.
  */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-const code = '48213906';
-const launchFragment = `#qbtcp-pair?v=1&server=${encodeURIComponent('http://192.168.1.24:3000')}&code=${code}`;
+const card = 'cm9vbS1jYXJkLXNlY3JldA';
+const launchFragment = `#j=${card}`;
 
 /** What the URL looked like at each step of startup, in the order the steps ran. */
 const timeline: { step: string; href: string }[] = [];
@@ -70,7 +65,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/scoresheet/');
 });
 
-test('the pairing fragment is consumed before the error logger and before React', async () => {
+test('a room card is taken out of the address before the error logger and before React', async () => {
   window.history.replaceState(null, '', `/scoresheet/${launchFragment}`);
 
   await import('../src/main');
@@ -82,14 +77,13 @@ test('the pairing fragment is consumed before the error logger and before React'
     'registerServiceWorker',
   ]);
   for (const entry of timeline) {
-    expect(entry.href).not.toContain(code);
-    expect(entry.href).not.toContain('qbtcp-pair');
+    expect(entry.href).not.toContain(card);
   }
   expect(window.location.pathname).toBe('/scoresheet/');
   expect(window.location.hash).toBe('');
 });
 
-test('a URL with no pairing fragment starts up exactly as it always did', async () => {
+test('a URL with no secret fragment starts up exactly as it always did', async () => {
   window.history.replaceState(null, '', '/scoresheet/#anchor');
 
   await import('../src/main');

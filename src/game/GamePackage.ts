@@ -16,8 +16,7 @@
  * No room access token, no session token, no device secret, no server address, no credentials of
  * any kind. A game file is the least controlled object a tournament produces — it travels by USB
  * stick, by email, by whatever folder somebody shared — and a capability that travels with it is a
- * capability that ends up somewhere nobody intended. A connected room's credentials live in that
- * browser's own storage and stay there; see `ConnectedSession`.
+ * capability that ends up somewhere nobody intended.
  *
  * Also absent: standings, other rooms' games, unreleased pairings, and anything else that would
  * make this a projection of the tournament rather than a description of a game.

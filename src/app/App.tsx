@@ -12,27 +12,11 @@
  * That also makes the back button harmless, which matters more here than it looks: the single most
  * likely accidental gesture on a Chromebook mid-game is a two-finger swipe.
  *
- * There is one exception, and it is deliberately not navigation. A QBTCP pairing launch link carries
- * an address and a short pairing code in the URL *fragment*, which `main.tsx` reads and removes
- * before this file renders anything. It is a bootstrap message, consumed once, and by the time the
- * application is on screen the URL is the ordinary QBSheet address again. No screen, no game and no
- * connection state is ever addressable, and a reload still lands somewhere valid and finds the game.
- * See `PairingLaunch`.
- *
  * # State transitions never come from the network
  *
  * After startup has restored durable local state, every transition in this file is caused by somebody
- * pressing something. The connected room produces assignment state, but it cannot open a session or
- * create a record until its Start action is pressed. The live runtime produces alerts; it cannot move
- * a scorer off screen.
- *
- * # A paired room outlives the game it was paired for
- *
- * The connection in storage is two things joined: a room capability, which is good for the whole
- * tournament, and a session, which is good for one game. This file keeps them at their own
- * lifetimes. Pairing writes the room half immediately, starting a game adds the session half, and
- * finishing a game returns to the room rather than to the front door — because a Chromebook that
- * spent the morning as Room 204 is still Room 204 after the buzzer.
+ * pressing something. A Director room produces games, but it cannot create a record until its Start
+ * action is pressed.
  *
  * # This file is the only thing that says an update may be applied
  *
@@ -51,7 +35,7 @@ import {
   needsHandoff,
 } from '../game/GameStore';
 import { IUnreadableRecord } from '../game/GameRecordUpgrade';
-import { IGamePackage, gamePackageIdentity, gamePackageLabel } from '../game/GamePackage';
+import { IGamePackage, gamePackageIdentity } from '../game/GamePackage';
 import { IGameDefinition, isManualGame } from '../game/GameDefinition';
 import { IManualGameInput, newManualRecordIdentity } from '../game/ManualGame';
 import { openRecordStore } from '../persistence/GameDatabase';
@@ -63,21 +47,8 @@ import { restoreRoomClocks } from '../scorer/RoomClock';
 import { parseDisplaySideMapping, saveDisplaySideMapping } from '../scorer/DisplaySideMapping';
 import { saveSeating } from '../scorer/PlayerSeating';
 import PracticeScreen, { practiceGameKey } from '../practice/PracticeScreen';
-import {
-  IConnectedSession,
-  IPairedRoom,
-  clearConnection,
-  connectionVersion,
-  pairedRoomOf,
-  readConnection,
-  writeConnection,
-} from './ConnectedSession';
-import { ControlOpenResult, IControlConnection, openControl } from './ControlPairing';
-import { IPairingLaunchIntent, PairingLaunchResult, takePairingLaunch } from './PairingLaunch';
 import useLeaveWarning from './useLeaveWarning';
 import WelcomeScreen from './WelcomeScreen';
-import ConnectedSetup from './ConnectedSetup';
-import ConnectedRoom, { ConnectedStartResult, IConnectedStart } from './ConnectedRoom';
 import ManualGameSetup from './ManualGameSetup';
 import ScoringScreen from './ScoringScreen';
 import type { RoomGame } from '@qbsheet/hub-types';
@@ -103,14 +74,10 @@ import DuplicateTabNotice from './DuplicateTabNotice';
 import DeviceReadiness from './DeviceReadiness';
 import type { IRecoveryUi } from './DeviceReadiness';
 import { useReplaceable } from '../pwa/useAppUpdate';
-import { ResultDeliveryCapabilityStore } from './ResultDeliveryCapability';
-import { ResultDeliveryService } from './ResultDelivery';
-import useAutomaticResultDelivery from './useAutomaticResultDelivery';
 import { clearOperatorIdentity, readOperatorName, writeOperatorName } from './OperatorIdentity';
 import { clearKeyboardPreference } from '../scorer/keyboardPreference';
 import { clearScoringView } from '../scorer/scoringViewPreference';
 import { clearDisplayPreferences } from './displayPreference';
-import { safeAddress } from './Diagnostics';
 import { RecoveryController } from '../recovery/RecoveryController';
 import type { IRecoveryControllerStatus, IRecoverySnapshotRequest } from '../recovery/RecoveryController';
 
@@ -128,102 +95,22 @@ import type { IRecoveryControllerStatus, IRecoverySnapshotRequest } from '../rec
  * `create` is refused because it holds unsaved work and nothing else: two typed rosters that exist
  * nowhere but in that form, which a worker swap would discard mid-sentence.
  *
- * What is left is the front door, the room screen between rounds, and the readiness screen — which is
+ * What is left is the front door, the Director room between rounds, and the readiness screen — which is
  * exactly where somebody checking versions is standing anyway.
  */
 export function updatesAllowedOn(screen: Screen): boolean {
-  return (
-    screen.kind === 'home' ||
-    screen.kind === 'pairing' ||
-    screen.kind === 'room' ||
-    screen.kind === 'director-room' ||
-    screen.kind === 'readiness'
-  );
-}
-
-/**
- * Whether removing the current pairing would take credentials away from an unfinished game.
- *
- * New connections name the record directly and older stored connections use the session id as the
- * record's game key. The room and tournament are a conservative fallback: a long-lived room token
- * may still be needed to repair another unfinished game from that same room even when the most
- * recently stored session points at a different record.
- */
-export function unfinishedGameDependsOnConnection(
-  connection: IConnectedSession | null,
-  record: IStoredGameRecord,
-): boolean {
-  if (!connection || !record.connected || !isActive(record)) return false;
-  if (connection.gameRecordId === record.id || connection.sessionId === record.gameKey) return true;
-  if (record.package.room?.id !== connection.roomId) return false;
-  return connection.tournamentKey === undefined || record.package.tournament.key === connection.tournamentKey;
-}
-
-/**
- * Select the one unfinished game this connection may safely resume.
- *
- * Pairing protection is intentionally broader than resumption: it may keep a room credential while
- * any unfinished game from that room still needs it. Resume, however, must not guess between those
- * games. New connections name the record, legacy connections name the session key, and only a
- * single room/tournament fallback is safe when neither exact link is available.
- */
-export function resumeRecordForConnection(
-  connection: IConnectedSession | null,
-  records: IStoredGameRecord[],
-): IStoredGameRecord | null {
-  if (!connection) return null;
-  const unfinished = records.filter((record) => record.connected && isActive(record));
-
-  if (connection.gameRecordId !== undefined) {
-    const exact = unfinished.find((record) => record.id === connection.gameRecordId);
-    if (exact) return exact;
-  }
-
-  if (connection.sessionId !== undefined) {
-    const legacy = unfinished.find((record) => record.gameKey === connection.sessionId);
-    if (legacy) return legacy;
-  }
-
-  const fallback = unfinished.filter((record) => {
-    if (record.package.room?.id !== connection.roomId) return false;
-    return (
-      connection.tournamentKey === undefined || record.package.tournament.key === connection.tournamentKey
-    );
-  });
-  return fallback.length === 1 ? fallback[0] : null;
-}
-
-/** An unreadable record can still be the game whose room capability is in use. */
-export function unreadableGameDependsOnConnection(
-  connection: IConnectedSession | null,
-  unreadable: readonly IUnreadableRecord[],
-): IUnreadableRecord | null {
-  if (!connection?.gameRecordId) return null;
-  return unreadable.find((record) => record.id === connection.gameRecordId) ?? null;
+  return screen.kind === 'home' || screen.kind === 'director-room' || screen.kind === 'readiness';
 }
 
 export type Screen =
   | { kind: 'loading' }
   | { kind: 'home' }
-  /**
-   * Pairing/setup only. An established room has its own screen and no address/back loop.
-   *
-   * `returnTo` is only for Back while pairing. It never changes the lifetime of the existing pairing.
-   */
-  | {
-      kind: 'pairing';
-      launch?: IPairingLaunchIntent;
-      launchKey?: number;
-      initialConnection?: IControlConnection;
-      returnTo: 'home' | 'room';
-    }
-  | { kind: 'room' }
   /** This device's room in a tournament Director is running. See src/director-link. */
   | { kind: 'director-room' }
   /** Typing the code for one of those rooms, at qbsheet.com/join. */
   | { kind: 'join-room' }
   | { kind: 'readiness' }
-  | { kind: 'recovery'; returnTo: 'home' | 'room' }
+  | { kind: 'recovery' }
   | { kind: 'practice' }
   /**
    * Describing a game by hand, for a practice or anything else nobody scheduled.
@@ -233,92 +120,9 @@ export type Screen =
    */
   | { kind: 'create'; initialInput?: IManualGameInput }
   | { kind: 'scoring'; recordId: string }
-  | { kind: 'completed'; recordId: string; acceptedJustNow?: boolean }
+  | { kind: 'completed'; recordId: string }
   /** Another live tab on this device is already scoring the game that was asked for. */
   | { kind: 'duplicate'; recordId: string };
-
-/**
- * Where durable local state puts the application after its loading screen.
- *
- * A connected unfinished game remains a deliberate Resume, but the Resume lives in its room. An
- * unfinished file/manual game remains on Home. A completed connected result whose handoff is still
- * outstanding returns to the completion screen that owns that safety gate.
- */
-export function screenAfterLoad(
-  connection: IConnectedSession | null,
-  records: IStoredGameRecord[],
-  unreadable: readonly IUnreadableRecord[] = [],
-): Screen {
-  const connectedRecord = connection?.gameRecordId
-    ? records.find((record) => record.id === connection.gameRecordId)
-    : undefined;
-  if (connectedRecord && needsHandoff(connectedRecord)) {
-    return { kind: 'completed', recordId: connectedRecord.id };
-  }
-  if (unreadableGameDependsOnConnection(connection, unreadable)) {
-    return { kind: 'home' };
-  }
-  if (connection && resumeRecordForConnection(connection, records)) {
-    return { kind: 'room' };
-  }
-  if (!connection || records.some(isActive)) return { kind: 'home' };
-  return { kind: 'room' };
-}
-
-/**
- * Why a pairing link is being refused, said without saying anything it contained.
- *
- * A device holding an unfinished game that still depends on its pairing cannot be moved to another
- * tournament, and a link is not an exception to that: the link arrived from across the room, the
- * game did not, and replacing a room capability the scoresheet on this device is still using would
- * strand a game somebody is in the middle of. The link is discarded rather than queued, because a
- * pairing code that sat in memory until the round ended would be a secret kept for no good reason —
- * scanning it again afterwards costs one press.
- */
-export function pairingLaunchBlockedNotice(roomName: string | undefined, gameLabel: string): string {
-  return `This device cannot switch tournament control while ${gameLabel} is unfinished and still uses the pairing for ${roomName ?? 'the current room'}. Finish that game, then open the pairing link again.`;
-}
-
-export function unreadablePairingLaunchBlockedNotice(roomName: string | undefined): string {
-  return `This device cannot switch tournament control while a saved game this version cannot open may still depend on the pairing for ${roomName ?? 'the current room'}. Update QBSheet or open that game on the device that saved it first.`;
-}
-
-/**
- * Where a pairing launch link puts the application, and what it says about it.
- *
- * Separate from `screenAfterLoad` and layered on top of it, so every path that does not involve a
- * link is provably the behaviour that shipped before there were links. A valid link on a device with
- * nothing to protect goes straight to the ready-to-connect card; everything else falls back to the
- * ordinary startup screen with a sentence explaining why.
- */
-export function screenAfterLaunch(
-  launch: PairingLaunchResult,
-  connection: IConnectedSession | null,
-  records: IStoredGameRecord[],
-  unreadable: readonly IUnreadableRecord[] = [],
-): { screen: Screen; notice: string } {
-  const ordinary = screenAfterLoad(connection, records, unreadable);
-  if (launch.kind === 'problem') return { screen: ordinary, notice: launch.message };
-  if (launch.kind === 'none') return { screen: ordinary, notice: '' };
-  if (unreadableGameDependsOnConnection(connection, unreadable)) {
-    return { screen: ordinary, notice: unreadablePairingLaunchBlockedNotice(connection?.roomName) };
-  }
-  const dependent = records.find((record) => unfinishedGameDependsOnConnection(connection, record));
-  if (dependent) {
-    return {
-      screen: ordinary,
-      notice: pairingLaunchBlockedNotice(connection?.roomName, gamePackageLabel(dependent.package)),
-    };
-  }
-  return {
-    screen: {
-      kind: 'pairing',
-      launch: launch.intent,
-      returnTo: connection ? 'room' : 'home',
-    },
-    notice: '',
-  };
-}
 
 /** The starting lineup a package named, turned into the engine's setup. */
 export function setupFromPackage(packageValue: IGamePackage): IGameSetup {
@@ -397,31 +201,14 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
   const [startFailed, setStartFailed] = useState(false);
   const directorRoom = useRoomLink();
-  const [connection, setConnection] = useState<IConnectedSession | null>(null);
-  const [pendingBaseUrl, setPendingBaseUrl] = useState('');
   const [notice, setNotice] = useState('');
   /** Shown beside a restored backup rather than disappearing with the file picker it came through. */
   const [backupRestoreNotice, setBackupRestoreNotice] = useState('');
   const [recoveryNotice, setRecoveryNotice] = useState('');
   const [recoveryController, setRecoveryController] = useState<RecoveryController | null>(null);
   const [recoveryStatus, setRecoveryStatus] = useState<IRecoveryControllerStatus | null>(null);
-  /**
-   * The pairing link this page was opened with, read exactly once.
-   *
-   * The fragment itself is already gone — `main.tsx` removed it before this component existed — and
-   * this is the in-memory answer it left behind. Read in a state initializer rather than an effect
-   * so it cannot be read twice by a re-render, and so nothing else can arrive first and act on a
-   * device whose situation has not been decided yet.
-   */
-  const [launched] = useState<PairingLaunchResult>(() => takePairingLaunch());
   const tabId = useRef(newTabId());
-  const pairingLaunchSequence = useRef(0);
   const claim = useRef<IGameClaim | null>(null);
-  const resultDeliveryCapabilities = useMemo(() => new ResultDeliveryCapabilityStore(), []);
-  const resultDelivery = useMemo(
-    () => (store ? new ResultDeliveryService(store, resultDeliveryCapabilities) : null),
-    [store, resultDeliveryCapabilities],
-  );
 
   useEffect(() => {
     let cancelled = false;
@@ -611,22 +398,18 @@ export default function App() {
         return { ok: true, message: 'External backup stopped. Existing .qbsheet files were not deleted.' };
       },
       onRefreshRecoveryStatus: refreshRecoveryStatus,
-      onViewRecoveryStatus: () => setScreen({ kind: 'recovery', returnTo: connection ? 'room' : 'home' }),
+      onViewRecoveryStatus: () => setScreen({ kind: 'recovery' }),
     };
-  }, [connection, recoveryController, recoveryStatus, refreshRecoveryStatus]);
+  }, [recoveryController, recoveryStatus, refreshRecoveryStatus]);
 
-  const refresh = useCallback(
-    async (openStore: GameStore) => {
-      const listed = await openStore.list();
-      resultDeliveryCapabilities.prune(new Set(listed.map((record) => record.id)));
-      setRecords(listed);
-      // Read after `list`, which is what populates it. A game this build cannot open is a fact the room
-      // has to be told, because the alternative — an unfinished game that is simply not on the screen
-      // any more — is indistinguishable from having lost it. See `GameRecordUpgrade`.
-      setUnreadable(openStore.unreadable);
-    },
-    [resultDeliveryCapabilities],
-  );
+  const refresh = useCallback(async (openStore: GameStore) => {
+    const listed = await openStore.list();
+    setRecords(listed);
+    // Read after `list`, which is what populates it. A game this build cannot open is a fact the room
+    // has to be told, because the alternative — an unfinished game that is simply not on the screen
+    // any more — is indistinguishable from having lost it. See `GameRecordUpgrade`.
+    setUnreadable(openStore.unreadable);
+  }, []);
 
   const refreshCurrentStore = useCallback(async () => {
     if (store) await refresh(store);
@@ -635,12 +418,6 @@ export default function App() {
   const refreshSoon = useCallback(() => void refreshCurrentStore(), [refreshCurrentStore]);
   useDirectorDelivery(directorRoom, store, records, refreshSoon);
 
-  useAutomaticResultDelivery({
-    records,
-    service: resultDelivery,
-    onAttemptFinished: refreshCurrentStore,
-  });
-
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -648,38 +425,21 @@ export default function App() {
       if (cancelled) return;
       await opened.prune();
       const listed = await opened.list();
-      resultDeliveryCapabilities.prune(new Set(listed.map((record) => record.id)));
       if (cancelled) return;
-      const restoredConnection = readConnection();
       setStore(opened);
       setRecords(listed);
       setUnreadable(opened.unreadable);
-      setConnection(restoredConnection);
-      // A launch link is only allowed to decide this once durable local state has been read, because
-      // the questions it has to answer — is this device already paired, is there an unfinished game
-      // depending on that pairing — are questions about storage. Nothing has touched the network yet.
-      const start = screenAfterLaunch(launched, restoredConnection, listed, opened.unreadable);
+      // A device in one of Director's rooms opens there, with its game one press away.
       setScreen(
-        start.screen.kind === 'pairing' && start.screen.launch
-          ? { ...start.screen, launchKey: ++pairingLaunchSequence.current }
-          : wantsToType()
-            ? { kind: 'join-room' }
-            : // A device in one of Director's rooms opens there, with its game one press away.
-              start.screen.kind === 'home' && hasRoom()
-              ? { kind: 'director-room' }
-              : start.screen,
+        wantsToType() ? { kind: 'join-room' } : hasRoom() ? { kind: 'director-room' } : { kind: 'home' },
       );
-      if (start.notice !== '') setNotice(start.notice);
     })().catch(() => {
       if (!cancelled) setStartFailed(true);
     });
     return () => {
       cancelled = true;
     };
-    // `launched` is read once at mount and never changes; it is deliberately not a dependency of a
-    // startup effect that must run exactly one time.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resultDeliveryCapabilities]);
+  }, []);
 
   useEffect(
     () => () => {
@@ -775,97 +535,46 @@ export default function App() {
   );
 
   /**
-   * Create or locate one local record. The connected and file workflows share this boundary so
+   * Create or locate one local record. The Director and file workflows share this boundary so
    * GameStore.create is not reimplemented in a component. The caller decides where a failure should
-   * leave the user; connected start failures stay in the room, while a file failure returns Home.
+   * leave the user; a Director start failure stays in the room, while a file failure returns Home.
    */
   const ensureRecord = useCallback(
     async (
       packageValue: IGamePackage,
       options: {
-        connected: boolean;
-        gameKey?: string;
         attempt?: number;
         recordIdentity?: string;
         resumeExisting?: boolean;
-        isCurrent?: () => boolean;
         failureScreen?: Screen;
-        failureNotice?: string;
       },
     ): Promise<IStoredGameRecord | null> => {
       if (!store) return null;
       const failureScreen = options.failureScreen ?? { kind: 'home' as const };
-      const failureNotice =
-        options.failureNotice ?? 'This game could not be committed to local storage. No scoring has started.';
       const identity = gamePackageIdentity(packageValue);
-      const stale = () => options.isCurrent !== undefined && !options.isCurrent();
-      if (stale()) return null;
       if (options.attempt === undefined) {
-        let existing = (await store.findByIdentity(identity)).find(isActive);
-        if (stale()) return null;
+        const existing = (await store.findByIdentity(identity)).find(isActive);
         if (existing) {
-          if (options.resumeExisting) {
-            const wasConnected = existing.connected;
-            const wasServerDelivery = existing.serverDelivery;
-            if (options.connected && !existing.connected) {
-              const upgraded = await store.update(existing.id, {
-                connected: true,
-                serverDelivery: existing.serverDelivery === 'none' ? 'pending' : existing.serverDelivery,
-              });
-              if (!upgraded) {
-                if (stale()) return null;
-                await refresh(store);
-                setNotice(failureNotice);
-                setScreen(failureScreen);
-                return null;
-              }
-              existing = upgraded;
-              if (stale()) {
-                await store.update(existing.id, {
-                  connected: wasConnected,
-                  serverDelivery: wasServerDelivery,
-                });
-                await refresh(store);
-                return null;
-              }
-            }
-            await refresh(store);
-            if (stale()) return null;
-            return existing;
-          }
-          if (stale()) return null;
           await refresh(store);
+          if (options.resumeExisting) return existing;
           setNotice('This game is already saved on this device. Resume it rather than starting again.');
           setScreen(failureScreen);
           return null;
         }
       }
       try {
-        if (stale()) return null;
         const created = await store.create({
           package: packageValue,
           setup: setupFromPackage(packageValue),
-          connected: options.connected,
-          gameKey: options.gameKey,
+          connected: false,
           recordIdentity: options.recordIdentity,
           attempt: options.attempt,
         });
-        if (stale()) {
-          await store.remove(created.id);
-          await refresh(store);
-          return null;
-        }
         await refresh(store);
-        if (stale()) {
-          await store.remove(created.id);
-          await refresh(store);
-          return null;
-        }
         return created;
       } catch {
-        if (stale()) return null;
         await refresh(store);
-        setNotice(failureNotice);
+        setNotice('This game could not be committed to local storage. No scoring has started.');
         setScreen(failureScreen);
         return null;
       }
@@ -881,10 +590,7 @@ export default function App() {
    * with half the questions in it.
    */
   const startFromPackage = useCallback(
-    async (
-      packageValue: IGamePackage,
-      options: { connected: boolean; gameKey?: string; attempt?: number; resumeExisting?: boolean },
-    ): Promise<IStoredGameRecord | null> => {
+    async (packageValue: IGamePackage, options: { attempt?: number }): Promise<IStoredGameRecord | null> => {
       const created = await ensureRecord(packageValue, options);
       if (!created) return null;
       setNotice('');
@@ -898,9 +604,8 @@ export default function App() {
   /**
    * Restore an exact QBSheet backup as a new offline record.
    *
-   * A backup intentionally carries no session id, device id or credentials, so this path assigns
-   * a fresh local record/game key and never reconnects it to tournament control. An active local
-   * copy stays untouched; the imported backup is deliberately put in its own local attempt so a
+   * A backup intentionally carries no record id, so this path assigns a fresh local record and game
+   * key. An active local copy stays untouched; the imported backup is deliberately put in its own local attempt so a
    * newer copy is never silently discarded or used to overwrite recoverable data.
    */
   const restoreQbsheetBackup = useCallback(
@@ -1023,7 +728,7 @@ export default function App() {
    *
    * Deliberately not `startFromPackage`. That function's first act is to look for an unfinished game
    * with the same `gamePackageIdentity` and offer to resume it, which is exactly right for a file or
-   * a connected assignment — opening the same file twice must not produce two half-scored copies —
+   * a Director game — opening the same file twice must not produce two half-scored copies —
    * and exactly wrong here. Two practices between the same two teams on the same afternoon share
    * every field that identity is built from, and they are two games. Loosening the file path to
    * accommodate that would weaken duplicate detection for the case it exists to protect, so the
@@ -1034,10 +739,7 @@ export default function App() {
    */
   const createManualGame = useCallback(
     async (definition: IGameDefinition) => {
-      const created = await ensureRecord(definition, {
-        connected: false,
-        recordIdentity: newManualRecordIdentity(),
-      });
+      const created = await ensureRecord(definition, { recordIdentity: newManualRecordIdentity() });
       if (!created) return;
       setNotice('');
       setBackupRestoreNotice('');
@@ -1046,197 +748,15 @@ export default function App() {
     [ensureRecord, openRecord],
   );
 
-  /**
-   * Persist a change to the live connection, keeping the two halves in one record.
-   *
-   * The ref rather than a state updater because writing to storage is a side effect and a state
-   * updater is not a place to have one. It is also updated first, so two repairs arriving in the
-   * same tick — a reopened session and a re-paired room — do not lose the earlier of the two.
-   */
-  const connectionRef = useRef<IConnectedSession | null>(null);
-  useEffect(() => {
-    connectionRef.current = connection;
-  }, [connection]);
-
-  const mergeConnection = useCallback((change: Partial<IConnectedSession>) => {
-    const previous = connectionRef.current;
-    if (!previous) return;
-    const next: IConnectedSession = { ...previous, ...change, updatedAt: new Date().toISOString() };
-    // The version and the timestamp are the writer's to set, so they are not passed back to it.
-    writeConnection({
-      baseUrl: next.baseUrl,
-      roomId: next.roomId,
-      roomName: next.roomName,
-      roomToken: next.roomToken,
-      deviceId: next.deviceId,
-      sessionId: next.sessionId,
-      sessionToken: next.sessionToken,
-      gameRecordId: next.gameRecordId,
-      tournamentKey: next.tournamentKey,
-      progressSequence: next.progressSequence,
-    });
-    connectionRef.current = next;
-    setConnection(next);
-  }, []);
-
-  /**
-   * A room paired.
-   *
-   * Written before any game exists, and that is the point: the capability is what makes this device
-   * Room 204 for the rest of the day, and a tab that closed between pairing and kickoff must not
-   * cost somebody the code again.
-   */
-  const onPaired = useCallback((room: IPairedRoom) => {
-    const stored: Omit<IConnectedSession, 'version' | 'updatedAt'> = { ...room };
-    writeConnection(stored);
-    const next = { ...stored, version: connectionVersion, updatedAt: new Date().toISOString() };
-    connectionRef.current = next;
-    setConnection(next);
-    setPendingBaseUrl('');
-    setNotice('');
-    // The launch link has been spent. The device is now the established room, whether this was a
-    // manual pairing, a QR scan, a tapped link, or an in-room 401 repair.
-    setScreen({ kind: 'room' });
-  }, []);
-
-  const onConnected = useCallback(
-    async (start: IConnectedStart): Promise<ConnectedStartResult> => {
-      if (!store) return { ok: false, error: 'Local storage is not ready. Stay in the room and try again.' };
-      const isCurrent = start.isCurrent ?? (() => true);
-      const staleStart = (): ConnectedStartResult => ({
-        ok: false,
-        error: 'The room was left before this game could start.',
-      });
-      if (!isCurrent()) return staleStart();
-      // The session id is the game key for a new game, so a browser that reloads finds the same
-      // history the server would recover, and so two devices in one room cannot collide on a key.
-      const activeCredentials = start.credentials;
-      if (!activeCredentials) return { ok: false, error: 'Tournament control did not open this game.' };
-      const record = await ensureRecord(start.definition, {
-        connected: true,
-        gameKey: activeCredentials.sessionId,
-        resumeExisting: true,
-        isCurrent,
-        failureScreen: { kind: 'room' },
-        failureNotice:
-          'This game could not be committed locally. No scoring has started; try again from the room.',
-      });
-      if (!record) {
-        if (!isCurrent()) return staleStart();
-        return {
-          ok: false,
-          error: 'This game could not be committed locally. No scoring has started; try again.',
-        };
-      }
-      if (!isCurrent()) return staleStart();
-      const stored: Omit<IConnectedSession, 'version' | 'updatedAt'> = {
-        ...start.room,
-        ...(start.credentials
-          ? { sessionId: start.credentials.sessionId, sessionToken: start.credentials.token }
-          : {}),
-        gameRecordId: record.id,
-        tournamentKey: start.tournamentKey,
-      };
-      if (!isCurrent()) return staleStart();
-      // This is intentionally before the tab claim and before the scorer screen. A connected scorer
-      // must never mount once as an unconnected/local game while its session binding is still only
-      // in a callback's local variable.
-      const persisted = writeConnection(stored);
-      const next = { ...stored, version: connectionVersion, updatedAt: new Date().toISOString() };
-      connectionRef.current = next;
-      setConnection(next);
-      if (!persisted) {
-        setNotice('The game is saved, but the room session could not be persisted. Stay here and try again.');
-        return { ok: false, error: 'The room session could not be persisted. No scoring has started.' };
-      }
-      setNotice('');
-      const opened = await openRecord(record, isCurrent);
-      if (!isCurrent()) return staleStart();
-      return opened ? { ok: true } : { ok: false, error: 'Another tab is already scoring this game.' };
-    },
-    [ensureRecord, openRecord, store],
-  );
-
-  /** The room this device is paired with, if the pairing is still held. */
-  const pairedRoom = useMemo(() => pairedRoomOf(connection), [connection]);
-  const pairingDependentGame = useMemo(
-    () => records.find((record) => unfinishedGameDependsOnConnection(connection, record)) ?? null,
-    [connection, records],
-  );
-  const unreadablePairingGame = useMemo(
-    () => unreadableGameDependsOnConnection(connection, unreadable),
-    [connection, unreadable],
-  );
-  const resumeRecord = useMemo(() => resumeRecordForConnection(connection, records), [connection, records]);
-  const settingsConnection = useMemo(
-    () =>
-      pairedRoom
-        ? {
-            roomName: pairedRoom.roomName,
-            address: safeAddress(connection?.baseUrl),
-          }
-        : null,
-    [connection?.baseUrl, pairedRoom],
-  );
-  const pairingProtection = pairingDependentGame
-    ? `QBSheet cannot remove ${pairedRoom?.roomName ?? 'this room'} while ${gamePackageLabel(pairingDependentGame.package)} is unfinished and still uses this pairing. Resume and finish the game, or ask tournament control for help first.`
-    : unreadablePairingGame
-      ? `QBSheet cannot change ${pairedRoom?.roomName ?? 'this room'} while a saved game this version cannot open may still depend on this pairing. Update QBSheet or open that game on the device that saved it first.`
-      : undefined;
-  const pairingProtected = pairingProtection !== undefined;
-  const pairingLaunchProtection = pairingDependentGame
-    ? pairingLaunchBlockedNotice(pairedRoom?.roomName, gamePackageLabel(pairingDependentGame.package))
-    : unreadablePairingGame
-      ? unreadablePairingLaunchBlockedNotice(pairedRoom?.roomName)
-      : undefined;
-
-  /**
-   * A pairing link read off a QR code while the application is already running.
-   *
-   * The same two decisions the startup path makes, so a link cannot get a different answer for
-   * having arrived through the camera rather than through the address bar.
-   */
-  const beginPairingLaunch = useCallback(
-    (intent: IPairingLaunchIntent, returnTo: 'home' | 'room' = connection ? 'room' : 'home') => {
-      if (pairingLaunchProtection) {
-        setNotice(pairingLaunchProtection);
-        return;
-      }
-      setNotice('');
-      setScreen({
-        kind: 'pairing',
-        launch: intent,
-        launchKey: ++pairingLaunchSequence.current,
-        returnTo,
-      });
-    },
-    [connection, pairingLaunchProtection],
-  );
-
-  const forgetPairing = useCallback(() => {
-    if (pairingProtected) return;
-    clearConnection();
-    connectionRef.current = null;
-    setConnection(null);
-    setNotice('Tournament pairing forgotten.');
-    setScreen({ kind: 'home' });
-  }, [pairingProtected]);
-
   const resetDevicePreferences = useCallback(() => {
-    // Reset is all-or-nothing when pairing is protected. Clearing the harmless preferences first
-    // would leave a half-reset device while the confirmation says the operation was blocked.
-    if (pairingProtected) return;
     clearOperatorIdentity();
     clearKeyboardPreference();
     clearScoringView();
     clearDisplayPreferences();
-    clearConnection();
     setOperatorName('');
-    connectionRef.current = null;
-    setConnection(null);
     setNotice('Device preferences reset.');
     setScreen({ kind: 'home' });
-  }, [pairingProtected]);
+  }, []);
 
   /** The writer for the game on screen, when Director sent it to the room this device is in. */
   const director = useMemo(() => {
@@ -1304,7 +824,6 @@ export default function App() {
         return;
       }
       const created = await ensureRecord(definition, {
-        connected: false,
         resumeExisting: true,
         failureScreen: { kind: 'director-room' },
       });
@@ -1349,7 +868,7 @@ export default function App() {
   );
 
   const onComplete = useCallback(
-    async (recordId: string, acceptedJustNow = false) => {
+    async (recordId: string) => {
       if (!store) return;
       await refresh(store);
       claim.current?.release();
@@ -1360,7 +879,7 @@ export default function App() {
         setScreen({ kind: 'director-room' });
         return;
       }
-      setScreen({ kind: 'completed', recordId, acceptedJustNow });
+      setScreen({ kind: 'completed', recordId });
     },
     [store, refresh, director],
   );
@@ -1388,9 +907,9 @@ export default function App() {
         return closeGame({ kind: 'director-room' });
       }
       if (!isActive(record)) return closeGame({ kind: 'completed', recordId: record.id });
-      return closeGame(record.connected && connection ? { kind: 'room' } : { kind: 'home' });
+      return closeGame({ kind: 'home' });
     },
-    [closeGame, connection, directorRoom.link],
+    [closeGame, directorRoom.link],
   );
 
   /** Score here a game another tab has open. That tab stands down and says so. */
@@ -1436,81 +955,11 @@ export default function App() {
     [store, refresh],
   );
 
-  const retryResult = useCallback(
-    async (recordId: string) => {
-      if (!resultDelivery || !store) return;
-      await resultDelivery.retry(recordId);
-      await refresh(store);
-    },
-    [refresh, resultDelivery, store],
-  );
-
-  const canRetryResult = useCallback(
-    (record: IStoredGameRecord) => resultDelivery?.canRetry(record) ?? false,
-    [resultDelivery],
-  );
-
   if (screen.kind === 'loading' || !store) {
     return (
       <main className="shell shell-centered">
         <SlowStart failed={startFailed} />
       </main>
-    );
-  }
-
-  if (screen.kind === 'pairing') {
-    return (
-      <ConnectedSetup
-        key={screen.launchKey ?? 'connected'}
-        initialBaseUrl={pendingBaseUrl || (connection?.baseUrl ?? '')}
-        initialConnection={screen.initialConnection}
-        launch={screen.launch ?? null}
-        existingDeviceId={connection?.deviceId}
-        onPaired={onPaired}
-        onStartManualGame={createManualGame}
-        onEditManualGame={(initialInput) => setScreen({ kind: 'create', initialInput })}
-        onPairingLaunch={(intent) => beginPairingLaunch(intent, screen.returnTo)}
-        onOtherScoring={() => setScreen({ kind: 'home' })}
-        onCancel={() =>
-          setScreen(screen.returnTo === 'room' && pairedRoom ? { kind: 'room' } : { kind: 'home' })
-        }
-      />
-    );
-  }
-
-  if (screen.kind === 'room' && pairedRoom) {
-    return (
-      <ConnectedRoom
-        key={`${pairedRoom.baseUrl}|${pairedRoom.roomId}|${pairedRoom.roomToken}`}
-        pairedRoom={pairedRoom}
-        resumeRecord={resumeRecord}
-        notice={notice}
-        durable={store.durable}
-        storageDegraded={storageDegraded}
-        storageError={storageError}
-        operatorName={operatorName}
-        onOperatorNameChange={updateOperatorName}
-        settingsConnection={settingsConnection as NonNullable<typeof settingsConnection>}
-        pairingProtection={pairingProtection}
-        onForgetPairing={forgetPairing}
-        onResetDevicePreferences={resetDevicePreferences}
-        practiceInProgress={(loadGame(practiceGameKey)?.events.length ?? 0) > 0}
-        onReadiness={() => setScreen({ kind: 'readiness' })}
-        recovery={recoveryUi}
-        onRecovery={() => setScreen({ kind: 'recovery', returnTo: 'room' })}
-        onPractice={() => setScreen({ kind: 'practice' })}
-        onOtherScoring={() => setScreen({ kind: 'home' })}
-        onChangeTournament={() => {
-          if (pairingProtected) return;
-          setPendingBaseUrl(connection?.baseUrl ?? '');
-          setScreen({ kind: 'pairing', returnTo: 'room' });
-        }}
-        onResume={async (record) => {
-          await openRecord(record);
-        }}
-        onStart={onConnected}
-        onPaired={onPaired}
-      />
     );
   }
 
@@ -1552,24 +1001,13 @@ export default function App() {
     return (
       <DeviceReadiness
         durable={store.durable}
-        rememberedServer={connection?.baseUrl}
-        roomName={pairedRoom?.roomName}
         games={{
           saved: records.length,
           unfinished: records.filter(isActive).length,
           unreadable,
         }}
-        // Named one by one, so a field added to the stored connection later does not silently become
-        // something the diagnostics file is checked against — or worse, is not. See `findLeaks`.
-        liveSecrets={[
-          connection?.roomToken,
-          connection?.sessionToken,
-          connection?.sessionId,
-          connection?.roomId,
-          connection?.deviceId,
-        ].filter((value): value is string => typeof value === 'string' && value !== '')}
         recovery={recoveryUi}
-        onBack={() => setScreen(pairedRoom ? { kind: 'room' } : { kind: 'home' })}
+        onBack={() => setScreen({ kind: 'home' })}
       />
     );
   }
@@ -1577,9 +1015,7 @@ export default function App() {
   if (screen.kind === 'recovery') {
     return (
       <RecoveryMode
-        onLeave={() =>
-          setScreen(screen.returnTo === 'room' && pairedRoom ? { kind: 'room' } : { kind: 'home' })
-        }
+        onLeave={() => setScreen({ kind: 'home' })}
         onResume={async (record) => {
           await refresh(store);
           const latest = await store.get(record.id);
@@ -1623,14 +1059,11 @@ export default function App() {
         <ScoringScreen
           record={current}
           store={store}
-          resultDelivery={resultDelivery as ResultDeliveryService}
-          connection={connection}
           durable={store.durable}
           storageDegraded={storageDegraded}
           operatorName={operatorName}
           onComplete={onComplete}
           onRecordChanged={refreshCurrentStore}
-          onConnectionRepaired={mergeConnection}
           onLeave={() => leaveGame(current)}
           openingNotice={
             carriedOver === current.id
@@ -1647,10 +1080,6 @@ export default function App() {
               call: directorCall,
             }
           }
-          onConnectionLost={() => {
-            clearConnection();
-            setConnection(null);
-          }}
           onRecoverySnapshot={(backup) => {
             if (current) queueRecoverySnapshot(current, backup);
           }}
@@ -1674,21 +1103,11 @@ export default function App() {
   }
 
   if (screen.kind === 'completed' && current) {
-    // A connected room goes back to its room, not to the front door. The next assignment appears
-    // there on its own, and nobody has to find an address or a pairing code between rounds.
-    //
-    // "Back to Room 3" rather than "Next game in Room 3": at this moment nothing has told this
-    // device that another game exists. The room screen is where an assignment turns up, or where
-    // waiting is shown as waiting, and promising a next game before there is one is a promise this
-    // screen is in no position to make.
-    const backToRoom = current.connected && pairedRoom !== null;
     return (
       <CompletionScreen
         record={current}
-        acceptedJustNow={screen.acceptedJustNow === true}
         onUpdate={updateRecord}
         onBackToScorekeeper={() => backToScorekeeper(current.id)}
-        continueLabel={backToRoom ? `Back to ${pairedRoom.roomName}` : 'Done'}
         onRematch={
           isManualGame(current.package)
             ? () => createManualGame(current.package as IGameDefinition)
@@ -1698,7 +1117,7 @@ export default function App() {
           claim.current?.release();
           claim.current = null;
           await refresh(store);
-          setScreen(backToRoom ? { kind: 'room' } : { kind: 'home' });
+          setScreen({ kind: 'home' });
         }}
       />
     );
@@ -1728,15 +1147,11 @@ export default function App() {
         storageError={storageError}
         operatorName={operatorName}
         onOperatorNameChange={updateOperatorName}
-        pairedRoom={pairedRoom}
-        settingsConnection={settingsConnection}
-        pairingProtection={pairingProtection}
-        onForgetPairing={forgetPairing}
         onResetDevicePreferences={resetDevicePreferences}
         practiceInProgress={(loadGame(practiceGameKey)?.events.length ?? 0) > 0}
         onReadiness={() => setScreen({ kind: 'readiness' })}
         recovery={recoveryUi}
-        onRecovery={() => setScreen({ kind: 'recovery', returnTo: 'home' })}
+        onRecovery={() => setScreen({ kind: 'recovery' })}
         onPractice={() => {
           setScreen({ kind: 'practice' });
         }}
@@ -1750,29 +1165,13 @@ export default function App() {
         onDeleteGame={deleteGame}
         onStartManualGame={createManualGame}
         onEditManualGame={(initialInput) => setScreen({ kind: 'create', initialInput })}
-        onOpenRoom={() => setScreen({ kind: 'room' })}
-        onConnect={async (baseUrl): Promise<ControlOpenResult> => {
-          const opened = await openControl(baseUrl);
-          if (opened.ok) {
-            setPendingBaseUrl(baseUrl);
-            setScreen({
-              kind: 'pairing',
-              initialConnection: opened.value,
-              returnTo: pairedRoom ? 'room' : 'home',
-            });
-          }
-          return opened;
-        }}
-        onPairingLaunch={beginPairingLaunch}
         onOpenPackage={async (packageValue, attempt) => {
-          await startFromPackage(packageValue, { connected: false, attempt });
+          await startFromPackage(packageValue, { attempt });
         }}
         onOpenBackup={restoreQbsheetBackup}
         onOpenRecord={async (record) => {
           await openRecord(record);
         }}
-        onRetryResult={retryResult}
-        canRetryResult={canRetryResult}
         onFindExisting={(identity) => store.findByIdentity(identity)}
       />
       {sendFile}

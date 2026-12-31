@@ -3,24 +3,21 @@
  *
  * An unfinished game comes first. A room that reloads mid-round is under the most time pressure of
  * anybody here, so its game is stated plainly with one button, and nothing about that path needs the
- * network. A device that belongs to a room gets the way back into it next.
+ * network.
  *
  * Below that, each way to start is one row: what it is, when it is the right one, and a button. They
- * are in the order a tournament needs them, and nobody has to understand one to use another. Scanning
- * is the ordinary way in, so typing an address is folded away under it.
+ * are in the order a tournament needs them, and nobody has to understand one to use another.
  *
  * Nothing is asked here. The scorekeeper's name is a device preference with a quiet button of its own;
  * once set it is said back under the logo with a "Not you?", because a shared Chromebook handed to the
  * next room still carries the last person's name into every result it sends.
  */
-import { FormEvent, ReactNode, useState } from 'react';
+import { ReactNode, useState } from 'react';
 import BrandLogo from '../BrandLogo';
 import { IStoredGameRecord, isActive } from '../game/GameStore';
 import { IGamePackage, gamePackageIdentity, gamePackageLabel, gamePackageMatchup } from '../game/GamePackage';
 import deriveGame from '../scoring/deriveGame';
 import { IUnreadableRecord } from '../game/GameRecordUpgrade';
-import { IPairedRoom } from './ConnectedSession';
-import { ControlOpenResult } from './ControlPairing';
 import UpdateNotice from '../pwa/UpdateNotice';
 import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
 import GameFileOpen from './GameFileOpen';
@@ -31,8 +28,7 @@ import QrScannerDialog from './QrScannerDialog';
 import { IManualGameInput } from '../game/ManualGame';
 import PortableGameReview, { PortableGameActions } from './PortableGameReview';
 import { readScannedQbsheetCode } from './ScannedQbsheetCode';
-import { IPairingLaunchIntent } from './PairingLaunch';
-import SettingsDialog, { ISettingsConnection } from './SettingsDialog';
+import SettingsDialog from './SettingsDialog';
 import type { IRecoveryUi } from './DeviceReadiness';
 import { downloadStoredGameQbj } from './FinishedGameDownload';
 
@@ -66,9 +62,9 @@ export function unreadableNotice(unreadable: IUnreadableRecord[]): string | null
     return `${games} on this device ${count === 1 ? 'was' : 'were'} saved by a newer version of QBSheet than the one running now. Nothing has been deleted. Update this device, or open it on the device that saved it.`;
   }
   if (tooNew === 0) {
-    return `${games} on this device ${count === 1 ? 'is' : 'are'} in a format this version of QBSheet cannot read. Nothing has been deleted. Ask tournament control before scoring on this device.`;
+    return `${games} on this device ${count === 1 ? 'is' : 'are'} in a format this version of QBSheet cannot read. Nothing has been deleted. Ask the tournament director before scoring on this device.`;
   }
-  return `${games} on this device cannot be opened by this version of QBSheet. Nothing has been deleted. Update this device or ask tournament control before scoring on it.`;
+  return `${games} on this device cannot be opened by this version of QBSheet. Nothing has been deleted. Update this device or ask the tournament director before scoring on it.`;
 }
 
 /**
@@ -91,15 +87,9 @@ export default function WelcomeScreen(
     durable: boolean;
     storageDegraded?: boolean;
     storageError?: string;
-    /** Optional device identity carried into results and connected presence. */
+    /** Optional device identity carried into results. */
     operatorName?: string;
     onOperatorNameChange?: (value: string) => void;
-    /** The room this device is paired with, when a pairing is held. */
-    pairedRoom: IPairedRoom | null;
-    /** Display-safe connection facts for Settings. Contains no ids, tokens, codes, or credentials. */
-    settingsConnection: ISettingsConnection | null;
-    pairingProtection?: string;
-    onForgetPairing: () => void;
     onResetDevicePreferences: () => void;
     practiceInProgress: boolean;
     onReadiness: () => void;
@@ -110,16 +100,6 @@ export default function WelcomeScreen(
     onCreateGame: () => void;
     /** Type the code on a room's desk card, on a device that cannot scan. */
     onTypeCode?: () => void;
-    /** Back into the room this device is already paired with. No address, no code. */
-    onOpenRoom: () => void;
-    onConnect: (baseUrl: string) => Promise<ControlOpenResult>;
-    /**
-     * A pairing link this device just read off a QR code.
-     *
-     * Carries a short bootstrap code, so it goes straight out of this component to the connection flow
-     * and is never held in state here, never rendered, and never written anywhere. See `PairingLaunch`.
-     */
-    onPairingLaunch: (intent: IPairingLaunchIntent) => void;
     onOpenPackage: (packageValue: IGamePackage, attempt?: number) => void | Promise<void>;
     onOpenBackup: (backup: IQbsheetBackup) => void | Promise<void>;
     onOpenRecord: (record: IStoredGameRecord) => void | Promise<void>;
@@ -127,8 +107,6 @@ export default function WelcomeScreen(
     /** Save a finished game some other way than as a plain download. */
     onDownload?: (record: IStoredGameRecord) => boolean;
     onDeleteGame?: (record: IStoredGameRecord) => Promise<void>;
-    onRetryResult: (recordId: string) => void | Promise<void>;
-    canRetryResult: (record: IStoredGameRecord) => boolean;
     onFindExisting: (identity: string) => Promise<IStoredGameRecord[]>;
   },
 ) {
@@ -141,10 +119,6 @@ export default function WelcomeScreen(
     storageError,
     operatorName = '',
     onOperatorNameChange,
-    pairedRoom,
-    settingsConnection,
-    pairingProtection,
-    onForgetPairing,
     onResetDevicePreferences,
     practiceInProgress,
     onReadiness,
@@ -152,22 +126,13 @@ export default function WelcomeScreen(
     onTypeCode,
     onPractice,
     onCreateGame,
-    onOpenRoom,
-    onConnect,
-    onPairingLaunch,
     onOpenPackage,
     onOpenBackup,
     onOpenRecord,
     onDownload,
     onDeleteGame,
-    onRetryResult,
-    canRetryResult,
     onFindExisting,
   } = props;
-  const [address, setAddress] = useState('');
-  const [addressError, setAddressError] = useState('');
-  const [addressUnreachable, setAddressUnreachable] = useState(false);
-  const [addressBusy, setAddressBusy] = useState(false);
   const [alreadyPlayed, setAlreadyPlayed] = useState<{
     record: IStoredGameRecord;
     opened: IGamePackage;
@@ -181,40 +146,12 @@ export default function WelcomeScreen(
 
   const closeSettings = () => setSettingsView(null);
 
-  const submitAddress = async (event: FormEvent) => {
-    event.preventDefault();
-    if (addressBusy) return;
-    const trimmed = address.trim();
-    if (trimmed === '') {
-      setAddressError('Enter the address tournament control gave you.');
-      return;
-    }
-    setAddressError('');
-    setAddressUnreachable(false);
-    setAddressBusy(true);
-    try {
-      const result = await onConnect(trimmed);
-      if (!result.ok) {
-        setAddressError(result.error);
-        setAddressUnreachable(result.unreachable);
-      }
-    } catch {
-      setAddressError('Tournament control could not be reached. Check the connection and try again.');
-      setAddressUnreachable(true);
-    } finally {
-      setAddressBusy(false);
-    }
-  };
-
-  /** Keep the primary action disabled until there is an address worth connecting to. */
-  const addressEmpty = address.trim() === '';
-
   /**
    * Opening a file for a game this device has already completed.
    *
    * Not refused, because there are legitimate reasons — a game genuinely replayed, a result thrown
    * out. But not silent either: starting a second scoresheet for a game that already has a result
-   * is how two different answers reach tournament control, so it takes a deliberate second press
+   * is how two different answers reach the standings, so it takes a deliberate second press
    * and the previous result is offered first.
    */
   const openPackage = async (packageValue: IGamePackage) => {
@@ -329,91 +266,31 @@ export default function WelcomeScreen(
         </section>
       )}
 
-      {pairedRoom && (
-        <section className="shell-section resume-card welcome-room">
-          <div>
-            <p className="resume-context">{pairedRoom.roomName} · Paired</p>
-            <p className="welcome-option-copy">
-              This device scores for this room. Its next game appears there.
-            </p>
-          </div>
-          <button type="button" className="shell-button is-primary" onClick={onOpenRoom}>
-            <ControlIcon name="next" />
-            Return to {pairedRoom.roomName}
-          </button>
-        </section>
-      )}
-
       <section className="shell-section welcome-start" aria-labelledby="welcome-start-heading">
         <h2 id="welcome-start-heading" className="shell-heading">
-          {pairedRoom ? 'Score a different game' : 'Start scoring'}
+          Start scoring
         </h2>
         <ul className="welcome-choices">
-          {!pairedRoom && (
-            <Choice
-              title="Join your tournament"
-              icon="qr"
-              action={
-                <button
-                  type="button"
-                  className="shell-button is-primary"
-                  onClick={() => setScanning(true)}
-                  disabled={addressBusy}
-                >
-                  <ControlIcon name="qr" />
-                  Scan code
+          <Choice
+            title="Join your tournament"
+            icon="qr"
+            action={
+              <button type="button" className="shell-button is-primary" onClick={() => setScanning(true)}>
+                <ControlIcon name="qr" />
+                Scan code
+              </button>
+            }
+            more={
+              onTypeCode && (
+                <button type="button" className="welcome-type" onClick={onTypeCode}>
+                  <ControlIcon name="keyboard" />
+                  No camera? Type your room’s code
                 </button>
-              }
-              more={
-                <>
-                  {onTypeCode && (
-                    <button type="button" className="welcome-type" onClick={onTypeCode}>
-                      <ControlIcon name="keyboard" />
-                      No camera? Type your room’s code
-                    </button>
-                  )}
-                  <details className="welcome-address" open={addressError !== '' || undefined}>
-                    <summary>Type an address instead</summary>
-                    <form className="connect-form" onSubmit={submitAddress}>
-                      <label className="shell-label" htmlFor="control-address">
-                        Address from the tournament director
-                      </label>
-                      <div className="welcome-connect-fields">
-                        <input
-                          id="control-address"
-                          className="shell-input"
-                          type="text"
-                          inputMode="url"
-                          autoComplete="off"
-                          spellCheck={false}
-                          placeholder="192.168.1.50:8787"
-                          value={address}
-                          required
-                          disabled={addressBusy}
-                          onChange={(event) => {
-                            setAddress(event.target.value);
-                            if (event.target.value.trim() !== '') setAddressError('');
-                            setAddressUnreachable(false);
-                          }}
-                        />
-                        <button type="submit" className="shell-button" disabled={addressBusy || addressEmpty}>
-                          {addressBusy ? 'Connecting…' : 'Connect'}
-                        </button>
-                      </div>
-                      {addressError !== '' && (
-                        <div className="shell-errors" role="alert">
-                          <p>{addressError}</p>
-                          {addressUnreachable && <p>You can still score with a game file.</p>}
-                        </div>
-                      )}
-                    </form>
-                  </details>
-                </>
-              }
-            >
-              Scan the code for your room. It gets the room’s games and sends the scores back.
-            </Choice>
-          )}
+              )
+            }
+          >
+            Scan the code for your room. It gets the room’s games and sends the scores back.
+          </Choice>
           <Choice
             title="Start a new game"
             icon="pencil"
@@ -452,8 +329,6 @@ export default function WelcomeScreen(
         records={completed}
         onOpen={(record) => void onOpenRecord(record)}
         onDownload={onDownload ?? downloadStoredGameQbj}
-        onRetry={(record) => onRetryResult(record.id)}
-        canRetry={canRetryResult}
       />
 
       <footer className="welcome-footer">
@@ -465,9 +340,6 @@ export default function WelcomeScreen(
           initialView={settingsView}
           operatorName={operatorName}
           onOperatorNameChange={onOperatorNameChange}
-          connection={settingsConnection}
-          pairingProtection={pairingProtection}
-          onForgetPairing={onForgetPairing}
           onResetDevicePreferences={onResetDevicePreferences}
           onReadiness={onReadiness}
           recovery={recovery}
@@ -512,7 +384,7 @@ export default function WelcomeScreen(
         <QrScannerDialog
           onClose={() => setScanning(false)}
           onType={onTypeCode}
-          onDecoded={(text) => readScannedQbsheetCode(text, setScanning, onPairingLaunch, setPortableInput)}
+          onDecoded={(text) => readScannedQbsheetCode(text, setScanning, setPortableInput)}
         />
       )}
 

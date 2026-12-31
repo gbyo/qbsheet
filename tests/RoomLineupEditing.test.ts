@@ -10,7 +10,6 @@ import { describe, expect, test } from 'vitest';
 import { orderedActivePlayers, playersAddedAfter, sameMembership } from '../src/scorer/LineupEditing';
 import { frameDescription, frameQuestion } from '../src/scorer/OperationsDialogs';
 import { joinMenuGroups, IGameMenuItem } from '../src/scorer/GameMenu';
-import { assignmentStateKey, checkStatusLine, lastCheckLabel } from '../src/app/ConnectedRoom';
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
 import { IScorekeeperFormat } from '../src/scoring/ScorekeeperFormat';
 import { IDerivedGame } from '../src/scoring/deriveGame';
@@ -153,66 +152,5 @@ describe('ruling between menu groups', () => {
   test('nothing is ruled off the top, and one group is ruled nowhere', () => {
     expect(joinMenuGroups([[], [entry('a')], []])[0].dividerBefore).toBeUndefined();
     expect(joinMenuGroups([[entry('a'), entry('b')]]).some((item) => item.dividerBefore)).toBe(false);
-  });
-});
-
-describe('what the room screen says about checking', () => {
-  test('the same assignment read twice is the same meaningful state', () => {
-    const assigned = { state: 'assigned', scheduledMatchId: 'm-5', definition: {} };
-    expect(assignmentStateKey(assigned as never)).toBe(assignmentStateKey({ ...assigned } as never));
-  });
-
-  test('the four situations, and the game inside the one that has one', () => {
-    expect(assignmentStateKey(null)).toBe('none');
-    expect(assignmentStateKey({ state: 'held' } as never)).toBe('held');
-    expect(assignmentStateKey({ state: 'blocked' } as never)).toBe('blocked');
-    expect(assignmentStateKey({ state: 'none', definition: null } as never)).toBe('none');
-    expect(assignmentStateKey({ state: 'assigned', scheduledMatchId: 'm-6', definition: {} } as never)).toBe(
-      'assigned:m-6',
-    );
-    // An assignment whose game changed is a different state, and is the one that should move.
-    expect(
-      assignmentStateKey({ state: 'assigned', scheduledMatchId: 'm-7', definition: {} } as never),
-    ).not.toBe('assigned:m-6');
-  });
-
-  test('before the first answer it says it is asking', () => {
-    expect(checkStatusLine({ forbidden: '', lastSuccessfulCheckAt: null, now: 1000, failing: false })).toBe(
-      'Checking tournament control…',
-    );
-  });
-
-  test('a healthy room says it checks on its own, and when it last did', () => {
-    expect(checkStatusLine({ forbidden: '', lastSuccessfulCheckAt: 1000, now: 3000, failing: false })).toBe(
-      'Checked just now',
-    );
-    expect(
-      checkStatusLine({ forbidden: '', lastSuccessfulCheckAt: 0, now: 5 * 60_000, failing: false }),
-    ).toBe('Checked 5 minutes ago');
-  });
-
-  test('a failed poll does not let it claim it is currently in touch', () => {
-    const line = checkStatusLine({ forbidden: '', lastSuccessfulCheckAt: 1000, now: 20_000, failing: true });
-    expect(line).toBe('Trying again · last successful check less than a minute ago');
-    expect(line).not.toContain('just now');
-  });
-
-  test('a refusal stops the checking, so the line stops claiming it happens', () => {
-    const line = checkStatusLine({
-      forbidden: 'Not allowed.',
-      lastSuccessfulCheckAt: 1000,
-      now: 2000,
-      failing: false,
-    });
-    expect(line).toBe('Automatic checks paused · try tournament control again.');
-    expect(line).not.toContain('Checked');
-  });
-
-  test('ages are said the way somebody would say them', () => {
-    expect(lastCheckLabel(0)).toBe('less than a minute ago');
-    expect(lastCheckLabel(90_000)).toBe('1 minute ago');
-    expect(lastCheckLabel(7 * 60_000)).toBe('7 minutes ago');
-    expect(lastCheckLabel(70 * 60_000)).toBe('over an hour ago');
-    expect(lastCheckLabel(200 * 60_000)).toBe('over 3 hours ago');
   });
 });

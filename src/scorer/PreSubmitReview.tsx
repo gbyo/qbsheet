@@ -75,8 +75,8 @@ export function HalftimeCheck(props: {
 export interface IPreSubmitReviewProps {
   format: IScorekeeperFormat;
   game: IDerivedGame;
-  /** Roster additions this device made that tournament control has not taken yet. */
-  unsyncedRosterAdditions: { team: LeftOrRight; playerName: string }[];
+  /** Players added to a roster during this game. */
+  rosterAdditions: { team: LeftOrRight; playerName: string }[];
   /** Things worth saying that do not stop a submission. */
   warnings: string[];
   submitting: boolean;
@@ -116,7 +116,7 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
   const {
     format,
     game,
-    unsyncedRosterAdditions,
+    rosterAdditions,
     warnings,
     submitting,
     blockers,
@@ -140,10 +140,7 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
   const openProtests = game.protests.filter((protest) => protest.status === 'open');
   const totalTuh = game.tossupsRead;
   const hasAttention =
-    blockers.length > 0 ||
-    warnings.length > 0 ||
-    openProtests.length > 0 ||
-    unsyncedRosterAdditions.length > 0;
+    blockers.length > 0 || warnings.length > 0 || openProtests.length > 0 || rosterAdditions.length > 0;
   const reversibleFinish =
     game.phase.kind === 'complete' && (game.phase.reason === 'forfeit' || game.phase.reason === 'short');
   return (
@@ -228,11 +225,11 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
             </div>
           )}
 
-          {unsyncedRosterAdditions.length > 0 && (
+          {rosterAdditions.length > 0 && (
             <div className="scorer-review-attention-group">
               <p className="scorer-review-attention-label">Players added in this room</p>
               <ul>
-                {unsyncedRosterAdditions.map((addition) => (
+                {rosterAdditions.map((addition) => (
                   <li key={`${addition.team}-${addition.playerName}`}>
                     {addition.playerName} ({game[addition.team].name}) is not on the tournament roster yet.
                   </li>

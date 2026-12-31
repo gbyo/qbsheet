@@ -29,13 +29,6 @@ import useScorerReactions from './secrets/useScorerReactions';
 import useScorerSecrets from './secrets/useScorerSecrets';
 import './secrets/secrets.css';
 import { LeftOrRight } from '../scoring/types';
-import {
-  ControlRequestState,
-  HelpClearResult,
-  HelpRequestCategory,
-  HelpRequestResult,
-  helpRequestCategoryLabels,
-} from '../app/HelpRequests';
 import { IScorekeeperAnswerType, IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import {
   IRoomProcedure,
@@ -71,8 +64,6 @@ import {
   ISpreadsheetGameMetadata,
   serializeSpreadsheetGame,
 } from '../spreadsheet';
-import { connectionTimeline } from '../app/ConnectionTimeline';
-import { RoomConnectionState } from '../app/ConnectionState';
 import TeamPanel from './TeamPanel';
 import BonusPrompt from './BonusPrompt';
 import RecentRail, { IRecentMotion } from './RecentRail';
@@ -80,7 +71,7 @@ import GameMenu from './GameMenu';
 import scorerMenuItems from './scorerMenu';
 import ArcadeLauncher from '../arcade/ArcadeLauncher';
 import ControlIcon from './ControlIcon';
-import PlayersDialog, { rosterSyncKey } from './PlayersDialog';
+import PlayersDialog, { rosterAddKey } from './PlayersDialog';
 import StartingLineupPrompt from './StartingLineupPrompt';
 import PreSubmitReview, { HalftimeCheck } from './PreSubmitReview';
 import { AdjustDialog, ForfeitDialog, LightningDialog, NotesDialog } from './GameDialogs';
@@ -89,7 +80,6 @@ import { IGameEventsApi, newEventId } from './useGameEvents';
 import {
   ExportDialog,
   FlagDialog,
-  formatControlRequestTime,
   frameDescription,
   frameQuestion,
   IssueDialog,
@@ -155,18 +145,11 @@ import useScoringView, { useTableOrientation } from './useScoringView';
 import ScoringLayoutSwitcher from './ScoringLayoutSwitcher';
 import SegmentedChoice, { ISegmentedOption } from './SegmentedChoice';
 import ScoringLayoutDialog from './ScoringLayoutDialog';
-import {
-  ConnectionDetailDialog,
-  IScorerAlert,
-  IScorerRecoveryStatus,
-  connectionClass,
-  connectionLabel,
-  offlineBody,
-} from './ConnectionStatus';
+import { ConnectionDetailDialog, IScorerAlert, IScorerRecoveryStatus } from './ConnectionStatus';
+import { IssueCategory, issueCategoryLabels } from './IssueCategories';
 import ScorerNoticeCenter, { IScorerNotice } from './ScorerNoticeCenter';
 import MotionNumber, {
   bonusExitMotionMs,
-  connectionRecoveryMotionMs,
   noBuzzAcknowledgementMotionMs,
   recentMotionMs,
 } from './ScoringMotion';
@@ -175,7 +158,6 @@ import { breaksSkipped, extraTimeoutsGranted, substitutionAllowed } from '../sco
 import removeOvertime, { overtimeQuestionNumbers, overtimeRemovalNote } from '../scoring/overtimeCorrection';
 import { canonicalSideForDisplay, displaySideForCanonical, mapSides } from './DisplaySideMapping';
 import useDisplaySideMapping from './useDisplaySideMapping';
-import type { IRosterAddResult } from '../integrations/qbtcp/QbtcpClient';
 
 export type { IScorerAlert, IScorerRecoveryStatus } from './ConnectionStatus';
 
@@ -217,25 +199,11 @@ export interface IScorerProps {
   stableGameId?: string;
   /** Credential-free record facts that are safe to carry with the spreadsheet snapshot. */
   spreadsheetMetadata?: ISpreadsheetGameMetadata;
-  connection: RoomConnectionState;
-  /**
-   * What the status pill says, when the game's standing is not a network fact.
-   *
-   * Practice has no tournament control behind it, so "Connected" would be a claim about a server
-   * nobody asked. `connection` still drives the banners, the roster sync and the detail dialog —
-   * a practice game really is saving locally — and only the word in the header changes.
-   */
+  /** The word in the header for where this game stands. */
   statusLabel?: string;
-  /** Set when the room is degraded: the game is real, the room state behind it is stale. */
-  degradedMessage?: string;
-  /**
-   * Which path serves the game, in troubleshooting words for the connection dialog.
-   * See `ConnectionDetailDialog`. Absent for games with no tournament control.
-   */
-  scoringPath?: string;
   /** False when this browser could not save the game locally. */
   saved?: boolean;
-  /** Sends the finished game. The room owns what that means; this only decides when. */
+  /** Sends the finished game. The host owns what that means; this only decides when. */
   onSubmit: (qbj: object) => Promise<IScorerSubmitResult>;
   /** Writes the current game out as a file, at any point. */
   onDownload: (qbj: object) => void;
@@ -265,8 +233,6 @@ export interface IScorerProps {
   onCorrectGame?: (correction: IGameCorrection) => void | Promise<void>;
   /** Close the scoresheet and go back to where it was opened from. Everything recorded stays saved. */
   onLeave?: () => void;
-  /** Called as the game changes, so tournament control can watch progress. */
-  onProgress?: (qbj: object, questionsPlayed: number) => void;
   /** Asynchronously mirrors the exact QBSheet state into the recovery service. */
   onRecoverySnapshot?: (backup: IQbsheetBackup) => void;
   /** Round number and the rest of the non-scoring metadata for the exported match. */
@@ -281,11 +247,6 @@ export interface IScorerProps {
    * without any simply has none.
    */
   qbjPlayerIds?: Record<string, string>;
-  /** Sends an operational issue to tournament control for the assigned-room workflow. */
-  onRequestControl?: (category: HelpRequestCategory, message: string) => Promise<HelpRequestResult>;
-  controlRequest?: ControlRequestState;
-  onRetryControlRequest?: () => Promise<HelpRequestResult | null>;
-  onCancelControlRequest?: () => Promise<HelpClearResult | null>;
   /** The event list was restored automatically from local storage. */
   recovered?: boolean;
   /**
@@ -297,35 +258,10 @@ export interface IScorerProps {
    * describes something that did not happen and hides the thing that did.
    */
   openingNotice?: string;
-  /** Something the host wants said about recovery, e.g. where a restored game came from. */
-  recoveryNotice?: string;
-  /**
-   * Room-level warnings about the connection, the credentials, or the assignment.
-   *
-   * Owned by the room rather than by the scorer because the scorer has no view of the tournament:
-   * whether tournament control can still authenticate this browser, and what repairing that would
-   * mean, are questions only the page holding the room identity can answer.
-   */
+  /** Warnings from whoever is hosting the scoresheet. The scorer has no view of the tournament. */
   alerts?: IScorerAlert[];
   /** Where this game currently exists, for the connection detail. Facts only. */
   recovery?: IScorerRecoveryStatus;
-  /** Latest server rosters confirm durable tournament synchronization; they never replace setup. */
-  authoritativeRosters?: Record<LeftOrRight, string[]>;
-  /** Stable team ids let the server resolve an amendment without fuzzy team-name matching. */
-  teamIds?: Partial<Record<LeftOrRight, string>>;
-  /** Narrow authoritative roster-add request for an assigned room. */
-  onSyncRosterPlayer?: (
-    teamName: string,
-    playerName: string,
-    teamId?: string,
-    questionNumber?: number,
-  ) => Promise<{ ok: boolean; error?: string; rejected?: boolean; canonical?: IRosterAddResult }>;
-  /** Persist a canonical roster identity returned by tournament control. */
-  onRosterIdentity?: (
-    requestedTeamName: string,
-    requestedPlayerName: string,
-    canonical: IRosterAddResult,
-  ) => void | Promise<void>;
 }
 
 type OpenDialog =
@@ -364,9 +300,6 @@ const orientationOptions: ReadonlyArray<ISegmentedOption<TableOrientation>> = ta
     description: tableOrientationDescriptions[orientation],
   }),
 );
-
-/** How often, at most, to tell tournament control how the game is going. Matches MODAQ's old timer. */
-const progressIntervalMs = 5000;
 
 /**
  * Something the scorer wants to say about an action, and whether it is still true in a moment.
@@ -651,22 +584,6 @@ function ClockControl(props: {
   );
 }
 
-/** What happened at tournament control, appended to the local fact. */
-function controlOutcomeSuffix(result: HelpRequestResult): string {
-  if (result.kind === 'accepted') return ' and was sent to tournament control.';
-  if (result.kind === 'already-outstanding') return '. Tournament control was already requested.';
-  if (result.kind === 'unreachable' || result.kind === 'server-error') {
-    return ', but tournament control was not reached.';
-  }
-  if (result.kind === 'refused') return '. Tournament control refused the request.';
-  return '. This tournament connection does not support remote control requests.';
-}
-
-/** Whether the request left something outstanding for a person to deal with. */
-function controlOutcomeIsProblem(result: HelpRequestResult): boolean {
-  return result.kind === 'unreachable' || result.kind === 'server-error' || result.kind === 'refused';
-}
-
 /**
  * What to say when a single historical event has been corrected.
  *
@@ -698,10 +615,7 @@ export default function Scorer(props: IScorerProps) {
     gamePackage,
     stableGameId,
     spreadsheetMetadata,
-    connection,
-    statusLabel,
-    degradedMessage,
-    scoringPath,
+    statusLabel = 'On this device',
     saved,
     onSubmit,
     onDownload,
@@ -711,36 +625,15 @@ export default function Scorer(props: IScorerProps) {
     onDownloadForm,
     onCorrectGame,
     onLeave,
-    onProgress,
     onRecoverySnapshot,
     qbjMeta,
     recoveryIdentity,
     qbjPlayerIds,
-    onRequestControl,
-    controlRequest: suppliedControlRequest,
-    onRetryControlRequest,
-    onCancelControlRequest,
     recovered = false,
     openingNotice,
-    recoveryNotice,
     alerts,
     recovery,
-    authoritativeRosters,
-    teamIds,
-    onSyncRosterPlayer,
-    onRosterIdentity,
   } = props;
-
-  const controlRequest: ControlRequestState = useMemo(
-    () =>
-      suppliedControlRequest ??
-      (onGetDirector
-        ? { kind: 'elsewhere' as const }
-        : onRequestControl
-          ? { kind: 'unavailable' as const }
-          : { kind: 'unsupported' as const, error: 'This game is being scored from a file.' }),
-    [onGetDirector, onRequestControl, suppliedControlRequest],
-  );
 
   const recoveryStatus: IScorerRecoveryStatus = useMemo(
     () => recovery ?? { localSaveOk: saved !== false },
@@ -865,20 +758,6 @@ export default function Scorer(props: IScorerProps) {
     return () => window.clearTimeout(timer);
   }, [recentMotion]);
 
-  const previousConnection = useRef(connection);
-  const [connectionRecovery, setConnectionRecovery] = useState<{ token: number } | null>(null);
-  useEffect(() => {
-    const from = previousConnection.current;
-    previousConnection.current = connection;
-    if (from === RoomConnectionState.Connected || connection !== RoomConnectionState.Connected) return;
-    setConnectionRecovery({ token: nextTransientToken() });
-  }, [connection, nextTransientToken]);
-  useEffect(() => {
-    if (!connectionRecovery) return undefined;
-    const timer = window.setTimeout(() => setConnectionRecovery(null), connectionRecoveryMotionMs);
-    return () => window.clearTimeout(timer);
-  }, [connectionRecovery]);
-
   /**
    * The notice center owns the timer and the dismissed presentation state. Transient receipts can
    * be removed from this source on dismissal/expiry; unresolved instructions stay in the center's
@@ -904,47 +783,12 @@ export default function Scorer(props: IScorerProps) {
     setEmphasizedQuestion(undefined);
   }, []);
 
-  /**
-   * Whether the room, rather than this screen, owns the persistent story about tournament control.
-   *
-   * When it does, `controlRequest` is already rendering "Tournament control was not reached" with
-   * the retry beside it, and repeating that here would leave two permanent copies of one problem
-   * with two different places to clear it. So this screen keeps the half it is authoritative about —
-   * that the issue is on the scoresheet, which is true regardless of what the network did — and says
-   * it the way it says every other completed action.
-   */
-  const controlRequestOwned = suppliedControlRequest !== undefined;
-
-  const noteControlOutcome = useCallback(
-    (facts: { prefix: string; localOnly: string }, result: HelpRequestResult) => {
-      const problem = controlOutcomeIsProblem(result);
-      /*
-       * Whatever this notice is about, it is not about a question. Cleared on every branch because
-       * the persistent one has no timer behind it: a correction emphasising Q7 and then a control
-       * request failing before its three seconds were up would have left the rail pointing at Q7
-       * under an unrelated warning, with nothing left running to take the emphasis off again.
-       */
-      setEmphasizedQuestion(undefined);
-      if (problem && controlRequestOwned) {
-        setOperationNotice({ message: facts.localOnly, tone: 'info', transient: true });
-        return;
-      }
-      setOperationNotice({
-        message: `${facts.prefix}${controlOutcomeSuffix(result)}`,
-        tone: problem ? 'warning' : 'info',
-        transient: !problem,
-      });
-    },
-    [controlRequestOwned],
-  );
   /** Only for the connection detail's relative times, so it ticks nowhere else. */
   const [detailNow, setDetailNow] = useState(() => Date.now());
-  const [rejectedRosterSyncs, setRejectedRosterSyncs] = useState<Record<string, true>>({});
-  const rosterSyncAttempts = useRef(new Map<string, { attempts: number; lastAt: number }>());
   /** Which question the scoresheet review should open at, when it was opened from somewhere specific. */
   const [reviewFocus, setReviewFocus] = useState<number | undefined>(undefined);
   const [reviewEditQuestion, setReviewEditQuestion] = useState<number | undefined>(undefined);
-  const [issueCategory, setIssueCategory] = useState<HelpRequestCategory>('question-packet');
+  const [issueCategory, setIssueCategory] = useState<IssueCategory>('question-packet');
   const [moderatorName, setModeratorName] = useState(qbjMeta?.moderator ?? '');
   const [timeoutNow, setTimeoutNow] = useState(() => Date.now());
   /**
@@ -1215,142 +1059,15 @@ export default function Scorer(props: IScorerProps) {
       ),
     [events.events],
   );
-  const rosterSyncStatus = useMemo(() => {
-    const status: Record<string, 'synced' | 'waiting' | 'local' | 'rejected'> = {};
+  /** Players added during this game, keyed by the side of the screen they are shown on. */
+  const displayedAddedPlayers = useMemo(() => {
+    const added = new Set<string>();
     for (const addition of localRosterAdds) {
-      const key = rosterSyncKey(addition.team, addition.playerName);
-      const authoritative = authoritativeRosters?.[addition.team] ?? [];
-      if (
-        authoritative.some((name) => name.toLocaleLowerCase() === addition.playerName.toLocaleLowerCase())
-      ) {
-        status[key] = 'synced';
-      } else if (rejectedRosterSyncs[key]) status[key] = 'rejected';
-      else if (authoritativeRosters && connection === RoomConnectionState.Connected && onSyncRosterPlayer)
-        status[key] = 'waiting';
-      else status[key] = 'local';
+      const side = displaySideForCanonical(displaySideMapping, addition.team);
+      added.add(rosterAddKey(side, addition.playerName));
     }
-    return status;
-  }, [authoritativeRosters, connection, localRosterAdds, onSyncRosterPlayer, rejectedRosterSyncs]);
-  const displayedRosterSyncStatus = useMemo(() => {
-    const status: Record<string, 'synced' | 'waiting' | 'local' | 'rejected'> = {};
-    for (const displaySide of ['left', 'right'] as LeftOrRight[]) {
-      const canonicalSide = displaySideMapping[displaySide];
-      for (const player of game[canonicalSide].players) {
-        const key = rosterSyncKey(canonicalSide, player.name);
-        const displayedKey = rosterSyncKey(displaySide, player.name);
-        const value = rosterSyncStatus[key];
-        if (value !== undefined) status[displayedKey] = value;
-      }
-    }
-    return status;
-  }, [displaySideMapping, game, rosterSyncStatus]);
-
-  useEffect(() => {
-    if (connection !== RoomConnectionState.Connected || !onSyncRosterPlayer || !authoritativeRosters)
-      return undefined;
-    let cancelled = false;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const syncPending = () => {
-      if (cancelled) return;
-      const now = Date.now();
-      let nextRetryAt: number | undefined;
-      const scheduleRetry = (deadline: number) => {
-        nextRetryAt = nextRetryAt === undefined ? deadline : Math.min(nextRetryAt, deadline);
-      };
-
-      for (const addition of localRosterAdds) {
-        const authoritative = authoritativeRosters[addition.team];
-        if (
-          authoritative.some((name) => name.toLocaleLowerCase() === addition.playerName.toLocaleLowerCase())
-        )
-          continue;
-        const key = rosterSyncKey(addition.team, addition.playerName);
-        if (rejectedRosterSyncs[key]) continue;
-        const previous = rosterSyncAttempts.current.get(key) ?? { attempts: 0, lastAt: 0 };
-        const backoff = Math.min(30_000, 5_000 * 2 ** Math.min(previous.attempts, 3));
-        const retryAt = previous.lastAt + backoff;
-        if (now < retryAt) {
-          scheduleRetry(retryAt);
-          continue;
-        }
-
-        const attempts = previous.attempts + 1;
-        rosterSyncAttempts.current.set(key, { attempts, lastAt: now });
-        const nextBackoff = Math.min(30_000, 5_000 * 2 ** Math.min(attempts, 3));
-        scheduleRetry(now + nextBackoff);
-        const teamName = addition.team === 'left' ? game.left.name : game.right.name;
-        const teamId = teamIds?.[addition.team];
-        const sync =
-          teamId === undefined
-            ? onSyncRosterPlayer(teamName, addition.playerName)
-            : onSyncRosterPlayer(teamName, addition.playerName, teamId, addition.questionNumber);
-        sync
-          .then(async (result) => {
-            if (result.ok && result.canonical) {
-              // The durable package update is part of roster synchronization. Awaiting it keeps
-              // concurrent additions ordered and makes a rejected persistence write observable to
-              // this retry path instead of creating an unhandled promise.
-              try {
-                await onRosterIdentity?.(teamName, addition.playerName, result.canonical);
-              } catch {
-                setRejectedRosterSyncs((current) => ({ ...current, [key]: true }));
-              }
-            }
-            if (!result.ok && result.rejected) {
-              setRejectedRosterSyncs((current) => ({ ...current, [key]: true }));
-            }
-            return undefined;
-          })
-          .catch(() => undefined);
-      }
-
-      if (nextRetryAt !== undefined) {
-        retryTimer = setTimeout(syncPending, Math.max(0, nextRetryAt - Date.now()));
-      }
-    };
-
-    syncPending();
-    return () => {
-      cancelled = true;
-      if (retryTimer !== undefined) clearTimeout(retryTimer);
-    };
-  }, [
-    authoritativeRosters,
-    connection,
-    game.left.name,
-    game.right.name,
-    localRosterAdds,
-    onRosterIdentity,
-    onSyncRosterPlayer,
-    rejectedRosterSyncs,
-    teamIds,
-  ]);
-
-  /**
-   * Tell tournament control how the game is going, but not on every click.
-   *
-   * The derived game changes with each buzz, and posting a snapshot for each one would put a request
-   * on the wire every time a scorekeeper's finger comes down — far more than MODAQ's five-second
-   * timer ever did, and enough on a room full of Chromebooks to look like a server fault. So: send
-   * at most once per interval, and always send a trailing update so the last thing that happened is
-   * never the thing that got dropped.
-   */
-  const lastProgressAt = useRef(0);
-  useEffect(() => {
-    if (!onProgress) return undefined;
-    const sinceLast = Date.now() - lastProgressAt.current;
-    if (sinceLast >= progressIntervalMs) {
-      lastProgressAt.current = Date.now();
-      onProgress(qbj, game.tossupsRead);
-      return undefined;
-    }
-    const timer = setTimeout(() => {
-      lastProgressAt.current = Date.now();
-      onProgress(qbj, game.tossupsRead);
-    }, progressIntervalMs - sinceLast);
-    return () => clearTimeout(timer);
-  }, [onProgress, qbj, game.tossupsRead]);
+    return added;
+  }, [displaySideMapping, localRosterAdds]);
 
   const record = useCallback(
     (...added: ScoreEvent[]) => {
@@ -1403,39 +1120,9 @@ export default function Scorer(props: IScorerProps) {
         resultNotice = `Added ${playerName} to the bench.`;
       }
 
-      if (onSyncRosterPlayer && authoritativeRosters) {
-        acknowledge(`${resultNotice} Syncing with tournament control.`);
-        return;
-      }
-      if (!onRequestControl) {
-        acknowledge(resultNotice);
-        return;
-      }
-
-      acknowledge(`${resultNotice} Requesting tournament control.`);
-      Promise.resolve()
-        .then(() => onRequestControl('roster-change', `Please add ${playerName} to ${derivedTeam.name}.`))
-        .then((result) => noteControlOutcome({ prefix: resultNotice, localOnly: resultNotice }, result))
-        .catch(() =>
-          noteControlOutcome(
-            { prefix: resultNotice, localOnly: resultNotice },
-            { kind: 'unreachable', error: 'Could not reach tournament control.' },
-          ),
-        );
+      acknowledge(resultNotice);
     },
-    [
-      acknowledge,
-      authoritativeRosters,
-      game.left,
-      game.right,
-      lineupQuestion,
-      noteControlOutcome,
-      onRequestControl,
-      onSyncRosterPlayer,
-      phase,
-      record,
-      submitting,
-    ],
+    [acknowledge, game.left, game.right, lineupQuestion, phase, record, submitting],
   );
 
   const recordBuzz = useCallback(
@@ -1974,14 +1661,9 @@ export default function Scorer(props: IScorerProps) {
       ? Math.max(0, timeoutDurationMs - Math.max(0, timeoutNow - game.activeTimeout.startedAt))
       : undefined;
 
-  const unsyncedRosterAdditions = useMemo(
-    () =>
-      localRosterAdds
-        .filter(
-          (addition) => rosterSyncStatus[rosterSyncKey(addition.team, addition.playerName)] !== 'synced',
-        )
-        .map((addition) => ({ team: addition.team, playerName: addition.playerName })),
-    [localRosterAdds, rosterSyncStatus],
+  const rosterAdditions = useMemo(
+    () => localRosterAdds.map((addition) => ({ team: addition.team, playerName: addition.playerName })),
+    [localRosterAdds],
   );
 
   /** Things worth saying before a result is sent, without stopping anybody scoring. */
@@ -2404,10 +2086,6 @@ export default function Scorer(props: IScorerProps) {
     onRedo: redoWithFeedback,
     canDownloadForms: onDownloadForm !== undefined,
     canCorrectGame: onCorrectGame !== undefined,
-    // A scoring path exists only for games served by tournament control; standalone games
-    // (file, manual, practice) score on this device alone. Arcade is a between-games diversion
-    // and is not offered during a tournament-controlled game (#832).
-    tournamentControlled: scoringPath !== undefined,
     openDialog: (next) => {
       setDialog(next);
     },
@@ -2493,43 +2171,6 @@ export default function Scorer(props: IScorerProps) {
       });
     }
 
-    if (connection === RoomConnectionState.Offline && recoveryStatus.localSaveOk) {
-      add({
-        id: 'connection-offline',
-        fingerprint: `offline|${offlineBody(recoveryStatus)}`,
-        tone: 'warning',
-        title: 'Offline — keep scoring.',
-        body: offlineBody(recoveryStatus),
-        priority: 40,
-        persistent: true,
-        actions: [{ label: 'Download a backup', onSelect: downloadQbj }],
-      });
-    } else if (connection !== RoomConnectionState.Offline && degradedMessage) {
-      add({
-        id: 'connection-degraded',
-        fingerprint: degradedMessage,
-        tone: 'warning',
-        message: degradedMessage,
-        priority: 41,
-        persistent: true,
-      });
-    }
-
-    if (recoveryNotice) {
-      add({
-        id: 'recovery-notice',
-        fingerprint: recoveryNotice,
-        tone: 'info',
-        message: recoveryNotice,
-        priority: 60,
-        transient: false,
-        autoDismissMs: recoveryNoticeMs,
-        dismissible: true,
-        dismissLabel: 'Dismiss recovery notice',
-        dismissGlyph: true,
-      });
-    }
-
     if (operationNotice) {
       const isRecovery = operationNotice.message === recoveredMessage;
       add({
@@ -2585,66 +2226,6 @@ export default function Scorer(props: IScorerProps) {
       });
     }
 
-    switch (controlRequest.kind) {
-      case 'sending':
-        add({
-          id: 'control-request',
-          fingerprint: `sending|${controlRequest.category}|${controlRequest.message}`,
-          tone: 'info',
-          message: 'Requesting tournament control…',
-          priority: 50,
-          persistent: true,
-        });
-        break;
-      case 'outstanding':
-        add({
-          id: 'control-request',
-          fingerprint: `outstanding|${controlRequest.request.id ?? ''}|${controlRequest.request.message}|${controlRequest.requestedAt}`,
-          tone: 'info',
-          message: `Tournament control requested · ${helpRequestCategoryLabels[controlRequest.request.category]} · ${formatControlRequestTime(
-            controlRequest.requestedAt,
-            controlRequest.requestedAtSource,
-          )}`,
-          priority: 50,
-          persistent: true,
-          actions:
-            onCancelControlRequest && controlRequest.request.id && controlRequest.canCancel !== false
-              ? [{ label: 'Cancel request for control', onSelect: () => void onCancelControlRequest() }]
-              : undefined,
-        });
-        break;
-      case 'failed':
-        add({
-          id: 'control-request',
-          fingerprint: `failed|${controlRequest.category}|${controlRequest.message}|${controlRequest.error}`,
-          tone: 'warning',
-          message: 'Tournament control was not reached.',
-          priority: 26,
-          persistent: true,
-          actions:
-            onRetryControlRequest && controlRequest.retryable
-              ? [{ label: 'Try request again', onSelect: () => void onRetryControlRequest() }]
-              : undefined,
-        });
-        break;
-      case 'refused':
-        add({
-          id: 'control-request',
-          fingerprint: `refused|${controlRequest.category}|${controlRequest.message}|${controlRequest.error}|${controlRequest.status ?? ''}`,
-          tone: 'warning',
-          message: 'Tournament control refused this request.',
-          priority: 26,
-          persistent: true,
-          actions:
-            onRetryControlRequest && controlRequest.retryable
-              ? [{ label: 'Try request again', onSelect: () => void onRetryControlRequest() }]
-              : undefined,
-        });
-        break;
-      default:
-        break;
-    }
-
     // These are the same warnings previously shown as a second, growing footer row. They remain
     // discoverable without consuming any vertical space beside the scoring controls.
     for (const warning of scoresheetValidation.warnings) {
@@ -2672,18 +2253,12 @@ export default function Scorer(props: IScorerProps) {
     return found;
   }, [
     alerts,
-    connection,
-    controlRequest,
-    degradedMessage,
     dismissOperationNotice,
     downloadQbj,
     events.clearRejection,
     events.rejection,
     events.rejectionEscape,
-    onCancelControlRequest,
-    onRetryControlRequest,
     operationNotice,
-    recoveryNotice,
     recoveryStatus,
     scoresheetValidation.warnings,
     game.left.points,
@@ -2770,16 +2345,15 @@ export default function Scorer(props: IScorerProps) {
             )}
             <button
               type="button"
-              className={`${connectionClass(connection)}${connectionRecovery ? ' is-recovered' : ''}`}
-              data-recovery-token={connectionRecovery?.token}
-              aria-label={`${statusLabel ?? `Connection: ${connectionLabel(connection)}`}. Show connection detail`}
+              className="scorer-conn"
+              aria-label={`${statusLabel}. Show connection detail`}
               onClick={() => {
                 setDetailNow(Date.now());
                 setDialog('connection');
               }}
             >
               <span className="scorer-dot" aria-hidden="true" />
-              {statusLabel ?? connectionLabel(connection)}
+              {statusLabel}
             </button>
           </div>
           {/*
@@ -2854,7 +2428,7 @@ export default function Scorer(props: IScorerProps) {
               format={format}
               game={game}
               displaySides={displaySideMapping}
-              unsyncedRosterAdditions={unsyncedRosterAdditions}
+              rosterAdditions={rosterAdditions}
               warnings={warnings}
               blockers={blockers}
               submitting={submitting}
@@ -2870,17 +2444,6 @@ export default function Scorer(props: IScorerProps) {
             />
             {submitResult && (
               <div className={submitResult.ok ? 'scorer-complete-ok' : 'scorer-complete-warning'}>
-                {/**
-                  A finished game that could not be handed over is the one moment where the
-                  difference between "wait" and "carry this file to the director" decides
-                  whether the game reaches the standings. Both are said, and which one is
-                  said depends on whether there is a delivery path at all.
-                */}
-                {!submitResult.ok &&
-                  submitResult.durablySaved !== false &&
-                  connection === RoomConnectionState.Offline && (
-                    <strong>Result saved on this Chromebook</strong>
-                  )}
                 <p>{submitResult.message}</p>
                 {!submitResult.ok && (
                   <button type="button" className="scorer-action" onClick={downloadQbj}>
@@ -3335,7 +2898,7 @@ export default function Scorer(props: IScorerProps) {
           right={displayedTeams.right}
           maximumActive={format.players.maximumActive}
           questionNumber={lineupQuestion}
-          rosterSyncStatus={displayedRosterSyncStatus}
+          addedPlayers={displayedAddedPlayers}
           timeouts={mapSides(game.timeouts, displaySideMapping)}
           timeoutsPerTeam={procedure?.timeoutsPerTeam ?? 0}
           lineupChangeAllowed={lineupChangeAllowed}
@@ -3381,26 +2944,6 @@ export default function Scorer(props: IScorerProps) {
             addRosterPlayer(canonicalForDisplay(displaySide), playerName, activePlayers);
             setDialog(null);
           }}
-          onRequestControl={
-            onRequestControl
-              ? (displaySide, playerName) => {
-                  const teamName = game[canonicalForDisplay(displaySide)].name;
-                  const facts = {
-                    prefix: `Roster change for ${playerName}:`,
-                    localOnly: `${playerName} is on this scoresheet.`,
-                  };
-                  acknowledge(`Requesting tournament control to add ${playerName}.`);
-                  void onRequestControl('roster-change', `Please add ${playerName} to ${teamName}.`)
-                    .then((result) => noteControlOutcome(facts, result))
-                    .catch(() =>
-                      noteControlOutcome(facts, {
-                        kind: 'unreachable',
-                        error: 'Could not reach tournament control.',
-                      }),
-                    );
-                }
-              : undefined
-          }
           onClose={() => setDialog(null)}
         />
       )}
@@ -3466,39 +3009,17 @@ export default function Scorer(props: IScorerProps) {
       {dialog === 'issue' && (
         <IssueDialog
           questionNumber={currentQuestion}
-          controlRequest={controlRequest}
-          onRetryControl={onRetryControlRequest}
-          onCancelControl={onCancelControlRequest}
           initialCategory={issueCategory}
-          onReport={async (category, details, requestControl) => {
-            if (submitting) return undefined;
-            const label = helpRequestCategoryLabels[category];
-            // The scoresheet is authoritative. Commit the note before any network operation.
+          onReport={(category, details) => {
+            if (submitting) return;
             const recorded = record({
               id: newEventId(),
               type: 'note',
               questionNumber: currentQuestion,
-              text: `${label}: ${details}`,
+              text: `${issueCategoryLabels[category]}: ${details}`,
               flagged: true,
             });
-            if (!recorded) return undefined;
-            if (requestControl && onRequestControl) {
-              let result: HelpRequestResult;
-              try {
-                result = await onRequestControl(category, details);
-              } catch {
-                result = { kind: 'unreachable', error: 'Could not reach tournament control.' };
-              }
-              // The scoresheet fact and the network fact, split: the note really is saved whatever
-              // happened on the wire, and when the room is modelling the request it owns the rest.
-              noteControlOutcome(
-                { prefix: 'Issue saved', localOnly: 'Issue saved on the scoresheet.' },
-                result,
-              );
-              return result;
-            }
-            acknowledge('Issue saved on the scoresheet.');
-            return undefined;
+            if (recorded) acknowledge('Issue saved on the scoresheet.');
           }}
           onClose={() => setDialog(null)}
         />
@@ -3569,46 +3090,18 @@ export default function Scorer(props: IScorerProps) {
         <ProtestDialog
           game={displayedGame}
           questionNumber={currentQuestion}
-          controlRequest={controlRequest}
-          onRetryControl={onRetryControlRequest}
-          onCancelControl={onCancelControlRequest}
-          onRecord={async (displaySide, subject, description, requestControl) => {
-            if (submitting) return undefined;
-            const team = canonicalForDisplay(displaySide);
-            const teamName = team === 'left' ? game.left.name : game.right.name;
+          onRecord={(displaySide, subject, description) => {
+            if (submitting) return;
             const recorded = record({
               id: newEventId(),
               type: 'protest',
               questionNumber: currentQuestion,
-              team,
+              team: canonicalForDisplay(displaySide),
               subject,
               description,
               status: 'open',
             });
-            if (!recorded) return undefined;
-            if (requestControl && onRequestControl) {
-              acknowledge('Protest recorded; asking tournament control to come.');
-              let result: HelpRequestResult;
-              try {
-                result = await onRequestControl(
-                  'protest',
-                  `Q${currentQuestion} protest by ${teamName}: ${description}`,
-                );
-              } catch {
-                result = { kind: 'unreachable', error: 'Could not reach tournament control.' };
-              }
-              noteControlOutcome(
-                {
-                  prefix: 'Protest recorded',
-                  localOnly: 'Protest recorded. Keep scoring; tournament control will see it on the result.',
-                },
-                result,
-              );
-              return result;
-            } else {
-              acknowledge('Protest recorded. Keep scoring; tournament control will see it on the result.');
-            }
-            return undefined;
+            if (recorded) acknowledge('Protest recorded. Keep scoring.');
           }}
           onResolve={(protest, status, resolution) => {
             if (submitting) return;
@@ -3782,14 +3275,9 @@ export default function Scorer(props: IScorerProps) {
       )}
       {dialog === 'connection' && (
         <ConnectionDetailDialog
-          connection={connection}
           recovery={recoveryStatus}
           statusLabel={statusLabel}
-          scoringPath={scoringPath}
           now={detailNow}
-          // Read when the dialog opens rather than subscribed to. A history that grew a line under
-          // somebody reading it would move the rest of the list, and nothing in here is urgent.
-          timeline={connectionTimeline.entries()}
           onDownload={downloadQbj}
           onClose={() => setDialog(null)}
         />

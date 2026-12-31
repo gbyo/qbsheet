@@ -23,8 +23,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import ScoringScreen from '../src/app/ScoringScreen';
 import { GameStore, IStoredGameRecord } from '../src/game/GameStore';
 import { IRecordStore } from '../src/persistence/GameDatabase';
-import { ResultDeliveryService } from '../src/app/ResultDelivery';
-import { ResultDeliveryCapabilityStore } from '../src/app/ResultDeliveryCapability';
 import { loadGame, saveGame } from '../src/scorer/GameSession';
 import { IGameSetup } from '../src/scoring/deriveGame';
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
@@ -113,13 +111,9 @@ async function openScoringScreen({ refuseRules = true }: { refuseRules?: boolean
     <ScoringScreen
       record={record}
       store={store}
-      resultDelivery={new ResultDeliveryService(store, new ResultDeliveryCapabilityStore())}
-      connection={null}
       durable
       onComplete={vi.fn()}
       onRecordChanged={onRecordChanged}
-      onConnectionRepaired={vi.fn()}
-      onConnectionLost={vi.fn()}
       onLeave={vi.fn()}
     />,
   );

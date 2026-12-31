@@ -1,9 +1,7 @@
 import { IManualGameInput } from '../game/ManualGame';
 import { parsePortableGameSetup } from '../game/PortableGameSetup';
-import { IPairingLaunchIntent, parsePairingLaunchUrl } from './PairingLaunch';
 
 export type ScannedQbsheetCode =
-  | { kind: 'pairing'; intent: IPairingLaunchIntent }
   | { kind: 'game-setup'; input: IManualGameInput }
   | { kind: 'room-card'; card: string }
   /** A room's games, copied into a link. */
@@ -23,12 +21,7 @@ export function parseScannedQbsheetCode(text: string): ScannedQbsheetCode {
   if (card) return { kind: 'room-card', card: card[1] };
   const link = /^https?:\/\/\S+#r=(\w+)/.exec(text.trim());
   if (link) return { kind: 'room-link', link: link[1] };
-  const pairing = parsePairingLaunchUrl(text);
-  return pairing.kind === 'intent'
-    ? { kind: 'pairing', intent: pairing.intent }
-    : pairing.kind === 'problem'
-      ? pairing
-      : { kind: 'other' };
+  return { kind: 'other' };
 }
 
 /** Joining a room starts the page again with the card in its address, the way a scanned link opens it. */
@@ -40,7 +33,6 @@ function openRoom(hash: string): void {
 export function readScannedQbsheetCode(
   text: string,
   setScanning: (value: boolean) => void,
-  onPairing: (intent: IPairingLaunchIntent) => void,
   onSetup: (input: IManualGameInput) => void,
 ): string | null {
   const result = parseScannedQbsheetCode(text);
@@ -50,7 +42,6 @@ export function readScannedQbsheetCode(
   setScanning(false);
   if (result.kind === 'room-card') openRoom(`j=${result.card}`);
   else if (result.kind === 'room-link') openRoom(`r=${result.link}`);
-  else if (result.kind === 'pairing') onPairing(result.intent);
   else onSetup(result.input);
   return null;
 }
@@ -63,12 +54,7 @@ export function readScannedQbsheetCode(
 export function watchForScannedLinks(target: Window = window): void {
   target.addEventListener('hashchange', () => {
     const { kind } = parseScannedQbsheetCode(target.location.href);
-    if (
-      kind === 'room-card' ||
-      kind === 'room-link' ||
-      kind === 'pairing' ||
-      target.location.hash === '#join'
-    )
+    if (kind === 'room-card' || kind === 'room-link' || target.location.hash === '#join')
       target.location.reload();
   });
 }

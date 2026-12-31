@@ -3,7 +3,7 @@
  *
  * # What it deliberately does not know
  *
- * Nothing about QBTCP, pairing, tournament control, or what a valid payload looks like. It reads a
+ * Nothing about rooms or what a valid payload looks like. It reads a
  * QR code and offers the text to its caller, and the caller says whether that was the right one. A
  * rejection keeps the camera running with a line of explanation, because the realistic mistake is a
  * scorekeeper pointing this at the wrong QR code on a table covered in paperwork, and closing the
@@ -39,13 +39,12 @@ export const scanIntervalMs = 250;
 const maxRememberedRejections = 32;
 
 export const cameraDeniedMessage =
-  'This browser did not allow QBSheet to use the camera. Allow it in the browser’s site settings, or close this and type the address instead.';
+  'This browser did not allow QBSheet to use the camera. Allow it in the browser’s site settings, or close this and type your room’s code.';
 export const cameraMissingMessage =
-  'No camera is available on this device. Close this and type the address tournament control gave you.';
-export const cameraFailedMessage =
-  'The camera could not be started. Close this and type the address tournament control gave you.';
+  'No camera is available on this device. Close this and type your room’s code.';
+export const cameraFailedMessage = 'The camera could not be started. Close this and type your room’s code.';
 export const decoderMissingMessage =
-  'This browser cannot read QR codes. Close this and type the address tournament control gave you.';
+  'This browser cannot read QR codes. Close this and type your room’s code.';
 
 /** The same, where there is a button for typing the room's code. */
 const orType: Record<string, string> = {

@@ -27,7 +27,6 @@ export const noBuzzAcknowledgementMotionMs = 170;
 export const partAcknowledgementMotionMs = 200;
 export const bonusExitMotionMs = 180;
 export const recentMotionMs = 200;
-export const connectionRecoveryMotionMs = 320;
 
 export default function MotionNumber(props: {
   value: number;
