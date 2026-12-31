@@ -570,3 +570,21 @@ fn rules_a_room_could_not_start_with_are_not_saved() {
         day.refused(Command::SetRules { rules, force: false });
     }
 }
+
+#[test]
+fn a_score_between_teams_outside_a_final_still_stops_an_old_screen() {
+    let mut day = Day::new(4, 2, 4);
+    day.go(Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: true }, force: false });
+    for round in 1..=3 {
+        day.round(round, "ABCD");
+    }
+    let Some(NextStep::ConfirmBrackets { stage, groups, .. }) = day.view().next else { panic!("expected a final") };
+    let confirm = Command::ConfirmBrackets { stage, groups: groups.iter().map(|g| g.seats.iter().map(|s| s.team).collect()).collect() };
+    let seen = day.0.last_seq();
+    let outside = [day.id("Team C"), day.id("Team D")];
+    let between = |g: &&Game| day.t().sides(g).is_some_and(|s| s.iter().all(|t| outside.contains(t)));
+    let game = day.t().games.iter().find(between).unwrap().id;
+    let points = if day.t().results[&game].points[0] == 300 { [310, 100] } else { [100, 310] };
+    day.last(game, points, None);
+    assert!(day.0.changed_since(seen, None, &confirm).is_some());
+}

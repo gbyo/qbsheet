@@ -138,9 +138,11 @@ export const hub = {
     request('/commands', { id: crypto.randomUUID(), command, seen }),
 };
 
-let newest = 0;
-/** How much of the tournament the screens show now. */
-export const seen = () => newest;
+/** The change each view on screen has got to. Every view has a connection of its own, so one can fall behind. */
+const showing = new Map<object, number>();
+
+/** How much of the tournament is on screen: what the view furthest behind shows, so nothing unseen is claimed. */
+export const seen = () => (showing.size ? Math.min(...showing.values()) : 0);
 
 export interface Shown<V> {
   view: V | null;
@@ -177,6 +179,7 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
   useEffect(() => {
     let over = false;
     let retry: ReturnType<typeof setTimeout>;
+    const mine = {};
     const connect = () => {
       const address = new URL(`api/watch?token=${TOKEN}`, location.href);
       address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -187,7 +190,7 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
       ws.onmessage = (e: MessageEvent<string>) => {
         const { seq, ...frame } = JSON.parse(e.data) as Omit<Shown<Views[S]>, 'stale'> & { seq: number };
         if (over) return;
-        newest = seq;
+        showing.set(mine, seq);
         setShown({ ...frame, stale: false });
       };
       ws.onclose = () => {
@@ -199,6 +202,7 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
     connect();
     return () => {
       over = true;
+      showing.delete(mine);
       clearTimeout(retry);
       socket.current?.close();
     };
