@@ -25,7 +25,7 @@
  * every accepted event is `GameStore`, which is explicit that it happens in the same turn as the
  * click. Guided practice is `PracticeScreen`, and the drill is `KeyboardDrill`.
  */
-import { ActionLinks, PageFooter, PageHeader, pageUrl, scorerUrl } from './PageChrome';
+import { ActionLinks, PageFooter, PageHeader, scorerUrl } from './PageChrome';
 
 const slug = 'scoring' as const;
 
@@ -204,10 +204,7 @@ export default function Scoring() {
               room the result is sent to tournament control and the delivery state is reported to the
               scorekeeper. Otherwise the result is downloaded as a QBJ file and handed over.
             </p>
-            <p>
-              The game remains on the device after it has been handed over and can be downloaded again.{' '}
-              <a href={pageUrl(slug, 'tournaments')}>How connected rooms work</a>.
-            </p>
+            <p>The game remains on the device after it has been handed over and can be downloaded again.</p>
           </div>
         </section>
 

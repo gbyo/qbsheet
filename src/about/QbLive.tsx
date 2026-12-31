@@ -44,7 +44,6 @@ import {
 const slug = 'qblive' as const;
 
 /** Relative, because this page does not know what directory the deployment put it in. */
-const directorUrl = pageUrl(slug, 'director');
 const scoringUrl = pageUrl(slug, 'scoring');
 
 const open = { href: qbliveUrl, label: 'Open QBLive', external: true } as const;
@@ -91,7 +90,7 @@ const guarantees = [
   },
   {
     title: 'Player names are a separate decision',
-    body: 'Many of these tournaments are school events. Player names and individual statistics are off unless the tournament turns them on, and Director says plainly what turning them on makes public.',
+    body: 'Many of these tournaments are school events. Player names and individual statistics are off unless the tournament turns them on. QBSheet Director does not publish them.',
   },
   {
     title: 'No invented times',
@@ -115,7 +114,7 @@ function ModelSection() {
           <dt>Director</dt>
           <dd>
             Runs the tournament and decides what is public. Everything QBLive shows was published from
-            tournament control. <a href={directorUrl}>About Director</a>.
+            tournament control.
           </dd>
         </div>
         <div>

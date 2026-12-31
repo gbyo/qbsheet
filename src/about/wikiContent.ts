@@ -42,6 +42,22 @@ export const wikiBaseUrl = 'https://github.com/gbyo/qbsheet/wiki';
  */
 const notPages = new Set(['_Sidebar', '_Footer']);
 
+/**
+ * Pages the site holds back: they describe connecting to a tournament server over QBTCP, which QBSheet no
+ * longer does, or are developer notes. `scripts/generate-wiki-pages.mjs` carries the same list.
+ */
+const hiddenPages = new Set([
+  'Develop-and-contribute',
+  'Files-and-formats',
+  'Glossary',
+  'Home',
+  'Install-and-host',
+  'Move-from-QBG-and-api-v1',
+  'QBTCP-for-implementers',
+  'Score-a-connected-game',
+  'Writing-rules-for-this-wiki',
+]);
+
 /** One page of the wiki, rendered. */
 export interface IWikiPage {
   /** The wiki's own name for the page, which is what an edit URL and an internal link use. */
@@ -140,7 +156,12 @@ function renderer(): Marked {
  * exactly as it is.
  */
 export function rewriteLinks(html: string, known: ReadonlySet<string>): string {
-  return html.replace(/href="([^"]+)"/g, (whole, href: string) => {
+  // A link to a held-back page would go nowhere: a list entry goes with it, a sentence keeps its words.
+  const hidden = [...hiddenPages].join('|');
+  const visible = html
+    .replace(new RegExp(`<li><a href="(?:${hidden})(?:#[^"]*)?">[^<]*</a></li>\\n?`, 'g'), '')
+    .replace(new RegExp(`<a href="(?:${hidden})(?:#[^"]*)?">([\\s\\S]*?)</a>`, 'g'), '$1');
+  return visible.replace(/href="([^"]+)"/g, (whole, href: string) => {
     if (/^[a-z]+:|^\/|^#/i.test(href)) return whole;
     const [target, ...rest] = href.split('#');
     const anchor = rest.length > 0 ? `#${rest.join('#')}` : '';
@@ -178,7 +199,7 @@ export function wikiPageNames(root: string): string[] {
   return readdirSync(join(root, wikiDirectory))
     .filter((file) => file.endsWith('.md'))
     .map((file) => file.slice(0, -'.md'.length))
-    .filter((name) => !notPages.has(name))
+    .filter((name) => !notPages.has(name) && !hiddenPages.has(name))
     .sort();
 }
 

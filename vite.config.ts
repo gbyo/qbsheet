@@ -11,9 +11,9 @@
  * The consequence is that the application must never rely on path-based routing: there is no server
  * to rewrite `/repository/game/42` back onto `index.html`, and a reload of such a URL is a Pages
  * 404. So there are no route paths, and no screen, game or connection is addressable — which screen
- * is on is decided from local storage. The one thing the URL ever carries is a QBTCP pairing launch
- * fragment, which is a bootstrap message consumed and removed before the application renders rather
- * than state anything reloads into. See `PairingLaunch`.
+ * is on is decided from local storage. The one thing the URL ever carries is a room card or room link
+ * in the fragment, which is a bootstrap message consumed and removed before the application renders
+ * rather than state anything reloads into. See `useRoomLink`.
  */
 import { defineConfig, type Plugin, type Rollup } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -140,8 +140,6 @@ function wikiPages(): IPrerenderedPage[] {
 const prerenderedPages: IPrerenderedPage[] = [
   { html: 'about/index.html', module: '/src/about/About.tsx' },
   { html: 'about/scoring/index.html', module: '/src/about/Scoring.tsx' },
-  { html: 'about/tournaments/index.html', module: '/src/about/Tournaments.tsx' },
-  { html: 'about/director/index.html', module: '/src/about/Director.tsx' },
   { html: 'about/qblive/index.html', module: '/src/about/QbLive.tsx' },
   { html: 'about/self-host/index.html', module: '/src/about/SelfHost.tsx' },
   { html: 'about/faq/index.html', module: '/src/about/Faq.tsx' },
@@ -507,15 +505,12 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        // The scorer, and then the marketing pages. There is deliberately no Director entry: the
-        // Director application is `apps/director`, built by its own Vite config into its Tauri
-        // shell, and the only Director this site serves is the page describing it.
+        // The scorer, and then the marketing pages. There is deliberately no Director entry: Director
+        // is a desktop application, built from `apps/director-v2`.
         scorer: resolve(import.meta.dirname, 'index.html'),
         'game-package-creator': resolve(import.meta.dirname, 'game-package-creator/index.html'),
         about: resolve(import.meta.dirname, 'about/index.html'),
         'about-scoring': resolve(import.meta.dirname, 'about/scoring/index.html'),
-        'about-tournaments': resolve(import.meta.dirname, 'about/tournaments/index.html'),
-        'about-director': resolve(import.meta.dirname, 'about/director/index.html'),
         'about-qblive': resolve(import.meta.dirname, 'about/qblive/index.html'),
         'about-self-host': resolve(import.meta.dirname, 'about/self-host/index.html'),
         'about-faq': resolve(import.meta.dirname, 'about/faq/index.html'),

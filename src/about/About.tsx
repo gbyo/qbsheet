@@ -18,8 +18,8 @@
  * The reader this page is composed for is a tournament director deciding whether sixteen rooms can be
  * asked to use it, or a scorekeeper deciding whether it fits a practice table. So the middle of the page
  * is the scoring workflow in the order the scorekeeper meets it: start with a game, score it, finish
- * with a result. Start deliberately covers all three ways in: open a QBJ assignment, connect to
- * tournament control, or create a game yourself. That is one sequence rather than a feature list, and
+ * with a result. Start deliberately covers all three ways in: open a QBJ assignment, join a
+ * tournament room, or create a game yourself. That is one sequence rather than a feature list, and
  * it is laid out as one — three stages on a rule — because a reader looking at a grid of capabilities
  * still has to work out which of them happen in what order.
  *
@@ -34,21 +34,12 @@
  * a tournament whose format the copy quietly excluded is a tournament that reads this page and leaves.
  */
 import productImage from '../assets/about-qbsheet-practice.webp';
-import {
-  ActionLinks,
-  PageFooter,
-  PageHeader,
-  githubUrl,
-  pageUrl,
-  qbjDocsUrl,
-  qbtcpDocsUrl,
-} from './PageChrome';
+import { ActionLinks, PageFooter, PageHeader, githubUrl, pageUrl, qbjDocsUrl } from './PageChrome';
 
 const slug = '' as const;
 
 /** Relative, because this page does not know what directory the deployment put it in. */
 const selfHostUrl = pageUrl(slug, 'self-host');
-const directorUrl = pageUrl(slug, 'director');
 const qbliveUrl = pageUrl(slug, 'qblive');
 
 /**
@@ -66,7 +57,7 @@ const stages = [
     name: 'Start',
     idea: 'Start with a game.',
     detail:
-      'Open a QBJ assignment, connect QBSheet to tournament control, or create a game yourself for practice, scrimmages, and tryouts. QBSheet asks for the teams, players, and scoring rules it still needs.',
+      'Open a QBJ assignment, join a tournament room, or create a game yourself for practice, scrimmages, and tryouts. QBSheet asks for the teams, players, and scoring rules it still needs.',
   },
   {
     number: '02',
@@ -181,18 +172,15 @@ function AssuranceSection() {
  *
  * # Why this page mentions them at all
  *
- * Because the reader who has got this far is often the person who would need all three, and until
- * this section existed the only statement of the product family on this site was three words in a
- * header navigation. A director evaluating a scoresheet for sixteen rooms is also the person who
- * has to run those sixteen rooms and put standings somewhere the parents can see them.
+ * Because the reader who has got this far is often the person who would need all three: a director
+ * evaluating a scoresheet for sixteen rooms is also the person who has to run those sixteen rooms and
+ * put standings somewhere the parents can see them.
  *
  * # Why it is not longer than this
  *
- * This page markets the scorer. Director and QBLive have their own pages, written for their own
- * readers, and the job here is one line each and a route to them — not a second hero and not a
- * feature grid that competes with the scoring workflow above it. So it reuses the definition list
- * exactly as the open-by-design section below it does, and it does not take the tint: there is one
- * band on this page and it belongs to tournament day.
+ * This page markets the scorer. The job here is one line each, so it reuses the definition list exactly
+ * as the open-by-design section below it does, and it does not take the tint: there is one band on this
+ * page and it belongs to tournament day.
  */
 function FamilySection() {
   return (
@@ -212,10 +200,7 @@ function FamilySection() {
         </div>
         <div>
           <dt>Director</dt>
-          <dd>
-            Run the tournament from the desktop application on the tournament-control computer.{' '}
-            <a href={directorUrl}>About Director</a>.
-          </dd>
+          <dd>Run the tournament from the desktop application on the tournament-control computer.</dd>
         </div>
         <div>
           <dt>QBLive</dt>
@@ -267,8 +252,8 @@ export default function About() {
             <p className="about-kicker">OPEN BY DESIGN</p>
             <h2 id="open-heading">Your games aren&apos;t locked into QBSheet.</h2>
             <p>
-              QBSheet uses open formats and an open protocol, so tournament data can move between the
-              scoresheet and compatible tournament software.
+              QBSheet uses open formats, so tournament data can move between the scoresheet and compatible
+              tournament software.
             </p>
           </div>
           <dl className="about-definition-list">
@@ -277,13 +262,6 @@ export default function About() {
               <dd>
                 Portable files for assignments, games, and results.{' '}
                 <a href={qbjDocsUrl}>Read the QBJ documentation</a>.
-              </dd>
-            </div>
-            <div>
-              <dt>QBTCP</dt>
-              <dd>
-                Live communication with compatible tournament-control software.{' '}
-                <a href={qbtcpDocsUrl}>Read the protocol overview</a>.
               </dd>
             </div>
             <div>
