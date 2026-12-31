@@ -4,7 +4,6 @@ import { Directing, readCard, type DirectingState } from '@qbsheet/link-client';
 import BrandLogo from '../../BrandLogo';
 import { rememberDirecting, takeCode } from './capture';
 import { serve, SHELL } from './frame';
-import '../director-room.css';
 import './directing.css';
 
 const STARTING: DirectingState = { status: 'connecting', tournament: null, pages: null };
@@ -41,8 +40,16 @@ export default function DirectingPage() {
   const over = status === 'refused' || status === 'none';
   if (directing && pages && !over && status !== 'version')
     return <Frame key={pages.name} directing={directing} state={state} onLeave={leave} />;
-  const reload = <button onClick={() => window.location.reload()}>Reload</button>;
-  const out = (words: string) => <button onClick={leave}>{words}</button>;
+  const reload = (
+    <button type="button" className="shell-button is-primary" onClick={() => window.location.reload()}>
+      Reload
+    </button>
+  );
+  const out = (words: string) => (
+    <button type="button" className="shell-button is-primary" onClick={leave}>
+      {words}
+    </button>
+  );
   if (failed) return <Say title="This page did not load">{reload}</Say>;
   if (over)
     return (
@@ -84,10 +91,8 @@ export default function DirectingPage() {
 
 function Say({ title, about, children }: { title: string; about?: string; children?: ReactNode }) {
   return (
-    <main className="shell director-room directing-say">
-      <header className="director-room-head">
-        <BrandLogo className="shell-brand-logo" />
-      </header>
+    <main className="shell directing-say">
+      <BrandLogo className="shell-brand-logo" />
       <h1>{title}</h1>
       {about && <p role="status">{about}</p>}
       {children}

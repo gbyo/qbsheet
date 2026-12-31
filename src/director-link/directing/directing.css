@@ -11,3 +11,12 @@
   align-content: start;
   gap: 16px;
 }
+.directing-say h1 {
+  margin: 16px 0 0;
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+.directing-say p {
+  max-width: 60ch;
+  margin: 0;
+}
