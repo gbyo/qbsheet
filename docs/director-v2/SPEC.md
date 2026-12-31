@@ -821,8 +821,9 @@ the network.
 - **What it can ask for.** The requests of the window, over the sealed connection: `ask` has a route and a body, and
   `answer` has what the API would have answered. `Core::do_asked` in `crates/qb-hub/src/directing.rs` lists the routes.
   Everything else is refused, so a new route is for the laptop only until somebody adds it there.
-- **Only on the laptop:** opening, closing, importing and exporting tournaments; backups and printing; the mailbox
-  and QBSheet Live; handing over to another computer; and giving or ending this access.
+- **Only on the laptop:** opening, closing, importing and exporting tournaments; backups and printing; how rooms
+  connect, the mailbox and QBSheet Live; saved rules, which belong to that computer; handing over to another computer;
+  giving or ending this access, and a new staff code. The pages leave these out, and the hub refuses them.
 - **Its screens come from the laptop.** The hub sends the pages it was installed with, so they always match it, and
   the device keeps them until they change. `apps/director-v2` is built a second time with `--mode away` for this, into
   one script and one stylesheet. They run in a sandboxed frame on qbsheet.com with no access to the games that Scorer
@@ -835,6 +836,9 @@ the network.
   whether that request was carried out (`was-done`), and shows the answer. It never sends the request again.
 - **Noticing.** A request without an answer for 8 seconds counts as a lost connection. Through the mailbox, these
   devices check every 15 seconds, and only while the page is on the screen. Rooms still check once a minute.
+- **A sound when a room calls,** and a vibration where the browser has one, which iPhones do not. It works only while
+  the page is open. There are no push notifications. A button in the bar turns it off. Staff who help rooms (6.15) have
+  the same sound with a switch under Help rooms. The laptop makes no sound, because teams may be playing near it.
 - **Handing over.** Access is in the tournament file, and the device follows the computer with the highest number, as
   rooms do (6.16). It never offers to run the tournament. If the other computer opened a copy made before somebody was
   let in, they need a new code there. A copy made before somebody was removed still lets them in.
@@ -982,7 +986,7 @@ managed Chromebook.
   shows results as codes and scans them with a stand-in camera. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
   `links.mjs` scores a game from a room link with everything else unreachable. `paper.mjs` types a paper
   scoresheet, `saturday.mjs` has a late team, a wrong packet, a wrong name and a game in parts, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats,
-  `desk.mjs` runs the staff, equipment, check-in and checklist, `staff.mjs` signs phones in with the staff code and
+  `desk.mjs` runs the staff, equipment, check-in and checklist, `directing.mjs` runs rounds and Setup from a phone while the laptop goes away and comes back, `staff.mjs` signs phones in with the staff code and
   with only a name, `told.mjs` leaves a protest open, messages rooms and loses the second backup place, and
   `crash.mjs` kills the hub with 40 rooms connected.
 - **Installed app:** `app.mjs` drives the packaged program: it kills the hub, then the window, opens the app twice,
