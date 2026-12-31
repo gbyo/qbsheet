@@ -12,11 +12,11 @@ part of the website. See [running Director](#run-director) below.
 
 ## The QBSheet family
 
-| | What it is |
-| --- | --- |
-| **QBSheet Web / Scorer** | The browser scoresheet. Offline-first, no account. |
-| **QBSheet Director** | The desktop application that runs a tournament, and that scoring rooms connect to. |
-| **QBSheet Live** | The participant-facing half: a native iOS app, an App Clip, a responsive web client, and an open protocol for publishing a tournament. |
+|                          | What it is                                                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **QBSheet Web / Scorer** | The browser scoresheet. Offline-first, no account.                                                                                     |
+| **QBSheet Director**     | The desktop application that runs a tournament, and that scoring rooms connect to.                                                     |
+| **QBSheet Live**         | The participant-facing half: a native iOS app, an App Clip, a responsive web client, and an open protocol for publishing a tournament. |
 
 Director is installed on the tournament director's computer. QBSheet Live Web is served from
 `live.qbsheet.com`. Neither runs on the QBSheet website.
@@ -30,17 +30,17 @@ See [the QBSheet Live architecture](docs/QBLIVE_ARCHITECTURE.md) and
 
 ## Features
 
-* **Offline scoring**: Score games without an internet connection.
-* **QBJ support**: Open and export Quiz Bowl JSON files.
-* **Tournament rooms**: Join a room that QBSheet Director runs, over the local network or the internet.
-* **Create a game**: Enter teams, players, and scoring rules directly in QBSheet.
-* **Local recovery**: QBSheet saves an in-progress game on the device.
-* **Corrections and substitutions**: Correct scoring errors and change lineups during a game.
-* **Portable results**: Download completed or in-progress games as QBJ files.
-* **Tournament spreadsheet copy**: Copy one completed game to a new spreadsheet tab; see [the spreadsheet clipboard workflow](docs/SPREADSHEET_CLIPBOARD.md).
-* **Guided practice**: Learn how to use the scorer with a built-in tutorial.
-* **Static hosting**: Host QBSheet without a QBSheet application server.
-* **Publish a tournament**: Give participants schedules, standings, results, and updates with [QBSheet Live](docs/QBLIVE_ARCHITECTURE.md), on a server the tournament controls.
+- **Offline scoring**: Score games without an internet connection.
+- **QBJ support**: Open and export Quiz Bowl JSON files.
+- **Tournament rooms**: Join a room that QBSheet Director runs, over the local network or the internet.
+- **Create a game**: Enter teams, players, and scoring rules directly in QBSheet.
+- **Local recovery**: QBSheet saves an in-progress game on the device.
+- **Corrections and substitutions**: Correct scoring errors and change lineups during a game.
+- **Portable results**: Download completed or in-progress games as QBJ files.
+- **Tournament spreadsheet copy**: Copy one completed game to a new spreadsheet tab; see [the spreadsheet clipboard workflow](docs/SPREADSHEET_CLIPBOARD.md).
+- **Guided practice**: Learn how to use the scorer with a built-in tutorial.
+- **Static hosting**: Host QBSheet without a QBSheet application server.
+- **Publish a tournament**: Give participants schedules, standings, results, and updates with [QBSheet Live](docs/QBLIVE_ARCHITECTURE.md), on a server the tournament controls.
 
 ## Use QBSheet
 
@@ -159,13 +159,13 @@ Director is not part of that build. To build the desktop application, run
 | [QBG migration](docs/QBG_MIGRATION.md)                   | Compatibility information for the older QBG and API formats |
 | [Spreadsheet clipboard](docs/SPREADSHEET_CLIPBOARD.md)   | Copy one complete game into a shared tournament spreadsheet |
 | [Test file generation](docs/TEST_FILE_GENERATION.md)     | Information about test files and development fixtures       |
-| [QBSheet Live architecture](docs/QBLIVE_ARCHITECTURE.md) | How Live fits together, and the canonical domain decision   |
+| [QBSheet Live architecture](docs/QBLIVE_ARCHITECTURE.md) | How Live fits together                                      |
 | [QBLive protocol](docs/QBLIVE.md)                        | The normative public protocol for publishing a tournament   |
 | [QBSheet Live for iOS](docs/QBLIVE_IOS.md)               | iOS targets, universal links, App Store Connect checklist   |
 | [Live Activity](docs/QBLIVE_ACTIVITY.md)                 | ActivityKit sharding and measured broadcast payload sizes   |
 | [APNs prototype result](docs/QBLIVE_PUSH_PROTOTYPE.md)   | What was measured about reaching Apple's push endpoints     |
 | [Live load results](docs/QBLIVE_LOAD.md)                 | WebSocket load, and APNs channel-consumption modelling      |
-| [Live verification status](docs/QBLIVE_STATUS.md)        | What is demonstrated, what is tested, and what is not        |
+| [Live verification status](docs/QBLIVE_STATUS.md)        | What is demonstrated, what is tested, and what is not       |
 
 ## Contributing
 

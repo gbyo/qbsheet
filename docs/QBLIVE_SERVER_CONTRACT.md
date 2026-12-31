@@ -6,8 +6,8 @@
 **Conformance:** [`packages/qblive-conformance`](../packages/qblive-conformance).
 
 > QBLive is a protocol between Director's sanitized public projection and a
-> compatible publication backend. Cloudflare Durable Objects and local-only
-> Director are implementations with different deployment/capability profiles.
+> compatible publication backend. Cloudflare Durable Objects and a static file
+> host are implementations with different deployment/capability profiles.
 
 Do not describe the Cloudflare backend as the architecture itself. It is one
 host among several.
@@ -16,18 +16,13 @@ host among several.
 
 ## 1. Implementations
 
-| Host                         | Code                                                                     | Storage                                 | Capabilities                       | Management API                        |
-| ---------------------------- | ------------------------------------------------------------------------ | --------------------------------------- | ---------------------------------- | ------------------------------------- |
-| Cloudflare reference backend | `apps/qblive-backend-cloudflare` (Worker + SQLite Durable Object)        | Durable Object SQLite                   | full: snapshot, events, stream     | yes, Bearer [REDACTED]                |
-| Director local-only mode     | `apps/director/src-tauri/src/live_server.rs` over `crates/qblive-server` | Director process memory                 | local: snapshot, events, no stream | no — Director _is_ the management API |
-| Static host                  | any file host                                                            | files                                   | basic: snapshot only               | no                                    |
+| Host                         | Code                                                              | Storage               | Capabilities                   | Management API         |
+| ---------------------------- | ----------------------------------------------------------------- | --------------------- | ------------------------------ | ---------------------- |
+| Cloudflare reference backend | `apps/qblive-backend-cloudflare` (Worker + SQLite Durable Object) | Durable Object SQLite | full: snapshot, events, stream | yes, Bearer [REDACTED] |
+| Static host                  | any file host                                                     | files                 | basic: snapshot only           | no                     |
 
-All three are conforming QBLive servers at their advertised level. A client
+Both are conforming QBLive servers at their advertised level. A client
 MUST work against a Basic server and MUST NOT require `stream`.
-
-Director's local-only mode takes publication-id validation, protocol version,
-bounds, section extraction and replay calculations from
-`crates/qblive-server`. Local-only mode exposes no management authority.
 
 ---
 
@@ -232,13 +227,9 @@ qblive-conformance --origin <url> --publication <id> \
 
 `packages/qblive-protocol/fixtures` (emitted by
 `@qbsheet/qblive-projection` from the real privacy fixture) is the shared
-input TypeScript, Swift, the Cloudflare backend, the conformance suite, and
-the Rust core all read. Identical fixtures MUST produce equivalent
+input TypeScript, Swift, the Cloudflare backend and the conformance suite
+all read. Identical fixtures MUST produce equivalent
 observable responses from every backend: claim, full snapshot, partial
 sections, announcement, replay, window-exceeded resync, stream hello,
 finalization, unpublish/gone, invalid ids, malformed/oversized payloads, bad
 tokens, delete/recreate, and ETag/cache headers.
-
-`packages/qblive-protocol/tests/rust-parity.test.ts` asserts the Rust bounds
-match `qbliveLimits`; `crates/qblive-server/tests/fixtures.rs` asserts the
-fixtures satisfy the Rust validator. Drift fails on both sides.
