@@ -216,6 +216,7 @@ try {
   await shot(director, 'staff-help-director');
   await button(sam, 'Done').click();
   await director.getByText('Sam Ortiz is on the way.', { exact: false }).waitFor({ state: 'detached' });
+  await other.getByRole('dialog').waitFor({ state: 'detached' });
   say('a room asked for help and saw that Sam was on the way');
 
   // A protest needs a ruling, so a student can go but not say that it is done with.
