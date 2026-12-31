@@ -472,9 +472,8 @@ result and opens the form for pasting. Director says so at once if the form asks
 published, or has nowhere to put the result. Google does not document that page, so when it cannot be read nothing
 breaks: results are pasted. QBSheet uses no Google sign-in and no Google API.
 
-`apps/director-v2/src/setup/formTemplate.ts` holds the link for copying QBSheet's own form. It is empty until that
-form exists, and Director then says how to make one by hand. A copy may get new numbers, which does not matter,
-because Director reads them from the copy.
+`apps/director-v2/src/setup/formTemplate.ts` holds the link for copying QBSheet's own form. A copy may get new
+numbers, which does not matter, because Director reads them from the copy.
 
 **The text.** A line naming the game, a line with the score, and `[[QBSHEET1:…]]`. Inside the brackets is the
 file's QBSheet section, without the checksum of the rest of the file, compressed with zlib and written in

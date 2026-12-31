@@ -71,7 +71,7 @@ try {
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await button(director, 'Use the suggested format').click();
   await button(director, 'Next: Rooms').click();
-  await button(director, 'Choose how').click();
+  await button(director, 'Set up the form').click();
   await director.getByRole('checkbox', { name: /^Google Form/ }).check();
   // Google could not be reached to look at the form, so results are pasted into it.
   await director.route('**/api/form', (r) => r.fulfill({ json: { to: FORM } }));
