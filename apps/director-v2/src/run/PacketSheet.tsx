@@ -25,7 +25,7 @@ function Reads({
   game: ScheduleGame;
   onClose: () => void;
 }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const named = (s: ScheduleRound) => s.packet || `Packet ${s.round}`;
   const usual = named(round);
   const rounds = view.schedule.map((s) => ({ name: named(s), about: `${named(s)}, for round ${s.round}` }));

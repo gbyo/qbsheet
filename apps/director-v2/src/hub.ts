@@ -20,6 +20,7 @@ import type {
   SheetView,
   StaffChange,
   Template,
+  UndoView,
   Way,
   Offer,
   Shape,
@@ -50,6 +51,8 @@ export class Refused extends Error {
   }
 }
 
+const no = (message: string): Refusal => ({ message, can_force: false, newer: null });
+
 async function ask(route: string, body?: unknown): Promise<Response> {
   let response: Response;
   try {
@@ -59,11 +62,11 @@ async function ask(route: string, body?: unknown): Promise<Response> {
       body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
-    throw new Refused({ message: 'Director stopped responding. Nothing was changed.', can_force: false });
+    throw new Refused(no('Director stopped responding. Nothing was changed.'));
   }
   if (response.ok) return response;
-  const no = (await response.json().catch(() => null)) as Refusal | null;
-  throw new Refused(no ?? { message: 'Director could not do that.', can_force: false });
+  const refusal = (await response.json().catch(() => null)) as Refusal | null;
+  throw new Refused(refusal ?? no('Director could not do that.'));
 }
 
 const request = async (route: string, body?: unknown): Promise<unknown> => (await ask(route, body)).json();
@@ -76,7 +79,8 @@ export const hub = {
   /** The open tournament as one file. */
   copy: async () => (await ask('/copy')).blob(),
   openCopy: (file: File) => request(`/copy?name=${encodeURIComponent(file.name)}`, file),
-  undo: () => request('/undo', {}),
+  /** `seq` is the change the button named. */
+  undo: (seq: number) => request('/undo', { id: crypto.randomUUID(), seq }),
   /** Run the open tournament on this computer from now on. */
   runHere: () => request('/host/run', {}),
   /** Ask the computer that is running it, and wait for the answer. */
@@ -126,14 +130,24 @@ export const hub = {
   /** Save one under a name, or delete the one with that name. Answers with them all. */
   keepTemplate: (name: string, template: Template | null) =>
     request('/templates', { name, template }) as Promise<Template[]>,
-  /** The id makes a repeated request harmless. */
-  do: (command: Command) => request('/commands', { id: crypto.randomUUID(), command }),
+  /**
+   * The id makes a repeated request harmless. `seen` is how much of the tournament was on the screen that this
+   * came from, and it is refused if something it depends on has changed since.
+   */
+  do: (command: Command, seen: number | null = null) =>
+    request('/commands', { id: crypto.randomUUID(), command, seen }),
 };
+
+/** The change each view on screen has got to. Every view has a connection of its own, so one can fall behind. */
+const showing = new Map<object, number>();
+
+/** How much of the tournament is on screen: what the view furthest behind shows, so nothing unseen is claimed. */
+export const seen = () => (showing.size ? Math.min(...showing.values()) : 0);
 
 export interface Shown<V> {
   view: V | null;
   /** What Undo would take back. */
-  undo: string | null;
+  undo: UndoView | null;
   /** When this computer last backed the tournament up. Milliseconds since 1970. */
   copied: number | null;
   /** The other place backups go. */
@@ -165,6 +179,7 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
   useEffect(() => {
     let over = false;
     let retry: ReturnType<typeof setTimeout>;
+    const mine = {};
     const connect = () => {
       const address = new URL(`api/watch?token=${TOKEN}`, location.href);
       address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -173,8 +188,10 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
       socket.current = ws;
       ws.onopen = () => ws.send(watch.current);
       ws.onmessage = (e: MessageEvent<string>) => {
-        const frame = JSON.parse(e.data) as Omit<Shown<Views[S]>, 'stale'>;
-        if (!over) setShown({ ...frame, stale: false });
+        const { seq, ...frame } = JSON.parse(e.data) as Omit<Shown<Views[S]>, 'stale'> & { seq: number };
+        if (over) return;
+        showing.set(mine, seq);
+        setShown({ ...frame, stale: false });
       };
       ws.onclose = () => {
         if (over) return;
@@ -185,6 +202,7 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
     connect();
     return () => {
       over = true;
+      showing.delete(mine);
       clearTimeout(retry);
       socket.current?.close();
     };

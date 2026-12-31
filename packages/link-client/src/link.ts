@@ -431,7 +431,7 @@ export class RoomLink {
   }
 
   /** Ask the director to come. Without a connection it is kept, and sent once there is one. */
-  async call(reason: string, about: { packet: boolean; game: number | null }): Promise<void> {
+  async call(reason: string, about: Pick<Call, 'packet' | 'ruling' | 'game'>): Promise<void> {
     if (!this.member) return;
     const call: Call = { reason, ...about, at: Date.now() };
     // A new call takes the place of one Director still has, so there is nothing left to take back.
@@ -462,8 +462,8 @@ export class RoomLink {
   private sayCall() {
     const call = this.member?.call;
     if (!call || call.known || this.status !== 'connected' || !this.member?.room?.calls) return;
-    const { reason, packet, game, at } = call;
-    this.say({ t: 'call', reason, packet, game, at });
+    const { reason, packet, ruling, game, at } = call;
+    this.say({ t: 'call', reason, packet, ...(ruling ? { ruling } : {}), game, at });
   }
 
   /** Do something as staff. It shows at once, and is sent whenever that is possible. */

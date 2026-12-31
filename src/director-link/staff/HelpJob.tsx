@@ -20,6 +20,7 @@ export default function HelpJob({ staff, act }: { staff: StaffState; act: Act })
           {c.coming && (
             <p>{c.who !== null && c.who === me ? 'You are' : `${c.who ?? 'The director'} is`} on the way.</p>
           )}
+          {c.ruling && <p>The director settles this one.</p>}
           <div className="staff-pair">
             {!c.coming && (
               <button
@@ -31,14 +32,16 @@ export default function HelpJob({ staff, act }: { staff: StaffState; act: Act })
                 I’m going
               </button>
             )}
-            <button
-              type="button"
-              className={`shell-button${c.coming ? ' is-primary' : ''}`}
-              onClick={() => void act({ do: 'call', room: c.room, at: c.at, coming: false })}
-            >
-              <ControlIcon name="check" />
-              Done
-            </button>
+            {!c.ruling && (
+              <button
+                type="button"
+                className={`shell-button${c.coming ? ' is-primary' : ''}`}
+                onClick={() => void act({ do: 'call', room: c.room, at: c.at, coming: false })}
+              >
+                <ControlIcon name="check" />
+                Done
+              </button>
+            )}
           </div>
         </section>
       ))}

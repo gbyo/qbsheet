@@ -124,7 +124,17 @@ pub enum FromScorer {
     /// Another device's result, read from the codes on its screen. The text is as that device would copy it.
     Hand { text: String },
     /// Ask the director to come. `at` is when the scorekeeper pressed it, and names the call.
-    Call { reason: String, #[serde(default)] packet: bool, game: Option<u32>, at: i64 },
+    /// `ruling` says that only somebody directing can settle it.
+    Call {
+        reason: String,
+        #[serde(default)]
+        packet: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "types", ts(optional, as = "Option<bool>"))]
+        ruling: bool,
+        game: Option<u32>,
+        at: i64,
+    },
     /// The room does not need the director any more.
     CallOff,
     /// Something done on a staff device. `id` names it, however often it is sent.

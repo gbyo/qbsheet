@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } 
 import type { SetupTeam, Tag } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
+import { seen } from '../hub';
 import { Icon } from '../ui/Icon';
 import { count } from '../ui/words';
 import { player } from './readFile';
@@ -53,6 +54,11 @@ export function TeamPanel({
   );
   const panel = useRef<HTMLElement>(null);
   const [changed, setChanged] = useState(false);
+  const since = useRef(0);
+  const touch = () => {
+    if (!changed) since.current = seen();
+    setChanged(true);
+  };
 
   // Undo, or another window, can change the team while it is open here.
   const sent = JSON.stringify([team.name, team.tags, team.players]);
@@ -76,7 +82,7 @@ export function TeamPanel({
     if (!changed) return;
     setChanged(false);
     const right = putRight(players, renamed);
-    void go({ do: 'set-team', team: team.id, name, tags, ...right }).then((ok) => {
+    void go({ do: 'set-team', team: team.id, name, tags, ...right }, since).then((ok) => {
       // Keep what was typed, so it can be put right.
       if (!ok) setChanged(true);
     });
@@ -96,7 +102,7 @@ export function TeamPanel({
   }, [focus]);
 
   const change = (at: number, to: Partial<Line>) => {
-    setChanged(true);
+    touch();
     const all = players.map((p, i) => (i === at ? { ...p, ...to } : p));
     setPlayers(all[all.length - 1].name ? [...all, NOBODY] : all);
   };
@@ -114,7 +120,7 @@ export function TeamPanel({
       .filter((l) => l.trim());
     if (pasted.length < 2) return;
     e.preventDefault();
-    setChanged(true);
+    touch();
     const added = pasted.map((l) => {
       const [who, grade = ''] = l.split('\t').map((x) => x.trim());
       return grade ? { ...NOBODY, name: who, grade } : player(who);
@@ -136,7 +142,7 @@ export function TeamPanel({
           className="input"
           value={name}
           onChange={(e) => {
-            setChanged(true);
+            touch();
             setName(e.target.value);
           }}
           onKeyDown={(e) => {
@@ -220,7 +226,7 @@ export function TeamPanel({
                 type="checkbox"
                 checked={tags.includes(tag)}
                 onChange={() => {
-                  setChanged(true);
+                  touch();
                   setTags(toggle(tags, tag));
                 }}
               />

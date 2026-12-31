@@ -6,10 +6,13 @@ import NativeDialog from '../app/NativeDialog';
 import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
 import type { IScorerAlert } from '../scorer/ConnectionStatus';
 
-const REASONS: { words: string; icon: ControlIconName; packet?: boolean }[] = [
+/** What else Director is told about a call. */
+export type CallAbout = Pick<Call, 'packet' | 'ruling'>;
+
+const REASONS: { words: string; icon: ControlIconName; packet?: boolean; ruling?: boolean }[] = [
   { words: 'Wrong packet, or a team has heard it', icon: 'file', packet: true },
   { words: 'A team is not here', icon: 'players' },
-  { words: 'Protest or rules question', icon: 'flag' },
+  { words: 'Protest or rules question', icon: 'flag', ruling: true },
   { words: 'Buzzers or device not working', icon: 'device' },
   { words: 'Something else', icon: 'message' },
 ];
@@ -42,7 +45,7 @@ export function callAlert(state: LinkState, onOpen: () => void): IScorerAlert | 
 
 export default function GetDirectorDialog(props: {
   state: LinkState;
-  onCall: (reason: string, packet: boolean) => void;
+  onCall: (reason: string, about: CallAbout) => void;
   onCallOff: () => void;
   onClose: () => void;
 }) {
@@ -112,9 +115,9 @@ export default function GetDirectorDialog(props: {
           disabled={chosen === null}
           onClick={() => {
             if (chosen === null) return;
-            const { words: reason, packet = false } = REASONS[chosen];
+            const { words: reason, packet = false, ruling } = REASONS[chosen];
             const more = details.trim();
-            onCall(more ? `${reason}: ${more}` : reason, packet);
+            onCall(more ? `${reason}: ${more}` : reason, { packet, ruling });
           }}
         >
           <ControlIcon name="message" />

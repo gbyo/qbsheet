@@ -56,6 +56,7 @@ class FakeDirector {
   /** Whether this Director takes calls, and the one it has from this room. */
   takesCalls = false;
   calling: RoomState['call'];
+  ruling: boolean | undefined;
   /** What it has told the room, and whether it is too old or too new for the page. */
   messages: RoomMessage[] | undefined;
   version: number | null = null;
@@ -115,7 +116,10 @@ class FakeDirector {
         ...(this.term ? { term: this.term } : {}),
       });
     }
-    if (m.t === 'call') this.calling = { reason: m.reason, at: m.at, coming: false };
+    if (m.t === 'call') {
+      this.calling = { reason: m.reason, at: m.at, coming: false };
+      this.ruling = m.ruling;
+    }
     if (m.t === 'call-off') this.calling = undefined;
     if (m.t === 'push') {
       const l = this.logs.get(m.log) ?? [];
@@ -683,13 +687,14 @@ describe('RoomLink', () => {
     let link = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
     await link.join(card);
     await settle(link);
-    await link.call('A protest', { packet: false, game: 7 });
+    await link.call('A protest', { packet: false, ruling: true, game: 7 });
     for (let i = 0; i < 200 && !director.calling; i++) await wait(5);
     director.up = false;
     director.pipes.at(-1)?.onClose();
     await link.callOff();
     link.close();
     expect(director.calling?.reason).toBe('A protest');
+    expect(director.ruling).toBe(true);
 
     // It is kept on the device, so a reload does not lose it.
     director.up = true;

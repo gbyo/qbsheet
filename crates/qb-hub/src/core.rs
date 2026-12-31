@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use qb_engine::history::{Actor, Recorded};
+use qb_engine::history::{Actor, MadeBy, Recorded};
 use qb_engine::view::{self, Live, LiveCall, LiveDevice, LiveGame};
 use qb_engine::{Command, History, HoldReason, Refusal, RoomId};
 use qb_link::address::Named;
@@ -65,6 +65,27 @@ pub struct Watch {
 
 pub type Answer = Result<(), Refusal>;
 
+/// What comes with something a person directing asks for.
+#[derive(Debug, Clone, Default)]
+pub struct Sent {
+    /// Who, if they are not at this computer.
+    pub by: Option<MadeBy>,
+    /// How much of the tournament their screen had seen. `None` to do it whatever has changed.
+    pub seen: Option<u64>,
+}
+
+/// The change that Undo would take back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct UndoView {
+    pub seq: u64,
+    pub label: String,
+    /// Whoever is looking made it, on this device.
+    pub mine: bool,
+    /// Who made it, if it was not made at the computer that runs the tournament.
+    pub by: Option<String>,
+}
+
 /// Files that hold the whole tournament for another program.
 #[derive(Debug, Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -75,13 +96,15 @@ pub enum Export {
 
 pub enum Msg {
     Link(Incoming),
-    Do { id: String, command: Command, reply: oneshot::Sender<Answer> },
-    Undo { reply: oneshot::Sender<Answer> },
+    Do { id: String, command: Command, sent: Sent, reply: oneshot::Sender<Answer> },
+    /// Take back the latest change, if that is still the one numbered `seq`.
+    Undo { id: String, seq: u64, by: Option<MadeBy>, reply: oneshot::Sender<Answer> },
     /// The whole tournament as a file for other programs.
     Export { kind: Export, reply: oneshot::Sender<serde_json::Value> },
     /// Let a waiting device in, or send any device away.
     Device { id: String, allow: bool, reply: oneshot::Sender<Answer> },
-    Watch { watcher: u64, watch: Watch, out: UnboundedSender<String> },
+    /// `device` is the one looking, if it is not this computer.
+    Watch { watcher: u64, watch: Watch, device: Option<String>, out: UnboundedSender<String> },
     Unwatch { watcher: u64 },
     /// The link a typed address leads to, by room. These always ask the director first.
     TypedRooms { reply: oneshot::Sender<Vec<(String, String)>> },
@@ -153,6 +176,7 @@ pub(crate) struct Talking {
 
 struct Watching {
     watch: Watch,
+    device: Option<String>,
     out: UnboundedSender<String>,
     last: String,
 }
@@ -624,12 +648,11 @@ impl Core {
                 }
                 Some(None) => {}
             },
-            Msg::Do { id, command, reply } => {
-                let _ = reply.send(self.act(&id, &command));
+            Msg::Do { id, command, sent, reply } => {
+                let _ = reply.send(self.act(&id, &command, sent));
             }
-            Msg::Undo { reply } => {
-                let done = self.running().and_then(|()| self.history.prepare_undo(now())).and_then(|r| self.save(r, None));
-                let _ = reply.send(done);
+            Msg::Undo { id, seq, by, reply } => {
+                let _ = reply.send(self.undo(&id, seq, by));
             }
             Msg::Export { kind, reply } => {
                 let t = self.history.state();
@@ -647,8 +670,8 @@ impl Core {
             Msg::Device { id, allow, reply } => {
                 let _ = reply.send(self.decide_device(&id, allow));
             }
-            Msg::Watch { watcher, watch, out } => {
-                self.watching.insert(watcher, Watching { watch, out, last: String::new() });
+            Msg::Watch { watcher, watch, device, out } => {
+                self.watching.insert(watcher, Watching { watch, device, out, last: String::new() });
             }
             Msg::Unwatch { watcher } => {
                 self.watching.remove(&watcher);
@@ -796,15 +819,48 @@ impl Core {
 
     // ---- The director ----
 
-    fn act(&mut self, id: &str, command: &Command) -> Answer {
+    fn act(&mut self, id: &str, command: &Command, sent: Sent) -> Answer {
         self.running()?;
         if self.store.has_command(id).map_err(broken)? {
             return Ok(());
         }
-        match self.history.prepare(command, Actor::Director, now())? {
-            Some(record) => self.save(record, Some(id)),
-            None => Ok(()),
+        let Some(record) = self.history.prepare(command, Actor::Director, now())? else { return Ok(()) };
+        let device = sent.by.as_ref().map(|b| b.device.as_str());
+        if let Some(newer) = sent.seen.and_then(|seen| self.history.changed_since(seen, device, command)) {
+            let what = match (newer.actor, &newer.by) {
+                (Actor::Room, _) => format!("This happened after it was on your screen: {}.", newer.label),
+                (_, Some(by)) => format!("{} did this after it was on your screen: {}.", by.name, newer.label),
+                _ => format!("Somebody at the director’s computer did this after it was on your screen: {}.", newer.label),
+            };
+            return Err(Refusal::too_old(what, self.history.last_seq()));
         }
+        self.save(Recorded { by: sent.by, ..record }, Some(id))
+    }
+
+    /// `seq` is what the button said it would take back. Another change since then is not that one.
+    fn undo(&mut self, id: &str, seq: u64, by: Option<MadeBy>) -> Answer {
+        self.running()?;
+        if self.store.has_command(id).map_err(broken)? {
+            return Ok(());
+        }
+        match self.history.undoable() {
+            Some(latest) if latest.seq != seq => {
+                return Err(Refusal::new(format!("Nothing was undone. The latest change is now “{}”.", latest.label)));
+            }
+            _ => {}
+        }
+        let record = self.history.prepare_undo(now())?;
+        self.save(Recorded { by, ..record }, Some(id))
+    }
+
+    fn undo_view(&self, device: Option<&str>) -> Option<UndoView> {
+        let r = self.history.undoable()?;
+        Some(UndoView {
+            seq: r.seq,
+            label: r.label.clone(),
+            mine: r.by.as_ref().map(|b| b.device.as_str()) == device,
+            by: r.by.as_ref().map(|b| b.name.clone()),
+        })
     }
 
     pub(crate) fn save(&mut self, record: Recorded, command: Option<&str>) -> Answer {
@@ -1009,7 +1065,7 @@ impl Core {
                     say(&conn, &self.import_handed(text));
                 }
             }
-            Ok(FromScorer::Call { reason, packet, game, at }) => {
+            Ok(FromScorer::Call { reason, packet, ruling, game, at }) => {
                 let Some(room) = self.caller(id) else { return };
                 let mut calls = self.calls.clone();
                 // Sent again after a lost connection, it is still the same call.
@@ -1017,7 +1073,7 @@ impl Core {
                     return;
                 }
                 calls.retain(|c| c.room != room);
-                calls.push(LiveCall { room, reason: clip(&reason, 200), packet, game, at, coming: false, who: None });
+                calls.push(LiveCall { room, reason: clip(&reason, 200), packet, game, at, coming: false, who: None, ruling });
                 calls.sort_by_key(|c| c.at);
                 let _ = self.keep_calls(calls);
             }
@@ -1566,18 +1622,20 @@ impl Core {
 
     fn tell_watchers(&mut self) {
         let live = self.live();
-        let undo = self.history.undoable().map(|r| r.label.clone());
+        let seq = self.history.last_seq();
         let copied = (self.copied_at > 0).then_some(self.copied_at);
         let second = self.second.as_ref().and_then(|s| {
             Some(SecondPlace { name: s.place.as_ref()?.name.clone(), at: s.copied_at, trouble: s.trouble.clone() })
         });
         let host = self.host_view();
         let t = self.history.state();
-        let mut made: Vec<(Watch, String)> = vec![];
+        let mut made: Vec<((Watch, Option<String>), String)> = vec![];
         for w in self.watching.values() {
-            if made.iter().any(|(k, _)| *k == w.watch) {
+            let looking = (w.watch.clone(), w.device.clone());
+            if made.iter().any(|(k, _)| *k == looking) {
                 continue;
             }
+            let undo = self.undo_view(w.device.as_deref());
             let view = match w.watch.screen {
                 Screen::Setup => serde_json::to_value(view::setup(t)),
                 Screen::Run => serde_json::to_value(view::run(t, &live, w.watch.round)),
@@ -1585,11 +1643,11 @@ impl Core {
                 Screen::Reports => serde_json::to_value(view::reports(t)),
                 Screen::Rooms => serde_json::to_value(self.rooms_view(&live)),
             };
-            let frame = serde_json::json!({ "screen": w.watch.screen, "undo": undo, "copied": copied, "second": second, "host": host, "view": view.unwrap_or_default() });
-            made.push((w.watch.clone(), frame.to_string()));
+            let frame = serde_json::json!({ "screen": w.watch.screen, "seq": seq, "undo": undo, "copied": copied, "second": second, "host": host, "view": view.unwrap_or_default() });
+            made.push((looking, frame.to_string()));
         }
         for w in self.watching.values_mut() {
-            if let Some((_, text)) = made.iter().find(|(k, _)| *k == w.watch) {
+            if let Some((_, text)) = made.iter().find(|((watch, device), _)| *watch == w.watch && *device == w.device) {
                 if *text != w.last {
                     w.last = text.clone();
                     let _ = w.out.send(text.clone());

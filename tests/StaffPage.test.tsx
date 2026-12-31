@@ -139,6 +139,24 @@ describe('the jobs', () => {
     fireEvent.change(screen.getByLabelText('Set 1'), { target: { value: '2' } });
     expect(act).toHaveBeenLastCalledWith({ do: 'buzzers', thing: 5, room: 2 });
   });
+  it('leaves ending a protest call to the director', () => {
+    show({
+      calls: [
+        {
+          room: 1,
+          room_name: 'Room 1',
+          reason: 'Protest or rules question',
+          at: 5,
+          coming: true,
+          who: null,
+          ruling: true,
+        },
+      ],
+    });
+    press(/help rooms/i);
+    expect(screen.getByText('The director settles this one.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+  });
   it('takes a paper score only when it could be one', () => {
     const { act } = show({
       jobs: { ...base.jobs, scores: true },

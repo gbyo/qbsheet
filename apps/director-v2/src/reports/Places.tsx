@@ -10,7 +10,7 @@ const NONE = -1;
 
 /** Trade two teams' final places, for a reason the games do not show. */
 export function Places({ view, onClose }: { view: ReportView; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [teams, setTeams] = useState([NONE, NONE]);
   const [reason, setReason] = useState('');
   const name = (id: number) => view.teams.find((t) => t.line.team === id)?.line.name ?? '';
