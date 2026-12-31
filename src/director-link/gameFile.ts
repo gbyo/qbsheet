@@ -11,6 +11,8 @@ import { directorGameOf } from './directorGame';
 export interface GameFile {
   name: string;
   text: string;
+  room: string;
+  round: number;
   /** The same game to paste somewhere. Null if this device has no log of it, or it is too long to paste. */
   copy: string | null;
   /** The same game as codes to scan. Null for the same reasons. */
@@ -50,6 +52,8 @@ export async function gameFile(
   return {
     name: isActive(record) ? name.replace(/\.qbj$/, '_not-finished.qbj') : name,
     text: qbjFileContents(packed ? { ...document, [SECTION]: packed } : document),
+    room: labels.room,
+    round: labels.round,
     copy: copy && copy.length <= MOST_LETTERS ? copy : null,
     codes: alone && asCodes(alone),
   };

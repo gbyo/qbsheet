@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   Command,
+  Connect,
   DeskView,
+  FormCheck,
   FoundPlace,
   Home,
   Imported,
@@ -86,8 +88,14 @@ export const hub = {
   ownMailbox: (own: { address: string; secret: string } | null) => request('/mailbox/own', own),
   /** How one room keeps score, or every room if `room` is null. */
   keepScore: (room: number | null, way: Way) => request('/ways', { room, way }),
+  /** How rooms that use QBSheet connect. */
+  connect: (how: Connect) => request('/connect', { how }),
+  /** Whether the director is done with the choices on the Rooms screen. */
+  settled: (on: boolean) => request('/settled', { on }),
   setUpLive: (at: { address: string; secret: string }) => request('/live/setup', at),
   live: (on: boolean) => request('/live', { on }),
+  /** Look at a Google Form as a scorekeeper would see it. */
+  checkForm: (link: string) => request('/form', { link }) as Promise<FormCheck>,
   /** Where rooms are told to send files. */
   sendTo: (to: SendTo) => request('/send-to', to),
   /** The director copied these rooms' links. Each is the room and the link's `at`. */

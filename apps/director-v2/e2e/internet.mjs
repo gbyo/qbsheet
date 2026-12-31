@@ -51,7 +51,7 @@ try {
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await button(director, 'Use the suggested format').click();
   await button(director, 'Next: Rooms').click();
-  await director.locator('[data-service=backup][data-status=on]').waitFor();
+  await director.locator('[data-service=internet][data-status=on]').waitFor();
   await shot(director, 'internet-on');
   const real = await roomLinks();
   const links = real.map(cutOff);
@@ -102,20 +102,46 @@ try {
     .first()
     .click();
   await button(director, /Rooms/).first().click();
-  const backup = director.locator('[data-service=backup]').getByRole('button');
-  await backup.click();
-  await button(director, 'Turn off').click();
+  await director.getByText('This Wi-Fi only', { exact: true }).click();
   await one.getByText('Not connected').waitFor({ timeout: 30_000 });
   await shot(director, 'internet-off');
-  await backup.click();
-  await button(director, 'Turn on').click();
+  await director.getByText(/^Automatic ?Recommended/).click();
   t = Date.now();
   await connected(one);
   say(`turned off, then on again: the room was back in ${((Date.now() - t) / 1000).toFixed(1)} s, same card`);
 
+  // A room that starts on the internet, on Wi-Fi that then lets it reach Director directly.
+  const near = (pages.near = await open('near', SIZE, roomBrowser));
+  await near.addInitScript(() => {
+    const Real = window.RTCPeerConnection;
+    window.RTCPeerConnection = function (...given) {
+      if (!window.sameWifi) throw new Error('Kept apart.');
+      window.wentDirect = true;
+      return new Real(...given);
+    };
+  });
+  await one.context().close();
+  await near.goto(real[0]);
+  const letIn = director.getByRole('button', { name: 'Allow' });
+  await near
+    .getByText(/^Connected$|Ask the director/)
+    .first()
+    .waitFor({ timeout: 40_000 });
+  if (await letIn.count()) await letIn.first().click();
+  await connected(near);
+  await near.evaluate(() => {
+    window.sameWifi = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await near.waitForFunction(() => window.wentDirect);
+  await wait(2500);
+
   stopWorker(MAILBOX);
-  await director.locator('[data-service=backup][data-status=unreachable]').waitFor({ timeout: 40_000 });
+  await director.locator('[data-service=internet][data-status=unreachable]').waitFor({ timeout: 40_000 });
   await shot(director, 'internet-unreachable');
+  await connected(near);
+  await near.getByText('Not connected').waitFor({ state: 'detached' });
+  say('a room moved from the internet to a direct connection, and stayed when the internet went');
   t = Date.now();
   const local = await join('local', real[1]);
   await local

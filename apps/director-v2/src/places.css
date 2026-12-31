@@ -4,13 +4,19 @@
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
 }
+/* Both lists stay in view together while a long page scrolls. */
 .steps {
+  position: sticky;
+  top: 56px;
+  align-self: start;
+  max-height: calc(100dvh - 56px);
   padding: 20px 12px;
-  border-right: 1px solid var(--qbs-border);
+  overflow-y: auto;
+}
+.steps + * {
+  border-left: 1px solid var(--qbs-border);
 }
 .steps ol {
-  position: sticky;
-  top: 76px;
   display: grid;
   gap: 4px;
 }
@@ -652,6 +658,58 @@
   color: var(--qbs-text-muted);
   text-wrap: pretty;
 }
+.way-name em {
+  font-style: normal;
+}
+.ways + .ways {
+  margin-top: 28px;
+}
+.ways:has([value='plain']) > div {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Each fact is level with the same fact in the next choice. */
+.compare .way {
+  grid-row: span 8;
+  grid-template-rows: subgrid;
+  gap: 6px;
+}
+.way-drawing {
+  width: 124px;
+  height: 44px;
+  margin-bottom: 6px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.4;
+}
+.way[data-selected] .way-drawing {
+  color: var(--qbs-accent);
+}
+.way-fact {
+  display: flex;
+  gap: 8px;
+  color: var(--qbs-text-muted);
+}
+.way .way-fact .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  color: var(--qbs-text-muted);
+  stroke-width: 1.6;
+}
+.way .way-fact[data-good] .icon {
+  color: var(--qbs-success-fg);
+}
+.way .way-fact[data-good] {
+  color: inherit;
+}
+.result-way em {
+  margin-left: 10px;
+  color: var(--qbs-success-fg);
+  font: var(--small);
+}
 .service {
   display: flex;
   gap: 10px;
@@ -703,17 +761,23 @@
   margin-top: 12px;
   padding-left: 62px;
 }
-.result-way-more fieldset {
+.form-found {
+  display: flex;
+  gap: 8px;
   margin: 0;
-  padding: 0;
-  border: 0;
 }
-.result-way-more legend {
-  padding: 0;
-  font-weight: var(--strong);
+.form-found:empty {
+  display: none;
 }
-.result-way-more .check {
-  min-height: 34px;
+.form-found .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  color: var(--qbs-success-fg);
+}
+.form-found[data-trouble] .icon {
+  color: var(--qbs-warning-fg);
 }
 .result-way-more summary {
   color: var(--qbs-accent);
@@ -1451,14 +1515,18 @@ textarea.import-paste {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
   }
+  .steps + * {
+    border-left: 0;
+  }
   .steps {
+    position: static;
+    align-self: auto;
+    max-height: none;
     padding: 8px 12px;
-    border-right: 0;
     border-bottom: 1px solid var(--qbs-border);
     overflow-x: auto;
   }
   .steps ol {
-    position: static;
     display: flex;
   }
   .steps button {

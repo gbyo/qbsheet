@@ -1,9 +1,10 @@
-/** Putting a result into the director's form: copy it or save its file, then open the form. */
+/** Putting a result into the director's form: open it already filled in, or copy the result and paste it. */
 import { useState } from 'react';
 import type { SendForm } from '@qbsheet/hub-types';
 import { isWebLink } from '@qbsheet/link-client';
 import type { IFileSent } from '../game/GameStore';
 import { downloadFile } from '../integrations/file/QbjDownload';
+import { filledForm } from './formLink';
 import type { GameFile } from './gameFile';
 import ControlIcon from '../scorer/ControlIcon';
 import Task from './Task';
@@ -20,26 +21,31 @@ export default function FormWay(props: {
   const { form, file, done, primary, onSent } = props;
   const [did, setDid] = useState<IFileSent['how'] | undefined>();
   const [problem, setProblem] = useState('');
-  const finish = (how: 'copied' | 'downloaded') => {
+  const filled = file && filledForm(form, file);
+
+  const finish = (how: 'filled' | 'copied', to?: string) => {
     setDid(how);
     setProblem('');
     onSent(how);
+    if (!to) return;
     // Some browsers refuse this after the copy. The link that appears here does the same.
-    const page = isWebLink(form.to) ? window.open(form.to, '_blank') : null;
-    if (page) page.opener = null;
+    try {
+      const page = isWebLink(to) ? window.open(to, '_blank') : null;
+      if (page) page.opener = null;
+    } catch {
+      // The browser refuses an address it cannot read. The result is copied all the same.
+    }
   };
-  const paste = async () => {
-    if (!file?.copy) return;
-    if (await copyText(file.copy)) finish('copied');
-    else setProblem('This browser would not copy the result. Upload the file instead.');
+  const copy = async (to?: string) => {
+    if (file?.copy && (await copyText(file.copy))) finish('copied', to);
+    else setProblem('This browser would not copy the result. Download the file and give it to the director.');
   };
-  const upload = () => {
-    if (file && downloadFile(file.text, file.name)) finish('downloaded');
+  const download = () => {
+    if (file && downloadFile(file.text, file.name)) setProblem('');
     else setProblem('This browser would not save the file.');
   };
-  const pasting = form.paste && file?.copy !== null;
-  // The result cannot be pasted, and this form takes nothing else.
-  if (!pasting && !form.upload) {
+
+  if (file && file.copy === null) {
     return (
       <Task
         icon="form"
@@ -48,35 +54,35 @@ export default function FormWay(props: {
         action="Download file"
         actionIcon="download"
         primary={primary}
-        disabled={!file}
         problem={problem}
-        onPress={() => {
-          if (file && downloadFile(file.text, file.name)) setProblem('');
-          else setProblem('This browser would not save the file.');
-        }}
+        onPress={download}
       />
     );
   }
   const how = did ?? done;
   if (how) {
-    const copied = how === 'copied';
+    const ready = how === 'filled' && filled;
     return (
       <Task
         icon="form"
-        title={copied ? 'Now paste it into the Google Form' : 'Now add the file to the Google Form'}
-        about={`The result is ${copied ? 'copied' : 'downloaded'}. ${copied ? 'Paste it in' : 'Add it'}, then submit the form.`}
+        title={ready ? 'Now submit the Google Form' : 'Now paste it into the Google Form'}
+        about={
+          ready
+            ? 'The result is already in the form. Press Submit there.'
+            : 'The result is copied. Paste it in, then submit the form.'
+        }
         problem={problem}
         links={
           <>
             {isWebLink(form.to) && (
-              <a href={form.to} target="_blank" rel="noopener noreferrer">
+              <a href={ready || form.to} target="_blank" rel="noopener noreferrer">
                 <ControlIcon name="next" />
                 Open the form
               </a>
             )}
-            <button type="button" disabled={!file} onClick={() => void (pasting ? paste() : upload())}>
-              <ControlIcon name={pasting ? 'copy' : 'download'} />
-              {pasting ? 'Copy it again' : 'Download it again'}
+            <button type="button" disabled={!file} onClick={() => void copy()}>
+              <ControlIcon name="copy" />
+              {ready ? 'It opened empty? Copy the result' : 'Copy it again'}
             </button>
           </>
         }
@@ -88,22 +94,21 @@ export default function FormWay(props: {
       icon="form"
       title="Put the result in the Google Form"
       about={
-        pasting
-          ? 'This copies the result and opens the form. Paste it in, then submit the form.'
-          : 'This downloads the file and opens the form. Add the file, then submit the form.'
+        filled || (!file && form.fill)
+          ? 'The form opens with the result already in it. Press Submit there.'
+          : 'This copies the result and opens the form. Paste it in, then submit the form.'
       }
-      actionIcon={pasting ? 'copy' : 'download'}
-      action={pasting ? 'Copy and open form' : 'Download and open form'}
+      actionIcon={filled || (!file && form.fill) ? 'form' : 'copy'}
+      action={filled || (!file && form.fill) ? 'Open the form' : 'Copy and open form'}
       primary={primary}
       disabled={!file}
       problem={problem}
-      onPress={() => void (pasting ? paste() : upload())}
+      onPress={() => (filled ? finish('filled', filled) : void copy(form.to))}
       links={
-        pasting &&
-        (form.upload || problem) && (
-          <button type="button" disabled={!file} onClick={upload}>
-            <ControlIcon name="upload" />
-            Upload a file instead
+        problem && (
+          <button type="button" disabled={!file} onClick={download}>
+            <ControlIcon name="download" />
+            Download file
           </button>
         )
       }

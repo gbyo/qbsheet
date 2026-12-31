@@ -1,4 +1,4 @@
-//! Asking a web service something, for the services a director set up in their own Cloudflare account.
+//! Asking a web service something: the ones a director set up in their own Cloudflare account, and Google Forms.
 
 use std::time::Duration;
 
@@ -10,6 +10,15 @@ use tokio::net::TcpStream;
 
 const PATIENCE: Duration = Duration::from_secs(15);
 const MAX_ANSWER: usize = 64 * 1024;
+/// A Google Form with a few questions is about 100 KB.
+const MAX_PAGE: usize = 4 * 1024 * 1024;
+
+/// A web page, or where it says to look instead.
+pub struct Page {
+    pub status: u16,
+    pub location: Option<String>,
+    pub text: String,
+}
 
 /// The service's address from whatever was pasted, such as `https://name.account.workers.dev`. Only this
 /// computer may be asked without encryption.
@@ -33,10 +42,16 @@ pub fn host(origin: &str) -> &str {
 
 /// The answer's status and text, or `None` if there was none.
 pub async fn ask(method: &str, url: &str, headers: &[(&str, &str)], body: String) -> Option<(u16, String)> {
-    tokio::time::timeout(PATIENCE, asked(method, url, headers, body)).await.ok()?
+    let answer = tokio::time::timeout(PATIENCE, asked(method, url, headers, body, MAX_ANSWER)).await.ok()??;
+    Some((answer.status, answer.text))
 }
 
-async fn asked(method: &str, url: &str, headers: &[(&str, &str)], body: String) -> Option<(u16, String)> {
+/// A page as anybody would see it, or `None` if it could not be reached.
+pub async fn page(url: &str) -> Option<Page> {
+    tokio::time::timeout(PATIENCE, asked("GET", url, &[], String::new(), MAX_PAGE)).await.ok()?
+}
+
+async fn asked(method: &str, url: &str, headers: &[(&str, &str)], body: String, most: usize) -> Option<Page> {
     let uri: Uri = url.parse().ok()?;
     let secure = uri.scheme_str() == Some("https");
     let at = uri.authority()?.clone();
@@ -51,14 +66,14 @@ async fn asked(method: &str, url: &str, headers: &[(&str, &str)], body: String) 
     let request = request.body(Full::new(Bytes::from(body))).ok()?;
     let tcp = TcpStream::connect((at.host(), at.port_u16().unwrap_or(if secure { 443 } else { 80 }))).await.ok()?;
     if !secure {
-        return exchange(TokioIo::new(tcp), request).await;
+        return exchange(TokioIo::new(tcp), request, most).await;
     }
     let tls = tokio_rustls::TlsConnector::from(qb_link::routes::mailbox::tls()?);
     let name = at.host().to_string().try_into().ok()?;
-    exchange(TokioIo::new(tls.connect(name, tcp).await.ok()?), request).await
+    exchange(TokioIo::new(tls.connect(name, tcp).await.ok()?), request, most).await
 }
 
-async fn exchange<T>(io: T, request: Request<Full<Bytes>>) -> Option<(u16, String)>
+async fn exchange<T>(io: T, request: Request<Full<Bytes>>, most: usize) -> Option<Page>
 where
     T: hyper::rt::Read + hyper::rt::Write + Unpin + Send + 'static,
 {
@@ -66,8 +81,9 @@ where
     let talk = async {
         let answer = send.send_request(request).await.ok()?;
         let status = answer.status().as_u16();
-        let body = Limited::new(answer.into_body(), MAX_ANSWER).collect().await.ok()?.to_bytes();
-        Some((status, String::from_utf8_lossy(&body).into_owned()))
+        let location = answer.headers().get("location").and_then(|l| l.to_str().ok()).map(String::from);
+        let body = Limited::new(answer.into_body(), most).collect().await.ok()?.to_bytes();
+        Some(Page { status, location, text: String::from_utf8_lossy(&body).into_owned() })
     };
     tokio::pin!(talk);
     // The connection has to be driven for the request to move. It may end before the answer has been read.

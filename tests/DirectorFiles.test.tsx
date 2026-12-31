@@ -14,6 +14,7 @@ import { CodeReader, pack, SECTION, type Labels, type Packed, type RoomLink } fr
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { directorDefinition } from '../src/director-link/directorGame';
 import { replay } from '../src/director-link/eventLog';
+import { filledForm } from '../src/director-link/formLink';
 import { gameFile } from '../src/director-link/gameFile';
 import { GameWriter } from '../src/director-link/GameWriter';
 import SendFileDialog from '../src/director-link/SendFileDialog';
@@ -236,7 +237,7 @@ describe('the Send result window', () => {
     const onSent = vi.fn();
     const asked = { ...link, getState: () => ({ room: { ...room, send } }) } as unknown as RoomLink;
     render(<SendFileDialog link={asked} record={record} onSent={onSent} way={way} onClose={vi.fn()} />);
-    if (way && way !== 'code')
+    if (way && way !== 'code' && way !== 'form')
       await waitFor(() => expect(screen.getByRole('button', { name: /^Download/ })).toBeEnabled());
     return { shared, onSent };
   };
@@ -284,7 +285,7 @@ describe('the Send result window', () => {
   });
   it('asks which way, then shows only the steps for it', async () => {
     const send = {
-      form: { to: 'https://forms.example/1', always: true, paste: true, upload: false },
+      form: { to: 'https://forms.example/1', always: true },
       email: { to: 'td@example.org', always: true },
       folder: { to: 'https://drive.example/x', always: false },
       note: null,
@@ -328,6 +329,44 @@ describe('the Send result window', () => {
     expect(screen.queryByText(/td@example\.org/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Share file' }));
     await waitFor(() => expect(onSent).toHaveBeenCalledWith('shared', 'folder'));
+  });
+  const fill = { result: '13', room: '11', round: '12' };
+  const to = 'https://docs.google.com/forms/d/e/1a2b/viewform?usp=header';
+  it('opens the form with a whole game already in it', async () => {
+    const { record, link } = await scored(longGame(), true);
+    const file = await gameFile(link, record);
+    const opened = new URL(filledForm({ to, always: true, fill }, file) ?? '');
+    expect(opened.origin + opened.pathname).toBe('https://docs.google.com/forms/d/e/1a2b/viewform');
+    expect(Object.fromEntries(opened.searchParams)).toEqual({
+      usp: 'pp_url',
+      'entry.11': 'Room 1',
+      'entry.12': '2',
+      'entry.13': file.copy,
+    });
+    // Only the questions this form has.
+    const only = new URL(filledForm({ to, always: true, fill: { result: '13' } }, file) ?? '');
+    expect([...only.searchParams.keys()]).toEqual(['usp', 'entry.13']);
+    // Google refuses a longer address, so that game is pasted.
+    expect(filledForm({ to, always: true, fill }, { ...file, copy: 'x'.repeat(7500) })).toBeNull();
+    expect(filledForm({ to, always: true }, file)).toBeNull();
+    // An address no browser can read is pasted too, rather than breaking the screen.
+    expect(filledForm({ to: 'https://[broken]/form', always: true, fill }, file)).toBeNull();
+  });
+  it('asks for nothing but Submit when the form fills itself in', async () => {
+    const page = vi.fn(() => null);
+    vi.stubGlobal('open', page);
+    const send = { form: { to, always: true, fill }, email: null, folder: null, note: null };
+    const { onSent } = await show('Safari/605', undefined, send, 'form');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open the form' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Open the form' }));
+    expect(onSent).toHaveBeenCalledWith('filled', 'form');
+    expect(page).toHaveBeenCalledWith(expect.stringContaining('entry.13=QBSheet+result'), '_blank');
+    expect(screen.getByText(/Press Submit there/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the form' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('entry.13='),
+    );
+    expect(document.body.textContent).not.toMatch(/director has|received|submitted/i);
   });
   it('copies the whole game as text that fits a form', async () => {
     const { record, link } = await scored(longGame(), true);

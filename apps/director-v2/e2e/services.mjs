@@ -104,14 +104,14 @@ try {
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await button(director, 'Use the suggested format').click();
   await button(director, 'Next: Rooms').click();
-  await status('backup', 'on');
+  await status('internet', 'on');
   await shot(director, 'services-start');
   const before = await roomLinks();
 
-  await service('backup').getByRole('button').click();
+  await service('internet').getByRole('button').click();
   await shot(director, 'services-backup');
   await button(director, 'Use my own').click();
-  await deploy('backup', `http://127.0.0.1:${OWN}/`, 'wrong', 'Use it');
+  await deploy('internet', `http://127.0.0.1:${OWN}/`, 'wrong', 'Use it');
   await director.getByText('That is not the setup secret').waitFor();
   await director.getByLabel('Setup secret').fill('open-sesame');
   await button(director, 'Use it').click();

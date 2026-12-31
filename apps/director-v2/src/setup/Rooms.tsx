@@ -14,25 +14,28 @@ import { PageHead } from '../ui/PageHead';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
 import { count, joinPage } from '../ui/words';
+import { ConnectModes, CONNECTED } from './Connect';
 import { NeedNewLinks, RoomLinks } from './RoomLinks';
 import { ResultsIn } from './ResultsIn';
 import { ScoreSheets } from './ScoreSheets';
-import { BackupConnection, LivePage } from './Services';
+import { InternetConnection, LivePage, Service } from './Services';
 
-const WAYS: { way: Way; name: string; icon: IconName; about: string }[] = [
+const WAYS: { way: Way; name: string; short: string; icon: IconName; about: string }[] = [
   {
     way: 'qbsheet',
     name: 'QBSheet',
+    short: 'QBSheet',
     icon: 'device',
     about: 'Score on an iPad, phone or laptop. Results are sent here.',
   },
   {
     way: 'paper',
     name: 'Paper',
+    short: 'paper',
     icon: 'paper',
     about: 'Print scoresheets, then type in scores and player stats.',
   },
-  { way: 'app', name: 'Another app', icon: 'app', about: 'Any app that exports QBJ.' },
+  { way: 'app', name: 'Another app', short: 'another app', icon: 'app', about: 'Any app that exports QBJ.' },
 ];
 
 /** How each room keeps score, and everything that room needs to do it. */
@@ -54,6 +57,8 @@ export function Rooms({
   const room = view.rooms.find((r) => r.id === picked) ?? view.rooms[0];
   if (!room) return <PageHead title="No rooms yet">Choose how many rooms you have under Format.</PageHead>;
   const using = (way: Way) => view.rooms.filter((r) => r.way === way);
+  const chosen = WAYS.find((w) => w.way === view.way) ?? WAYS[0];
+  const settle = (on: boolean) => void run(() => hub.settled(on));
   const mixed = view.rooms.some((r) => r.way !== view.way);
   return (
     <>
@@ -61,7 +66,7 @@ export function Rooms({
         title="Rooms"
         actions={
           <>
-            {using('qbsheet').length > 0 && (
+            {using('qbsheet').length > 0 && view.connect !== 'links' && (
               <Button onPress={() => print('desk')}>
                 <Icon name="print" /> Desk cards
               </Button>
@@ -86,35 +91,58 @@ export function Rooms({
         )}
       />
       <NeedNewLinks rooms={view.rooms} />
-      <RadioGroup
-        className="ways"
-        value={view.way}
-        onChange={(way) => void run(() => hub.keepScore(null, way as Way))}
-      >
-        <Label>How will rooms keep score?</Label>
-        <Text slot="description">
-          {mixed
-            ? 'Some rooms below are different. Choosing here changes every room.'
-            : 'This applies to every room. You can change one room below.'}
-        </Text>
-        <div>
-          {WAYS.map(({ way, name, icon, about }) => (
-            <Radio key={way} value={way} className="way">
-              <Icon name={icon} />
-              <span className="way-name">
-                {name}
-                {way === 'qbsheet' && <em>Recommended</em>}
-              </span>
-              <span className="way-about">{about}</span>
-            </Radio>
-          ))}
-        </div>
-      </RadioGroup>
+      {view.settled ? (
+        <Service
+          id="ways"
+          status="on"
+          icon={chosen.icon}
+          title={`Rooms use ${chosen.short}.`}
+          about={
+            (view.way === 'qbsheet' ? CONNECTED[view.connect] : '') +
+            (mixed ? ' Some rooms are different.' : '')
+          }
+          action="Change"
+          onPress={() => settle(false)}
+        />
+      ) : (
+        <RadioGroup
+          className="ways"
+          value={view.way}
+          onChange={(way) => void run(() => hub.keepScore(null, way as Way))}
+        >
+          <Label>How will rooms keep score?</Label>
+          <Text slot="description">
+            {mixed
+              ? 'Some rooms below are different. Choosing here changes every room.'
+              : 'This applies to every room. You can change one room below.'}
+          </Text>
+          <div>
+            {WAYS.map(({ way, name, icon, about }) => (
+              <Radio key={way} value={way} className="way">
+                <Icon name={icon} />
+                <span className="way-name">
+                  {name}
+                  {way === 'qbsheet' && <em>Recommended</em>}
+                </span>
+                <span className="way-about">{about}</span>
+              </Radio>
+            ))}
+          </div>
+        </RadioGroup>
+      )}
       {using('qbsheet').length > 0 && (
         <>
-          <ResultsIn view={view} />
-          <BackupConnection view={view} />
+          {!view.settled && <ConnectModes view={view} />}
+          <InternetConnection view={view} />
+          <ResultsIn view={view} guided={!view.settled} />
         </>
+      )}
+      {!view.settled && (
+        <div className="actions">
+          <Button onPress={() => settle(true)}>
+            <Icon name="check" /> Done choosing
+          </Button>
+        </div>
       )}
       <div className="rooms">
         <ul className="rooms-list" aria-label="Rooms">
@@ -173,28 +201,45 @@ export function Rooms({
 
 function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
   const importing = useImport();
+  const code = (
+    <div className="room-code">
+      <Code link={room.link} />
+      <div>
+        <ol className="how">
+          {view.connect === 'wifi' && <li>Put the device on the same Wi-Fi as this computer.</li>}
+          <li>Open the camera on the device that will keep score.</li>
+          <li>Point it at this code and open the link.</li>
+          <li>The scoresheet for {room.name} appears.</li>
+        </ol>
+        {room.code && (
+          <p>
+            No camera? Go to <b>{joinPage(room.link)}</b> and type <b>{room.code}</b>
+          </p>
+        )}
+        {view.address && (
+          <p>
+            No internet? On this Wi-Fi, go to <b>{view.address}</b> and choose {room.name}.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+  if (view.connect === 'links')
+    return (
+      <>
+        <RoomLinks room={room} rooms={view.rooms} main form={view.send.form !== null} />
+        <Button onPress={importing.open}>
+          <Icon name="import" /> Import results
+        </Button>
+        <details className="cannot-connect">
+          <summary>If this room can connect after all</summary>
+          {code}
+        </details>
+      </>
+    );
   return (
     <>
-      <div className="room-code">
-        <Code link={room.link} />
-        <div>
-          <ol className="how">
-            <li>Open the camera on the device that will keep score.</li>
-            <li>Point it at this code and open the link.</li>
-            <li>The scoresheet for {room.name} appears.</li>
-          </ol>
-          {room.code && (
-            <p>
-              No camera? Go to <b>{joinPage(room.link)}</b> and type <b>{room.code}</b>
-            </p>
-          )}
-          {view.address && (
-            <p>
-              No internet? On this Wi-Fi, go to <b>{view.address}</b> and choose {room.name}.
-            </p>
-          )}
-        </div>
-      </div>
+      {code}
       <details className="cannot-connect">
         <summary>If a room can’t connect</summary>
         <h3>During a game</h3>

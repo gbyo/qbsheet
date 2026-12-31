@@ -701,9 +701,14 @@ send: SendTo,
 /**
  * How rooms keep score, unless a room says otherwise.
  */
-way: Way, rooms: Array<RoomCard>, };
+way: Way, connect: Connect, 
+/**
+ * The director has been through the choices on this screen.
+ */
+settled: boolean, rooms: Array<RoomCard>, };
 export type OwnMailbox = { host: string, status: MailboxStatus, };
 export type Way = "qbsheet" | "paper" | "app";
+export type Connect = "automatic" | "wifi" | "links";
 export type RoomCard = { id: number, name: string, 
 /**
  * The QR code's contents.
@@ -882,13 +887,19 @@ folder: SendWay | null,
 note: string | null, };
 export type SendForm = { to: string, always: boolean, 
 /**
- * It has a question to paste the copied result into.
+ * Where the answers go in a link that opens the form already filled in. Without it, the result is pasted.
  */
-paste: boolean, 
+fill?: FormFill, };
+export type FormFill = { result: string, room?: string, round?: string, };
+export type FormCheck = { 
 /**
- * It has a question that takes the file.
+ * The link for people who fill it in, whichever of its links was pasted.
  */
-upload: boolean, };
+to: string, fill?: FormFill, 
+/**
+ * What scorekeepers would run into, and how to fix it.
+ */
+trouble?: string, };
 export type SendWay = { 
 /**
  * The address to send to.

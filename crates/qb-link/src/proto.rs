@@ -256,16 +256,29 @@ pub struct SendWay {
     pub always: bool,
 }
 
-/// A web form. At least one of `paste` and `upload` is true.
+/// A web form with a question that takes a copied result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct SendForm {
     pub to: String,
     pub always: bool,
-    /// It has a question to paste the copied result into.
-    pub paste: bool,
-    /// It has a question that takes the file.
-    pub upload: bool,
+    /// Where the answers go in a link that opens the form already filled in. Without it, the result is pasted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub fill: Option<FormFill>,
+}
+
+/// Google's numbers for a form's questions. A link fills one in with `entry.<number>=<answer>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct FormFill {
+    pub result: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub room: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub round: Option<String>,
 }
 
 /// The same fields as the engine's `Rules`. This crate does not know about tournaments.
