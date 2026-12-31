@@ -57,7 +57,7 @@ try {
   await button('Copy every room’s link').waitFor();
   await director.locator('.room-code svg').waitFor({ state: 'hidden' });
   assert.equal(await button('Desk cards').count(), 0);
-  await director.getByText('Results: sent by scorekeepers.').waitFor();
+  await director.getByText('No Google Form yet.').waitFor();
   await shot(director, 'rooms-links');
   await director.setViewportSize({ width: 560, height: 900 });
   await shot(director, 'rooms-guide-narrow');
@@ -67,12 +67,13 @@ try {
   await director.locator('[data-service=internet]').waitFor({ state: 'detached' });
   await director.getByText(/^Automatic ?Recommended/).click();
   await director.locator('[data-service=internet][data-status=on]').waitFor();
-  // Choosing the recommended way asks for the form. Without one, nothing has changed.
+  // The recommended way is already chosen. Pressing it asks for the form, and without one there is a warning.
+  assert.ok(await director.getByRole('radio', { name: /^Automatically and by Google Form/ }).isChecked());
   await director.getByText('Automatically and by Google Form').click();
   assert.ok(await director.getByRole('checkbox', { name: /^Google Form/ }).isChecked());
   await shot(director, 'rooms-form');
   await button('Close').click();
-  assert.ok(await director.getByRole('radio', { name: /^Automatically Scorekeepers/ }).isChecked());
+  await director.getByText('No Google Form yet.').waitFor();
   await button('Done choosing').click();
   await director.getByText('Rooms use QBSheet.').waitFor();
   assert.equal(await director.getByRole('radio').count(), 0);

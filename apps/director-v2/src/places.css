@@ -724,6 +724,14 @@
   max-width: none;
   margin: 0;
 }
+.service[data-status='missing'] {
+  padding: 12px 14px;
+  border-radius: var(--qbs-radius);
+  background: var(--qbs-warning-bg);
+}
+.service[data-status='missing'] .icon {
+  color: var(--qbs-warning-fg);
+}
 .service + .service {
   margin-top: 8px;
 }
@@ -779,7 +787,11 @@
 .form-found[data-trouble] .icon {
   color: var(--qbs-warning-fg);
 }
-.result-way-more summary {
+.more-options > .fields {
+  margin-top: 14px;
+}
+.result-way-more summary,
+.more-options > summary {
   color: var(--qbs-accent);
   cursor: pointer;
 }
