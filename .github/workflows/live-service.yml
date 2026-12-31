@@ -37,6 +37,7 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+      - run: sudo cp deploy/live/qbsheet.slice /etc/systemd/system/ && sudo systemctl daemon-reload
       - run: deploy/live/test.sh
 
   publish:

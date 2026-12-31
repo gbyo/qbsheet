@@ -102,7 +102,9 @@ describe('the QBLive page', () => {
 
     // The three sentences that would be the easiest to soften, and the most harmful to soften.
     expect(
-      screen.getByText(/A game becomes public when its round starts, or earlier if the director turns that on\./),
+      screen.getByText(
+        /A game becomes public when its round starts, or earlier if the director turns that on\./,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/off unless the tournament turns them on/)).toBeInTheDocument();
     expect(screen.getByText(/no estimated, projected, or inferred time/)).toBeInTheDocument();

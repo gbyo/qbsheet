@@ -25,7 +25,8 @@ sends to it from a separate thread and never waits for it.
 - **Same code.** `workerd`, the open-source engine behind Cloudflare Workers, comes as a Docker image, and its README
   lists Durable Objects with SQLite as supported. So `apps/qblive-backend-cloudflare` serves both. Its setting for
   storage on a local disk is marked experimental, so pin the version and test every upgrade with saved data.
-- **One container**, not run as root, with a limit of 1 GB of memory and one processor core, on its own Docker network.
+- **One container**, not run as root, on its own Docker network. It comes before
+  other apps: 1 GB of memory is kept for it, it can use up to 4 GB, and it gets processor time first.
   A busy tournament cannot slow down whatever else the server runs, and Live cannot reach it.
 - **No open ports.** A Cloudflare Tunnel gives it HTTPS and hides the server's address. WebSockets must pass through it.
 - **Data** is in one folder, backed up every night.

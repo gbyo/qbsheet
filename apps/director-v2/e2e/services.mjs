@@ -151,14 +151,14 @@ try {
   const early = await publishes('the tournament', (now) => now.code === 200, PUBLIC, first.id);
   assert.equal(early.page.tournament.name, 'Two Services');
   assert.equal(early.page.schedule.length, 0, 'no matchups before a round starts');
-  await director.getByLabel('Show rounds before they start').check();
+  await director.getByLabel('Show rounds before they start').click();
   await publishes('later rounds', (now) => now.page.schedule?.length > 0, PUBLIC, first.id);
   say('one press started a page on QBSheet’s copy, and later rounds show only when asked');
 
   stopWorker(PUBLIC);
   await startPublic();
   assert.equal((await published(PUBLIC, first.id)).code, 404, 'the server has lost the page');
-  await director.getByLabel('Show rounds before they start').uncheck();
+  await director.getByLabel('Show rounds before they start').click();
   await publishes('the page again', (now) => now.code === 200, PUBLIC, first.id);
   assert.equal((await linkToShare()).link, first.link);
   say('the server lost everything, and Director put the page back at the same link');

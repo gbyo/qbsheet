@@ -26,6 +26,18 @@ load() { node "$root/packages/qblive-conformance/dist/load/cli.js" --origin "$LI
 
 docker compose up -d live
 ready
+if [ -e /etc/systemd/system/qbsheet.slice ]; then
+  group=/sys/fs/cgroup/qbsheet.slice
+  own="$group/docker-$(docker compose ps -q --no-trunc live).scope"
+  is() { [ "$(cat "$1")" = "$2" ] || { echo "$1 is $(cat "$1"), not $2"; exit 1; }; }
+  is "$group/memory.low" $((1152 * 1024 * 1024))
+  is "$group/cpu.weight" 1000
+  is "$own/memory.low" $((1024 * 1024 * 1024))
+  is "$own/memory.max" $((4 * 1024 * 1024 * 1024))
+  is "$own/cpu.max" 'max 100000'
+  is "/proc/$(docker inspect -f '{{.State.Pid}}' "$(docker compose ps -q live)")/oom_score_adj" -500
+  echo 'ok: Live has its memory and comes before other programs'
+fi
 read -r id key < <(node start-page.mjs "$LIVE_ADDRESS")
 node "$root/packages/qblive-conformance/dist/cli.js" --origin "$LIVE_ADDRESS" --publication "$id" --management-token "$key"
 echo 'ok: it follows the protocol'

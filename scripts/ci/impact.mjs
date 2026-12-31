@@ -103,6 +103,11 @@ export const RULES = [
     domains: [],
     why: 'the Cloudflare backend runs in workerd, in qblive.yml',
   },
+  {
+    glob: 'deploy/live/**',
+    domains: ['scorer'],
+    why: 'the container is tested by live-service.yml; tests/LiveService.test.ts compares its settings',
+  },
   { glob: 'apps/qblive-push/**', domains: [], why: 'the push gateway runs in workerd, in qblive.yml' },
   { glob: 'apps/qblive-push-prototype/**', domains: [], why: 'a prototype, exercised by qblive.yml' },
   {
