@@ -211,6 +211,7 @@ try {
   }
   assert.equal(typed, TEAMS.length, 'each team’s players are typed once, in whichever room it plays first');
 
+  await director.getByRole('heading', { name: 'All games are finished' }).waitFor();
   await director.getByRole('button', { name: 'See final standings' }).click();
   await director.getByRole('heading', { name: 'Playoffs' }).waitFor();
   await shot(director, 'standings');

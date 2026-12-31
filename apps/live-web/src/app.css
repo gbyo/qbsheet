@@ -645,6 +645,41 @@ tr.is-followed td {
   color: var(--qbs-text-muted);
 }
 
+.champion {
+  padding: 24px 16px;
+  text-align: center;
+  border-radius: var(--qbs-radius-lg);
+  background: var(--qbs-surface-selected);
+}
+
+.champion > p {
+  margin: 0;
+  color: var(--qbs-text-muted);
+}
+
+.champion h3 {
+  margin: 4px 0;
+  font-size: var(--qbs-text-display);
+  line-height: var(--qbs-leading-tight);
+}
+
+.champion h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.champion div p {
+  margin: 0;
+}
+
+.board .champion {
+  padding: 2em 1em;
+}
+
+.board .champion h3 {
+  font-size: 2.6em;
+}
+
 .logo {
   display: block;
   height: 20px;

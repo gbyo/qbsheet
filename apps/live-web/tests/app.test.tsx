@@ -272,7 +272,10 @@ describe('staleness', () => {
     snapshot.final = true;
     snapshot.tournament.status = 'complete';
     vi.stubGlobal('fetch', stubBackend(snapshot));
-    await openFollowing();
+    const user = await openFollowing();
+    await screen.findByRole('heading', { level: 2, name: 'Final results' });
+    // Elsewhere, a line at the top says so.
+    await user.click(screen.getByRole('button', { name: 'Schedule' }));
     await screen.findByText(/Final results\. This tournament is over\./);
   });
 });

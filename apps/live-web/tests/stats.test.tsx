@@ -210,3 +210,20 @@ test('a TV has nothing to press, moves on, and waits for a tournament that is no
   await act(() => vi.advanceTimersByTimeAsync(12_500));
   expect(screen.getByRole('heading', { level: 2 }).textContent).not.toBe(first);
 });
+
+test('once the results are final, Home and the projector say who won', async () => {
+  snapshot.final = true;
+  const table = snapshot.standings.find((entry) => entry.scope === 'overall')!;
+  const rank = table.columns.findIndex((column) => column.kind === 'rank');
+  const winner = page.teams.find((team) => team.id === table.rows[0].teamId)!;
+  expect(table.rows[0].cells[rank].value).toBe(1);
+  const other = page.teams.find((team) => team.id === table.rows[1].teamId)!;
+  await following(other.name);
+  const champion = screen.getByRole('region', { name: 'Champion' });
+  expect(within(champion).getByRole('link', { name: winner.name })).toBeInTheDocument();
+  expect(within(screen.getByRole('region', { name: 'Your team' })).getByText(other.name)).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 3, name: 'Standings' })).toBeInTheDocument();
+  await go('#board');
+  expect(await screen.findByRole('heading', { level: 2, name: 'Final results' })).toBeInTheDocument();
+  expect(within(screen.getByRole('main')).getByRole('link', { name: winner.name })).toBeInTheDocument();
+});

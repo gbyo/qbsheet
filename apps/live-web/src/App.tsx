@@ -15,6 +15,7 @@ import {
 } from '@qbsheet/qblive-protocol';
 import { Icon, type IconName } from './components/Icon';
 import { Logo } from './components/Logo';
+import { Final } from './views/Final';
 import { Game } from './views/Game';
 import { TeamHome, TeamPage, TeamsHome, TournamentHome } from './views/Home';
 import { Schedule } from './views/Schedule';
@@ -397,7 +398,7 @@ export default function App() {
             )}
           </p>
         )}
-        {snapshot.final && (
+        {snapshot.final && (route || current !== 'home') && (
           <p className="over" role="status">
             Final results. This tournament is over.
           </p>
@@ -424,7 +425,17 @@ export default function App() {
           />
         ) : (
           <>
+            {current === 'home' && snapshot.final && (
+              <Final
+                snapshot={snapshot}
+                now={now}
+                followedTeamIds={followedTeamIds}
+                selectedPlayerId={selectedPlayerId}
+                onChoose={choose}
+              />
+            )}
             {current === 'home' &&
+              !snapshot.final &&
               (followedTeamIds.length > 1 ? (
                 <TeamsHome snapshot={snapshot} teamIds={followedTeamIds} now={now} onChoose={choose} />
               ) : following ? (

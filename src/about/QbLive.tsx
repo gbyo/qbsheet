@@ -90,7 +90,7 @@ const guarantees = [
   },
   {
     title: 'Player names are a separate decision',
-    body: 'Many of these tournaments are school events. Player names and individual statistics are off unless the tournament turns them on.',
+    body: 'Many of these tournaments are school events. Player names and individual statistics are published unless the tournament turns them off.',
   },
   {
     title: 'No invented times',

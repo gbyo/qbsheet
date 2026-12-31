@@ -637,9 +637,11 @@ same page back at the same link. Director sends only the parts that changed. A d
 Cloudflare account instead. The page itself, `live.qbsheet.com`, is static and works with either.
 
 **What Live shows** is the director's choice, under Rooms. Team names, rooms, scores and standings always show. Rounds
-that have not started, and players' names and stats, are off until the director turns them on. Turning players off, or
+that have not started are off until the director turns them on. Players' names and stats are on until the director turns
+them off. Turning players off, or
 taking back an announcement, also removes them from the server's history of updates. The director can mark the results as
-final. Starting another round opens the page again. The page's code can be printed for a wall.
+final: once every game is in, the Run screen offers it, and the page then shows who won. Starting another round opens
+the page again. The page's code can be printed for a wall.
 
 **QBSheet Live can never stop a tournament.** Live is a separate choice, off by default, and only for
 spectators. Cloudflare counts its free allowance for a whole account, and has no limit for one service in

@@ -291,3 +291,32 @@ export function playersOf(snapshot: QbliveSnapshot, teamId: string): { id: strin
 export function publishesPlayers(snapshot: QbliveSnapshot): boolean {
   return snapshot.teams.some((team) => (team.players?.length ?? 0) > 0);
 }
+
+/** A table with only some of its columns. */
+export function pick(
+  table: QbliveDataTable,
+  keep: (column: QbliveDataTable['columns'][number], index: number) => boolean,
+): QbliveDataTable {
+  const kept = table.columns.map(keep);
+  return {
+    ...table,
+    columns: table.columns.filter((_, index) => kept[index]),
+    rows: table.rows.map((row) => ({ ...row, cells: row.cells.filter((_, index) => kept[index]) })),
+  };
+}
+
+/** The table that the places are in: the one for the whole day, or the only one there is. */
+export function finalTable(snapshot: QbliveSnapshot): QbliveDataTable | null {
+  const overall = snapshot.standings.find((table) => table.scope === 'overall');
+  return overall ?? (snapshot.standings.length === 1 ? snapshot.standings[0] : null);
+}
+
+/** The teams in first place, read from Director's table. None until that table exists. */
+export function champions(snapshot: QbliveSnapshot): string[] {
+  const table = finalTable(snapshot);
+  if (!table) return [];
+  const rank = table.columns.findIndex((column) => column.kind === 'rank');
+  return table.rows
+    .filter((row, index) => (rank === -1 ? index === 0 : row.cells[rank]?.value === 1))
+    .flatMap((row) => (row.teamId ? [row.teamId] : []));
+}

@@ -61,12 +61,13 @@ pub struct Saved {
 }
 
 /// What the director chose to put on the page. It goes along when the page moves.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Shows {
     /// Rounds before they start.
     pub ahead: bool,
-    /// Players' names and stats.
+    /// Players' names and stats, shown unless the director turns them off. A page saved without saying keeps them off.
+    #[serde(default)]
     pub players: bool,
     /// How many rounds had started when the director said it was over. Starting another opens the page again.
     pub over: Option<usize>,
@@ -96,6 +97,12 @@ pub enum LiveChange {
 
 /// The oldest note gives way to a new one after this many.
 const MAX_NOTES: usize = 50;
+
+impl Default for Shows {
+    fn default() -> Shows {
+        Shows { ahead: false, players: true, over: None, notes: vec![] }
+    }
+}
 
 impl Shows {
     pub fn is_over(&self, t: &Tournament) -> bool {
@@ -1055,6 +1062,12 @@ mod tests {
         assert_eq!(runtime.block_on(publish(&to, &public, &mut page)), LiveStatus::On, "it is not asked again so soon");
         assert!(said.recv_timeout(Duration::from_secs(20)).unwrap().contains("/p/games "));
         assert!(said.recv_timeout(Duration::from_secs(20)).unwrap().contains("/p/snapshot "));
+    }
+
+    #[test]
+    fn player_names_show_unless_the_director_turns_them_off() {
+        assert!(Shows::default().players);
+        assert!(!serde_json::from_str::<Shows>("{}").unwrap().players, "a page saved before this keeps names off");
     }
 
     #[test]

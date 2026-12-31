@@ -297,7 +297,7 @@ export function topAnnouncement(snapshot: QbliveSnapshot, teamIds: string[], now
   );
 }
 
-function Announcement({
+export function Announcement({
   snapshot,
   teamIds,
   now,

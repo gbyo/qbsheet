@@ -150,6 +150,9 @@ try {
   const stayOn = director.getByText('Keep the computer running Director on');
   await stayOn.waitFor();
   await shot(director, 'services-live-hosted');
+  const names = director.getByLabel('Show players’ names and stats to everyone');
+  assert.ok(await names.isChecked(), 'player names show unless the director turns them off');
+  await names.click();
   const early = await publishes('the tournament', (now) => now.code === 200, PUBLIC, first.id);
   assert.equal(early.page.tournament.name, 'Two Services');
   assert.equal(early.page.schedule.length, 0, 'no matchups before a round starts');

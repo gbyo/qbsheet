@@ -10,7 +10,8 @@ import type { QbliveDataTable, QbliveScheduledGame, QbliveSnapshot } from '@qbsh
 import { DataTable } from '../components/DataTable';
 import { GameCard } from '../components/Games';
 import { Logo } from '../components/Logo';
-import { gamesInLastRound, gamesNext, gamesPlaying } from '../state/derive';
+import { champions, gamesInLastRound, gamesNext, gamesPlaying, pick } from '../state/derive';
+import { Champions } from './Final';
 import { topAnnouncement } from './Home';
 
 const EACH_MS = 12_000;
@@ -63,31 +64,30 @@ function slidesOf(snapshot: QbliveSnapshot, room: typeof ROOM): Slide[] {
   const players = snapshot.statistics.find((table) => table.rows.some((row) => row.playerId));
   // Who it is, and the rates at the end.
   const topPlayers = (table: QbliveDataTable) => {
-    const [brief, all] = some(table, (n) => n < 3 || n >= table.columns.length - 3);
-    return rows('Top players', brief, all.slice(0, room.rows));
+    const brief = pick(table, (_, n) => n < 3 || n >= table.columns.length - 3);
+    return rows('Top players', brief, brief.rows.slice(0, room.rows));
   };
+  const places = standings.flatMap((table) => {
+    const brief = pick(table, (_, n) => n < COLUMNS);
+    const title = table.scopeLabel ? `Standings: ${table.scopeLabel}` : 'Standings';
+    return rows(title, brief, brief.rows);
+  });
+  // Once it is over, the games matter less than who won.
+  if (snapshot.final) {
+    const won = champions(snapshot).length > 0;
+    return [
+      ...(won ? [{ title: 'Final results', show: <Champions snapshot={snapshot} /> }] : []),
+      ...places,
+      ...(players ? topPlayers(players) : []),
+    ];
+  }
   return [
     ...games(playing.length > 0 ? `${playing[0].roundName}, playing now` : '', playing),
     ...games(next.length > 0 ? `Next: ${next[0].roundName}` : '', next),
     ...games(last.length > 0 ? `${last[0].roundName} results` : '', last),
-    ...standings.flatMap((table) =>
-      rows(
-        table.scopeLabel ? `Standings: ${table.scopeLabel}` : 'Standings',
-        ...some(table, (n) => n < COLUMNS),
-      ),
-    ),
+    ...places,
     ...(players ? topPlayers(players) : []),
   ];
-}
-
-/** A table with only some of its columns, and its rows. */
-function some(
-  table: QbliveDataTable,
-  column: (index: number) => boolean,
-): [QbliveDataTable, QbliveDataTable['rows']] {
-  const keep = <T,>(items: T[]) => items.filter((_, index) => column(index));
-  const rows = table.rows.map((row) => ({ ...row, cells: keep(row.cells) }));
-  return [{ ...table, columns: keep(table.columns), rows }, rows];
 }
 
 export default function Board({

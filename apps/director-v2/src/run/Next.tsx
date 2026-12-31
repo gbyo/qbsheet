@@ -19,13 +19,12 @@ interface HeadProps {
   /** The round the day has reached, which may not be the one on screen. */
   current: number | null;
   onShow: (round: number | null) => void;
-  onStandings: () => void;
   /** Missing when no room keeps score with QBSheet. */
   onMessage?: () => void;
 }
 
 /** The round on screen, how it is going, and the one thing to do next. */
-export function RunHead({ view, times, byHand, current, onShow, onStandings, onMessage }: HeadProps) {
+export function RunHead({ view, times, byHand, current, onShow, onMessage }: HeadProps) {
   const { go } = useGo();
   const importing = useImport();
   const { round, next } = view;
@@ -46,22 +45,16 @@ export function RunHead({ view, times, byHand, current, onShow, onStandings, onM
           <Button onPress={importing.open}>
             <Icon name="import" /> Import results
           </Button>
-          {view.finished ? (
-            <Button variant="primary" onPress={onStandings}>
-              See final standings
+          {!view.finished && start && (
+            <Button
+              variant={early ? 'secondary' : 'primary'}
+              onPress={() =>
+                void go({ do: 'start-round', round: start.round }).then((ok) => ok && onShow(null))
+              }
+            >
+              Start round {start.round}
+              {early && ' early'}
             </Button>
-          ) : (
-            start && (
-              <Button
-                variant={early ? 'secondary' : 'primary'}
-                onPress={() =>
-                  void go({ do: 'start-round', round: start.round }).then((ok) => ok && onShow(null))
-                }
-              >
-                Start round {start.round}
-                {early && ' early'}
-              </Button>
-            )
           )}
         </>
       }
@@ -73,9 +66,7 @@ export function RunHead({ view, times, byHand, current, onShow, onStandings, onM
             Back to round {current}
           </button>
         </>
-      ) : view.finished ? (
-        'Every game is finished.'
-      ) : (
+      ) : view.finished ? null : (
         [progress(round), startsAt(view, times), start && nextUp(start, round, byHand)]
           .filter(Boolean)
           .join(' ')

@@ -307,6 +307,9 @@ separate decision from everything else, default off, and Director shows a plain 
 are turned on: _individual player information will become publicly accessible through the
 tournament's Live link._ No accounts, no legal claims — just an accurate sentence before the switch.
 
+Director V2 publishes player names and stats unless the director turns them off. Its Live window says what anyone with
+the link can see, next to that switch.
+
 ---
 
 ## 10. Dynamic tables

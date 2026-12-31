@@ -62,8 +62,8 @@ Measured with this engine on a Mac, sending the whole page each time: 31 MB of m
 8. **Say so publicly.** The README, the privacy page, `docs/QBLIVE.md` and the service's README say or assume that
    QBSheet does not host this data. Keep no log of viewers' addresses.
 9. **Fill in the page:** in-game scores, start times, date and place, lunch, and upcoming rounds if the director
-   chooses. Player names and stats are off unless the director
-   turns them on.
+   chooses. Player names and stats show unless the director
+   turns them off.
 
 Steps 1 to 6 come before it goes online. The owner approves the tunnel address and the first start.
 

@@ -106,7 +106,7 @@ describe('the QBLive page', () => {
         /A game becomes public when its round starts, or earlier if the director turns that on\./,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/off unless the tournament turns them on/)).toBeInTheDocument();
+    expect(screen.getByText(/published unless the tournament turns them off/)).toBeInTheDocument();
     expect(screen.getByText(/no estimated, projected, or inferred time/)).toBeInTheDocument();
   });
 
