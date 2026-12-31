@@ -2228,6 +2228,11 @@ fn somebody_directing_from_an_old_screen_is_refused_and_a_repeat_happens_once() 
     sam.hear();
     assert!(sam.was_done("lunch") && sam.was_done("again"));
     assert!(!sam.was_done("never sent"));
+
+    // Asking for what is already so changes nothing, and is still remembered.
+    let started = serde_json::json!({ "id": "", "command": Command::StartRound { round: 1 } });
+    sam.ask("same", "/commands", started).unwrap();
+    assert!(sam.was_done("same"));
     sam.ask("lunch", "/messages", tell).unwrap();
     assert_eq!(hub.view("run")["messages"].as_array().unwrap().len(), 1);
     hub.close();

@@ -89,7 +89,9 @@ try {
     ...(await roomLinks()).map((l, i) => phone(`room ${i + 1}`, l)),
   ]);
   const his = sam.frameLocator('iframe');
-  await button(his, 'Start round 1').waitFor({ timeout: 40_000 });
+  // Before the first round it opens on Setup, as the laptop does.
+  await his.locator('.bar nav button').filter({ hasText: /^Run/ }).click({ timeout: 40_000 });
+  await button(his, 'Start round 1').waitFor();
   assert.equal(new URL(sam.url()).hash, '', 'the code left the address');
   await director.getByRole('heading', { name: 'Can direct' }).waitFor();
   await director.locator('.sheet').getByText('Sam Ortiz').waitFor();

@@ -800,9 +800,11 @@ Two windows can be open on one tournament, and other devices can direct it.
   round 4") and asks first. It sends the number of the change it named, so a change that arrives as it is pressed is
   never the one that is undone.
 - **Old screens.** Every view has the number of the last change it shows, and a command says which number was on the
-  screen it came from. For something that is filled in and then sent, that is when it was opened. Director refuses the
+  screen it came from; if parts of the screen are behind each other, it is the furthest behind. For something that is
+  filled in and then sent, that is when it was opened. Director refuses the
   command if, since then, another person directing changed anything, or something arrived about the same game, team,
-  person or equipment. A score from another room is not a reason. The refusal says what changed and lets the person
+  person or equipment. A score from another room is not a reason, except that brackets and ties depend on every score
+  in the standings that decide them. The refusal says what changed and lets the person
   do it anyway (`crates/qb-engine/src/seen.rs`).
 
 ### 6.18 Directing from another device

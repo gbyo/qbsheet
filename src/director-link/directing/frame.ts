@@ -11,7 +11,7 @@ type ToPage =
   | { t: 'leave' };
 type FromPage =
   | { t: 'answer'; n: number; ok: boolean; body: unknown }
-  | { t: 'shown'; n: number; text: string; at: number }
+  | { t: 'shown'; n: number; text: string; at: number; kept?: boolean }
   | { t: 'there'; there: boolean };
 
 /** It waits for its script, which comes with the port. */
@@ -61,7 +61,7 @@ export function serve(port: MessagePort, directing: Directing, onLeave: () => vo
       return directing.lookAway(m.n);
     }
     views.add(m.n);
-    directing.look(m.n, m.what, ({ text, at }) => say({ t: 'shown', n: m.n, text, at }));
+    directing.look(m.n, m.what, (seen) => say({ t: 'shown', n: m.n, ...seen }));
   };
   const there = () => say({ t: 'there', there: directing.getState().status === 'connected' });
   const stop = directing.subscribe(there);

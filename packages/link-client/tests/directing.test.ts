@@ -136,7 +136,7 @@ it('gets the pages once, and shows the last screen again when the laptop is away
   expect(again.getState()).toMatchObject({ status: 'away', tournament: 'Day', pages: { name: 'p1' } });
   const shown = vi.fn();
   again.look(0, { screen: 'run' }, shown);
-  expect(shown).toHaveBeenCalledWith({ text: '{"seq":1}', at: expect.any(Number) });
+  expect(shown).toHaveBeenCalledWith({ text: '{"seq":1}', at: expect.any(Number), kept: true });
   expect(Math.abs((shown.mock.calls[0][0] as { at: number }).at - at)).toBeLessThan(100);
 
   // Coming back needs no code, and the pages have not changed.

@@ -7,7 +7,7 @@ import { AWAY, Off } from './away';
 import { Home } from './home/Home';
 import { Host } from './Host';
 import { Importing } from './import/Import';
-import { hub, useView } from './hub';
+import { hub, useBehind, useView } from './hub';
 import { Run } from './run/Run';
 import { Setup, type SetupProps } from './setup/Setup';
 import { Stats } from './reports/Stats';
@@ -84,7 +84,9 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
     : 0;
 
   const { undo } = day;
-  const off = AWAY && day.stale;
+  const behind = useBehind();
+  const stale = day.stale || behind;
+  const off = AWAY && stale;
   /** On a phone, which is in a pocket. The laptop is somewhere people can be playing. */
   const [sound, setSound] = useState(AWAY);
   useChime(day.view?.calls.map((c) => `${c.room} ${c.at}`) ?? null, sound);
@@ -178,7 +180,7 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
           {undoing?.label}
         </ConfirmDialog>
         {!AWAY && day.host && <Host host={day.host} />}
-        {day.stale && (
+        {stale && (
           <p className="stale" role="alert">
             {off
               ? `Not connected to the laptop. This is from ${timeOf(day.at ?? 0)}. Trying again…`
