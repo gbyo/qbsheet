@@ -607,7 +607,7 @@ fn version(body: &Value) -> String {
 
 /// Names that were taken off cannot wait, and neither can the first stats of the day.
 fn stats_can_wait(changed: &Map<String, Value>, page: &Page) -> bool {
-    let has_some = page.sections.as_ref().is_some_and(|s| s["statistics"].as_array().is_some_and(|tables| !tables.is_empty()));
+    let has_some = page.sections.as_ref().and_then(|s| s.get("statistics")?.as_array()).is_some_and(|tables| !tables.is_empty());
     let lately = page.stats_at.is_some_and(|at| at.elapsed() < STATS_GAP);
     changed.contains_key("statistics") && !changed.contains_key("teams") && has_some && lately
 }
