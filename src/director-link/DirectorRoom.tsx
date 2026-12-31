@@ -283,6 +283,16 @@ export default function DirectorRoom(props: DirectorRoomProps) {
               Get the director
             </button>
           )}
+          {state.staff && (
+            <button
+              type="button"
+              className="shell-button shell-button-quiet"
+              onClick={() => void link?.toStaff()}
+            >
+              <ControlIcon name="undo" />
+              Back to the staff page
+            </button>
+          )}
           <button type="button" className="shell-button shell-button-quiet" onClick={onOther}>
             <ControlIcon name="play" />
             Score a different game
@@ -340,7 +350,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           onDecoded={(text) =>
             parseScannedQbsheetCode(text).kind === 'room-card'
               ? readScannedQbsheetCode(text, setScanning, ignore)
-              : 'That is not a room’s code. Look for the code on your room’s door, or ask the director.'
+              : NOT_A_CARD
           }
         />
       )}
@@ -348,6 +358,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
   );
 }
 
+const NOT_A_CARD = 'That is not a room’s code. Look for the code on your room’s door, or ask the director.';
 /** Other kinds of code were turned away above. */
 const ignore = () => undefined;
 

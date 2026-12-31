@@ -54,6 +54,7 @@ import ScoringScreen from './ScoringScreen';
 import type { RoomGame } from '@qbsheet/hub-types';
 import DirectorRoom from '../director-link/DirectorRoom';
 import JoinRoom from '../director-link/JoinRoom';
+import StaffPage from '../director-link/staff/StaffPage';
 import SendFileDialog from '../director-link/SendFileDialog';
 import { nowSent, type SendBy, type WayBack } from '../director-link/ways';
 import { downloadStoredGameQbj } from './FinishedGameDownload';
@@ -995,6 +996,17 @@ export default function App() {
     );
   }
 
+  if (screen.kind === 'director-room' && directorRoom.state.staffed) {
+    return (
+      <StaffPage
+        room={directorRoom}
+        onOther={() => setScreen({ kind: 'home' })}
+        onTypeCode={() => setScreen({ kind: 'join-room' })}
+        onLeave={() => void directorRoom.leave().then(() => setScreen({ kind: 'home' }))}
+      />
+    );
+  }
+
   if (screen.kind === 'director-room') {
     return (
       <>
@@ -1151,12 +1163,14 @@ export default function App() {
       {directorRoom.state.status !== 'none' && (
         <div className="director-room-bar">
           <span>
-            {directorRoom.state.room
-              ? `This device scores ${directorRoom.state.room.room} at ${directorRoom.state.room.tournament}.`
-              : 'This device is joining a tournament room.'}
+            {directorRoom.state.staffed
+              ? `This device is signed in as staff${directorRoom.state.staff ? ` at ${directorRoom.state.staff.tournament}` : ''}.`
+              : directorRoom.state.room
+                ? `This device scores ${directorRoom.state.room.room} at ${directorRoom.state.room.tournament}.`
+                : 'This device is joining a tournament room.'}
           </span>
           <button type="button" className="shell-button" onClick={() => setScreen({ kind: 'director-room' })}>
-            Open the room
+            {directorRoom.state.staffed ? 'Open the staff page' : 'Open the room'}
           </button>
         </div>
       )}

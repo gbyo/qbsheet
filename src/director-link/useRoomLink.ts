@@ -4,7 +4,18 @@ import type { RoomCopy } from '@qbsheet/hub-types';
 import type { LinkState, NotJoined, RoomLink } from '@qbsheet/link-client';
 
 const FLAG = 'qbsheet-director-room';
-const NONE: LinkState = { status: 'none', room: null, unsent: 0, call: null, version: null, durable: true };
+const NONE: LinkState = {
+  status: 'none',
+  room: null,
+  unsent: 0,
+  call: null,
+  version: null,
+  durable: true,
+  staffed: false,
+  staff: null,
+  acts: 0,
+  problem: null,
+};
 
 let card: string | null = null;
 /** What came after `#r=` in a room link. */
@@ -91,6 +102,15 @@ async function take(link: RoomLink, copy: RoomCopy | 'damaged' | 'newer', move =
   return became === 'opened' ? null : { kind: became, copy };
 }
 
+/** `none` and `several` are about looking for a tournament on this network, when there is no code. */
+export type NoWay = NotJoined | 'none' | 'several';
+
+/** What was typed at qbsheet.com/join. Either may be empty, but not both. */
+export interface Asking {
+  name: string;
+  code: string;
+}
+
 export interface Room {
   link: RoomLink | null;
   /** The room could not even be opened, for example because the page only half loaded. */
@@ -101,8 +121,8 @@ export interface Room {
   /** Change to the room in that link, or stay in this one. */
   settle: (move: boolean) => Promise<void>;
   leave: () => Promise<void>;
-  /** Join by typing a room's code. Resolves to null once this device is in, or to why it is not. */
-  join: (code: string, onNumber: (n: string) => void, signal: AbortSignal) => Promise<NotJoined | null>;
+  /** Ask the director to let this device in. Resolves to null once it is in, or to why it is not. */
+  join: (asking: Asking, onNumber: (n: string) => void, signal: AbortSignal) => Promise<NoWay | null>;
 }
 
 export function useRoomLink(): Room {
@@ -138,9 +158,15 @@ export function useRoomLink(): Room {
       setSaid(null);
       if (move && opened && said?.kind === 'another-room') setSaid(await take(opened, said.copy, true));
     },
-    join: async (code, onNumber, signal) => {
+    join: async (asking, onNumber, signal) => {
       try {
-        const { askToJoin, deviceName, JoinError } = await import('@qbsheet/link-client');
+        const { askToJoin, deviceName, introduce, JoinError, nearby } = await import('@qbsheet/link-client');
+        let { code } = asking;
+        if (!code.trim()) {
+          const found = await nearby();
+          if (found.length !== 1) return found.length ? 'several' : 'none';
+          [code] = found;
+        }
         const mine = await start();
         try {
           let device: string | undefined;
@@ -149,7 +175,12 @@ export function useRoomLink(): Room {
             device = me.device;
             return me;
           };
-          const found = await askToJoin(code, { name: deviceName(), onNumber, who, signal });
+          const found = await askToJoin(code, {
+            name: introduce(asking.name, deviceName()),
+            onNumber,
+            who,
+            signal,
+          });
           remember(true);
           await mine.join(found, device);
           setOpened(mine);

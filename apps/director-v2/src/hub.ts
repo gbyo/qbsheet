@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   Command,
   Connect,
-  DeskView,
+  DeskPage,
   FormCheck,
   FoundPlace,
   Home,
+  HostView,
   Imported,
   ImportFile,
   Refusal,
@@ -17,6 +18,7 @@ import type {
   SendTo,
   SetupView,
   SheetView,
+  StaffChange,
   Template,
   Way,
   Offer,
@@ -28,7 +30,7 @@ interface Views {
   run: RunView;
   reports: ReportView;
   rooms: RoomsView;
-  desk: DeskView;
+  desk: DeskPage;
 }
 
 /** The hub opens this page with its token after the `#`. Keep it for reloads and take it out of sight. */
@@ -75,6 +77,12 @@ export const hub = {
   copy: async () => (await ask('/copy')).blob(),
   openCopy: (file: File) => request(`/copy?name=${encodeURIComponent(file.name)}`, file),
   undo: () => request('/undo', {}),
+  /** Run the open tournament on this computer from now on. */
+  runHere: () => request('/host/run', {}),
+  /** Ask the computer that is running it, and wait for the answer. */
+  askToRun: () => request('/host/ask', {}),
+  /** Answer a computer that asked. */
+  handOver: (yes: boolean) => request('/host/answer', { yes }),
   /** The whole tournament, for another program. */
   file: (kind: 'qbj' | 'yft') => request(`/export/${kind}`),
   /** One game's scoresheet, to type into. */
@@ -104,6 +112,8 @@ export const hub = {
   import: (file: ImportFile) => request('/import', file) as Promise<Imported[]>,
   /** The director is on the way to a room, or the room no longer needs anyone. */
   answerCall: (room: number, coming: boolean) => request('/calls', { room, coming }),
+  /** What staff devices may do, which may let others in, or a new staff code. */
+  staff: (change: StaffChange) => request('/staff', change),
   /** Tell one room something, or every room if `room` is null. */
   tell: (text: string, room: number | null) => request('/messages', { text, room }),
   takeBack: (at: number) => request('/messages/take-back', { at }),
@@ -128,6 +138,8 @@ export interface Shown<V> {
   copied: number | null;
   /** The other place backups go. */
   second: SecondPlace | null;
+  /** Which computer is running the tournament. */
+  host: HostView | null;
   /** The hub has stopped answering, so what is shown may be old. */
   stale: boolean;
 }
@@ -139,6 +151,7 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
     undo: null,
     copied: null,
     second: null,
+    host: null,
     stale: false,
   });
   const socket = useRef<WebSocket | null>(null);

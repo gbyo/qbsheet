@@ -2,8 +2,10 @@
  * The mailbox: how Director and its rooms reach each other when the local network will not let them.
  *
  *   GET /v1/<mailbox>/director     WebSocket, `Authorization: Bearer <token>`
+ *   GET /v1/<mailbox>/heir         The same, for another computer asking to take the tournament over
  *   GET /v1/<mailbox>/<slot>       WebSocket, for a device in a room
  *   GET /v1/join/<code>            WebSocket, for somebody who typed the code on a desk card
+ *   GET /v1/near                   the staff codes of Directors on the asker's own network
  *
  * The mailbox id is a hash of Director's token, so there is nothing to register or look up. The slot is
  * a hash of the secret on the room's card. See docs/director-v2/SPEC.md, section 6.11.
@@ -15,8 +17,9 @@
 import { Code } from './code';
 import { Mailbox } from './mailbox';
 import { CODE, NO_SUCH_CODE, TOO_MUCH } from './messages';
+import { Near, networkOf } from './near';
 
-export { Code, Mailbox };
+export { Code, Mailbox, Near };
 
 const ID = /^[0-9a-f]{32}$/;
 
@@ -57,23 +60,36 @@ async function join(request: Request, env: Cloudflare.Env, code: string): Promis
   return enter(env, owner, code);
 }
 
-const enter = (env: Cloudflare.Env, id: string, who: string) =>
+/** Any page may ask: it learns only about the network it is on. */
+async function near(request: Request, env: Cloudflare.Env): Promise<Response> {
+  if (!env.NEAR) return no(404, 'Not found');
+  const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+  if (env.JOINS && !(await env.JOINS.limit(caller(request))).success)
+    return new Response('Too many tries', { status: 429, headers });
+  const network = await networkOf(caller(request).key);
+  return Response.json(await env.NEAR.get(env.NEAR.idFromName(network)).codes(), { headers });
+}
+
+const enter = (env: Cloudflare.Env, id: string, who: string, network = '', term = 0) =>
   env.MAILBOX.get(env.MAILBOX.idFromName(id)).fetch(
-    new Request(`https://mailbox/${who}?of=${id}`, { headers: { upgrade: 'websocket' } }),
+    new Request(`https://mailbox/${who}?of=${id}&network=${network}&term=${term}`, {
+      headers: { upgrade: 'websocket' },
+    }),
   );
 
 export default {
   async fetch(request: Request, env: Cloudflare.Env): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     if (pathname === '/') return new Response('QBSheet mailbox\n');
     if (pathname === '/check')
       return (await welcome(request, env)) ? new Response('QBSheet mailbox\n') : no(403, 'Wrong secret');
+    if (pathname === '/v1/near') return near(request, env);
     const [, version, id, who, ...rest] = pathname.split('/');
     if (version !== 'v1' || !(id === 'join' || ID.test(id ?? '')) || rest.length) return no(404, 'Not found');
     if (request.headers.get('upgrade') !== 'websocket') return no(426, 'This address is for WebSockets');
     if (id === 'join') return join(request, env, who ?? '');
 
-    if (who === 'director') {
+    if (who === 'director' || who === 'heir') {
       if (env.DIRECTORS && !(await env.DIRECTORS.limit(caller(request))).success)
         return no(429, 'Too many connections');
       if (!(await welcome(request, env))) return no(403, 'Wrong secret');
@@ -83,6 +99,8 @@ export default {
       return no(404, 'Not found');
     }
     // The token has done its work, so it goes no further.
-    return enter(env, id, who);
+    const network = who === 'director' && env.NEAR ? await networkOf(caller(request).key) : '';
+    const term = Number(searchParams.get('term'));
+    return enter(env, id, who, network, Number.isSafeInteger(term) && term > 0 ? term : 0);
   },
 } satisfies ExportedHandler<Cloudflare.Env>;

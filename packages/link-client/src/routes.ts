@@ -179,6 +179,8 @@ export async function openAny(
   first: RouteName,
   away: WhileAway = () => Promise.resolve(null),
   ms = 12_000,
+  /** False to go only through the mailbox. */
+  direct = true,
 ): Promise<Pipe> {
   const stop = new AbortController();
   let timer = setTimeout(() => stop.abort(), ms);
@@ -191,6 +193,14 @@ export async function openAny(
     }
     return away(left, renew);
   };
+  if (!direct) {
+    try {
+      return await openMailboxes(card, stop.signal, answered);
+    } finally {
+      clearTimeout(timer);
+      stop.abort();
+    }
+  }
   const wait = (t: number) => new Promise((ok) => setTimeout(ok, t));
   const hosts = [...card.addresses.filter(isAddress), card.name];
   let failed: Promise<unknown> = Promise.resolve();

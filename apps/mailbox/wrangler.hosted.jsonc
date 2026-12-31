@@ -13,9 +13,10 @@
     "bindings": [
       { "name": "MAILBOX", "class_name": "Mailbox" },
       { "name": "CODES", "class_name": "Code" },
+      { "name": "NEAR", "class_name": "Near" },
     ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mailbox", "Code"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mailbox", "Code", "Near"] }],
   // For each network address. Only Director's connections make a mailbox, and only a typed code can be
   // guessed at. A whole tournament's rooms can share one address, so scanned cards are not limited.
   "ratelimits": [

@@ -151,6 +151,9 @@
     display: block;
   }
 
+  body:has(> .paper.over) > .paper:not(.over) {
+    display: none;
+  }
   .desk-card,
   .door-sign {
     break-after: page;

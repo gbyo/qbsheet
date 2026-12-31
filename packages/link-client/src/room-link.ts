@@ -137,7 +137,7 @@ const send = shape<SendTo>({
   folder: maybe(folder),
   note: maybe(text),
 });
-const calling = shape<RoomCalling>({ reason: text, at: num, coming: flag });
+const calling = shape<RoomCalling>({ reason: text, at: num, coming: flag, who: maybe(text) });
 const message = shape<RoomMessage>({ at: num, text, seen: flag });
 const room = shape<RoomState>({
   tournament: text,

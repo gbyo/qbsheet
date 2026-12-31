@@ -93,6 +93,9 @@ impl Core {
     pub(crate) fn import(&mut self, file: ImportFile) -> Vec<Imported> {
         let ImportFile { name, text, pick } = file;
         let unread = |why: &str| vec![Imported::new(&name, Unread, why)];
+        if let Err(no) = self.running() {
+            return unread(&no.message);
+        }
         let text = text.trim_start_matches('\u{feff}').trim();
         let Ok(value) = serde_json::from_str::<Value>(text) else {
             let copied = in_text(text);

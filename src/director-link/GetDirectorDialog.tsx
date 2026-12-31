@@ -20,7 +20,8 @@ export const canCall = (state: LinkState) => state.status !== 'link' && state.ro
 /** What to say about a call, wherever it is shown. */
 export function callWords(call: Call | null, room: RoomState | null, connected: boolean): string | null {
   if (!call) return null;
-  if (room?.call?.at === call.at && room.call.coming) return 'The director is on the way.';
+  if (room?.call?.at === call.at && room.call.coming)
+    return `${room.call.who ?? 'The director'} is on the way.`;
   if (call.known) return 'The director knows you need help.';
   return connected
     ? 'Telling the director…'

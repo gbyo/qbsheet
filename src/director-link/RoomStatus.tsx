@@ -50,10 +50,26 @@ const JOINING: Partial<Record<LinkStatus, Said>> = {
   },
 };
 
+/** On the staff page, where nobody is scoring. */
+const STAFF: Partial<Record<LinkStatus, Said>> = {
+  waiting: { text: 'The director has to let this device in.', ask: true },
+  offline: { text: 'Not connected', icon: 'wifi-off', more: 'You can keep going. It is sent later' },
+  refused: { text: 'This device is signed out. Scan the staff code again.', action: 'scan' },
+  version: {
+    text: 'This page and the director’s computer have different versions of QBSheet. Reload the page. If that does not help, tell the director.',
+    action: 'reload',
+  },
+  elsewhere: { text: 'This page is open in another tab.', action: 'here' },
+};
+
 export default function RoomStatus(props: { room: Room; onScan: () => void }) {
   const { room, onScan } = props;
   const { state, link, failed } = room;
-  let said = (!state.room && JOINING[state.status]) || JOINED[state.status];
+  let said =
+    (state.staffed && state.staff && STAFF[state.status]) ||
+    (state.staffed && state.status === 'waiting' && STAFF.waiting) ||
+    (!state.room && JOINING[state.status]) ||
+    JOINED[state.status];
   if (failed) said = { text: 'Your room did not open. Reload the page to try again.', action: 'reload' };
   else if (link && state.status === 'none') {
     said = { text: 'This device is not in a room. Scan the code for your room.', action: 'scan' };
@@ -61,6 +77,8 @@ export default function RoomStatus(props: { room: Room; onScan: () => void }) {
   // Until Director answers, only say that it is being sent. The connection may just have dropped.
   else if (state.status === 'connected' && state.unsent > 0) {
     said = { text: 'Sending scores…', icon: 'upload' };
+  } else if (state.status === 'connected' && state.acts > 0) {
+    said = { text: 'Sending…', icon: 'upload' };
   }
   // An old link looks like a new one, so say which this is.
   const version =

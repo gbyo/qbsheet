@@ -8,10 +8,10 @@ export {
   type LinkState,
   type LinkStatus,
 } from './link';
-export { Outbox, type Call } from './outbox';
+export { Outbox, type Act, type Call } from './outbox';
 export { openAny, type Pipe, type RouteName } from './routes';
 export { type WhileAway } from './mailbox';
-export { askToJoin, JoinError, readCode, type NotJoined } from './join';
+export { askToJoin, introduce, JoinError, nearby, readCode, type NotJoined } from './join';
 export { sha256, entryHash, hmac } from './hash';
 export { isWebLink, readRoomLink } from './room-link';
 export { asCodes, CodeReader, isResultCode } from './codes';

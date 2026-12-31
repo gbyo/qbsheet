@@ -58,7 +58,11 @@ export type RoomCalling = { reason: string, at: number,
 /**
  * Somebody is on the way.
  */
-coming: boolean, };
+coming: boolean, 
+/**
+ * Who, if it is not the director.
+ */
+who?: string, };
 export type TieStep = "head-to-head" | "play-off" | "points-per-game" | "points-per-bonus" | "points-among-tied" | "correct-tossups" | "points-allowed";
 export type Times = { 
 /**
@@ -112,6 +116,10 @@ export type RoomCall = { room: number, room_name: string, reason: string,
  * The game to change the packet of, when that is what it is about.
  */
 packet: number | null, at: number, coming: boolean, 
+/**
+ * Who is on the way, if it is not the director.
+ */
+who: string | null, 
 /**
  * Who to phone about it.
  */
@@ -189,7 +197,7 @@ buzzers: number,
 staff: number, };
 export type Task = { when: When, text: string, done: boolean, };
 export type When = "before" | "morning" | "lunch" | "end";
-export type DeskChange = { "set": "add-staff", text: string, } | { "set": "person", person: number, name: string, phone: string, school: string, can: Can, job: string, } | { "set": "presence", person: number, state: Presence, } | { "set": "remove-person", person: number, } | { "set": "post", person: number | null, room: number, job: Job, round: number, only: boolean, } | { "set": "trade-posts", rooms: [number, number], job: Job, round: number, only: boolean, } | { "set": "keep-apart" } | { "set": "fill-posts", round: number, } | { "set": "add-things", kind: Kind, count: number, name: string, from: string, } | { "set": "thing", thing: number, name: string, from: string, } | { "set": "condition", things: Array<number>, state: Condition, } | { "set": "place", thing: number, room: number | null, } | { "set": "replace", thing: number | null, room: number, with: number, } | { "set": "place-buzzers" } | { "set": "remove-thing", thing: number, } | { "set": "arrived", teams: Array<number>, here: boolean, } | { "set": "school", school: string, about: School, } | { "set": "fees", fees: Fees, } | { "set": "add-task", when: When, text: string, } | { "set": "tick-task", text: string, done: boolean, } | { "set": "remove-task", text: string, };
+export type DeskChange = { "set": "add-staff", text: string, } | { "set": "person", person: number, name: string, phone: string, school: string, can: Can, job: string, } | { "set": "presence", person: number, state: Presence, } | { "set": "remove-person", person: number, } | { "set": "post", person: number | null, room: number, job: Job, round: number, only: boolean, } | { "set": "trade-posts", rooms: [number, number], job: Job, round: number, only: boolean, } | { "set": "keep-apart" } | { "set": "fill-posts", round: number, } | { "set": "add-things", kind: Kind, count: number, name: string, from: string, } | { "set": "thing", thing: number, name: string, from: string, } | { "set": "condition", things: Array<number>, state: Condition, } | { "set": "place", thing: number, room: number | null, } | { "set": "replace", thing: number | null, room: number, with: number, } | { "set": "place-buzzers" } | { "set": "remove-thing", thing: number, } | { "set": "arrived", teams: Array<number>, here: boolean, } | { "set": "school", school: string, about: School, } | { "set": "paid", school: string, paid: number, } | { "set": "fees", fees: Fees, } | { "set": "add-task", when: When, text: string, } | { "set": "tick-task", text: string, done: boolean, } | { "set": "remove-task", text: string, };
 export type Job = "moderator" | "scorekeeper";
 export type DeskView = { name: string, details: Details, 
 /**
@@ -208,6 +216,119 @@ clashes: Array<Clash>, things: Array<Thing>,
  * Rooms with games to come and no buzzer set. Empty when no buzzers are listed.
  */
 no_buzzers: Array<number>, schools: Array<SchoolLine>, fees: Fees, tasks: Array<Task>, };
+export type DeskPage = { sign_in: SignIn, name: string, details: Details, 
+/**
+ * The first round that is not over, which changes to rooms start from.
+ */
+open: number, in_play: boolean, rooms: Array<Room>, staff: Array<Person>, 
+/**
+ * Who works where, for each round of the schedule.
+ */
+rounds: Array<DutyRound>, 
+/**
+ * Moderators who would read for their own school.
+ */
+clashes: Array<Clash>, things: Array<Thing>, 
+/**
+ * Rooms with games to come and no buzzer set. Empty when no buzzers are listed.
+ */
+no_buzzers: Array<number>, schools: Array<SchoolLine>, fees: Fees, tasks: Array<Task>, };
+export type SignIn = { 
+/**
+ * The staff QR code's contents.
+ */
+link: string, 
+/**
+ * What to type at qbsheet.com/join. `None` while that cannot work.
+ */
+code: string | null, jobs: StaffJobs, devices: Array<StaffDevice>, 
+/**
+ * Asking to sign in as staff.
+ */
+joining: Array<Joining>, };
+export type StaffDevice = { id: string, name: string, person: number | null, 
+/**
+ * The room it is scoring in.
+ */
+room: string | null, connected: boolean, lead: boolean, };
+export type StaffChange = { "set": "jobs", jobs: StaffJobs, } | { "set": "lead", device: string, on: boolean, } | { "set": "new-code" };
+export type StaffJobs = { check_in: boolean, 
+/**
+ * Answer rooms' calls and move buzzers.
+ */
+help: boolean, 
+/**
+ * Type final scores from paper.
+ */
+scores: boolean, 
+/**
+ * Show who to phone about each school.
+ */
+phones: boolean, 
+/**
+ * Show what each school owes, and mark it paid.
+ */
+fees: boolean, 
+/**
+ * People on the director's network can ask to join without the code.
+ */
+near: boolean, };
+export type StaffAct = { "do": "me", person: number, } | { "do": "new", name: string, } | { "do": "team", team: number, here: boolean, } | { "do": "person", person: number, here: boolean, } | { "do": "paid", school: string, owed: number, } | { "do": "call", room: number, at: number, coming: boolean, } | { "do": "buzzers", thing: number, room: number | null, } | { "do": "score", game: number, points: [number, number], } | { "do": "join", device: string, allow: boolean, };
+export type StaffState = { tournament: string, jobs: StaffJobs, 
+/**
+ * Who holds this device, once they have said.
+ */
+me: number | null, 
+/**
+ * It may let others in.
+ */
+lead: boolean, people: Array<StaffPerson>, 
+/**
+ * Where this person works.
+ */
+duties: Array<StaffDuty>, rooms: Array<StaffRoom>, schools: Array<StaffSchool>, 
+/**
+ * The round being played.
+ */
+round: StaffRound | null, calls: Array<StaffCall>, buzzers: Array<StaffBuzzers>, paper: Array<StaffGame>, joining: Array<StaffAsk>, };
+export type StaffPerson = { id: number, name: string, here: boolean, };
+export type StaffDuty = { round: number, room: number, room_name: string, 
+/**
+ * "Moderator" or "Scorekeeper".
+ */
+job: string, teams: [string, string], 
+/**
+ * Minutes after midnight.
+ */
+planned: number | null, done: boolean, };
+export type StaffRoom = { id: number, name: string, 
+/**
+ * It keeps score with QBSheet.
+ */
+scores: boolean, 
+/**
+ * A device is in it.
+ */
+taken: boolean, 
+/**
+ * It has a game to come and no working buzzers. Only when the director lists buzzers.
+ */
+no_buzzers: boolean, };
+export type StaffSchool = { name: string, teams: Array<StaffTeam>, contact?: string, 
+/**
+ * In cents.
+ */
+owes?: number, };
+export type StaffTeam = { id: number, name: string, here: boolean, };
+export type StaffRound = { round: number, done: number, games: number, };
+export type StaffCall = { room: number, room_name: string, reason: string, at: number, coming: boolean, 
+/**
+ * Who is on the way, if they have said who they are.
+ */
+who: string | null, };
+export type StaffBuzzers = { id: number, name: string, room: number | null, };
+export type StaffGame = { id: number, round: number, room_name: string, teams: [string, string], };
+export type StaffAsk = { device: string, name: string, room_name: string, number: string | null, };
 export type DutyRound = { round: number, stage: string, done: boolean, rooms: Array<DutyRoom>, };
 export type DutyRoom = { room: number, names: [string, string], moderator: number | null, scorekeeper: number | null, };
 export type Clash = { round: number, room: number, room_name: string, text: string, 
@@ -676,7 +797,19 @@ export type BracketSeat = { team: number, name: string,
  */
 from: string, };
 export type Elsewhere = { round: number, text: string, };
-export type Joining = { device: string, name: string, room_name: string, 
+export type Joining = { device: string, name: string, 
+/**
+ * Empty for the staff code, which is not about a room.
+ */
+room_name: string, 
+/**
+ * Who is holding it, as they typed it.
+ */
+who: string | null, 
+/**
+ * What the staff list says about them, such as "Scorekeeper, Room 4". `None` if they are not on it.
+ */
+known: string | null, 
 /**
  * See [`super::LiveDevice::number`].
  */
@@ -705,7 +838,7 @@ way: Way, connect: Connect,
 /**
  * The director has been through the choices on this screen.
  */
-settled: boolean, rooms: Array<RoomCard>, };
+settled: boolean, joining: Array<Joining>, rooms: Array<RoomCard>, };
 export type OwnMailbox = { host: string, status: MailboxStatus, };
 export type Way = "qbsheet" | "paper" | "app";
 export type Connect = "automatic" | "wifi" | "links";
@@ -797,9 +930,17 @@ secret: string | null,
 /**
  * Given to this device when it joined.
  */
-key: string | null, logs: Array<Head>, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "seen", at: number, } | { "t": "ping" } | { "t": "unknown" };
-export type Refused = "not-allowed" | "version";
-export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, } | { "t": "wait" } | { "t": "no", why: Refused, v?: number, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "pong" };
+key: string | null, logs: Array<Head>, 
+/**
+ * Who is holding it, as they typed it, for the director to see.
+ */
+who?: string, 
+/**
+ * The newest host this device has heard from. See [`FromDirector::Welcome`].
+ */
+term?: number, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "act", id: string, act: StaffAct, } | { "t": "go", room: number, } | { "t": "seen", at: number, } | { "t": "ping" } | { "t": "unknown" };
+export type Refused = "not-allowed" | "version" | "moved";
+export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, term?: number, } | { "t": "wait" } | { "t": "no", why: Refused, v?: number, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, term?: number, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "staff", staff: StaffState, at: number, } | { "t": "did", id: string, problem: string | null, } | { "t": "card", card: string, } | { "t": "pong" };
 export type RoomMessage = { 
 /**
  * When it was sent, in milliseconds since 1970. No two have the same.
@@ -849,7 +990,15 @@ moderator?: string, scorekeeper?: string,
  */
 rules: RoomRules | null, };
 export type RoomTeam = { id: number, name: string, players: Array<string>, };
-export type Left = { at: number, room: RoomState, };
+export type Left = { at: number, room: RoomState, 
+/**
+ * For staff devices. It names nobody in particular.
+ */
+staff?: StaffState, 
+/**
+ * As in [`FromDirector::Welcome`].
+ */
+term?: number, };
 export type MailboxStatus = "off" | "connecting" | "on" | "unreachable" | "elsewhere";
 export type LiveStatus = "off" | "connecting" | "on" | "behind" | "over-limit" | "refused";
 export type LiveView = { status: LiveStatus, 
@@ -876,6 +1025,24 @@ at: number | null,
  * What went wrong the last time.
  */
 trouble: string | null, };
+export type HostView = { 
+/**
+ * This computer runs the tournament.
+ */
+here: boolean, 
+/**
+ * The computer that last ran it, when this one does not and that is known.
+ */
+last: string | null, 
+/**
+ * Another computer that is asking to take over.
+ */
+asking: HeirView | null, };
+export type HeirView = { name: string, 
+/**
+ * The director's changes that its copy does not have.
+ */
+behind: number, };
 export type SendTo = { form: SendForm | null, email: SendWay | null, 
 /**
  * A shared folder.

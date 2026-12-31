@@ -1,7 +1,8 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { mailboxId } from '../src/index';
-import { BUSY, DIRECTOR_AWAY, NO_SUCH_CODE, TOO_MUCH } from '../src/messages';
+import { networkOf } from '../src/near';
+import { BUSY, DIRECTOR_AWAY, MOVED, NO_SUCH_CODE, REPLACED, TOO_MUCH } from '../src/messages';
 import type { FromDirector, ToDirector } from '../src/messages';
 
 const ROOM = 'a'.repeat(32);
@@ -28,8 +29,9 @@ class Line {
 }
 
 const lines: Line[] = [];
-async function dial(path: string, token?: string) {
+async function dial(path: string, token?: string, from?: string) {
   const headers: Record<string, string> = { upgrade: 'websocket' };
+  if (from) headers['cf-connecting-ip'] = from;
   if (token) headers.authorization = `Bearer ${token}`;
   const response = await SELF.fetch(`https://mailbox.test${path}`, { headers });
   if (!response.webSocket) return response.status;
@@ -340,14 +342,15 @@ describe('typed codes', () => {
     expect(await runDurableObjectAlarm(code)).toBe(true);
     expect(await code.owner()).toBeNull();
   });
-  it('let only a few people wait for one room', async () => {
+  it('let only a few people wait for one code', async () => {
     const director = await direct(newToken());
     await claim(director, ['K7M4VX']);
-    const three = [await type('K7M4VX'), await type('K7M4VX'), await type('K7M4VX')];
-    const fourth = await type('K7M4VX');
-    await fourth.gone();
-    expect(fourth.closed).toBe(BUSY);
-    three[0].ws.close(1000);
+    const ten: Line[] = [];
+    for (let i = 0; i < 10; i++) ten.push(await type('K7M4VX'));
+    const last = await type('K7M4VX');
+    await last.gone();
+    expect(last.closed).toBe(BUSY);
+    ten[0].ws.close(1000);
     await settle();
     const next = await type('K7M4VX');
     await settle();
@@ -366,5 +369,107 @@ describe('typed codes', () => {
     await Promise.all(tries.map((l) => l.gone()));
     const codes = new Set(tries.map((l) => l.closed));
     expect(codes).toContain(TOO_MUCH);
+  });
+});
+
+describe('finding a tournament on the same network', () => {
+  const near = async (from: string) => {
+    const answer = await SELF.fetch('https://mailbox.test/v1/near', {
+      headers: { 'cf-connecting-ip': from },
+    });
+    expect(answer.headers.get('access-control-allow-origin')).toBe('*');
+    return (await answer.json()) as string[];
+  };
+  const directFrom = async (from: string, code: string, show: string | null = code) => {
+    const token = newToken();
+    const line = await must(dial(`/v1/${await mailboxId(token)}/director`, token, from));
+    line.say({ t: 'rooms', all: true, rooms: [{ slot: ROOM, state: 's' }] });
+    line.say({ t: 'codes', codes: [code], near: show });
+    expect(await line.nextFrom()).toEqual({ t: 'codes', codes: [code], taken: [] });
+    await settle();
+    return line;
+  };
+  it('answers only on that network, and only while Director is here', async () => {
+    const line = await directFrom('203.0.113.7', 'K7M4BB');
+    expect(await near('203.0.113.7')).toEqual(['K7M4BB']);
+    expect(await near('203.0.113.8')).toEqual([]);
+    line.ws.close(1000);
+    await vi.waitFor(async () => expect(await near('203.0.113.7')).toEqual([]));
+  });
+  it('stops when Director says so, and changes with the code', async () => {
+    const line = await directFrom('203.0.113.9', 'K7M4BC');
+    line.say({ t: 'codes', codes: ['K7M4BD'], near: 'K7M4BD' });
+    await vi.waitFor(async () => expect(await near('203.0.113.9')).toEqual(['K7M4BD']));
+    line.say({ t: 'codes', codes: ['K7M4BD'], near: null });
+    await vi.waitFor(async () => expect(await near('203.0.113.9')).toEqual([]));
+  });
+  it('does not show a code that another tournament has', async () => {
+    await directFrom('203.0.113.10', 'K7M4BF', null);
+    const other = await must(
+      dial(`/v1/${await mailboxId('f'.repeat(64))}/director`, 'f'.repeat(64), '203.0.113.11'),
+    );
+    other.say({ t: 'codes', codes: ['K7M4BF'], near: 'K7M4BF' });
+    expect(await other.nextFrom()).toEqual({ t: 'codes', codes: ['K7M4BF'], taken: ['K7M4BF'] });
+    await settle();
+    expect(await near('203.0.113.11')).toEqual([]);
+  });
+  it('forgets a Director that went without a word', async () => {
+    await directFrom('203.0.113.12', 'K7M4BG');
+    const place = env.NEAR!.get(env.NEAR!.idFromName(await networkOf('203.0.113.12')));
+    expect(await runDurableObjectAlarm(place)).toBe(true);
+    expect(await place.codes()).toEqual([]);
+  });
+  it('knows which addresses share a network', async () => {
+    const same = async (a: string, b: string) => (await networkOf(a)) === (await networkOf(b));
+    expect(await same('2001:db8:1:2:aaaa::1', '2001:0db8:0001:0002:bbbb:cccc:dddd:eeee')).toBe(true);
+    expect(await same('2001:db8:1::5', '2001:db8:1:0:9::')).toBe(true);
+    expect(await same('2001:db8:1:2::1', '2001:db8:1:3::1')).toBe(false);
+    expect(await same('203.0.113.7', '203.0.113.8')).toBe(false);
+  });
+});
+
+describe('which computer runs the tournament', () => {
+  const host = async (token: string, term: number) =>
+    must(dial(`/v1/${await mailboxId(token)}/director?term=${term}`, token));
+  const heir = async (token: string) => dial(`/v1/${await mailboxId(token)}/heir`, token);
+
+  it('gives it to a newer number, and never back to an older one', async () => {
+    const token = newToken();
+    const first = await host(token, 5);
+    const second = await host(token, 9);
+    await first.gone();
+    expect(first.closed).toBe(MOVED);
+    const back = await host(token, 5);
+    await back.gone();
+    expect(back.closed).toBe(MOVED);
+    await settle();
+    expect(second.closed).toBeNull();
+  });
+  it('lets the same computer come back', async () => {
+    const token = newToken();
+    const first = await host(token, 5);
+    await host(token, 5);
+    await first.gone();
+    expect(first.closed).toBe(REPLACED);
+  });
+  it('carries a request to take over, and the answer', async () => {
+    const token = newToken();
+    const director = await host(token, 5);
+    director.say({ t: 'rooms', all: true, rooms: [{ slot: ROOM, state: 'state1' }] });
+    await settle();
+    const asker = await must(heir(token));
+    expect(await asker.next()).toBe('h');
+    const { c } = (await director.nextFrom()) as { t: 'heir'; c: string };
+    asker.say('msealed');
+    expect(await director.nextFrom()).toEqual({ t: 'm', c, d: 'sealed' });
+    director.say({ t: 'm', c, d: 'answer' });
+    expect(await asker.next()).toBe('manswer');
+  });
+  it('says when nobody is there to ask, and wants the token', async () => {
+    const token = newToken();
+    const asker = await must(heir(token));
+    await asker.gone();
+    expect(asker.closed).toBe(DIRECTOR_AWAY);
+    expect(await dial(`/v1/${await mailboxId(token)}/heir`, newToken())).toBe(403);
   });
 });

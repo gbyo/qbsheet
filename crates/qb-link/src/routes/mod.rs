@@ -40,6 +40,10 @@ pub enum Incoming {
     Closed(u64),
     /// The mailbox has these typed codes for us now, except those that another tournament has.
     Codes { codes: Vec<String>, taken: Vec<String> },
+    /// The mailbox says a computer with this newer number runs the tournament now.
+    Moved { term: u64 },
+    /// Another computer, with the same tournament, is asking to take it over.
+    Heir(Conn),
 }
 
 /// The largest message accepted, after joining its parts. A long game with its box score is about 60 KB.

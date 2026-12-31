@@ -114,6 +114,8 @@ impl Store {
             v if v > VERSION => return Err(StoreError::TooNew),
             _ => return Err(StoreError::NotATournament),
         }
+        // Not in the version, because a program that does not know about receipts can still use the file.
+        db.execute_batch("CREATE TABLE IF NOT EXISTS receipts (command TEXT PRIMARY KEY, problem TEXT) STRICT")?;
         Ok(Store { db })
     }
 
@@ -137,6 +139,16 @@ impl Store {
     }
     pub fn has_command(&self, command: &str) -> Result<bool> {
         Ok(self.db.query_row("SELECT 1 FROM events WHERE command = ?1", [command], |_| Ok(())).optional()?.is_some())
+    }
+
+    /// What was answered to a request that may have written no event, so that asking again gets the same
+    /// answer and does nothing.
+    pub fn receipt(&self, command: &str) -> Result<Option<Option<String>>> {
+        Ok(self.db.query_row("SELECT problem FROM receipts WHERE command = ?1", [command], |r| r.get(0)).optional()?)
+    }
+    pub fn add_receipt(&mut self, command: &str, problem: Option<&str>) -> Result<()> {
+        self.db.execute("INSERT OR IGNORE INTO receipts (command, problem) VALUES (?1, ?2)", params![command, problem])?;
+        Ok(())
     }
 
     pub fn logs(&self) -> Result<Vec<Log>> {

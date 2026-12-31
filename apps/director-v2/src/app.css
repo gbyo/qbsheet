@@ -281,6 +281,19 @@ textarea.input {
   background: var(--qbs-warning-bg);
   color: var(--qbs-warning-fg);
 }
+.host {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 24px;
+  background: var(--qbs-warning-bg);
+  color: var(--qbs-warning-fg);
+}
+.host p {
+  flex: 1 1 24ch;
+  margin: 0;
+}
 .problem-place {
   position: fixed;
   inset: auto 0 20px;

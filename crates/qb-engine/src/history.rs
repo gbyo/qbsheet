@@ -224,6 +224,7 @@ fn desk_label(t: &Tournament, change: &DeskChange) -> String {
         DeskChange::RemoveThing { thing: id } => format!("Remove {}", thing(id)),
         DeskChange::Arrived { .. } => "Check in".into(),
         DeskChange::School { school, .. } => format!("Edit {school}"),
+        DeskChange::Paid { school, .. } => format!("Payment from {school}"),
         DeskChange::Fees { .. } => "Change fees".into(),
         DeskChange::AddTask { .. } | DeskChange::TickTask { .. } | DeskChange::RemoveTask { .. } => "Change the checklist".into(),
     }

@@ -48,6 +48,10 @@ function show(
         call: null,
         version: null,
         durable: true,
+        staffed: false,
+        staff: null,
+        acts: 0,
+        problem: null,
         ...rest,
       },
       news: null,
@@ -197,7 +201,18 @@ describe('the room screen', () => {
     ];
     const state = { ...room, games: [at(1)], messages };
     show({}, {}, { read }, false, {
-      state: { status: 'connected', room: state, unsent: 0, call: null, version: null, durable: true },
+      state: {
+        status: 'connected',
+        room: state,
+        unsent: 0,
+        call: null,
+        version: null,
+        durable: true,
+        staffed: false,
+        staff: null,
+        acts: 0,
+        problem: null,
+      },
     });
     expect(screen.queryByText('Lunch is at 12:30.')).toBeNull();
     expect(screen.getByText('Skip tossup 14.')).toBeInTheDocument();

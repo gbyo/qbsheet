@@ -9,6 +9,7 @@ mod awake;
 pub mod core;
 pub mod elsewhere;
 pub mod form;
+pub mod host;
 pub mod import;
 pub mod lan;
 mod links;
@@ -16,6 +17,7 @@ pub mod live;
 mod messages;
 pub mod rooms;
 pub mod session;
+pub mod staff;
 pub mod templates;
 pub mod web;
 

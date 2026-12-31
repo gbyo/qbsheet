@@ -93,6 +93,26 @@ export function readCode(typed: string): string | null {
   return CODE.test(code) ? code : null;
 }
 
+/** How a device says who holds it. Must match `names` in crates/qb-hub/src/staff.rs. */
+export const introduce = (who: string, device: string) => (who.trim() ? `${who.trim()} / ${device}` : device);
+
+/**
+ * The staff codes of tournaments whose director is on this device's own network. Empty when there is none, or
+ * no way to know: a phone on mobile data is on another network.
+ */
+export async function nearby(url = MAILBOX_URL): Promise<string[]> {
+  try {
+    const signal = AbortSignal.timeout(PATIENCE_MS);
+    const answer = await fetch(`${url.replace(/^ws/, 'http')}/v1/near`, { signal });
+    const codes: unknown = answer.ok ? await answer.json() : [];
+    return Array.isArray(codes)
+      ? codes.filter((c): c is string => typeof c === 'string' && CODE.test(c))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Ask to join, and wait for the director. Resolves to the room's card, or rejects with a {@link JoinError}. */
 export async function askToJoin(typed: string, options: JoinOptions): Promise<Card> {
   const { name, onNumber, who, signal, url = MAILBOX_URL } = options;

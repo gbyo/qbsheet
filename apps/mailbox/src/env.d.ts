@@ -5,6 +5,7 @@ declare namespace Cloudflare {
     DIRECTORS?: RateLimit;
     /** Also only there, because qbsheet.com/join asks no other copy. */
     CODES?: DurableObjectNamespace<import('./code').Code>;
+    NEAR?: DurableObjectNamespace<import('./near').Near>;
     JOINS?: RateLimit;
     HOSTED?: string;
     /** On a copy that a director deployed. */

@@ -1,15 +1,14 @@
 /** Typing a room's code: what is asked for, what the director has to see, and why it might not work. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { NotJoined } from '@qbsheet/link-client';
 import { describe, expect, it, vi } from 'vitest';
 import JoinRoom from '../src/director-link/JoinRoom';
-import { captureJoinPage, wantsToType, type Room } from '../src/director-link/useRoomLink';
+import { captureJoinPage, wantsToType, type NoWay, type Room } from '../src/director-link/useRoomLink';
 
 function show(join: Room['join']) {
   const props = { room: { join } as Room, onJoined: vi.fn(), onCancel: vi.fn() };
   const view = render(<JoinRoom {...props} />);
   const type = (code: string) => {
-    fireEvent.change(screen.getByLabelText('Code on your desk card'), { target: { value: code } });
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: code } });
     fireEvent.click(screen.getByRole('button', { name: 'Join' }));
   };
   return { ...props, ...view, type };
@@ -17,7 +16,7 @@ function show(join: Room['join']) {
 
 describe('joining by typing a code', () => {
   it('shows the number until the director answers, then opens the room', async () => {
-    let answer: (why: NotJoined | null) => void = () => {};
+    let answer: (why: NoWay | null) => void = () => {};
     const join = vi.fn<Room['join']>((_, onNumber) => {
       onNumber('482 913');
       return new Promise((ok) => (answer = ok));
@@ -25,14 +24,14 @@ describe('joining by typing a code', () => {
     const { type, onJoined } = show(join);
     expect(screen.getByRole('button', { name: 'Join' })).toBeDisabled();
     type('k7m4px');
-    expect(join.mock.calls[0][0]).toBe('K7M4PX');
+    expect(join.mock.calls[0][0]).toEqual({ name: '', code: 'K7M4PX' });
     expect(await screen.findByText('482 913')).toBeInTheDocument();
     expect(onJoined).not.toHaveBeenCalled();
     answer(null);
     await waitFor(() => expect(onJoined).toHaveBeenCalled());
   });
-  it.each<[NotJoined, RegExp]>([
-    ['code', /No room has that code/],
+  it.each<[NoWay, RegExp]>([
+    ['code', /No tournament has that code/],
     ['away', /not connected to the internet right now/],
     ['busy', /already asking/],
     ['many', /Wait a minute/],
@@ -48,8 +47,20 @@ describe('joining by typing a code', () => {
     });
     type('K7M4PX');
     expect(await screen.findByRole('alert')).toHaveTextContent(words);
-    expect(screen.getByLabelText('Code on your desk card')).toHaveValue('K7M4PX');
+    expect(screen.getByLabelText('Code')).toHaveValue('K7M4PX');
     expect(onJoined).not.toHaveBeenCalled();
+  });
+  it('asks with only a name, and keeps the name for next time', async () => {
+    const join = vi.fn<Room['join']>(async () => 'none');
+    const { unmount } = show(join);
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: ' Jordan Hill ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/found on this network/);
+    expect(join.mock.calls[0][0]).toEqual({ name: 'Jordan Hill', code: '' });
+    unmount();
+    show(join);
+    expect(screen.getByLabelText('Your name')).toHaveValue('Jordan Hill');
+    localStorage.clear();
   });
   it('stops asking when cancelled or closed', async () => {
     const signals: AbortSignal[] = [];

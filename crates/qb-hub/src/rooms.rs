@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use qb_engine::view::Live;
+use qb_engine::view::{Joining, Live};
 use qb_engine::{Game, Job, HoldReason, Protest, RoomId, Rules, Tournament};
 use qb_link::routes::mailbox::MailboxStatus;
 use qb_link::proto::{RoomCalling, RoomGame, RoomMessage, RoomProtest, RoomGameState, RoomRules, RoomState, RoomTeam, SendTo};
@@ -125,7 +125,7 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
             })
             .collect(),
         calls: true,
-        call: live.calls.iter().find(|c| c.room == room).map(|c| RoomCalling { reason: c.reason.clone(), at: c.at, coming: c.coming }),
+        call: live.calls.iter().find(|c| c.room == room).map(|c| RoomCalling { reason: c.reason.clone(), at: c.at, coming: c.coming, who: c.who.clone() }),
         send: (*send != SendTo::default()).then(|| send.clone()),
         messages: live
             .messages
@@ -161,6 +161,7 @@ pub struct RoomsView {
     pub connect: Connect,
     /// The director has been through the choices on this screen.
     pub settled: bool,
+    pub joining: Vec<Joining>,
     pub rooms: Vec<RoomCard>,
 }
 

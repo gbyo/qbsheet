@@ -242,7 +242,12 @@ pub struct Elsewhere {
 pub struct Joining {
     pub device: String,
     pub name: String,
+    /// Empty for the staff code, which is not about a room.
     pub room_name: String,
+    /// Who is holding it, as they typed it.
+    pub who: Option<String>,
+    /// What the staff list says about them, such as "Scorekeeper, Room 4". `None` if they are not on it.
+    pub known: Option<String>,
     /// See [`super::LiveDevice::number`].
     pub number: Option<String>,
 }
@@ -267,6 +272,8 @@ pub struct RoomCall {
     pub packet: Option<GameId>,
     pub at: i64,
     pub coming: bool,
+    /// Who is on the way, if it is not the director.
+    pub who: Option<String>,
     /// Who to phone about it.
     pub phone: Vec<String>,
     /// What the director can send, with the command that says it was sent.
@@ -354,12 +361,7 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
             .devices
             .iter()
             .filter(|d| d.waiting)
-            .map(|d| Joining {
-                device: d.id.clone(),
-                name: d.name.clone(),
-                room_name: t.room(d.room).map_or(String::new(), |r| r.name.clone()),
-                number: d.number.clone(),
-            })
+            .map(|d| super::joining(t, d))
             .collect(),
         strays: t.strays.iter().map(|s| ask_stray(t, s)).collect(),
         packets: t.clashes().iter().filter_map(|c| ask_packet(t, c)).collect(),
@@ -376,6 +378,7 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
                 packet: c.game.filter(|g| c.packet && t.game(*g).is_some()),
                 at: c.at,
                 coming: c.coming,
+                who: c.who.clone(),
             })
             .collect(),
         protests: t.protests.keys().filter_map(|g| open_protest(t, *g)).collect(),

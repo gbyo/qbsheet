@@ -15,8 +15,8 @@ npm test
 npm run dev
 ```
 
-To see a whole tournament go through it, run `apps/director-v2/e2e/internet.mjs`, and `typed.mjs`
-beside it for typed codes.
+To see a whole tournament go through it, run `apps/director-v2/e2e/internet.mjs`, with `typed.mjs`
+beside it for typed codes and `staff.mjs` for the staff code.
 
 ## Your own copy
 
@@ -39,7 +39,8 @@ npm run deploy:hosted
 
 This uses `wrangler.hosted.jsonc`: `mailbox.qbsheet.com`, open to every Director, with limits on how fast
 one address can start mailboxes and try typed codes. It also keeps which mailbox each typed code belongs to,
-which only `qbsheet.com/join` asks (section 6.12 of the spec). Every tournament without its own copy shares it, and Cloudflare's free
+which only `qbsheet.com/join` asks (section 6.12 of the spec). `GET /v1/near` answers with the staff codes of
+Directors connected from the asker's own network, for somebody who has no code (section 6.15). Every tournament without its own copy shares it, and Cloudflare's free
 allowance is for the whole account, so run it on Workers Paid.
 
 ## Build with another one

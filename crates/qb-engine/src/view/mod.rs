@@ -44,6 +44,8 @@ pub struct LiveDevice {
     pub waiting: bool,
     /// It typed the room's code, and shows this number. The director compares it before letting it in.
     pub number: Option<String>,
+    /// Who is holding it, as they typed it or as the staff list has it.
+    pub who: Option<String>,
 }
 
 /// A room that asked for the director.
@@ -60,6 +62,9 @@ pub struct LiveCall {
     pub at: i64,
     /// Somebody told the room that they are on the way.
     pub coming: bool,
+    /// Who, if it is not the director.
+    #[serde(default)]
+    pub who: Option<String>,
 }
 
 /// Something the director told rooms.

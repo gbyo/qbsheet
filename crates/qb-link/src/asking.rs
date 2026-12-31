@@ -223,6 +223,9 @@ impl Device {
         serde_json::to_string(&FromAsker::Ask { v: VERSION, oldest: Some(OLDEST), commit }).unwrap()
     }
     pub fn show(self, code: &str, key: ToAsker) -> (String, Seal, String) {
+        self.show_as(code, key, "iPad (Safari)")
+    }
+    pub fn show_as(self, code: &str, key: ToAsker, name: &str) -> (String, Seal, String) {
         let ToAsker::Key { key, nonce } = key else { panic!("expected a key") };
         let (key, nonce) = (URL_SAFE_NO_PAD.decode(key).unwrap(), URL_SAFE_NO_PAD.decode(nonce).unwrap());
         let said = digest(&[b"qbsheet join v1/", code.as_bytes(), &self.public, &key, &self.nonce, &nonce]);
@@ -231,7 +234,7 @@ impl Device {
         let show = FromAsker::Show {
             key: URL_SAFE_NO_PAD.encode(&self.public),
             nonce: URL_SAFE_NO_PAD.encode(self.nonce),
-            name: seal.close(Purpose::Name, "iPad (Safari)"),
+            name: seal.close(Purpose::Name, name),
         };
         (serde_json::to_string(&show).unwrap(), seal, number(&said))
     }

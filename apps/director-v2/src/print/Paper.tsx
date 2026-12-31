@@ -8,7 +8,18 @@ import { createPortal, flushSync } from 'react-dom';
  * `title` names the printout. The print job, a saved PDF and a browser's page header all take the name of
  * the page, so the page is called this for as long as the paper is there.
  */
-export function Paper({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
+export function Paper({
+  title,
+  wide,
+  over,
+  children,
+}: {
+  title: string;
+  wide?: boolean;
+  /** From a window on top of a page that has something to print too. Only this one is printed. */
+  over?: boolean;
+  children: ReactNode;
+}) {
   useLayoutEffect(() => {
     const before = document.title;
     document.title = title;
@@ -16,7 +27,8 @@ export function Paper({ title, wide, children }: { title: string; wide?: boolean
       document.title = before;
     };
   }, [title]);
-  return createPortal(<div className={wide ? 'paper wide' : 'paper'}>{children}</div>, document.body);
+  const kind = `paper${wide ? ' wide' : ''}${over ? ' over' : ''}`;
+  return createPortal(<div className={kind}>{children}</div>, document.body);
 }
 
 /** For a screen with more than one thing to print: which one, and a way to print any of them. */

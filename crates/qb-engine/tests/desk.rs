@@ -197,7 +197,7 @@ fn buzzers_go_to_rooms_and_a_broken_set_is_replaced() {
 
     // Room 2 calls, and the call offers the spare.
     let room = d.room(2);
-    let call = |reason: &str| LiveCall { room, reason: reason.into(), packet: false, game: None, at: 5, coming: false };
+    let call = |reason: &str| LiveCall { room, reason: reason.into(), packet: false, game: None, at: 5, coming: false, who: None };
     let live = |c| Live { calls: vec![c], ..Live::default() };
     let v = view::run(d.t(), &live(call("Buzzers or device not working")), None);
     let send = v.calls[0].send[0].clone();
@@ -227,12 +227,12 @@ fn check_in_says_who_to_phone() {
     assert_eq!(d.missing(1), [(MissingKind::Teams, vec!["Dixie (Pat Lee, 555-0199)".to_string()])]);
     let dixie = id(&d, "Dixie");
     let room = d.t().games.iter().find(|g| g.round == 1 && d.t().sides(g).unwrap().contains(&dixie)).unwrap().room.unwrap();
-    let live = Live { calls: vec![LiveCall { room, reason: "A team is not here".into(), packet: false, game: None, at: 5, coming: false }], ..Live::default() };
+    let live = Live { calls: vec![LiveCall { room, reason: "A team is not here".into(), packet: false, game: None, at: 5, coming: false, who: None }], ..Live::default() };
     assert_eq!(view::run(d.t(), &live, None).calls[0].phone, ["Dixie: Pat Lee, 555-0199"]);
     // Checked in this morning, and lost now. The call says which game it is about.
     d.desk(DeskChange::Arrived { teams: vec![dixie], here: true });
     let later = d.t().games.iter().find(|g| g.round > 1 && d.t().sides(g).unwrap().contains(&dixie)).unwrap().clone();
-    let call = LiveCall { room: later.room.unwrap(), reason: "A team is not here".into(), packet: false, game: Some(later.id), at: 5, coming: false };
+    let call = LiveCall { room: later.room.unwrap(), reason: "A team is not here".into(), packet: false, game: Some(later.id), at: 5, coming: false, who: None };
     let live = Live { calls: vec![call], ..Live::default() };
     assert_eq!(view::run(d.t(), &live, None).calls[0].phone, ["Dixie: Pat Lee, 555-0199"]);
 

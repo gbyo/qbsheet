@@ -60,6 +60,8 @@ class FakeDirector {
   messages: RoomMessage[] | undefined;
   version: number | null = null;
   hellos: FromScorer[] = [];
+  /** Which computer it says it is, as the higher of two that took the tournament over. */
+  term: number | undefined;
   private seen = () => ({ ...this.base(), ...(this.messages ? { messages: this.messages } : {}) });
   private base = () => (this.takesCalls ? { ...room, calls: true, call: this.calling } : room);
   open = async (): Promise<Pipe> => {
@@ -110,6 +112,7 @@ class FakeDirector {
         certificate: card.certificate,
         room: this.seen(),
         at: 10,
+        ...(this.term ? { term: this.term } : {}),
       });
     }
     if (m.t === 'call') this.calling = { reason: m.reason, at: m.at, coming: false };
@@ -151,6 +154,35 @@ describe('hashing', () => {
 });
 
 describe('RoomLink', () => {
+  it('ignores a computer older than one it has heard, and keeps what it scored for the newer one', async () => {
+    const director = new FakeDirector();
+    director.term = 9;
+    const name = fresh();
+    let link = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+    await link.join(card);
+    await settle(link);
+    link.close();
+
+    // The laptop it was on before comes back.
+    const old = new FakeDirector();
+    old.term = 5;
+    const asked: boolean[] = [];
+    link = await RoomLink.start({
+      outbox: await Outbox.open(name),
+      open: (_card, _first, _away, direct) => {
+        asked.push(direct);
+        return old.open();
+      },
+    });
+    await link.record(7, op(1));
+    for (let i = 0; i < 200 && asked.length < 2; i++) await wait(5);
+    expect(asked.slice(0, 2), 'it looks past a direct connection next').toEqual([true, false]);
+    expect(old.logs.size, 'the old one is sent nothing').toBe(0);
+    expect(link.getState()).toMatchObject({ unsent: 1 });
+    expect(old.hellos[0]).toMatchObject({ t: 'hello', term: 9 });
+    link.close();
+  });
+
   it('delivers what was scored while Director was away, after the page was reloaded', async () => {
     const director = new FakeDirector();
     const name = fresh();
@@ -536,9 +568,12 @@ describe('RoomLink', () => {
       let giveUp = () => {};
       const link = await RoomLink.start({
         outbox: await Outbox.open(fresh()),
-        open: (...a) =>
+        open: (to, first, whileAway) =>
           away
-            ? Promise.race([open(...a), new Promise<Pipe>((_, no) => (giveUp = () => no(new Error('away'))))])
+            ? Promise.race([
+                open(to, first, whileAway),
+                new Promise<Pipe>((_, no) => (giveUp = () => no(new Error('away')))),
+              ])
             : director.open(),
       });
       await link.join(card);

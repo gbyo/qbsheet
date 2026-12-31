@@ -1,12 +1,48 @@
 /** Lists for the director's own desk. A list for the wall leaves out phone numbers. */
-import type { DeskView } from '@qbsheet/hub-types';
+import type { DeskPage, DeskView } from '@qbsheet/hub-types';
 import { WHEN } from '../desk/kinds';
 import { KINDS } from '../desk/kinds';
 import { Where } from '../desk/Staff';
-import { longDate, money } from '../ui/words';
+import { Code } from '../ui/Code';
+import { joinPage, longDate, money } from '../ui/words';
 import { Letterhead, Paper } from './Paper';
 
 const about = (view: DeskView) => [longDate(view.details.date), view.details.place];
+
+/** To hand to staff. It says not to put it up, because it lets anyone in. */
+export function StaffCard({ view }: { view: DeskPage }) {
+  const { link, code, jobs } = view.sign_in;
+  return (
+    <Paper title={`${view.name} - Staff code`} over>
+      <article className="desk-card">
+        <header>
+          <h1>Staff</h1>
+          <p>{view.name}</p>
+        </header>
+        <div className="desk-code">
+          <Code link={link} />
+          <div>
+            <h2>To help today</h2>
+            <ol>
+              <li>Point your phone’s camera at this code and open the link.</li>
+              <li>Pick your name.</li>
+              <li>
+                {jobs.check_in ? 'Check in teams, or open' : 'Open'} your room to keep score. Keep the page
+                open.
+              </li>
+            </ol>
+            {code && (
+              <p>
+                No camera? Go to <b>{joinPage(link)}</b> and type <b className="typed-code">{code}</b>
+              </p>
+            )}
+            <p>For staff only. Give this back to the director, and do not put it on a wall.</p>
+          </div>
+        </div>
+      </article>
+    </Paper>
+  );
+}
 
 export function StaffPaper({ view }: { view: DeskView }) {
   return (

@@ -7,10 +7,12 @@ use qb_engine::RoomId;
 use qb_link::asking::{new_code, Asking, Me, Next, NotIn, ToAsker};
 use qb_link::join::Card;
 use qb_link::routes::Conn;
+use qb_link::staff::STAFF;
 use serde::{Deserialize, Serialize};
 
-/// For one room, and in all. The mailbox has the same limits, but Director does not rely on that.
+/// For one room, for the staff code, and in all. The mailbox has limits too, but Director does not rely on that.
 const MAX_ROOM: usize = 3;
+const MAX_STAFF: usize = 10;
 const MAX: usize = 30;
 /// How long a program has to answer, and how long a person has.
 const PROGRAM_MS: i64 = 15_000;
@@ -33,6 +35,9 @@ impl Codes {
     }
     pub fn room(&self, code: &str) -> Option<RoomId> {
         self.0.iter().find(|(_, c)| c.code == code).map(|(r, _)| *r)
+    }
+    pub fn forget(&mut self, room: RoomId) {
+        self.0.remove(&room);
     }
     /// Make the ones that are missing. A room that was removed keeps its own, in case it comes back.
     pub fn cover(&mut self, rooms: impl Iterator<Item = RoomId>) -> bool {
@@ -68,6 +73,7 @@ struct Ask {
     room: RoomId,
     asking: Asking,
     name: String,
+    who: Option<String>,
     until: i64,
 }
 impl Ask {
@@ -86,6 +92,7 @@ impl Ask {
 pub struct LetIn {
     pub room: RoomId,
     pub name: String,
+    pub who: Option<String>,
     pub me: Me,
 }
 
@@ -98,11 +105,11 @@ const PREFIX: &str = "typed-";
 impl Asks {
     pub fn open(&mut self, conn: Conn, code: String, room: Option<RoomId>, now: i64) {
         let Some(room) = room else {
-            let gone = Ask { conn, room: 0, asking: Asking::new(code), name: String::new(), until: 0 };
+            let gone = Ask { conn, room: 0, asking: Asking::new(code), name: String::new(), who: None, until: 0 };
             return gone.end(NotIn::Gone);
         };
-        let ask = Ask { conn, room, asking: Asking::new(code), name: String::new(), until: now + PROGRAM_MS };
-        if self.0.len() >= MAX || self.0.values().filter(|a| a.room == room).count() >= MAX_ROOM {
+        let ask = Ask { conn, room, asking: Asking::new(code), name: String::new(), who: None, until: now + PROGRAM_MS };
+        if self.0.len() >= MAX || self.0.values().filter(|a| a.room == room).count() >= if room == STAFF { MAX_STAFF } else { MAX_ROOM } {
             return ask.end(NotIn::Busy);
         }
         self.0.insert(ask.conn.id, ask);
@@ -119,10 +126,11 @@ impl Asks {
                 }
             }
             Next::Ask => {
-                a.name = a.asking.waiting().map_or(String::new(), |(name, _)| crate::core::clip(name, 40));
+                let (who, name) = crate::staff::names(a.asking.waiting().map_or("", |(name, _)| name));
+                (a.who, a.name) = (who, crate::core::clip(&name, 40));
                 a.until = now + PERSON_MS;
             }
-            Next::LetIn(me) => return Some(Some(LetIn { room: a.room, name: a.name.clone(), me })),
+            Next::LetIn(me) => return Some(Some(LetIn { room: a.room, name: a.name.clone(), who: a.who.clone(), me })),
             Next::HangUp => self.close(conn),
         }
         Some(None)
@@ -185,6 +193,7 @@ impl Asks {
                 last_heard: None,
                 waiting: true,
                 number: Some(number.into()),
+                who: a.who.clone(),
             })
         };
         all.into_iter().filter_map(device).collect()

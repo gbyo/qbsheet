@@ -284,7 +284,7 @@ export default function WelcomeScreen(
               onTypeCode && (
                 <button type="button" className="welcome-type" onClick={onTypeCode}>
                   <ControlIcon name="keyboard" />
-                  No camera? Type your room’s code
+                  No camera? Type a code or your name
                 </button>
               )
             }

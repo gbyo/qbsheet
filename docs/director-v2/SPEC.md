@@ -20,16 +20,17 @@ complexity should be caused by the tournament, not by QBSheet.
 
 ## 2. Decisions
 
-| #   | Decision                                                                                                           | Why                                                                                                                                                                                                                                                                                              |
-| --- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | The engine is a separate Rust program, `qbsheet-hub`.                                                              | It owns the tournament. A web page that can be suspended or reloaded must not.                                                                                                                                                                                                                   |
-| 2   | Tauri 2 stays, only as a window that starts the hub and shows the UI.                                              | It has no tournament logic, so replacing it later is cheap.                                                                                                                                                                                                                                      |
-| 3   | The UI stays React and TypeScript.                                                                                 | The existing components carry over.                                                                                                                                                                                                                                                              |
-| 4   | QBTCP is dropped from Director. **QBLink** (section 6) replaces it.                                                | QBTCP is plain HTTP polling. Browsers block that from `https://qbsheet.com`, and it can lose a final.                                                                                                                                                                                            |
-| 5   | Scorer reaches Director through the internet mailbox (7), and directly over WebRTC wherever the network allows it. | Tested: section 6.2.                                                                                                                                                                                                                                                                             |
-| 6   | A QR code can carry a whole finished game.                                                                         | It needs no network at all.                                                                                                                                                                                                                                                                      |
-| 7   | An internet mailbox is the usual route and can be turned off. A direct connection replaces it whenever one works.  | It covers Wi-Fi that isolates devices, separate networks and a changed address, without anyone having to notice first. The old relay was removed on purpose; this must stay small. _Changed 2026-12-27; it was off by default and last. Changed 2026-12-30; it was second to the local network._ |
-| 8   | Every change is an event in an append-only log.                                                                    | Undo, history, crash recovery and sync all come from one mechanism.                                                                                                                                                                                                                              |
+| #   | Decision                                                                                                                                           | Why                                                                                                                                                                                                                                                                                              |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | The engine is a separate Rust program, `qbsheet-hub`.                                                                                              | It owns the tournament. A web page that can be suspended or reloaded must not.                                                                                                                                                                                                                   |
+| 2   | Tauri 2 stays, only as a window that starts the hub and shows the UI.                                                                              | It has no tournament logic, so replacing it later is cheap.                                                                                                                                                                                                                                      |
+| 3   | The UI stays React and TypeScript.                                                                                                                 | The existing components carry over.                                                                                                                                                                                                                                                              |
+| 4   | QBTCP is dropped from Director. **QBLink** (section 6) replaces it.                                                                                | QBTCP is plain HTTP polling. Browsers block that from `https://qbsheet.com`, and it can lose a final.                                                                                                                                                                                            |
+| 5   | Scorer reaches Director through the internet mailbox (7), and directly over WebRTC wherever the network allows it.                                 | Tested: section 6.2.                                                                                                                                                                                                                                                                             |
+| 6   | A QR code can carry a whole finished game.                                                                                                         | It needs no network at all.                                                                                                                                                                                                                                                                      |
+| 7   | An internet mailbox is the usual route and can be turned off. A direct connection replaces it whenever one works.                                  | It covers Wi-Fi that isolates devices, separate networks and a changed address, without anyone having to notice first. The old relay was removed on purpose; this must stay small. _Changed 2026-12-27; it was off by default and last. Changed 2026-12-30; it was second to the local network._ |
+| 8   | Every change is an event in an append-only log.                                                                                                    | Undo, history, crash recovery and sync all come from one mechanism.                                                                                                                                                                                                                              |
+| 9   | One staff code opens every job for the whole tournament. People are who the staff list says. A name asks, and only a code or the director lets in. | The director is away from the laptop for much of the day, and students do check-in.                                                                                                                                                                                                              |
 
 ### One consequence to know about
 
@@ -86,7 +87,7 @@ does, a tray icon stays. The hub outlives a window that crashes: it writes its a
 The computer is kept awake while a room is connected and for 30 minutes after. The hub can also run with no
 window, for example on a spare laptop.
 
-One hub holds one tournament file. A lock file stops a second hub from opening it.
+One hub holds one tournament file, and a lock on it stops a second hub from opening it. A copy of the file on\nanother computer does not run the tournament until it is told to (section 6.16).
 
 The app is called **QBSheet Director 2**, so it can be installed beside V1. To build it, run
 `npm run app:build --workspace=@qbsheet/director-v2`. It is not signed, and it does not update itself.
@@ -140,6 +141,9 @@ fn view(state: &Tournament, screen: Screen) -> View;
 
 These three functions are the whole public surface. The same events always produce the same tournament,
 which is what makes every bug report replayable.
+
+Two people can change the desk at once, so its events say what changed, such as one team that came, not the whole
+list. Otherwise a student's next tick would bring back what the director had just undone.
 
 **Undo** adds a compensating event. It never removes one. Undoing something later work depends on is
 refused with the name of what depends on it. Numbers of teams, rooms and games are never used again, even
@@ -571,7 +575,9 @@ The threat is a bored student on the school Wi-Fi, not a government.
   same Wi-Fi could stand in for Director. The director still has to let the device in. It is only for
   when there is no internet.
 - All traffic is encrypted. V1 sends results in plain text.
-- A device can write only its own logs and read only its own room.
+- A device can write only its own logs and read only its own room. A staff device (6.15) can do only what the hub
+  allows for the jobs the director shares, whatever its page says.
+- A name is never enough to get in. It only tells the director who is asking.
 - Connection attempts are rate-limited, and rejected before memory is spent on them.
 - Director can remove a device. Its earlier results remain.
 - Packet text is never sent over QBLink.
@@ -725,6 +731,61 @@ after a reconnect until Director has it. Director shows which rooms have not rea
 rooms have no device, and can take a message back. A message goes away after three hours. It is kept in the
 tournament. Room links do not carry messages, because they would be old by the time they were opened.
 
+### 6.15 The staff code
+
+One code for the whole tournament. A desk card opens its room; the staff code opens a list of jobs. To the link
+it is one more place beside the rooms, numbered 0, so joining, sealing, the mailbox and coming back after a lost
+connection all work as they do for a room (`crates/qb-hub/src/staff.rs`, `src/director-link/staff`).
+
+**Getting in.** Everyone says who they are, and a name alone never lets anybody in: a student can guess one.
+
+| How                      | The director                                              | Needs                                     |
+| ------------------------ | --------------------------------------------------------- | ----------------------------------------- |
+| Scan the staff code      | Is not asked. The person then picks their name.           | A camera                                  |
+| Type the staff code      | Compares a number and presses Allow, as for a room (6.12) | Internet                                  |
+| Only a name, at `/join`  | The same                                                  | Internet, on the same network as Director |
+| Director's address (6.4) | Presses Allow. It shows no number, so it is weaker        | The same Wi-Fi                            |
+
+**With only a name.** The mailbox keeps which staff codes belong to Directors connected from each network, by a
+hash of the network's address, for as long as they stay connected. `GET /v1/near` answers with the ones on the
+asker's network. It learns no names of people or tournaments. If two tournaments share a network, the page asks for
+the code. A phone on mobile data is on another network, so it needs the code too. Director can turn this off.
+
+**Names are the staff list.** Director shows who is asking and what the list says about them. Signing in marks the
+person as here. A name that is not on the list is added to it. Anyone let in may let in others only if the director
+says so for that device, which is how the director's own phone or a deputy is set up.
+
+**Jobs.** A device asks (`act`) and the hub decides, so what a device may do never depends on its page. Each act has
+an id and is stored once. A device keeps what it has done until Director confirms it, also in the mailbox.
+
+| Job               | Does                                                                           | Unless the director changes it |
+| ----------------- | ------------------------------------------------------------------------------ | ------------------------------ |
+| Score a room      | Becomes that room's device. If the room has one already, the director is asked | Always                         |
+| Check in          | Ticks teams and staff                                                          | On                             |
+| Help rooms        | Answers calls, moves buzzers, shows how far the round is                       | On                             |
+| Type paper scores | Final scores for games in rooms that use paper and have none yet               | Off, because it counts at once |
+
+Contacts' phone numbers and what each school owes stay on Director's computer until the director shares them.
+Undo on Director passes over what staff did, as it does for results. A new staff code signs everyone out; rooms being
+scored carry on.
+
+### 6.16 One computer runs a tournament
+
+A tournament's file can be on several computers: a backup opened on a spare laptop, say. Only one runs it,
+which means rooms talk to it. The file says which computer that is and holds a number, the time it took over.
+
+- **Opening a copy elsewhere takes nothing over.** It shows the tournament and refuses changes, with two
+  buttons. **Ask that computer** sends a request through the mailbox, and its director presses Hand over or
+  Not now. **Run it here** takes over without asking, for a laptop that is lost or switched off.
+- **The higher number wins.** Rooms send the highest they have heard and ignore a computer with a lower one.
+  The mailbox turns it away. A computer that hears of a higher number from the mailbox, or from a device it
+  let in, stands down: it stops answering rooms, publishing QBSheet Live and writing to the second backup
+  place.
+- **What it does not do.** It moves no data: hand over a copy made just before, or the director's latest
+  changes stay behind, and Director warns when that is so. With no internet, an old laptop carries on with
+  rooms that never heard from the new one. The request guards against accidents, not against somebody who has
+  the file, who has all its keys.
+
 ## 7. The app
 
 Three places. V1 has twelve.
@@ -763,7 +824,7 @@ Rosters, packets, staff and times can be added now, later or never. Nothing is r
   under it. Director can fill empty rooms, and trade moderators so that nobody reads for their own school where
   that can be avoided.
 - **Equipment** says which room each buzzer set is in, whose it is, and what is spare, broken or given back.
-- **Check-in and fees** ticks off teams and adds up each school's bill, with a discount for each buzzer set and
+- **Check-in and fees**, also on other devices with the staff code (6.15), ticks off teams and adds up each school's bill, with a discount for each buzzer set and
   staff member it brought. Director records what was paid. It never takes a payment.
 - **Checklist** starts with the usual jobs before, during and after a tournament, and can be changed.
 
@@ -789,6 +850,19 @@ the bottom.
   stands** and **Change score**. It is not red, because nothing has to be done yet.
 - "No contact" is grey, with the time last heard. The room is probably fine.
 - Typing a score by hand is always available on the row.
+
+#### Where the director is
+
+Hosting guides agree that a director should have as little as possible to do on the day, and needs somebody for
+check-in and somebody for statistics. So nothing on the day may need the director to be at the laptop, except deciding.
+
+| When            | The director is                              | The laptop               | Who does the work instead                                                  |
+| --------------- | -------------------------------------------- | ------------------------ | -------------------------------------------------------------------------- |
+| Before check-in | Unlocking rooms and testing buzzers          | At the desk or in a bag  | Staff sign in as they arrive, which ticks them off. Someone places buzzers |
+| Check-in        | Finding a missing moderator, meeting coaches | At the desk              | Two or three students tick off teams, each on a phone                      |
+| Rounds          | At the desk, or in a room settling a protest | At the desk, often alone | Rooms send results. A helper answers calls. Rooms see who is on the way    |
+| Lunch           | At the desk, rebracketing                    | Needed                   | A helper chases the last paper scores and types them                       |
+| End             | Giving prizes                                | Showing standings        | Staff give back buzzers                                                    |
 
 ### 7.3 Standings
 
@@ -855,8 +929,9 @@ managed Chromebook.
   shows results as codes and scans them with a stand-in camera. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
   `links.mjs` scores a game from a room link with everything else unreachable. `paper.mjs` types a paper
   scoresheet, `saturday.mjs` has a late team, a wrong packet, a wrong name and a game in parts, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats,
-  `desk.mjs` runs the staff, equipment, check-in and checklist, `told.mjs` leaves a protest open, messages rooms and
-  loses the second backup place, and `crash.mjs` kills the hub with 40 rooms connected.
+  `desk.mjs` runs the staff, equipment, check-in and checklist, `staff.mjs` signs phones in with the staff code and
+  with only a name, `told.mjs` leaves a protest open, messages rooms and loses the second backup place, and
+  `crash.mjs` kills the hub with 40 rooms connected.
 - **Installed app:** `app.mjs` drives the packaged program: it kills the hub, then the window, opens the app twice,
   and checks what the page may do. V1's allow list is missing 16 of its 47 native commands, and its browser-only
   tests could not notice.

@@ -121,6 +121,32 @@ pub fn contact(t: &Tournament, team: TeamId) -> Option<String> {
     }
 }
 
+/// Somebody on the staff list, by the name they typed.
+pub fn listed<'a>(t: &'a Tournament, name: &str) -> Option<&'a Person> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    t.desk.staff.iter().find(|p| crate::desk::same(&p.name, &name))
+}
+
+/// What the director sees about a device that asks to join.
+pub fn joining(t: &Tournament, d: &super::LiveDevice) -> super::Joining {
+    let known = d.who.as_deref().and_then(|w| listed(t, w)).map(|p| {
+        let round = t.open_round();
+        let post = t.rooms.iter().find_map(|r| {
+            let job = [Job::Moderator, Job::Scorekeeper].into_iter().find(|j| t.on_duty(r.id, *j, round).is_some_and(|x| x.id == p.id))?;
+            Some(format!("{}, {}", if job == Job::Moderator { "Moderator" } else { "Scorekeeper" }, r.name))
+        });
+        post.or(Some(p.job.clone()).filter(|j| !j.is_empty())).unwrap_or_else(|| "a helper".into())
+    });
+    super::Joining {
+        device: d.id.clone(),
+        name: d.name.clone(),
+        room_name: t.room(d.room).map_or(String::new(), |r| r.name.clone()),
+        who: d.who.clone(),
+        known,
+        number: d.number.clone(),
+    }
+}
+
 /// What is still missing for this round's games that have not begun.
 pub fn missing(t: &Tournament, live: &Live, round: u32) -> Vec<Missing> {
     let d = &t.desk;
