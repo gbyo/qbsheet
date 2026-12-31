@@ -33,7 +33,16 @@ import {
   type LiveWebState,
 } from './state/store';
 import { formatAge } from './state/format';
-import { AWARDS, divisionOf, fieldOf, fieldsOf, liveGameForTeam, playersOf, teamName } from './state/derive';
+import {
+  AWARDS,
+  divisionOf,
+  fieldOf,
+  fieldsOf,
+  liveGameForTeam,
+  playersOf,
+  teamName,
+  withDivisions,
+} from './state/derive';
 import { boardLink, useRoute } from './state/route';
 import { restoreSelections } from './state/selections';
 
@@ -282,7 +291,7 @@ export default function App() {
       </div>
     );
   }
-  const snapshot = state.snapshot;
+  const snapshot = withDivisions(state.snapshot);
 
   const { followedTeamIds, selectedPlayerId } = state;
   if (route === 'board' || route === 'tv') {

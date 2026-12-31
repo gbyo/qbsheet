@@ -20,8 +20,8 @@ pub struct NewDay {
     pub games: Vec<NewGame>,
     /// One for each round, or empty.
     pub packets: Vec<String>,
-    /// Final places, best first, if the file has them.
-    pub order: Vec<usize>,
+    /// Each team's final place, if the file has them. Teams can share one.
+    pub places: Vec<u32>,
     /// Teams that left during the day.
     #[serde(default)]
     pub left: Vec<usize>,

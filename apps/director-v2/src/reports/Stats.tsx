@@ -39,10 +39,12 @@ export function Stats({ day }: { day: RunView }) {
   const shown = pages.find((p) => p.id === at.page) ?? pages[0];
   const only = shown?.whole ? null : chosen;
   const seen = within(view, only);
+  const switcher = <Divisions of={divisions} at={named?.id ?? 0} onChange={setDivision} />;
   if (!shown) {
     return (
       <main className="stats">
         <PageHead title="Stats">Standings and statistics appear once there is a schedule.</PageHead>
+        {switcher}
       </main>
     );
   }
@@ -69,7 +71,7 @@ export function Stats({ day }: { day: RunView }) {
       >
         {asOf(day)}
       </PageHead>
-      <Divisions of={divisions} at={named?.id ?? 0} onChange={setDivision} />
+      {switcher}
       {view.sections.length > 1 && !shown.whole && (
         <div className="report-scope" role="group" aria-label="Which games">
           {[null, ...view.sections.map((s) => s.name)].map((name) => (

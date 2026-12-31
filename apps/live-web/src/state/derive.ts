@@ -41,6 +41,43 @@ export function roomDirections(snapshot: QbliveSnapshot, roomId: string | null |
   return snapshot.rooms.find((room) => room.id === roomId)?.directions ?? null;
 }
 
+const recovered = new WeakMap<QbliveSnapshot, QbliveSnapshot>();
+
+/**
+ * Put back the divisions that a service from before release 4 leaves out. It keeps the start of each table's scope
+ * and label, which say the same, and the teams in it. Without this such a page has no champions.
+ */
+export function withDivisions(snapshot: QbliveSnapshot): QbliveSnapshot {
+  if (snapshot.tournament.divisions) return snapshot;
+  const had = recovered.get(snapshot);
+  if (had) return had;
+  const names = new Map<string, string>();
+  const teams = new Map<string, string>();
+  const put = (table: QbliveDataTable): QbliveDataTable => {
+    const id = /^(division-[^/]+)\//.exec(table.scope)?.[1];
+    if (!id) return table;
+    // "JV: Overall". A name can have a colon of its own, so the whole day's label is the surest.
+    const whole = /^(.+): (?:Overall|Final|Awards)$/.exec(table.scopeLabel ?? '')?.[1];
+    const name = whole ?? names.get(id) ?? table.scopeLabel?.split(': ')[0] ?? id;
+    names.set(id, name);
+    for (const { teamId } of table.rows) if (teamId) teams.set(teamId, id);
+    return { ...table, divisionId: id };
+  };
+  const [standings, statistics] = [snapshot.standings.map(put), snapshot.statistics.map(put)];
+  const made: QbliveSnapshot =
+    names.size === 0
+      ? snapshot
+      : {
+          ...snapshot,
+          tournament: { ...snapshot.tournament, divisions: [...names].map(([id, name]) => ({ id, name })) },
+          teams: snapshot.teams.map((team) => ({ ...team, divisionId: teams.get(team.id) })),
+          standings,
+          statistics,
+        };
+  recovered.set(snapshot, made);
+  return made;
+}
+
 const fields = new WeakMap<QbliveSnapshot, Map<string, QbliveSnapshot>>();
 
 /**

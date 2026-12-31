@@ -8,7 +8,7 @@ import oneField from '@qbsheet/qblive-protocol/fixtures/snapshot-default.json';
 import manifest from '@qbsheet/qblive-protocol/fixtures/manifest.json';
 import App from '../src/App';
 import Board from '../src/views/Board';
-import { champions, fieldOf, fieldsOf, placementForTeam } from '../src/state/derive';
+import { champions, fieldOf, fieldsOf, withDivisions } from '../src/state/derive';
 
 let snapshot: QbliveSnapshot;
 const names = () => screen.getByRole('group', { name: 'Division' });
@@ -156,14 +156,37 @@ test('every slide on a projector says which division it is', async () => {
   expect(await slides()).toEqual(['Final results', 'Varsity: Standings: Final', 'JV: Standings: Final']);
 });
 
-test('a page from a service that drops divisions still names every table and keeps places apart', () => {
+/** What a service from before release 4 makes of it: it keeps only the fields it knows. */
+function olderService() {
   delete snapshot.tournament.divisions;
   snapshot.teams = snapshot.teams.map(({ divisionId: _, ...team }) => team);
-  snapshot.standings = snapshot.standings.map(({ divisionId: _, ...table }) => table);
-  expect(new Set(snapshot.standings.map((table) => table.scope)).size).toBe(3);
-  expect(placementForTeam(snapshot, 'team-7')).toMatchObject({
-    rank: 1,
-    of: 2,
-    table: { scopeLabel: 'JV: Prelims: Pool B' },
-  });
+  for (const section of ['standings', 'statistics'] as const)
+    snapshot[section] = snapshot[section].map(({ divisionId: _, ...table }) => table);
+}
+
+test('divisions are found again on a page from an older service, and each has its champion', async () => {
+  finish();
+  const [names, teams] = [snapshot.tournament.divisions, snapshot.teams];
+  olderService();
+  const back = withDivisions(snapshot);
+  expect(back.tournament.divisions).toEqual(names);
+  expect(back.teams).toEqual(teams);
+  await open('Hayes');
+  const won = screen.getAllByRole('region', { name: /champion$/i });
+  expect(won.map((one) => one.textContent)).toEqual(['JV championEllis1–0', 'Varsity championAdams1–0']);
+  expect(screen.getByRole('region', { name: 'Standings' })).toHaveTextContent('Ellis');
+});
+
+test('a division’s name can have a colon, and a page without divisions is left alone', () => {
+  const [varsity] = snapshot.tournament.divisions!;
+  const renamed = (label: string) => label.replace(/^Varsity: /, 'Upper: A: ');
+  for (const section of ['standings', 'statistics'] as const)
+    snapshot[section] = snapshot[section].map((table) => ({
+      ...table,
+      scopeLabel: renamed(table.scopeLabel!),
+    }));
+  olderService();
+  expect(withDivisions(snapshot).tournament.divisions![0]).toEqual({ id: varsity.id, name: 'Upper: A' });
+  const alone = oneField as unknown as QbliveSnapshot;
+  expect(withDivisions(alone)).toBe(alone);
 });

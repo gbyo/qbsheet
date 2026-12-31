@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ReportView, SideReport, Tag, TeamLine } from '@qbsheet/hub-types';
 import { exportSqbsTournamentFile, parseSqbsTournamentFile } from '@qbsheet/tournament-formats';
-import { sqbs, webPages } from '../apps/director-v2/src/reports/files';
+import { folders, sqbs, webPages } from '../apps/director-v2/src/reports/files';
 import { readFile } from '../apps/director-v2/src/setup/readFile';
 import { areDivisions, likelyDivision, teamsFrom } from '../apps/director-v2/src/setup/fields';
 import { isOld, readAny, readOld } from '../apps/director-v2/src/setup/readOld';
@@ -28,6 +28,20 @@ describe('teams from another program', () => {
     expect(found.teams[0].players[0].grade).toMatch(/\d+th/);
     expect(found.rules).toMatchObject({ tossup: 10, power: 15, neg: -5, bonuses: true, bonus_parts: 3 });
     expect(found.games).toBeGreaterThan(0);
+  });
+
+  it('reads final places, which teams can share, and ignores a file that leaves one out', () => {
+    const file = JSON.parse(fixture('yft-sample.yft.json'));
+    const teams = file.objects[0].registrations.flatMap((r: { teams: object[] }) => r.teams);
+    file.objects[0].YfData.finalRankingsReady = true;
+    const place = (all: number[]) => {
+      teams.forEach((t: { ranks?: object[] }, i: number) => (t.ranks = [{ position: all[i] }]));
+      const found = readFile('sample.yft', JSON.stringify(file));
+      return [...(found.day?.places ?? [])].sort((a, b) => a - b);
+    };
+    const shared = teams.map((_: object, i: number) => (i < 2 ? i + 1 : 3));
+    expect(place(shared)).toEqual(shared);
+    expect(place([0, ...shared.slice(1)])).toEqual([]);
   });
 
   it('reads a YellowFruit file’s schedule and scores', () => {
@@ -397,5 +411,31 @@ describe('reports for another program', () => {
     expect(read('index.html')).toContain('href="middle-school/index.html"');
     expect(read('index.html')).toContain(`<h1>${view.name}</h1>`);
     expect(read('varsity/index.html')).toContain('href="../middle-school/index.html"');
+  });
+
+  it('never gives two divisions the same folder', () => {
+    expect(folders(['Varsity', 'Varsity!', 'Varsity 2', '???'])).toEqual([
+      'varsity',
+      'varsity-2',
+      'varsity-2-2',
+      'division-4',
+    ]);
+  });
+
+  it('does not call the awards for every game awards for the prelims', async () => {
+    const top = (name: string) => ({ ...view.awards, teams: [{ title: name, rows: [] }] });
+    const prelims = {
+      name: 'Prelims',
+      stages: ['Prelims'],
+      teams: view.teams,
+      players: view.players,
+      packets: [],
+    };
+    const day = { ...view, awards: top('Top teams'), sections: [prelims] } as unknown as ReportView;
+    const files = unzipSync(await webPages([{ division: null, view: day }], 'Prelims'));
+    const read = (name: string) => new TextDecoder().decode(files[name]);
+    expect(read('individuals.html')).toContain('Prelims');
+    expect(read('awards.html')).toContain('Top teams');
+    expect(read('awards.html')).not.toContain('Prelims');
   });
 });

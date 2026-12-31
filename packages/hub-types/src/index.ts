@@ -373,9 +373,9 @@ export type NewDay = { stages: Array<NewStage>, games: Array<NewGame>,
  */
 packets: Array<string>, 
 /**
- * Final places, best first, if the file has them.
+ * Each team's final place, if the file has them. Teams can share one.
  */
-order: Array<number>, 
+places: Array<number>, 
 /**
  * Teams that left during the day.
  */

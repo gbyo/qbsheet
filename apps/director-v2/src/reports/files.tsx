@@ -8,22 +8,29 @@ import styles from './report.css?inline';
 
 const file = (id: string) => (id === 'standings' ? 'index.html' : `${id}.html`);
 
-/** "Middle School" is in `middle-school`. Two that would come out the same are numbered. */
-const folders = (names: string[]) => {
-  const plain = names.map(
-    (n, i) =>
-      n
+/** "Middle School" is in `middle-school`. One that is already taken gets a number. */
+export function folders(names: string[]) {
+  const taken = new Set<string>();
+  return names.map((name, i) => {
+    const plain =
+      name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || `division-${i + 1}`,
-  );
-  return plain.map((p, i) => (plain.indexOf(p) === i ? p : `${p}-${i + 1}`));
-};
+        .replace(/^-|-$/g, '') || `division-${i + 1}`;
+    let free = plain;
+    for (let n = 2; taken.has(free); n += 1) free = `${plain}-${n}`;
+    taken.add(free);
+    return free;
+  });
+}
 
 interface Site {
   /** Empty for the only one. */
   name: string;
   folder: string;
+  /** All of its games. */
+  day: ReportView;
+  /** Those of the part that was chosen. */
   view: ReportView;
   part: string | null;
 }
@@ -43,6 +50,7 @@ export async function webPages(all: DivisionReport[], part: string | null = null
     return {
       name: division?.name ?? '',
       folder: division ? `${names[i]}/` : '',
+      day: view,
       view: within(view, own),
       part: own,
     };
@@ -90,54 +98,58 @@ function Cover({ all, sites }: { all: DivisionReport[]; sites: Site[] }) {
 }
 
 function reportPages(
-  { name, folder, view, part }: Site,
+  { name, folder, day, view, part }: Site,
   sites: Site[],
   page: (title: string, content: ReactNode) => string,
 ) {
-  const pages = PAGES.filter((p) => p.has(view));
+  const pages = PAGES.filter((p) => p.has(p.whole ? day : view));
   const there = new Set<string>(pages.map((p) => p.id));
   const { date, place, question_set } = view.details;
-  return pages.map(({ id, title, Page }) => ({
-    name: folder + file(id),
-    content: page(
-      [title, part, view.name].filter(Boolean).join(', '),
-      <>
-        <header>
-          <h1>{view.name}</h1>
-          <p>{[part, longDate(date), place, question_set].filter(Boolean).join(' · ')}</p>
-          {sites.length > 1 && (
-            <nav aria-label="Divisions">
-              {sites.map((s) => (
-                <a
-                  key={s.folder}
-                  href={`../${s.folder}index.html`}
-                  aria-current={s.name === name ? 'true' : undefined}
-                >
-                  {s.name}
+  return pages.map(({ id, title, Page, whole: always }) => {
+    // Some reports are about every game, whichever part the others show.
+    const only = always ? null : part;
+    return {
+      name: folder + file(id),
+      content: page(
+        [title, only, view.name].filter(Boolean).join(', '),
+        <>
+          <header>
+            <h1>{view.name}</h1>
+            <p>{[only, longDate(date), place, question_set].filter(Boolean).join(' · ')}</p>
+            {sites.length > 1 && (
+              <nav aria-label="Divisions">
+                {sites.map((s) => (
+                  <a
+                    key={s.folder}
+                    href={`../${s.folder}index.html`}
+                    aria-current={s.name === name ? 'true' : undefined}
+                  >
+                    {s.name}
+                  </a>
+                ))}
+              </nav>
+            )}
+            <nav aria-label="Reports">
+              {pages.map((p) => (
+                <a key={p.id} href={file(p.id)} aria-current={p.id === id ? 'page' : undefined}>
+                  {p.title}
                 </a>
               ))}
             </nav>
-          )}
-          <nav aria-label="Reports">
-            {pages.map((p) => (
-              <a key={p.id} href={file(p.id)} aria-current={p.id === id ? 'page' : undefined}>
-                {p.title}
-              </a>
-            ))}
-          </nav>
-        </header>
-        <main className="report">
-          <Going.Provider
-            value={(page, anchor) =>
-              there.has(page) ? `${page === id ? '' : file(page)}#${anchor}` : (undefined as never)
-            }
-          >
-            <Page view={view} />
-          </Going.Provider>
-        </main>
-      </>,
-    ),
-  }));
+          </header>
+          <main className="report">
+            <Going.Provider
+              value={(page, anchor) =>
+                there.has(page) ? `${page === id ? '' : file(page)}#${anchor}` : (undefined as never)
+              }
+            >
+              <Page view={always ? day : view} />
+            </Going.Provider>
+          </main>
+        </>,
+      ),
+    };
+  });
 }
 
 /** The file SQBS keeps, which NAQT and the Quizbowl Resource Center both take. */

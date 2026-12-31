@@ -116,7 +116,9 @@ pub(super) fn awards(t: &Tournament, part: Option<String>, teams: &[TeamReport],
     };
     add_players("Top scorers".into(), settings.players as usize, &|_| true);
     for (tag, name) in MARKS {
-        add_players(format!("Top {name} scorer"), 1, &|p| p.tags.contains(&tag));
+        // A mark on a team is about everyone on it. Only some marks can be given to one player.
+        let team = |p: &PlayerReport| t.team(p.team).is_some_and(|x| x.tags.contains(&tag));
+        add_players(format!("Top {name} scorer"), 1, &|p| p.tags.contains(&tag) || team(p));
     }
     made
 }

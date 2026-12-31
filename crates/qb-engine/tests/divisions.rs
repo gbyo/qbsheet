@@ -599,3 +599,20 @@ fn how_long_a_field_takes() {
     day.t().fields().into_iter().for_each(|d| drop(view::reports(&day.t().field(d))));
     println!("every report in {:?}", start.elapsed());
 }
+
+#[test]
+fn a_division_is_the_same_one_however_a_file_spaces_its_name() {
+    let mut day = Day::default();
+    let long = "A division with a name that is far too long to keep";
+    let team = |name: &str, division: &str| NewTeam {
+        name: name.into(),
+        school: String::new(),
+        players: vec![],
+        tags: vec![],
+        division: Some(division.into()),
+    };
+    let teams = vec![team("A", "Varsity"), team("B", "Middle  School"), team("C", " middle school "), team("D", long)];
+    day.go(Command::ImportTeams { teams, rules: None, details: None, day: None, force: false });
+    let of: Vec<String> = day.t().teams.iter().map(|x| day.t().division(x.division.unwrap()).unwrap().name.clone()).collect();
+    assert_eq!(of, ["Varsity", "Middle School", "Middle School", &long[..40]]);
+}

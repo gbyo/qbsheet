@@ -102,20 +102,19 @@ export function readDay(
     games,
     left: [],
     packets: packets.some(Boolean) ? Array.from({ length: packets.length }, (_, i) => packets[i] ?? '') : [],
-    order: order(
+    places: places(
       tournament,
       teams.map((t) => t.team),
     ),
   };
 }
 
-/** Final places, if the file gives every team one of its own. */
-function order(tournament: Node, teams: Node[]) {
+/** Final places, if the file gives every team one. Teams from groups that never met can share it. */
+function places(tournament: Node, teams: Node[]) {
   const extra = node(tournament.YfData);
   if (extra.finalRankingsReady === false) return [];
-  const places = teams.map((t) => Math.max(0, ...many(t.ranks).map((r) => whole(node(r).position))));
-  if (places.includes(0) || new Set(places).size < places.length) return [];
-  return places.map((_, i) => i).sort((a, b) => places[a] - places[b]);
+  const all = teams.map((t) => Math.max(0, ...many(t.ranks).map((r) => whole(node(r).position))));
+  return all.includes(0) ? [] : all;
 }
 
 function groups(p: Phase, before: Phase | null, games: NewGame[], { team, at }: Look) {

@@ -892,6 +892,26 @@ fn eight(games: Vec<NewGame>) -> Command {
     Command::ImportTeams { teams, rules: None, details: None, day: Some(day), force: false }
 }
 
+/// Two pools that never meet, so the teams in each place share it.
+#[test]
+fn traded_places_come_back_from_a_file_even_when_others_share_one() {
+    let placed = |places: Vec<u32>| {
+        let groups = vec![new_group("Red", 0, &[0, 1], 1), new_group("Blue", 0, &[2, 3], 1)];
+        let stage = NewStage { name: "Pools".into(), rounds: (1, 1), groups, wild: vec![] };
+        let games = vec![new_game(0, 1, [0, 1], [200, 100]), new_game(0, 1, [2, 3], [200, 100])];
+        let teams = "ABCD".chars().map(|c| new_team(&c.to_string())).collect();
+        let mut day = Day { h: History::default() };
+        let file = NewDay { stages: vec![stage], games, places, ..NewDay::default() };
+        day.go(Command::ImportTeams { teams, rules: None, details: None, day: Some(file), force: false });
+        let mut at: Vec<_> = view::reports(day.t()).teams.iter().map(|x| (x.rank, x.line.name.clone())).collect();
+        at.sort();
+        (at.iter().map(|(rank, name)| format!("{rank}{name}")).collect::<Vec<_>>().join(" "), day.t().swaps.len())
+    };
+    assert_eq!(placed(vec![]), ("1A 1C 3B 3D".into(), 0));
+    assert_eq!(placed(vec![1, 3, 1, 3]), ("1A 1C 3B 3D".into(), 0), "nothing was traded");
+    assert_eq!(placed(vec![3, 1, 1, 3]), ("1B 1C 3A 3D".into(), 1));
+}
+
 #[test]
 fn a_day_begun_in_another_program_is_finished_here() {
     let mut day = Day { h: History::default() };
@@ -1630,16 +1650,18 @@ fn awards_go_to_the_right_teams_and_players() {
     assert!(top.rows[1].shared && !top.rows[0].shared);
     assert_eq!(names(&top.left_out), [is(0, "Young 0"), is(0, "Young 1"), is(0, "Young 2"), is(0, "Young 3")]);
     assert_eq!(top.left_out[0].heard, Some(0.25));
-    assert_eq!((made.players[1].title.as_str(), made.players[1].rows.len()), ("Top JV scorer", 0));
-    assert_eq!(made.players.len(), 2, "nobody is in the other groups");
+    // A small school is marked on the team, and JV here on the player.
+    assert_eq!((made.players[1].title.as_str(), names(&made.players[1].rows)), ("Top small school scorer", vec![is(1, "Star 2")]));
+    assert_eq!((made.players[2].title.as_str(), made.players[2].rows.len()), ("Top JV scorer", 0));
+    assert_eq!(made.players.len(), 3, "nobody is in the other groups");
 
     day.go(set(1, 25));
     let made = awards(&day);
     assert_eq!(names(&made.players[0].rows), [is(1, "Young 0")]);
     assert!(made.players[0].left_out.is_empty());
-    assert_eq!(names(&made.players[1].rows), [is(1, "Young 0")]);
+    assert_eq!(names(&made.players[2].rows), [is(1, "Young 0")]);
     day.go(set(0, 25));
-    assert_eq!(awards(&day).players.len(), 1, "only the marks are left");
+    assert_eq!(awards(&day).players.len(), 2, "only the marks are left");
     assert!(day.try_go(set(5, 101)).is_err());
 }
 

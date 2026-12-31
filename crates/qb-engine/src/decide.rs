@@ -379,6 +379,11 @@ fn same_division(t: &Tournament, teams: [TeamId; 2]) -> Result<(), Refusal> {
 
 const MAX_DIVISIONS: usize = 8;
 
+/// A division's name as it is kept, however it was typed. Compare names only after this.
+fn division_name(typed: &str) -> String {
+    typed.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect()
+}
+
 fn set_divisions(t: &Tournament, wanted: &[WantedDivision], force: bool) -> Decision {
     let mut id = t.next_id;
     let mut list = vec![];
@@ -386,7 +391,7 @@ fn set_divisions(t: &Tournament, wanted: &[WantedDivision], force: bool) -> Deci
         if d.id.is_some_and(|id| t.division(id).is_none()) {
             return no("The divisions changed. Try again.");
         }
-        let name: String = d.name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
+        let name = division_name(&d.name);
         if name.is_empty() {
             return no("Give every division a name.");
         }
@@ -644,11 +649,15 @@ fn open_day(t: &Tournament, new: &[NewTeam], rules: Option<&Rules>, details: Opt
     more.extend(day.left.iter().filter_map(|i| ids.get(*i)).map(|team| Event::TeamDropped { team: *team }));
     more.iter().for_each(|e| apply(&mut after, e));
     // Where the file's own final places differ from ours, its director had a reason.
-    if day.order.len() == ids.len() && day.order.iter().collect::<HashSet<_>>().len() == ids.len() && day.order.iter().all(|i| *i < ids.len()) {
+    if day.places.len() == ids.len() {
         let mut ours = finishing_order(&after);
+        // Teams that share a place in the file stay in the order we have them, which nobody disagreed with.
+        let mut theirs: Vec<(u32, TeamId)> =
+            ours.iter().filter_map(|(_, id)| Some((day.places[ids.iter().position(|x| x == id)?], *id))).collect();
+        theirs.sort_by_key(|(place, _)| *place);
         let mut swaps = vec![];
         for i in 0..ours.len() {
-            let want = ids[day.order[i]];
+            let want = theirs[i].1;
             let Some(at) = ours.iter().position(|(_, x)| *x == want) else { continue };
             if ours[at].0 != ours[i].0 {
                 swaps.push(PlaceSwap { teams: [want, ours[i].1], reason: "Final places in the imported file".into() });
@@ -671,7 +680,7 @@ fn join(t: &Tournament, new: Vec<NewTeam>, division: Option<DivisionId>, force: 
     if t.teams.len() + new.len() > MAX_TEAMS {
         return no(format!("QBSheet can run up to {MAX_TEAMS} teams."));
     }
-    let mut named: Vec<Option<String>> = new.iter().map(|x| x.division.as_deref().map(str::trim).filter(|d| !d.is_empty()).map(str::to_string)).collect();
+    let mut named: Vec<Option<String>> = new.iter().map(|x| x.division.as_deref().map(division_name).filter(|d| !d.is_empty())).collect();
     let mut wanted: Vec<WantedDivision> = t.divisions.iter().map(|d| WantedDivision { id: Some(d.id), name: d.name.clone(), teams: vec![] }).collect();
     for name in named.iter().flatten() {
         if !wanted.iter().any(|d| d.name.to_lowercase() == name.to_lowercase()) {
