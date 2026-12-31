@@ -2,9 +2,11 @@ import { useState, type FormEvent } from 'react';
 import type { Can, DeskChange, DeskPage, DeskView, Job, Person } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
+import { AWAY } from '../away';
 import { StaffPaper } from '../print/DeskPaper';
 import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
+import { Print } from '../ui/Print';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
 import { count } from '../ui/words';
@@ -36,7 +38,7 @@ export function Staff({ view }: { view: DeskPage }) {
           actions={
             <>
               <StaffCodeButton view={view}>Let staff add themselves</StaffCodeButton>
-              <DirectorsButton view={view} />
+              {!AWAY && <DirectorsButton view={view} />}
             </>
           }
         >
@@ -69,10 +71,8 @@ export function Staff({ view }: { view: DeskPage }) {
         actions={
           <>
             <StaffCodeButton view={view}>Staff code</StaffCodeButton>
-            <DirectorsButton view={view} />
-            <Button onPress={() => window.print()}>
-              <Icon name="print" /> Print
-            </Button>
+            {!AWAY && <DirectorsButton view={view} />}
+            <Print />
             <Button onPress={() => setAdding(true)}>
               <Icon name="add" /> Add staff
             </Button>

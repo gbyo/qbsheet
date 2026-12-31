@@ -3,8 +3,8 @@ import type { DeskPage, Fees, SchoolLine } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Bills } from '../print/DeskPaper';
-import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
+import { Print } from '../ui/Print';
 import { Sheet } from '../ui/Sheet';
 import { cents, count, money } from '../ui/words';
 import { StaffCodeButton } from './StaffCode';
@@ -29,11 +29,7 @@ export function CheckIn({ view }: { view: DeskPage }) {
           <>
             <StaffCodeButton view={view}>Check in on phones</StaffCodeButton>
             <Button onPress={() => setFees(true)}>{charged ? 'Change fees' : 'Set fees'}</Button>
-            {charged && (
-              <Button onPress={() => window.print()}>
-                <Icon name="print" /> Bills
-              </Button>
-            )}
+            {charged && <Print>Bills</Print>}
           </>
         }
       >

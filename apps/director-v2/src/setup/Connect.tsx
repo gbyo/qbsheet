@@ -134,10 +134,10 @@ export function ResultModes({ view, onForm }: { view: RoomsView; onForm: () => v
     <RadioGroup className="ways" value={form || !plain ? 'form' : 'plain'} onChange={pick}>
       <Label>How will results reach you?</Label>
       <Text slot="description">Director counts each result once, however many ways it arrives.</Text>
-      {/* Pressing a choice that is already chosen is not a change, and it still has to open the form. The
-          radio inside takes the keyboard, and its click comes here too. */}
+      {/* Pressing a choice that is already chosen is not a change, and it still has to open the form. The radio
+          stops its click there, so it is caught on the way in. The radio inside takes the keyboard. */}
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-      <div onClick={(e) => !form && (e.target as Element).closest('.form-way') && onForm()}>
+      <div onClickCapture={(e) => !form && !plain && (e.target as Element).closest('.form-way') && onForm()}>
         <Radio value="form" className="way form-way">
           <Icon name="paper" />
           <span className="way-name">

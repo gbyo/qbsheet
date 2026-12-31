@@ -89,7 +89,9 @@ try {
     ...(await roomLinks()).map((l, i) => phone(`room ${i + 1}`, l)),
   ]);
   const his = sam.frameLocator('iframe');
-  await button(his, 'Start round 1').waitFor({ timeout: 40_000 });
+  // Before the first round it opens on Setup, as the laptop does.
+  await his.locator('.bar nav button').filter({ hasText: /^Run/ }).click({ timeout: 40_000 });
+  await button(his, 'Start round 1').waitFor();
   assert.equal(new URL(sam.url()).hash, '', 'the code left the address');
   await director.getByRole('heading', { name: 'Can direct' }).waitFor();
   await director.locator('.sheet').getByText('Sam Ortiz').waitFor();
@@ -105,7 +107,6 @@ try {
   await Promise.all(rooms.map(connected));
   await fits(his, 'Run');
   await shot(sam, 'directing-before');
-  assert.equal(await button(his, 'Setup').count(), 0);
   await button(his, 'Start round 1').click();
   await director.locator('.bar nav button').filter({ hasText: /^Run/ }).click();
   await director.locator('.page-head h1', { hasText: 'Round 1' }).waitFor();
@@ -158,8 +159,39 @@ try {
   assert.equal(await button(his, 'Export').count(), 0);
   await shot(sam, 'directing-stats');
 
+  // Setup, one step at a time.
+  await button(his, 'Setup').click();
+  const step = async (label) => {
+    // After its number, if it has one. "Teams" is also part of what Check-in says.
+    const named = { hasText: new RegExp(`^\\d?${label}`) };
+    await his.locator('.steps button').filter(named).click();
+    await his.locator('.steps button[aria-current]').filter(named).waitFor();
+    assert.equal(await his.getByRole('button', { name: /^(Print|Import|Desk cards|Door signs)/ }).count(), 0);
+    await shot(sam, `directing-${label.toLowerCase()}`);
+    await fits(his, label);
+  };
+  for (const label of ['Teams', 'Format', 'Schedule', 'Rooms', 'Equipment', 'Checklist']) await step(label);
+  await step('Check-in');
+  await his.getByLabel('Riverton', { exact: true }).click();
   await button(director, 'Setup').click();
+  await goTo('Check-in');
+  await director.getByLabel('Riverton', { exact: true }).and(director.locator(':checked')).waitFor();
+  await step('Staff');
+  assert.equal(await button(his, 'Let someone direct').count(), 0);
+  await button(his, 'Add staff').click();
+  await his.getByLabel('Staff, one per line').fill('Pat Lee');
+  await button(his, 'Add 1 person').click();
   await goTo('Staff');
+  await button(director, 'People').click();
+  // The name is also in the rooms table, so find the person in the list.
+  const pat = button(director, 'Edit Pat Lee');
+  await pat.waitFor();
+  await his.locator('.bar-undo').click();
+  await his.getByRole('heading', { name: 'Undo your change?' }).waitFor();
+  await button(his, 'Undo it').click();
+  await pat.waitFor({ state: 'detached' });
+  say('the phone checked a team in, added staff and undid it');
+
   await button(director, 'Let someone direct').click();
   await button(director, 'Remove Sam Ortiz').click();
   await sam.getByRole('heading', { name: 'This device cannot direct' }).waitFor();

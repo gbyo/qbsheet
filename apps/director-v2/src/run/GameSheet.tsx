@@ -22,7 +22,7 @@ export function GameSheet({
   round: RoundView;
   /** This was opened to change the score because of a protest. */
   settling: boolean;
-  onRoom?: (room: number) => void;
+  onRoom: (room: number) => void;
   /** Change what this game reads. */
   onPacket: () => void;
   onClose: () => void;
@@ -175,11 +175,9 @@ export function GameSheet({
         {game.room !== null && !settled && !game.device && (
           <p className="muted">
             {game.room_name} has no device connected.{' '}
-            {onRoom && (
-              <button type="button" className="link" onClick={() => onRoom(game.room as number)}>
-                Show its code
-              </button>
-            )}
+            <button type="button" className="link" onClick={() => onRoom(game.room as number)}>
+              Show its code
+            </button>
           </p>
         )}
         <footer>

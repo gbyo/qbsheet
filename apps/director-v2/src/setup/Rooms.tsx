@@ -3,6 +3,7 @@ import { Label, Radio, RadioGroup, Text } from 'react-aria-components';
 import type { RoomCard, RoomsView, SetupView, Way } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
+import { AWAY, HERE } from '../away';
 import { hub } from '../hub';
 import { useImport } from '../import/Import';
 import { Paper, usePrint } from '../print/Paper';
@@ -11,6 +12,7 @@ import { Code } from '../ui/Code';
 import { NeedLettingIn } from '../run/NeedsYou';
 import { Icon, type IconName } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
+import { Print } from '../ui/Print';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
 import { count, joinPage } from '../ui/words';
@@ -37,6 +39,8 @@ const WAYS: { way: Way; name: string; short: string; icon: IconName; about: stri
   },
   { way: 'app', name: 'Another app', short: 'another app', icon: 'app', about: 'Any app that exports QBJ.' },
 ];
+
+const WINDOW = AWAY ? 'Director on the laptop' : 'this window';
 
 /** How each room keeps score, and everything that room needs to do it. */
 export function Rooms({
@@ -67,18 +71,10 @@ export function Rooms({
         actions={
           <>
             {using('qbsheet').length > 0 && view.connect !== 'links' && (
-              <Button onPress={() => print('desk')}>
-                <Icon name="print" /> Desk cards
-              </Button>
+              <Print onPress={() => print('desk')}>Desk cards</Print>
             )}
-            {using('paper').length > 0 && (
-              <Button onPress={() => print('sheets')}>
-                <Icon name="print" /> Scoresheets
-              </Button>
-            )}
-            <Button onPress={() => print('door')}>
-              <Icon name="print" /> Door signs
-            </Button>
+            {using('paper').length > 0 && <Print onPress={() => print('sheets')}>Scoresheets</Print>}
+            <Print onPress={() => print('door')}>Door signs</Print>
             <Button variant="primary" onPress={onNext}>
               Next: Run the day
             </Button>
@@ -128,8 +124,9 @@ export function Rooms({
       )}
       {using('qbsheet').length > 0 && (
         <>
-          {!view.settled && <ConnectModes view={view} />}
-          <InternetConnection view={view} />
+          {/* One of these could cut this device off. */}
+          {!AWAY && !view.settled && <ConnectModes view={view} />}
+          {!AWAY && <InternetConnection view={view} />}
           <ResultsIn view={view} guided={!view.settled} />
         </>
       )}
@@ -182,7 +179,7 @@ export function Rooms({
           <Devices room={room} />
         </section>
       </div>
-      <LivePage view={view} />
+      {!AWAY && <LivePage view={view} />}
       {renaming && <Rename key={room.id} room={room} onClose={() => setRenaming(false)} />}
       {printing === 'desk' && <DeskCards view={view} rooms={using('qbsheet')} setup={setup} />}
       {printing === 'door' && <DoorSigns rooms={view} setup={setup} />}
@@ -202,7 +199,7 @@ function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
       <Code link={room.link} />
       <div>
         <ol className="how">
-          {view.connect === 'wifi' && <li>Put the device on the same Wi-Fi as this computer.</li>}
+          {view.connect === 'wifi' && <li>Put the device on the same Wi-Fi as {HERE}.</li>}
           <li>Open the camera on the device that will keep score.</li>
           <li>Point it at this code and open the link.</li>
           <li>The scoresheet for {room.name} appears.</li>
@@ -224,9 +221,11 @@ function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
     return (
       <>
         <RoomLinks room={room} rooms={view.rooms} main form={view.send.form !== null} />
-        <Button onPress={() => importing?.open()}>
-          <Icon name="import" /> Import results
-        </Button>
+        {importing && (
+          <Button onPress={importing.open}>
+            <Icon name="import" /> Import results
+          </Button>
+        )}
         <details className="cannot-connect">
           <summary>If this room can connect after all</summary>
           {code}
@@ -247,13 +246,19 @@ function WithQbsheet({ view, room }: { view: RoomsView; room: RoomCard }) {
           </li>
           <li>
             If they are near you, they choose <b>Show a code</b>. Press{' '}
-            <button type="button" className="link" onClick={() => importing?.open()}>
-              Import results
-            </button>
+            {importing ? (
+              <button type="button" className="link" onClick={importing.open}>
+                Import results
+              </button>
+            ) : (
+              <>
+                <b>Import results</b> on the laptop
+              </>
+            )}
             , then <b>Scan a result</b>. A connected room can scan it for you too.
           </li>
           <li>
-            If not, they send the file by email or any other way. Drop it anywhere on this window, or paste a
+            If not, they send the file by email or any other way. Drop it anywhere on {WINDOW}, or paste a
             result they copied.
           </li>
         </ol>
@@ -270,7 +275,8 @@ function OnPaper({ room }: { room: RoomCard }) {
   return (
     <ol className="how">
       <li>
-        Press <b>Scoresheets</b> above. {room.name} gets {count(games, 'game')} and one blank sheet.
+        Press <b>Scoresheets</b> {AWAY ? 'on the laptop' : 'above'}. {room.name} gets {count(games, 'game')}{' '}
+        and one blank sheet.
       </li>
       <li>The scorekeeper writes down each tossup and bonus, then brings you the sheet.</li>
       <li>
@@ -289,11 +295,13 @@ function WithAnotherApp() {
         <li>Set up the game in the other app with the same team names as here.</li>
         <li>After the game, choose Export and then QBJ. The file’s name ends in .qbj.</li>
         <li>The scorekeeper sends you that file.</li>
-        <li>Drop it anywhere on this window, then check the score and accept it.</li>
+        <li>Drop it anywhere on {WINDOW}, then check the score and accept it.</li>
       </ol>
-      <Button onPress={() => importing?.open()}>
-        <Icon name="import" /> Import results
-      </Button>
+      {importing && (
+        <Button onPress={importing.open}>
+          <Icon name="import" /> Import results
+        </Button>
+      )}
     </>
   );
 }

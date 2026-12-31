@@ -3,11 +3,13 @@ import { useState } from 'react';
 import type { DeskPage, StaffDevice, StaffJobs } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
+import { AWAY, HERE } from '../away';
 import { hub } from '../hub';
 import { StaffCard } from '../print/DeskPaper';
 import { NeedLettingIn } from '../run/NeedsYou';
 import { Code } from '../ui/Code';
 import { Icon, type IconName } from '../ui/Icon';
+import { Print } from '../ui/Print';
 import { Sheet } from '../ui/Sheet';
 import { joinPage } from '../ui/words';
 
@@ -36,7 +38,7 @@ const JOBS: { job: keyof StaffJobs; icon: IconName; name: string; about: string 
     job: 'near',
     icon: 'cloud',
     name: 'Ask to join without the code',
-    about: 'For people on the same network as this computer. They type their name, and you press Allow.',
+    about: `For people on the same network as ${HERE}. They type their name, and you press Allow.`,
   },
 ];
 
@@ -77,10 +79,8 @@ function StaffCode({ view, onClose }: { view: DeskPage; onClose: () => void }) {
             )}
             <p className="muted">Anyone who scans it gets in, so give it to staff only.</p>
             <div className="actions">
-              <Button onPress={() => window.print()}>
-                <Icon name="print" /> Print
-              </Button>
-              <Button onPress={() => setRenewing(true)}>New code</Button>
+              <Print />
+              {!AWAY && <Button onPress={() => setRenewing(true)}>New code</Button>}
             </div>
           </div>
         </div>

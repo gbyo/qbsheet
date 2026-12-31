@@ -217,6 +217,18 @@ textarea.input {
   background: none;
   color: var(--qbs-text-muted);
 }
+.bar-sound {
+  display: flex;
+  margin-left: auto;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--qbs-radius);
+  background: none;
+  color: var(--qbs-text-muted);
+}
+.bar-sound + .bar-undo {
+  margin-left: 0;
+}
 .bar-home {
   margin-left: -8px;
 }

@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { Home as HomeView, UndoView } from '@qbsheet/hub-types';
 import { ConfirmDialog } from '@qbsheet/ui';
+import { useChime } from '@qbsheet/ui/chime';
 import { useGo } from './Answers';
 import { AWAY, Off } from './away';
 import { Home } from './home/Home';
-import type { DeskPage as DeskStep } from './desk/pages';
 import { Host } from './Host';
 import { Importing } from './import/Import';
 import { hub, useBehind, useView } from './hub';
@@ -17,7 +17,7 @@ import { timeOf } from './ui/words';
 
 type Place = 'setup' | 'run' | 'stats';
 const PLACES: [Place, string][] = [
-  ...(AWAY ? [] : [['setup', 'Setup'] as [Place, string]]),
+  ['setup', 'Setup'],
   ['run', 'Run'],
   ['stats', 'Stats'],
 ];
@@ -56,7 +56,7 @@ export function Away() {
   );
 }
 
-const whose = ({ by }: UndoView) => (by === null ? 'the laptop’s' : `${by}’s`);
+const whose = ({ mine, by }: UndoView) => (mine ? 'your' : by === null ? 'the laptop’s' : `${by}’s`);
 
 function undoWords(undo: UndoView) {
   const what = `${undo.label[0].toLowerCase()}${undo.label.slice(1)}`;
@@ -73,7 +73,7 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
     setChosen(next);
   }, []);
   const started = day.view?.day.some((d) => d.kind === 'round' && d.state !== 'next' && d.state !== 'later');
-  const place = chosen ?? (started || AWAY ? 'run' : 'setup');
+  const place = chosen ?? (started ? 'run' : 'setup');
   const needs = day.view
     ? day.view.joining.length +
       day.view.calls.length +
@@ -87,10 +87,13 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
   const behind = useBehind();
   const stale = day.stale || behind;
   const off = AWAY && stale;
-  /** Somebody else's change, which is asked about first. */
+  /** On a phone, which is in a pocket. The laptop is somewhere people can be playing. */
+  const [sound, setSound] = useState(AWAY);
+  useChime(day.view?.calls.map((c) => `${c.room} ${c.at}`) ?? null, sound);
+  /** Somebody else's change, which is asked about first. A phone has no room to say what it is, so it always asks. */
   const [undoing, setUndoing] = useState<UndoView | null>(null);
   const takeBack = useCallback(
-    (change: UndoView) => (change.mine ? void run(() => hub.undo(change.seq)) : setUndoing(change)),
+    (change: UndoView) => (change.mine && !AWAY ? void run(() => hub.undo(change.seq)) : setUndoing(change)),
     [run],
   );
   useEffect(() => {
@@ -141,10 +144,22 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
               </button>
             ))}
           </nav>
+          {AWAY && (
+            <button
+              type="button"
+              className="bar-sound"
+              aria-label="Sound when a room calls"
+              aria-pressed={sound}
+              onClick={() => setSound(!sound)}
+            >
+              <Icon name={sound ? 'bell' : 'bell-off'} />
+            </button>
+          )}
           <button
             type="button"
             className="bar-undo"
             title={undo?.label}
+            aria-label={undo ? undoWords(undo) : 'Undo'}
             disabled={!undo || off}
             onClick={() => undo && takeBack(undo)}
           >
@@ -174,15 +189,13 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
         )}
         <Off.Provider value={off}>
           <div className="place" inert={off}>
-            {!AWAY && place === 'setup' && <Setup at={at} onRun={() => setPlace('run')} />}
+            {place === 'setup' && <Setup at={at} onRun={() => setPlace('run')} />}
             {place === 'run' && (
               <Run
+                onSetup={() => setPlace('setup')}
+                onRoom={(room) => setPlace('setup', { step: 'rooms', room })}
                 onStandings={() => setPlace('stats')}
-                {...(!AWAY && {
-                  onSetup: () => setPlace('setup'),
-                  onRoom: (room: number) => setPlace('setup', { step: 'rooms', room }),
-                  onDesk: (step: DeskStep) => setPlace('setup', { step }),
-                })}
+                onDesk={(step) => setPlace('setup', { step })}
               />
             )}
             {place === 'stats' && <Stats day={day.view} />}
