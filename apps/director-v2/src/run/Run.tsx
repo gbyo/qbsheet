@@ -7,6 +7,7 @@ import { PageHead } from '../ui/PageHead';
 import { Backup } from './Backup';
 import { Before } from './Before';
 import { DayStrip } from './DayStrip';
+import { Finished } from './Finished';
 import { GameSheet } from './GameSheet';
 import { Games } from './Games';
 import { LastMessage, Messages } from './Messages';
@@ -70,13 +71,13 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
         byHand={byHand}
         current={view.current}
         onShow={setRound}
-        onStandings={onStandings}
         onMessage={
-          rooms && (rooms.live.status !== 'off' || rooms.rooms.some((r) => r.way === 'qbsheet'))
+          rooms && ((!AWAY && rooms.live.status !== 'off') || rooms.rooms.some((r) => r.way === 'qbsheet'))
             ? () => setTelling(true)
             : undefined
         }
       />
+      {view.finished && <Finished live={rooms?.live} onStandings={onStandings} />}
       <NeedsYou view={view} onPacket={setPacket} />
       <LastMessage messages={view.messages} onOpen={() => setTelling(true)} />
       <Protests

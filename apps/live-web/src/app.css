@@ -56,6 +56,26 @@ section {
   color: var(--qbs-text-muted);
 }
 
+/* A link that already looks like something to press. */
+a.plain {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.plain:hover {
+  background: var(--qbs-surface-hover);
+}
+
+td a.plain:hover,
+.side a.plain:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+main:focus {
+  outline: none;
+}
+
 .app,
 .masthead-inner {
   max-width: var(--wide);
@@ -213,6 +233,27 @@ button.link {
   min-height: 40px;
 }
 
+button.back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 12px 0 -12px -8px;
+  padding: 0 12px 0 4px;
+  border: 0;
+  background: none;
+  color: var(--qbs-accent);
+}
+
+.back svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
 /* The button stays beside a title that fits on one line with it, and goes under a longer one. */
 .page-head > div:first-child {
   flex: 1 1 auto;
@@ -275,7 +316,12 @@ button.link {
 }
 
 .next {
+  display: block;
   padding: 16px;
+}
+
+section.next {
+  margin-bottom: 24px;
 }
 
 .kicker {
@@ -349,6 +395,13 @@ button.link {
 .scoreboard > li {
   min-width: 0;
   padding: 10px 14px;
+}
+
+.scoreboard > li > a {
+  display: block;
+  margin: -10px -14px;
+  padding: 10px 14px;
+  border-radius: inherit;
 }
 
 .scoreboard > li[data-followed='true'] {
@@ -489,6 +542,47 @@ tr.is-followed td {
   font-weight: var(--qbs-weight-semibold);
 }
 
+/* What the columns mean. */
+.key {
+  margin-bottom: 24px;
+  font-size: var(--qbs-text-subhead);
+}
+
+.table-wrap + .key {
+  margin-top: 8px;
+}
+
+.key summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--qbs-accent);
+  cursor: pointer;
+}
+
+.key dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 4px 24px;
+  margin: 0;
+}
+
+.key dl > div {
+  display: flex;
+  gap: 8px;
+}
+
+.key dt {
+  flex: none;
+  min-width: 5.5em;
+  font-weight: var(--qbs-weight-semibold);
+}
+
+.key dd {
+  margin: 0;
+  color: var(--qbs-text-muted);
+}
+
 /* ---------------------------------------------------------------- announcements and notices */
 
 .announcement {
@@ -541,6 +635,7 @@ tr.is-followed td {
 
 .foot {
   display: flex;
+  align-items: center;
   gap: 16px;
   padding: 20px 0 24px;
   font-size: var(--qbs-text-subhead);
@@ -548,6 +643,51 @@ tr.is-followed td {
 
 .foot a {
   color: var(--qbs-text-muted);
+}
+
+.champion {
+  padding: 24px 16px;
+  text-align: center;
+  border-radius: var(--qbs-radius-lg);
+  background: var(--qbs-surface-selected);
+}
+
+.champion > p {
+  margin: 0;
+  color: var(--qbs-text-muted);
+}
+
+.champion h3 {
+  margin: 4px 0;
+  font-size: var(--qbs-text-display);
+  line-height: var(--qbs-leading-tight);
+}
+
+.champion h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.champion div p {
+  margin: 0;
+}
+
+.board .champion {
+  padding: 2em 1em;
+}
+
+.board .champion h3 {
+  font-size: 2.6em;
+}
+
+.logo {
+  display: block;
+  height: 20px;
+}
+
+.board .logo {
+  height: 1.5em;
+  margin: 0.8em auto 0;
 }
 
 /* ---------------------------------------------------------------- before the first page */
@@ -586,24 +726,58 @@ tr.is-followed td {
   overflow: hidden;
 }
 
-.choice-list button {
+.choice-list button,
+.choice-list label {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   width: 100%;
   min-height: 48px;
+  padding: 0 16px;
   border: 0;
   border-radius: 0;
   background: none;
   text-align: left;
+  cursor: pointer;
 }
 
-.choice-list button + button {
+.choice-list button + button,
+.choice-list label + label {
   border-top: 1px solid var(--qbs-border);
 }
 
-.choice-list button:hover {
+.choice-list label > .row-title {
+  flex: 1;
+}
+
+.choice-list input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--qbs-accent);
+}
+
+.choice-list button[aria-pressed='true'] {
+  color: var(--qbs-accent);
+  font-weight: var(--qbs-weight-semibold);
+}
+
+/* Always in reach, however long the list is. */
+.done {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--qbs-page);
+}
+
+.done button {
+  width: 100%;
+}
+
+.choice-list button:hover,
+.choice-list label:hover {
   background: var(--qbs-accent-soft);
 }
 
@@ -626,6 +800,183 @@ tr.is-followed td {
   z-index: var(--qbs-z-overlay);
   padding: 8px 12px;
   background: var(--qbs-surface);
+}
+
+/* Several followed teams, side by side where there is room. */
+.teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 0 16px;
+}
+
+.teams h3 {
+  margin: 0;
+  font-size: var(--qbs-text-title);
+  line-height: var(--qbs-leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.teams h3 a {
+  color: inherit;
+  text-decoration-color: var(--qbs-border-strong);
+  text-underline-offset: 4px;
+}
+
+.teams .standing {
+  margin-bottom: 8px;
+}
+
+.wide-only {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- a projector */
+
+/* Everything on it is sized from the screen, so that it fits one and can be read from across a room. */
+.board {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr) auto;
+  gap: 1em 2em;
+  height: 100dvh;
+  margin-bottom: calc(-72px - env(safe-area-inset-bottom, 0px));
+  padding: 1.2em 1.8em 0.8em;
+  overflow: hidden;
+  background: var(--qbs-page);
+  font-size: clamp(14px, min(1.55vw, 2.75vh), 60px);
+}
+
+.board[data-tv] {
+  padding-bottom: 1.2em;
+  cursor: none;
+}
+
+.board header,
+.board footer,
+.board .announcement {
+  grid-column: 1 / -1;
+}
+
+.board header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.board h1,
+.board .announcement h3 {
+  font-size: 1.2em;
+}
+
+.board main {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.board h2 {
+  margin-bottom: 0.5em;
+  font-size: 1.8em;
+  line-height: var(--qbs-leading-tight);
+}
+
+.board .scoreboard {
+  grid-template-columns: repeat(auto-fill, minmax(15em, 1fr));
+  gap: 0.8em;
+}
+
+.board .scoreboard > li {
+  padding: 0.6em 0.9em;
+}
+
+.board .about,
+.board table,
+.board th,
+.board .announcement p {
+  font-size: 1em;
+}
+
+.board th,
+.board td {
+  padding: 0.42em 0.7em;
+}
+
+/* The heading says that they are being played. */
+.board .playing {
+  display: none;
+}
+
+.board td {
+  white-space: nowrap;
+}
+
+/* However much there is to say, the scores keep their room. */
+.board .announcement h3,
+.board .announcement p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board aside {
+  width: 11em;
+  text-align: center;
+}
+
+.board .code {
+  margin-bottom: 0.5em;
+  overflow: hidden;
+  border-radius: var(--qbs-radius-lg);
+  background: #fff;
+}
+
+.board .code svg {
+  display: block;
+  width: 100%;
+}
+
+.board .announcement {
+  margin: 0;
+}
+
+.board footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+}
+
+.board:fullscreen footer {
+  opacity: 0;
+}
+
+.board:fullscreen footer:hover,
+.board:fullscreen footer:focus-within {
+  opacity: 1;
+}
+
+/* Held upright, or on a phone. */
+@media (max-aspect-ratio: 1/1) {
+  .board {
+    grid-template: auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr);
+    font-size: clamp(14px, min(2.4vw, 1.8vh), 60px);
+  }
+
+  .board aside {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    width: auto;
+    text-align: left;
+  }
+
+  .board .logo {
+    margin-left: 0;
+  }
+
+  .board .code {
+    flex: none;
+    width: 9em;
+    margin: 0;
+  }
 }
 
 /* ---------------------------------------------------------------- a computer */
@@ -670,6 +1021,10 @@ tr.is-followed td {
 
   .page-head {
     padding: 28px 0 20px;
+  }
+
+  .wide-only {
+    display: inline;
   }
 
   .columns {

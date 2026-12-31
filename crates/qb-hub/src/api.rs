@@ -182,6 +182,8 @@ pub struct Home {
     pub open: Option<String>,
     /// How many devices are connected to it.
     pub connected: u32,
+    /// Whether it is updating QBSheet Live.
+    pub live: bool,
     pub tournaments: Vec<Saved>,
 }
 
@@ -211,7 +213,8 @@ async fn home(State(hub): State<Arc<Hub>>) -> Json<Home> {
     let held = hub.session.lock().await;
     let open = held.as_ref().and_then(|s| Some(s.path.file_stem()?.to_string_lossy().into()));
     let connected = held.as_ref().map_or(0, |s| s.connected.load(Ordering::Relaxed));
-    Json(Home { open, connected, tournaments })
+    let live = held.as_ref().is_some_and(|s| s.on_live.load(Ordering::Relaxed));
+    Json(Home { open, connected, live, tournaments })
 }
 
 #[derive(Deserialize)]

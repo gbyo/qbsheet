@@ -4,12 +4,12 @@
 //! and moves on; it never waits, and whatever was in the slot is simply replaced. Everything slow or
 //! breakable happens on a thread of its own, which the rooms' connections do not share either.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jiff::{civil::{Date, Time}, tz::TimeZone, Timestamp};
-use qb_engine::view::{reports, Live, PlayerReport};
+use qb_engine::view::{reports, Live};
 use qb_engine::*;
 use qb_link::join::hex;
 use serde::{Deserialize, Serialize};
@@ -19,20 +19,28 @@ use tokio::sync::watch;
 
 use crate::web::{ask, host};
 
+mod tables;
+
 /// The copy QBSheet runs for everyone. See `deploy/live`.
 pub const URL: &str = "https://live-api.qbsheet.com";
 /// The release of the service that this Director came with. See `apps/qblive-backend-cloudflare/src/release.ts`.
-const RELEASE: u64 = 2;
+const RELEASE: u64 = 3;
 /// The characters QBLive allows in a page's id.
 const LETTERS: &[u8] = b"0123456789bcdfghjkmnpqrstvwxyz";
 
 /// Changes this close together are sent as one.
 const GAP: Duration = Duration::from_secs(10);
+/// Every table of a big tournament goes to every phone, so stats are not sent after each result. Scores and standings are.
+const STATS_GAP: Duration = Duration::from_secs(60);
 const WAITS: [u64; 5] = [5, 15, 30, 60, 120];
 /// With nothing to send, how often to see that the page is still there.
 const CHECK: Duration = Duration::from_secs(5 * 60);
 /// The account's allowance is spent. Asking again soon would only spend more.
 const OVER_LIMIT_WAIT: u64 = 300;
+/// How long to leave a copy alone that has nowhere to put box scores. The director may bring it up to date.
+const BOXES_AGAIN: Duration = Duration::from_secs(10 * 60);
+/// Box scores are sent in parts of about this many bytes, well under what any copy takes.
+const BOXES_AT_ONCE: usize = 500_000;
 
 /// Where to publish. Kept in the tournament file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,12 +61,13 @@ pub struct Saved {
 }
 
 /// What the director chose to put on the page. It goes along when the page moves.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Shows {
     /// Rounds before they start.
     pub ahead: bool,
-    /// Players' names and stats.
+    /// Players' names and stats, shown unless the director turns them off. A page saved without saying keeps them off.
+    #[serde(default)]
     pub players: bool,
     /// How many rounds had started when the director said it was over. Starting another opens the page again.
     pub over: Option<usize>,
@@ -88,6 +97,12 @@ pub enum LiveChange {
 
 /// The oldest note gives way to a new one after this many.
 const MAX_NOTES: usize = 50;
+
+impl Default for Shows {
+    fn default() -> Shows {
+        Shows { ahead: false, players: true, over: None, notes: vec![] }
+    }
+}
 
 impl Shows {
     pub fn is_over(&self, t: &Tournament) -> bool {
@@ -159,9 +174,8 @@ pub struct LiveView {
     pub old: bool,
 }
 
-/// The most that QBLive takes.
+/// The most of a team's players that QBLive takes.
 const MAX_PLAYERS: usize = 32;
-const MAX_ROWS: usize = 2048;
 /// How many replaced pages are remembered.
 const MAX_REPLACED: usize = 8;
 
@@ -224,26 +238,35 @@ pub struct Public {
     began: Option<i64>,
     /// Show rounds before they start.
     ahead: bool,
-    /// Empty unless the director shows players.
-    players: Vec<PlayerReport>,
-    /// Every tossup value in use, for the players' table.
-    values: Vec<i32>,
+    statistics: Vec<Value>,
+    /// The box score of each finished game that has one, by the game's id.
+    boxes: BTreeMap<String, Value>,
+    /// Everyone with stats, and their team. Empty unless the director shows players.
+    players: Vec<(TeamId, String)>,
     over: bool,
     notes: Vec<LiveNote>,
 }
 
 pub fn public(t: &Tournament, live: &Live, shows: &Shows) -> Public {
     let facts = facts(t);
-    let standings = tables(t, &|round| shown(&facts, round));
+    let report = reports(t);
+    // A stage nobody has started may still have secret brackets. Its table is listed under its name.
+    let begun = |name: &str| t.stages.iter().any(|s| s.name == name && (s.rounds.0..=s.rounds.1).any(|round| shown(&facts, round)));
+    let standings = tables::standings(&report, &begun);
     let playing = playing(&facts, live);
-    let (players, values) = if shows.players {
-        let all = reports(t);
-        (all.players, all.values)
-    } else {
-        (vec![], vec![])
-    };
-    let began = live.began.values().min().copied();
-    Public { facts, standings, playing, began, ahead: shows.ahead, players, values, over: shows.is_over(t), notes: shows.notes.clone() }
+    let players = if shows.players { report.players.iter().map(|p| (p.team, p.name.clone())).collect() } else { vec![] };
+    Public {
+        standings,
+        playing,
+        began: live.began.values().min().copied(),
+        ahead: shows.ahead,
+        statistics: tables::stats(&report, shows.players),
+        boxes: tables::boxes(&report, shows.players),
+        players,
+        over: shows.is_over(t),
+        notes: shows.notes.clone(),
+        facts,
+    }
 }
 
 fn playing(t: &Tournament, live: &Live) -> Vec<Value> {
@@ -325,7 +348,7 @@ async fn serve(mut feed: watch::Receiver<Feed>, tell: impl Fn(News)) {
             failures = 0;
             sent = None;
             // Hiding the page takes it away, on QBSheet's copy by deleting it. All of it goes again when it is back.
-            page.sections = None;
+            page.forget();
             // Asked until the page says it is hidden. Being off is saved, so this goes on after a restart.
             if let Some(old) = &now.hide {
                 tokio::select! {
@@ -339,7 +362,7 @@ async fn serve(mut feed: watch::Receiver<Feed>, tell: impl Fn(News)) {
             continue;
         };
         let same_place = sent.as_ref().is_some_and(|s| s.to.as_ref() == Some(&to));
-        if same_place && !again && sent.as_ref().is_some_and(|s| s.public == now.public) {
+        if same_place && !again && !page.owed_stats && sent.as_ref().is_some_and(|s| s.public == now.public) {
             match tokio::time::timeout(CHECK, feed.changed()).await {
                 Ok(Ok(())) => {}
                 Ok(Err(_)) => return,
@@ -348,7 +371,7 @@ async fn serve(mut feed: watch::Receiver<Feed>, tell: impl Fn(News)) {
             continue;
         }
         if std::mem::take(&mut again) {
-            page.sections = None;
+            page.forget();
         }
         if !same_place && failures == 0 {
             status(LiveStatus::Connecting);
@@ -425,6 +448,22 @@ struct Page {
     over: bool,
     /// Its release was asked for.
     checked: bool,
+    /// The box scores it has, by the game's id, each with its version. `None` after any doubt.
+    boxes: Option<BTreeMap<String, String>>,
+    /// When it last turned out to have nowhere to put them.
+    no_boxes: Option<Instant>,
+    /// When it last got stats.
+    stats_at: Option<Instant>,
+    /// It has older stats than Director, and gets the new ones once `STATS_GAP` has passed.
+    owed_stats: bool,
+}
+
+impl Page {
+    /// Send all of it again.
+    fn forget(&mut self) {
+        self.sections = None;
+        self.boxes = None;
+    }
 }
 
 /// Send what changed since the last time, or everything when that is not known.
@@ -432,51 +471,145 @@ async fn publish(to: &Saved, t: &Public, page: &mut Page) -> LiveStatus {
     let now = sections(t, &to.publication, &TimeZone::system());
     // Starting a page and putting right a wrong count can both be needed before it is accepted.
     for _ in 0..4 {
+        // Box scores go first, so that a phone can open one as soon as it hears of it.
+        let Some((code, answer)) = send_boxes(to, &t.boxes, page).await else { return LiveStatus::Behind };
+        match code {
+            200 => {}
+            404 if to.hosted => {
+                page.forget();
+                match begin(to).await {
+                    Ok(()) => continue,
+                    Err(why) => return why,
+                }
+            }
+            // A copy from before release 3 does not take them. The scores must go on all the same.
+            400 | 404 | 405 | 413 => page.no_boxes = Some(Instant::now()),
+            _ => return refusal(to, code, &answer),
+        }
         let next = page.revision + 1;
-        let changed = page.sections.as_ref().map(|was| changes(was, &now));
+        let mut changed = page.sections.as_ref().map(|was| changes(was, &now));
         let same_end = page.over == t.over;
+        page.owed_stats = false;
+        if let Some(changed) = changed.as_mut().filter(|c| same_end && !t.over && stats_can_wait(c, page)) {
+            changed.remove("statistics");
+            page.owed_stats = true;
+        }
         let answer = match changed {
             Some(changed) if changed.is_empty() && same_end => return LiveStatus::On,
             // A page that is over accepts nothing less than all of it.
             Some(changed) if same_end && !t.over => {
                 let body = json!({ "baseRevision": page.revision, "revision": next, "generatedAt": timestamp(crate::now()), "sections": changed });
-                manage(to, "POST", "/sections", body.to_string()).await
+                send(to, "POST", "/sections", &body).await
             }
-            _ => manage(to, "PUT", "/snapshot", snapshot(now.clone(), &to.publication, next, t.over).to_string()).await,
+            _ => send(to, "PUT", "/snapshot", &snapshot(now.clone(), &to.publication, next, t.over)).await,
         };
         let Some((code, answer)) = answer else { return LiveStatus::Behind };
-        let answer: Value = serde_json::from_str(&answer).unwrap_or_default();
         match code {
             200 => {
                 page.revision = next;
-                page.sections = Some(now);
+                let mut has = now;
+                match page.sections.take().and_then(|mut was| was.remove("statistics")).filter(|_| page.owed_stats) {
+                    Some(old) => _ = has.insert("statistics".into(), old),
+                    None => page.stats_at = Some(Instant::now()),
+                }
+                page.sections = Some(has);
                 page.over = t.over;
                 return LiveStatus::On;
             }
             // The counts differ. The server's is ahead if Director was restarted or an answer was lost: carry on from
             // there. It is behind if the server was put back from a backup: phones have seen ours, so it does not go down.
+            // It may also have been turned off, and have deleted everything.
             409 => {
                 page.revision = answer["currentRevision"].as_u64().unwrap_or(next).max(page.revision);
-                page.sections = None;
+                page.forget();
             }
             // Not started yet, or the server lost it. The count goes on, so that phones notice the difference.
             404 if to.hosted => {
-                page.sections = None;
+                page.forget();
                 if let Err(why) = begin(to).await {
                     return why;
                 }
             }
-            429 if to.hosted => return LiveStatus::Behind,
-            429 => return LiveStatus::OverLimit,
-            403 if answer["error"] == "removed" => return LiveStatus::Removed,
-            401 | 403 | 404 => return LiveStatus::Refused,
             _ => {
-                page.sections = None;
-                return LiveStatus::Behind;
+                if !matches!(code, 401 | 403 | 404 | 429) {
+                    page.forget();
+                }
+                return refusal(to, code, &answer);
             }
         }
     }
     LiveStatus::Behind
+}
+
+/// What it means that a page did not take something.
+fn refusal(to: &Saved, code: u16, answer: &Value) -> LiveStatus {
+    match code {
+        429 if !to.hosted => LiveStatus::OverLimit,
+        403 if answer["error"] == "removed" => LiveStatus::Removed,
+        401 | 403 | 404 => LiveStatus::Refused,
+        _ => LiveStatus::Behind,
+    }
+}
+
+async fn send(to: &Saved, method: &str, action: &str, body: &Value) -> Option<(u16, Value)> {
+    let (code, answer) = manage(to, method, action, body.to_string()).await?;
+    Some((code, serde_json::from_str(&answer).unwrap_or_default()))
+}
+
+/// Send the box scores that a page does not have yet, and take off those it should not have any more.
+///
+/// What arrived is remembered part by part. QBSheet's copy takes only so many requests a minute, so a long
+/// day's box scores have to carry on from where they were stopped.
+async fn send_boxes(to: &Saved, boxes: &BTreeMap<String, Value>, page: &mut Page) -> Option<(u16, Value)> {
+    if page.no_boxes.is_some_and(|at| at.elapsed() < BOXES_AGAIN) {
+        return Some((200, Value::Null));
+    }
+    let versions: BTreeMap<String, String> = boxes.iter().map(|(id, b)| (id.clone(), version(b))).collect();
+    let mut replace = page.boxes.is_none();
+    let had = page.boxes.clone().unwrap_or_default();
+    let gone = had.keys().filter(|id| !versions.contains_key(*id)).map(|id| (id, &Value::Null));
+    let new = boxes.iter().filter(|(id, _)| had.get(*id) != versions.get(*id));
+    // Taken from the end, so what is gone goes first and makes room.
+    let mut left: Vec<(&String, &Value)> = new.chain(gone).collect();
+    while replace || !left.is_empty() {
+        let (mut part, mut size) = (Map::new(), 0);
+        while size < BOXES_AT_ONCE {
+            let Some((id, body)) = left.pop() else { break };
+            size += body.to_string().len();
+            part.insert(id.clone(), body.clone());
+        }
+        let ids: Vec<String> = part.keys().cloned().collect();
+        // In doubt until it is answered for. A part whose answer is lost is sent again, or taken off.
+        if let Some(has) = &mut page.boxes {
+            has.extend(ids.iter().map(|id| (id.clone(), String::new())));
+        }
+        let (code, answer) = send(to, "POST", "/games", &json!({ "replace": replace, "games": part })).await?;
+        if code != 200 {
+            return Some((code, answer));
+        }
+        replace = false;
+        let has = page.boxes.get_or_insert_with(BTreeMap::new);
+        for id in ids {
+            match versions.get(&id) {
+                Some(version) => _ = has.insert(id, version.clone()),
+                None => _ = has.remove(&id),
+            }
+        }
+    }
+    page.boxes = Some(versions);
+    Some((200, Value::Null))
+}
+
+/// Changes whenever a box score does, so that a phone knows when to ask for it again.
+fn version(body: &Value) -> String {
+    hex(&Sha256::digest(body.to_string())[..6])
+}
+
+/// Names that were taken off cannot wait, and neither can the first stats of the day.
+fn stats_can_wait(changed: &Map<String, Value>, page: &Page) -> bool {
+    let has_some = page.sections.as_ref().and_then(|s| s.get("statistics")?.as_array()).is_some_and(|tables| !tables.is_empty());
+    let lately = page.stats_at.is_some_and(|at| at.elapsed() < STATS_GAP);
+    changed.contains_key("statistics") && !changed.contains_key("teams") && has_some && lately
 }
 
 fn changes(was: &Map<String, Value>, now: &Map<String, Value>) -> Map<String, Value> {
@@ -599,7 +732,12 @@ fn sections(public: &Public, publication: &str, zone: &TimeZone) -> Map<String, 
             };
             let scores: Vec<Value> = ids(sides).iter().zip(points).map(|(team, score)| json!({ "teamId": team, "score": score })).collect();
             let outcome = if r.outcome == Outcome::Played { "played" } else { "forfeit" };
-            Some(json!({ "gameId": format!("game-{}", g.id), "roundId": format!("round-{}", g.round), "scores": scores, "outcome": outcome, "acceptedAt": null }))
+            let id = format!("game-{}", g.id);
+            let mut result = json!({ "gameId": id, "roundId": format!("round-{}", g.round), "scores": scores, "outcome": outcome, "acceptedAt": null });
+            if let Some(body) = public.boxes.get(&id) {
+                result["box"] = version(body).into();
+            }
+            Some(result)
         })
         .collect();
     // A break is over once a later round has started. Rounds take the even places in the day and breaks the odd ones.
@@ -634,15 +772,15 @@ fn sections(public: &Public, publication: &str, zone: &TimeZone) -> Map<String, 
         "teams": t.teams.iter().map(|x| json!({ "id": format!("team-{}", x.id), "name": x.name, "organization": x.school, "seed": null })).map(|team| with_players(team, public)).collect::<Vec<_>>(),
         "rooms": t.rooms.iter().map(|r| json!({ "id": format!("room-{}", r.id), "name": r.name, "building": null, "directions": null })).collect::<Vec<_>>(),
         "schedule": schedule, "results": results, "standings": public.standings, "liveGames": public.playing,
-        "timeline": timeline, "statistics": stats(public), "announcements": notes,
+        "timeline": timeline, "statistics": public.statistics, "announcements": notes,
     });
     let Value::Object(sections) = page else { return Map::new() };
     sections
 }
 
 /// Stays the same all day, so that a phone can remember whom it follows.
-fn player_id(p: &PlayerReport) -> String {
-    let hash = Sha256::digest(format!("{}/{}", p.team, p.name.to_lowercase()));
+fn player_id(team: TeamId, name: &str) -> String {
+    let hash = Sha256::digest(format!("{team}/{}", name.to_lowercase()));
     format!("player-{}", hex(&hash[..8]))
 }
 
@@ -651,86 +789,13 @@ fn with_players(mut team: Value, public: &Public) -> Value {
     if public.players.is_empty() {
         return team;
     }
-    let of = |p: &&PlayerReport| team["id"] == format!("team-{}", p.team);
-    let mut names: Vec<(&str, String)> = public.players.iter().filter(of).map(|p| (p.name.as_str(), player_id(p))).collect();
+    let mut names: Vec<(&str, String)> =
+        public.players.iter().filter(|(of, _)| team["id"] == format!("team-{of}")).map(|(of, name)| (name.as_str(), player_id(*of, name))).collect();
     names.sort_unstable();
     names.truncate(MAX_PLAYERS);
     let id_of_team = team["id"].clone();
     team["players"] = names.into_iter().map(|(name, id)| json!({ "id": id, "name": name, "teamId": id_of_team })).collect();
     team
-}
-
-/// The players' table, best scoring rate first as in Director's reports. No grades, and nothing else about anyone.
-fn stats(public: &Public) -> Vec<Value> {
-    if public.players.is_empty() {
-        return vec![];
-    }
-    let number = |x: Option<f64>, places: usize| json!({ "value": x, "display": x.map_or("–".into(), |x| format!("{x:.places$}")) });
-    let whole = |x: i64| json!({ "value": x, "display": x.to_string() });
-    let rows: Vec<Value> = public
-        .players
-        .iter()
-        .take(MAX_ROWS)
-        .map(|p| {
-            let (id, team) = (player_id(p), format!("team-{}", p.team));
-            let games = if p.games.fract() == 0.0 { 0 } else { 1 };
-            let mut cells = vec![
-                json!({ "value": p.rank, "display": p.rank.to_string() }), json!({ "value": p.name, "display": p.name, "entityId": id }),
-                json!({ "value": p.team_name, "display": p.team_name, "entityId": team }), number(Some(p.games), games),
-            ];
-            cells.extend(p.counts.iter().map(|n| whole(i64::from(*n))));
-            cells.extend([whole(i64::from(p.heard)), whole(i64::from(p.points)), number(p.points_per_game, 1), number(p.per_regulation, 1)]);
-            json!({ "id": id, "playerId": id, "teamId": team, "cells": cells })
-        })
-        .collect();
-    let column = |id: &str, label: &str, kind: &str, about: &str| {
-        let side = if matches!(kind, "team" | "player") { "leading" } else { "trailing" };
-        json!({ "id": id, "label": label, "kind": kind, "alignment": side, "description": about })
-    };
-    let mut columns = vec![
-        column("rank", "#", "rank", "Place"), column("player", "Player", "player", "Player"), column("team", "Team", "team", "Team"),
-        column("games", "GP", "decimal", "Games played"),
-    ];
-    columns.extend(public.values.iter().map(|v| column(&format!("value-{v}"), &v.to_string(), "integer", &format!("Answers worth {v}"))));
-    let tossups = public.facts.rules.tossups;
-    columns.extend([
-        column("heard", "TUH", "integer", "Tossups heard"), column("points", "Pts", "integer", "Points"),
-        column("ppg", "PPG", "decimal", "Points per game"),
-        column("rate", &format!("PP{tossups}TUH"), "decimal", &format!("Points per {tossups} tossups heard")),
-    ]);
-    vec![json!({ "id": "players", "title": "Players", "scope": "overall", "scopeLabel": "Overall", "columns": columns, "rows": rows })]
-}
-
-fn tables(t: &Tournament, shown: &dyn Fn(u32) -> bool) -> Vec<Value> {
-    // A stage nobody has started may still have secret brackets. Its table is listed under its name.
-    let begun = |name: &str| t.stages.iter().any(|s| s.name == name && (s.rounds.0..=s.rounds.1).any(shown));
-    let average = |x: Option<f64>| json!({ "value": x, "display": x.map_or("–".into(), |x| format!("{x:.1}")) });
-    let mut made = vec![];
-    for (s, stage) in reports(t).stages.iter().enumerate().filter(|(_, s)| begun(&s.name)) {
-        for (g, group) in stage.groups.iter().enumerate() {
-            let rows: Vec<Value> = group
-                .rows
-                .iter()
-                .map(|row| {
-                    let r = &row.line;
-                    let id = format!("team-{}", r.team);
-                    let record = if r.ties > 0 { format!("{}–{}–{}", r.wins, r.losses, r.ties) } else { format!("{}–{}", r.wins, r.losses) };
-                    json!({ "id": id, "teamId": id, "cells": [
-                        { "value": row.rank, "display": row.rank.to_string() }, { "value": r.name, "display": r.name, "entityId": id },
-                        { "value": record, "display": record }, average(r.points_per_game), average(r.against_per_game),
-                    ] })
-                })
-                .collect();
-            let title = if stage.groups.len() > 1 { format!("{}: {}", stage.name, group.name) } else { stage.name.clone() };
-            made.push(json!({ "id": format!("standings-{s}-{g}"), "title": title, "scope": format!("pool:{s}-{g}"), "scopeLabel": title, "rows": rows, "columns": [
-                { "id": "rank", "label": "#", "kind": "rank", "alignment": "trailing" }, { "id": "team", "label": "Team", "kind": "team", "alignment": "leading" },
-                { "id": "record", "label": "W–L", "kind": "record", "alignment": "trailing" },
-                { "id": "ppg", "label": "PPG", "kind": "decimal", "precision": 1, "alignment": "trailing", "description": "Points per game" },
-                { "id": "papg", "label": "PAPG", "kind": "decimal", "precision": 1, "alignment": "trailing", "description": "Points against per game" },
-            ] }));
-        }
-    }
-    made
 }
 
 /// Milliseconds since 1970 as `2026-12-27T15:04:05Z`.
@@ -833,7 +898,7 @@ mod tests {
 
     #[test]
     fn a_page_turned_on_again_is_sent_again() {
-        let (origin, said) = server(vec![("200 OK", ""); 3]);
+        let (origin, said) = server(vec![("200 OK", ""); 5]);
         let to = page_at(origin);
         let on = Feed { to: Some(to.clone()), ..Feed::default() };
         let (feed, to_serve) = watch::channel(on.clone());
@@ -845,12 +910,14 @@ mod tests {
         })
         .unwrap();
         let next = || said.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert!(next().starts_with("POST /qblive/v1/manage/tournaments/p/games"));
         assert!(next().starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"));
         published.recv_timeout(Duration::from_secs(20)).unwrap();
         feed.send_replace(Feed { hide: Some(to), ..Feed::default() });
         assert!(next().starts_with("POST /qblive/v1/manage/tournaments/p/unpublish"));
         // Nothing in the tournament has changed.
         feed.send_replace(on);
+        assert!(next().starts_with("POST /qblive/v1/manage/tournaments/p/games"));
         assert!(next().starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"));
     }
 
@@ -858,7 +925,9 @@ mod tests {
     fn a_server_put_back_from_a_backup_is_brought_up_to_date() {
         let (origin, said) = server(vec![
             ("200 OK", r#"{"revision":2}"#),
+            ("200 OK", ""),
             ("409 Conflict", r#"{"currentRevision":2}"#),
+            ("200 OK", ""),
             ("200 OK", ""),
         ]);
         let to = page_at(origin);
@@ -866,10 +935,27 @@ mod tests {
         let mut page = Page { id: "p".into(), revision: 5, sections: Some(Map::new()), ..Page::default() };
         assert!(!runtime.block_on(is_there(&to, page.revision)));
         assert_eq!(runtime.block_on(publish(&to, &Public::default(), &mut page)), LiveStatus::On);
-        let asked: Vec<String> = said.iter().take(3).collect();
-        assert!(asked[2].starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"), "{asked:?}");
+        let asked: Vec<String> = said.iter().take(5).collect();
+        assert!(asked[4].starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"), "{asked:?}");
         // Above what phones have already seen, not only above what the server has.
         assert_eq!(page.revision, 6);
+    }
+
+    #[test]
+    fn box_scores_carry_on_from_where_they_were_stopped() {
+        let (origin, said) = server(vec![("200 OK", ""), ("429 Too Many Requests", ""), ("200 OK", ""), ("200 OK", "")]);
+        let to = page_at(origin);
+        // Each is too big to go with the other.
+        let long = |id: &str| (id.to_owned(), json!("x".repeat(BOXES_AT_ONCE)));
+        let public = Public { boxes: [long("game-1"), long("game-2")].into(), ..Public::default() };
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let mut page = Page { id: "p".into(), ..Page::default() };
+        assert_eq!(runtime.block_on(publish(&to, &public, &mut page)), LiveStatus::Behind);
+        assert_eq!(runtime.block_on(publish(&to, &public, &mut page)), LiveStatus::On);
+        let asked: Vec<String> = said.iter().take(4).collect();
+        // The part that arrived is not sent again, and the page is not emptied a second time.
+        assert!(asked[2].contains(r#""replace":false"#) && asked[2].contains("game-1") && !asked[2].contains("game-2"));
+        assert!(asked[3].starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"));
     }
 
     #[test]
@@ -954,24 +1040,163 @@ mod tests {
         assert_eq!(rounds(true).iter().filter(|s| *s == "upcoming").count(), 4);
     }
 
-    #[test]
-    fn players_show_only_if_the_director_wants() {
-        let (t, live) = morning();
-        let player = PlayerReport {
-            rank: 1, shared: false, name: "Dana Cruz".into(), team: t.teams[0].id, team_name: "A".into(), grade: "Sophomore".into(), tags: vec![],
-            games: 1.5, heard: 30, counts: vec![2, 4], points: 70, points_per_game: Some(46.7), per_regulation: Some(46.7), share: Some(0.5),
+    /// The morning, with the first game finished and a box score from its room.
+    fn first_result() -> Tournament {
+        let (mut t, _) = morning();
+        let side = |who: &str, right: u32, bonus: i32| {
+            json!({ "bonuses_heard": right, "bonus_points": bonus, "match_players": [{
+                "player": { "name": who }, "tossups_heard": 20,
+                "answer_counts": [{ "number": right, "answer": { "value": 10 } }],
+            }] })
         };
-        let with = |players| Public { players, values: vec![15, 10], ..public(&t, &live, &Shows::default()) };
-        let page = |players| json!(sections(&with(players), "p", &TimeZone::UTC));
-        let (shown, hidden) = (page(vec![player]), page(vec![]));
-        assert!(!hidden.to_string().contains("players"));
-        assert_eq!(hidden["statistics"], json!([]));
-        let table = &shown["statistics"][0];
-        assert_eq!(table["columns"].as_array().unwrap().len(), table["rows"][0]["cells"].as_array().unwrap().len());
-        assert_eq!(table["rows"][0]["playerId"], shown["teams"][0]["players"][0]["id"]);
-        assert_eq!(table["rows"][0]["cells"][3]["display"], json!("1.5"));
-        assert!(shown["teams"][1].get("players").is_none_or(|p| *p == json!([])));
-        assert!(!shown.to_string().contains("Sophomore"));
+        let qbj = json!({ "tossups_read": 20, "match_teams": [side("Dana Cruz", 8, 130), side("Lee Park", 5, 60)], "notes": "Fire drill" });
+        t.teams[0].players = vec![Player { name: "Dana Cruz".into(), grade: "Sophomore".into(), ..Player::default() }];
+        t.results.insert(t.games[0].id, GameResult { points: [210, 110], outcome: Outcome::Played, source: Source::Director, tossups: Some(20), qbj: Some(qbj) });
+        t
+    }
+
+    fn labels(table: &Value) -> Vec<&str> {
+        table["columns"].as_array().unwrap().iter().map(|c| c["label"].as_str().unwrap()).collect()
+    }
+
+    /// Every row of every table has as many cells as the table has columns, or a page refuses all of it.
+    fn check_tables(tables: &Value) {
+        for table in tables.as_array().unwrap() {
+            for row in table["rows"].as_array().unwrap() {
+                assert_eq!(row["cells"].as_array().unwrap().len(), table["columns"].as_array().unwrap().len(), "{table}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_stat_is_shown_but_players_only_if_the_director_wants() {
+        let t = first_result();
+        let of = |players| public(&t, &Live::default(), &Shows { players, ..Shows::default() });
+        let (shown, hidden) = (of(true), of(false));
+        let page = |public: &Public| json!([sections(public, "p", &TimeZone::UTC), public.boxes]).to_string();
+        for private in ["Dana", "Lee Park", "players", "Sophomore", "Fire drill", "Secret set"] {
+            assert!(!page(&hidden).contains(private), "{private}");
+        }
+        for private in ["Sophomore", "Fire drill", "Secret set"] {
+            assert!(!page(&shown).contains(private), "{private}");
+        }
+        let titles = |p: &Public| p.statistics.iter().map(|x| x["title"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert!(titles(&hidden).starts_with(&["Teams".into(), "Rounds".into()]), "{:?}", titles(&hidden));
+        assert!(titles(&shown).starts_with(&["Teams".into(), "Players".into(), "Rounds".into(), "Most points by a player".into()]), "{:?}", titles(&shown));
+        for short in ["W–L", "PPG", "PAPG", "Mrg", "10", "TUH", "PP20TUH", "BHrd", "BPts", "PPB"] {
+            assert!(labels(&hidden.statistics[0]).contains(&short), "{short}");
+        }
+        assert!(labels(&hidden.standings[0]).contains(&"PPB"));
+        let row = &shown.statistics[1]["rows"][0];
+        assert_eq!((&row["cells"][1]["value"], &row["cells"][3]["display"]), (&json!("Dana Cruz"), &json!("1")));
+        let sections = sections(&shown, "p", &TimeZone::UTC);
+        assert_eq!(row["playerId"], sections["teams"].as_array().unwrap().iter().find(|x| x["id"] == row["teamId"]).unwrap()["players"][0]["id"]);
+        [&sections["standings"], &sections["statistics"]].map(check_tables);
+    }
+
+    #[test]
+    fn a_result_says_which_box_score_goes_with_it() {
+        let t = first_result();
+        let of = |t: &Tournament, players| {
+            let public = public(t, &Live::default(), &Shows { players, ..Shows::default() });
+            let result = sections(&public, "p", &TimeZone::UTC)["results"][0].clone();
+            (result, public.boxes)
+        };
+        let ((result, boxes), (named, with_names)) = (of(&t, false), of(&t, true));
+        let id = result["gameId"].as_str().unwrap();
+        assert_eq!(result["box"], json!(version(&boxes[id])));
+        assert_ne!(result["box"], named["box"], "taking the names off has to reach a phone that has them");
+        assert_eq!(boxes[id]["tables"].as_array().unwrap().len(), 1);
+        assert_eq!(with_names[id]["tables"].as_array().unwrap().len(), 3);
+        check_tables(&with_names[id]["tables"]);
+        let mut typed = t.clone();
+        typed.results.values_mut().for_each(|r| r.qbj = None);
+        let (result, boxes) = of(&typed, true);
+        assert!(result.get("box").is_none() && boxes.is_empty());
+    }
+
+    /// A copy that answers each request in turn, and says what it was asked.
+    fn copy_that_answers(answers: &'static [&'static str]) -> (Saved, std::sync::mpsc::Receiver<String>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let (heard, said) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for (stream, answer) in listener.incoming().zip(answers) {
+                let mut stream = stream.unwrap();
+                let (mut request, mut part) = (vec![], [0; 4096]);
+                loop {
+                    let read = stream.read(&mut part).unwrap();
+                    request.extend_from_slice(&part[..read]);
+                    let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
+                    let head = String::from_utf8_lossy(&request[..end]).to_lowercase();
+                    let length: usize = head.lines().find_map(|l| l.strip_prefix("content-length:")?.trim().parse().ok()).unwrap_or(0);
+                    if read == 0 || request.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+                write!(stream, "HTTP/1.1 {answer}\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}").unwrap();
+                heard.send(String::from_utf8_lossy(&request).into_owned()).unwrap();
+            }
+        });
+        let to = Saved { origin, publication: "p".into(), credential: "c".into(), on: true, hosted: false, shows: Shows::default(), replaced: vec![] };
+        (to, said)
+    }
+
+    #[test]
+    fn box_scores_go_first_and_only_once() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let (to, said) = copy_that_answers(&["200 OK"; 4]);
+        let t = first_result();
+        let mut page = Page::default();
+        let of = |players| public(&t, &Live::default(), &Shows { players, ..Shows::default() });
+        assert_eq!(runtime.block_on(publish(&to, &of(true), &mut page)), LiveStatus::On);
+        assert_eq!(runtime.block_on(publish(&to, &of(true), &mut page)), LiveStatus::On);
+        assert_eq!(runtime.block_on(publish(&to, &of(false), &mut page)), LiveStatus::On);
+        let asked: Vec<String> = (0..4).map(|_| said.recv_timeout(Duration::from_secs(20)).unwrap()).collect();
+        assert!(asked[0].contains("/p/games ") && asked[0].contains("\"replace\":true") && asked[0].contains("Dana"), "{}", asked[0]);
+        assert!(asked[1].contains("PUT ") && asked[1].contains("/p/snapshot "), "{}", asked[1]);
+        assert!(asked[2].contains("/p/games ") && asked[2].contains("\"replace\":false") && !asked[2].contains("Dana"), "{}", asked[2]);
+        assert!(asked[3].contains("/p/sections "), "{}", asked[3]);
+    }
+
+    #[test]
+    fn stats_wait_but_scores_do_not() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let (to, said) = copy_that_answers(&["200 OK"; 5]);
+        let mut t = first_result();
+        let mut page = Page::default();
+        let of = |t: &Tournament| public(t, &Live::default(), &Shows::default());
+        assert_eq!(runtime.block_on(publish(&to, &of(&t), &mut page)), LiveStatus::On);
+        t.results.insert(t.games[1].id, GameResult { points: [90, 80], outcome: Outcome::Played, source: Source::Director, tossups: None, qbj: None });
+        assert_eq!(runtime.block_on(publish(&to, &of(&t), &mut page)), LiveStatus::On);
+        assert!(page.owed_stats);
+        assert_eq!(runtime.block_on(publish(&to, &of(&t), &mut page)), LiveStatus::On, "nothing is sent while it waits");
+        assert!(page.owed_stats);
+        page.stats_at = None;
+        assert_eq!(runtime.block_on(publish(&to, &of(&t), &mut page)), LiveStatus::On);
+        assert!(!page.owed_stats);
+        let asked: Vec<String> = (0..4).map(|_| said.recv_timeout(Duration::from_secs(20)).unwrap()).collect();
+        assert!(asked[2].contains("\"results\"") && asked[2].contains("\"standings\"") && !asked[2].contains("\"statistics\""), "{}", asked[2]);
+        assert!(asked[3].contains("\"statistics\"") && !asked[3].contains("\"results\""), "{}", asked[3]);
+    }
+
+    #[test]
+    fn an_older_copy_still_gets_the_scores() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let (to, said) = copy_that_answers(&["404 Not Found", "200 OK"]);
+        let mut page = Page::default();
+        let public = public(&first_result(), &Live::default(), &Shows::default());
+        assert_eq!(runtime.block_on(publish(&to, &public, &mut page)), LiveStatus::On);
+        assert_eq!(runtime.block_on(publish(&to, &public, &mut page)), LiveStatus::On, "it is not asked again so soon");
+        assert!(said.recv_timeout(Duration::from_secs(20)).unwrap().contains("/p/games "));
+        assert!(said.recv_timeout(Duration::from_secs(20)).unwrap().contains("/p/snapshot "));
+    }
+
+    #[test]
+    fn player_names_show_unless_the_director_turns_them_off() {
+        assert!(Shows::default().players);
+        assert!(!serde_json::from_str::<Shows>("{}").unwrap().players, "a page saved before this keeps names off");
     }
 
     #[test]

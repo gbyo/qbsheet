@@ -6,10 +6,18 @@
  * tournament's data never passes through it.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { parseBootstrapUrl, QbliveBootstrapError, QbliveClient } from '@qbsheet/qblive-protocol';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  parseBootstrapUrl,
+  QbliveBootstrapError,
+  QbliveClient,
+  type QbliveSnapshot,
+} from '@qbsheet/qblive-protocol';
 import { Icon, type IconName } from './components/Icon';
-import { TeamHome, TournamentHome } from './views/Home';
+import { Logo } from './components/Logo';
+import { Final } from './views/Final';
+import { Game } from './views/Game';
+import { TeamHome, TeamPage, TeamsHome, TournamentHome } from './views/Home';
 import { Schedule } from './views/Schedule';
 import { Standings, Stats } from './views/Tables';
 import { Updates } from './views/Updates';
@@ -24,8 +32,12 @@ import {
   type LiveWebState,
 } from './state/store';
 import { formatAge } from './state/format';
-import { publishesPlayers } from './state/derive';
+import { liveGameForTeam, playersOf, teamName } from './state/derive';
+import { boardLink, useRoute } from './state/route';
 import { restoreSelections } from './state/selections';
+
+/** Only a projector needs it, so phones do not load it. */
+const Board = lazy(() => import('./views/Board'));
 
 type TabId = 'home' | 'schedule' | 'standings' | 'stats' | 'updates';
 
@@ -42,7 +54,7 @@ const emptyState: LiveWebState = {
   backendOrigin: null,
   snapshot: null,
   manifest: null,
-  followedTeamId: null,
+  followedTeamIds: [],
   selectedPlayerId: null,
   everyone: false,
   connection: 'loading',
@@ -108,7 +120,7 @@ export default function App() {
     // that is gone from the saved snapshot must not survive the boot.
     const restored = restoreSelections(
       {
-        followedTeamId: cached?.followedTeamId ?? null,
+        followedTeamIds: cached?.followedTeamIds ?? [],
         selectedPlayerId: cached?.selectedPlayerId ?? null,
       },
       cached?.snapshot ?? null,
@@ -123,10 +135,14 @@ export default function App() {
     };
   });
   const [tab, setTab] = useState<TabId>('home');
-  const [choosingPlayer, setChoosingPlayer] = useState(false);
+  const [choosing, setChoosing] = useState<'teams' | 'player' | null>(null);
+  const { route, back, leave } = useRoute();
   const [showRemovedCache, setShowRemovedCache] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const connectionRef = useRef<LiveConnection | null>(null);
+  /** Goes up to connect all over again. */
+  const [tries, setTries] = useState(0);
+  const client = useMemo(() => ('error' in bootstrap ? null : new QbliveClient(bootstrap)), [bootstrap]);
 
   const name = state.snapshot?.tournament.name;
   useEffect(() => {
@@ -136,7 +152,7 @@ export default function App() {
   // A new page starts at its top.
   useEffect(() => {
     document.documentElement.scrollTop = 0;
-  }, [tab, state.followedTeamId, state.everyone]);
+  }, [tab, choosing]);
 
   // A ticking clock, so "Last updated 6 minutes ago" and "next event" stay honest without a reload.
   useEffect(() => {
@@ -145,12 +161,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if ('error' in bootstrap) return;
+    if ('error' in bootstrap || !client) return;
     const { publicationId, backendOrigin } = bootstrap;
     rememberLastPublication(publicationId, backendOrigin);
     const cached = readCache(publicationId);
 
-    const client = new QbliveClient({ backendOrigin, publicationId });
     const connection = new LiveConnection(client, {
       onSnapshot: (snapshot) =>
         setState((previous) => {
@@ -189,31 +204,22 @@ export default function App() {
       connection.stop();
       connectionRef.current = null;
     };
-  }, [bootstrap]);
+  }, [bootstrap, client, tries]);
 
-  const follow = useCallback((teamId: string) => {
-    setState((previous) => {
-      // Following a different team never carries the previous team's player: the chooser opens
-      // next, and skipping it leaves the new team with no stale player selected.
-      const next = { ...previous, followedTeamId: teamId, selectedPlayerId: null, everyone: false };
-      writeCache(next);
-      return next;
-    });
-    setChoosingPlayer(true);
-  }, []);
+  // A TV may be given its link before the tournament is published, and nobody is there to try again.
+  const waiting = route === 'tv' && state.connection === 'removed';
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setTries((n) => n + 1), 60_000);
+    return () => clearInterval(timer);
+  }, [waiting]);
 
-  const selectPlayer = useCallback((playerId: string | null) => {
+  /** Change what this device follows, and remember it. */
+  const personalize = useCallback((change: (previous: LiveWebState) => Partial<LiveWebState>) => {
     setState((previous) => {
-      const next = { ...previous, selectedPlayerId: playerId };
-      writeCache(next);
-      return next;
-    });
-    setChoosingPlayer(false);
-  }, []);
-
-  const seeEveryone = useCallback(() => {
-    setState((previous) => {
-      const next = { ...previous, everyone: true };
+      const next = { ...previous, ...change(previous) };
+      // A player goes with a team. Leaving the team leaves the player too.
+      Object.assign(next, restoreSelections(next, next.snapshot));
       writeCache(next);
       return next;
     });
@@ -232,6 +238,15 @@ export default function App() {
   const age = useMemo(() => formatAge(state.receivedAt, now.getTime()), [state.receivedAt, now]);
   const savedAge = age.replace(/^Updated\s*/i, '');
 
+  if (route === 'tv' && 'error' in bootstrap === false && (waiting || !state.snapshot)) {
+    return (
+      <div className="board" data-tv>
+        <main>
+          <h2>Waiting for tournament</h2>
+        </main>
+      </div>
+    );
+  }
   if (state.connection === 'removed' && (!state.snapshot || !showRemovedCache)) {
     return (
       <Problem
@@ -265,40 +280,74 @@ export default function App() {
   }
   const snapshot = state.snapshot;
 
+  const { followedTeamIds, selectedPlayerId } = state;
+  if (route === 'board' || route === 'tv') {
+    return (
+      <Suspense fallback={null}>
+        <Board snapshot={snapshot} now={now} live={!stale} onLeave={route === 'board' ? leave : null} />
+      </Suspense>
+    );
+  }
   const choose = () => {
-    setState((previous) => {
-      const next = { ...previous, followedTeamId: null, selectedPlayerId: null, everyone: false };
-      writeCache(next);
-      return next;
-    });
     setTab('home');
+    setChoosing('teams');
   };
-
-  if (!state.followedTeamId && !state.everyone) {
+  const following = followedTeamIds.length > 0;
+  if (!route && (choosing === 'teams' || (!following && !state.everyone))) {
     return (
       <>
         {state.connection === 'removed' && <RemovedWarning age={savedAge} />}
-        <FollowTeam snapshot={snapshot} onFollow={follow} onEveryone={seeEveryone} />
+        <FollowTeam
+          snapshot={snapshot}
+          followed={followedTeamIds}
+          onFollow={(ids) => {
+            const players = ids.some((id) => playersOf(snapshot, id).length > 0);
+            personalize(() => ({ followedTeamIds: ids, everyone: false }));
+            setChoosing(players ? 'player' : null);
+          }}
+          onEveryone={() => {
+            personalize(() => ({ followedTeamIds: [], everyone: true }));
+            setChoosing(null);
+          }}
+        />
       </>
     );
   }
-  if (state.followedTeamId && choosingPlayer && publishesPlayers(snapshot)) {
+  if (!route && choosing === 'player') {
     return (
       <SelectPlayer
         snapshot={snapshot}
-        teamId={state.followedTeamId}
-        onSelect={(playerId) => selectPlayer(playerId)}
-        onSkip={() => setChoosingPlayer(false)}
+        teamIds={followedTeamIds}
+        selectedPlayerId={selectedPlayerId}
+        onSelect={(id) => {
+          personalize(() => ({ selectedPlayerId: id }));
+          setChoosing(null);
+        }}
       />
     );
   }
+  const toggle = (teamId: string) =>
+    personalize((previous) => {
+      const ids = previous.followedTeamIds.includes(teamId)
+        ? previous.followedTeamIds.filter((id) => id !== teamId)
+        : [...previous.followedTeamIds, teamId];
+      return { followedTeamIds: ids, everyone: ids.length === 0 };
+    });
   const shown = tabs.filter((entry) => entry.id !== 'stats' || snapshot.statistics.length > 0);
   // The director can stop showing stats while somebody is looking at them.
   const current = shown.some((entry) => entry.id === tab) ? tab : 'home';
 
   return (
     <>
-      <a className="skip-link" href="#main">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(event) => {
+          // The address says which game or team is open. Following this link would close it.
+          event.preventDefault();
+          document.getElementById('main')?.focus();
+        }}
+      >
         Skip to content
       </a>
       <header className="masthead">
@@ -309,8 +358,11 @@ export default function App() {
               <button
                 key={entry.id}
                 type="button"
-                aria-current={current === entry.id ? 'page' : undefined}
-                onClick={() => setTab(entry.id)}
+                aria-current={!route && current === entry.id ? 'page' : undefined}
+                onClick={() => {
+                  setTab(entry.id);
+                  leave();
+                }}
               >
                 <Icon name={entry.icon} />
                 {entry.label}
@@ -330,7 +382,8 @@ export default function App() {
         </div>
       </header>
 
-      <main className="app" id="main">
+      <main className="app" id="main" tabIndex={-1}>
+        {following && !stale && <Spoken snapshot={snapshot} teamIds={followedTeamIds} />}
         {/* An explicit staleness line whenever the data is not arriving over a socket. Live Web
             never lets cached data look current. */}
         {stale && (
@@ -345,39 +398,79 @@ export default function App() {
             )}
           </p>
         )}
-        {snapshot.final && (
+        {snapshot.final && (route || current !== 'home') && (
           <p className="over" role="status">
             Final results. This tournament is over.
           </p>
         )}
 
-        {current === 'home' &&
-          (state.followedTeamId ? (
-            <TeamHome
-              snapshot={snapshot}
-              followedTeamId={state.followedTeamId}
-              selectedPlayerId={state.selectedPlayerId}
-              now={now}
-              onChoose={choose}
-            />
-          ) : (
-            <TournamentHome snapshot={snapshot} now={now} onChoose={choose} />
-          ))}
-        {current === 'schedule' && <Schedule snapshot={snapshot} followedTeamId={state.followedTeamId} />}
-        {current === 'standings' && <Standings snapshot={snapshot} followedTeamId={state.followedTeamId} />}
-        {current === 'stats' && (
-          <Stats
+        {route && 'game' in route ? (
+          <Game
             snapshot={snapshot}
-            followedTeamId={state.followedTeamId}
-            selectedPlayerId={state.selectedPlayerId}
+            gameId={route.game}
+            client={client}
+            followedTeamIds={followedTeamIds}
+            selectedPlayerId={selectedPlayerId}
+            onBack={back}
           />
-        )}
-        {current === 'updates' && (
-          <Updates snapshot={snapshot} followedTeamId={state.followedTeamId} now={now} />
+        ) : route ? (
+          <TeamPage
+            snapshot={snapshot}
+            teamId={route.team}
+            selectedPlayerId={selectedPlayerId}
+            now={now}
+            onBack={back}
+            following={followedTeamIds.includes(route.team)}
+            onFollow={() => toggle(route.team)}
+          />
+        ) : (
+          <>
+            {current === 'home' && snapshot.final && (
+              <Final
+                snapshot={snapshot}
+                now={now}
+                followedTeamIds={followedTeamIds}
+                selectedPlayerId={selectedPlayerId}
+                onChoose={choose}
+              />
+            )}
+            {current === 'home' &&
+              !snapshot.final &&
+              (followedTeamIds.length > 1 ? (
+                <TeamsHome snapshot={snapshot} teamIds={followedTeamIds} now={now} onChoose={choose} />
+              ) : following ? (
+                <TeamHome
+                  snapshot={snapshot}
+                  teamId={followedTeamIds[0]}
+                  selectedPlayerId={selectedPlayerId}
+                  now={now}
+                  onChoose={choose}
+                />
+              ) : (
+                <TournamentHome snapshot={snapshot} now={now} onChoose={choose} />
+              ))}
+            {current === 'schedule' && <Schedule snapshot={snapshot} followedTeamIds={followedTeamIds} />}
+            {current === 'standings' && <Standings snapshot={snapshot} followedTeamIds={followedTeamIds} />}
+            {current === 'stats' && (
+              <Stats
+                snapshot={snapshot}
+                followedTeamIds={followedTeamIds}
+                selectedPlayerId={selectedPlayerId}
+              />
+            )}
+            {current === 'updates' && (
+              <Updates snapshot={snapshot} followedTeamIds={followedTeamIds} now={now} />
+            )}
+          </>
         )}
 
         <footer className="foot">
-          <a href="https://qbsheet.com/about/qblive/">QBSheet Live</a>
+          <a href="https://qbsheet.com/about/qblive/">
+            <Logo />
+          </a>
+          <a className="wide-only" href={boardLink}>
+            Projector view
+          </a>
           {state.backendOrigin === HOSTED && (
             <a href={reportUrl(snapshot.publicationId)} target="_blank" rel="noreferrer">
               Report this page
@@ -398,6 +491,21 @@ function RemovedWarning({ age }: { age: string }) {
   return (
     <p className="stale" role="status">
       This tournament is no longer published. Showing a saved copy · {age.toLowerCase()}.
+    </p>
+  );
+}
+
+/** The followed teams' scores in a sentence, for a screen reader. It is read out when a score changes, and not before. */
+function Spoken({ snapshot, teamIds }: { snapshot: QbliveSnapshot; teamIds: string[] }) {
+  const games = new Map(
+    teamIds.flatMap((id) => liveGameForTeam(snapshot, id) ?? []).map((game) => [game.gameId, game]),
+  );
+  const said = [...games.values()].flatMap(({ scores }) =>
+    scores ? [scores.map(({ teamId, score }) => `${teamName(snapshot, teamId)} ${score}`).join(', ')] : [],
+  );
+  return (
+    <p className="skip-link" role="status" aria-atomic="true">
+      {said.join('. ')}
     </p>
   );
 }

@@ -6,30 +6,43 @@
  * it grants nothing and proves nothing about who is holding the phone.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { QbliveSnapshot } from '@qbsheet/qblive-protocol';
-import { playersOf, publishesPlayers } from '../state/derive';
+import { playersOf, teamName } from '../state/derive';
 
 export function FollowTeam({
   snapshot,
+  followed,
   onFollow,
   onEveryone,
 }: {
   snapshot: QbliveSnapshot;
-  onFollow: (teamId: string) => void;
+  /** The teams they follow already. The first time there are none, and one tap is enough. */
+  followed: string[];
+  onFollow: (teamIds: string[]) => void;
   onEveryone: () => void;
 }) {
   const [query, setQuery] = useState('');
+  const [chosen, setChosen] = useState(followed);
+  const several = followed.length > 0;
   const teams = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const sorted = [...snapshot.teams].sort((left, right) => left.name.localeCompare(right.name));
     return needle ? sorted.filter((team) => team.name.toLowerCase().includes(needle)) : sorted;
   }, [snapshot.teams, query]);
+  const about = (team: QbliveSnapshot['teams'][number]) => (
+    <>
+      <span className="row-title">{team.name}</span>
+      {team.seed !== null && <span className="row-sub">Seed {team.seed}</span>}
+    </>
+  );
 
   return (
     <div className="gate">
-      <h1>{snapshot.tournament.name}</h1>
-      <p className="lede">Pick a team to follow, or see every game.</p>
+      <h1>{several ? 'Choose teams' : snapshot.tournament.name}</h1>
+      <p className="lede">
+        {several ? 'Select one or more teams to follow.' : 'Pick a team to follow, or see every game.'}
+      </p>
       <button type="button" className="wide" onClick={onEveryone}>
         See the whole tournament
       </button>
@@ -48,14 +61,39 @@ export function FollowTeam({
         </p>
       )}
       <div className="rows choice-list">
-        {teams.map((team) => (
-          <button key={team.id} type="button" onClick={() => onFollow(team.id)}>
-            <span className="row-title">{team.name}</span>
-            {team.seed !== null && <span className="row-sub">Seed {team.seed}</span>}
-          </button>
-        ))}
+        {teams.map((team) =>
+          several ? (
+            <label key={team.id}>
+              <input
+                type="checkbox"
+                checked={chosen.includes(team.id)}
+                onChange={(event) =>
+                  setChosen(
+                    event.target.checked ? [...chosen, team.id] : chosen.filter((id) => id !== team.id),
+                  )
+                }
+              />
+              {about(team)}
+            </label>
+          ) : (
+            <button key={team.id} type="button" onClick={() => onFollow([team.id])}>
+              {about(team)}
+            </button>
+          ),
+        )}
         {teams.length === 0 && <p className="empty">No teams match “{query}”.</p>}
       </div>
+      {several && (
+        <p className="done">
+          <button
+            type="button"
+            className="primary"
+            onClick={() => (chosen.length > 0 ? onFollow(chosen) : onEveryone())}
+          >
+            Done
+          </button>
+        </p>
+      )}
     </div>
   );
 }
@@ -69,36 +107,39 @@ export function FollowTeam({
  */
 export function SelectPlayer({
   snapshot,
-  teamId,
+  teamIds,
+  selectedPlayerId,
   onSelect,
-  onSkip,
 }: {
   snapshot: QbliveSnapshot;
-  teamId: string;
-  onSelect: (playerId: string) => void;
-  onSkip: () => void;
+  teamIds: string[];
+  selectedPlayerId: string | null;
+  onSelect: (playerId: string | null) => void;
 }) {
-  const players = playersOf(snapshot, teamId);
-  const shouldSkip = !publishesPlayers(snapshot) || players.length === 0;
-  // Do not update parent state during render. Push the skip decision to an effect
-  // so StrictMode double-render does not cause a spurious state update.
-  useEffect(() => {
-    if (shouldSkip) onSkip();
-  }, [shouldSkip, onSkip]);
-  if (shouldSkip) return null;
+  const teams = teamIds.filter((id) => playersOf(snapshot, id).length > 0);
   return (
     <div className="gate">
-      <h1>Follow a player too?</h1>
-      <p className="lede">Their stats will be highlighted.</p>
-      <div className="rows choice-list">
-        {players.map((player) => (
-          <button key={player.id} type="button" onClick={() => onSelect(player.id)}>
-            <span className="row-title">{player.name}</span>
-          </button>
-        ))}
-      </div>
-      <button type="button" className="wide" onClick={onSkip}>
-        Not now
+      <h1>Follow a player</h1>
+      <p className="lede">Highlights their stats.</p>
+      {teams.map((teamId) => (
+        <section key={teamId}>
+          {teams.length > 1 && <h3>{teamName(snapshot, teamId)}</h3>}
+          <div className="rows choice-list">
+            {playersOf(snapshot, teamId).map((player) => (
+              <button
+                key={player.id}
+                type="button"
+                aria-pressed={selectedPlayerId ? player.id === selectedPlayerId : undefined}
+                onClick={() => onSelect(player.id)}
+              >
+                <span className="row-title">{player.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+      <button type="button" className="wide" onClick={() => onSelect(null)}>
+        {selectedPlayerId ? 'No player' : 'Not now'}
       </button>
     </div>
   );

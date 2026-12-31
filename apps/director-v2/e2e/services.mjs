@@ -147,7 +147,12 @@ try {
   await service('live').getByRole('button', { name: 'Turn on' }).click();
   const first = await linkToShare();
   await status('live', 'on');
+  const stayOn = director.getByText('Keep the computer running Director on');
+  await stayOn.waitFor();
   await shot(director, 'services-live-hosted');
+  const names = director.getByLabel('Show players’ names and stats to everyone');
+  assert.ok(await names.isChecked(), 'player names show unless the director turns them off');
+  await names.click();
   const early = await publishes('the tournament', (now) => now.code === 200, PUBLIC, first.id);
   assert.equal(early.page.tournament.name, 'Two Services');
   assert.equal(early.page.schedule.length, 0, 'no matchups before a round starts');
@@ -226,19 +231,30 @@ try {
   await service('live').getByRole('button').click();
   await director.getByLabel('Show players’ names and stats to everyone').click();
   const name = player(games[0].teams[0], 1);
-  const stats = await publishes('players', (now) => now.page.statistics?.length === 1);
+  const listed = (now) => now.page.statistics?.some((table) => table.title === 'Players');
+  const stats = await publishes('players', listed);
   assert.ok(JSON.stringify(stats.page.statistics).includes(name));
+  const { gameId, box } = stats.page.results[0];
+  assert.ok(box, 'the result says that it has a box score');
+  const game = async () => {
+    const at = `http://127.0.0.1:${LIVE}/qblive/v1/tournaments/${id}/games/${gameId}`;
+    return (await fetch(at)).json();
+  };
+  assert.equal((await game()).tables.length, 3, 'both teams, and the players of each');
   await shot(director, 'services-live-players');
   await director.getByLabel('Show players’ names and stats to everyone').click();
-  const without = await publishes('no players', (now) => now.page.statistics?.length === 0);
+  const without = await publishes('no players', (now) => now.code === 200 && !listed(now));
+  assert.ok(without.page.statistics.length > 0, 'team stats stay');
+  assert.equal((await game()).tables.length, 1, 'box scores name nobody either');
   assert.ok(!JSON.stringify(without.page).includes(name));
   const events = await fetch(`http://127.0.0.1:${LIVE}/qblive/v1/tournaments/${id}/events?after=0`);
   assert.ok(!(await events.text()).includes(name), 'the history names no player either');
   await director.getByLabel('The tournament is over').click();
   await publishes('final results', (now) => now.page.final === true);
+  await stayOn.waitFor({ state: 'detached' });
   await button(director, 'Close').click();
   say(
-    'an announcement, player stats and final results reached Live, and the names were gone again when asked',
+    'an announcement, stats, box scores and final results reached Live, and the names were gone again when asked',
   );
 
   // One round for each way Live can fail. Room 1 plays; results must arrive as fast as ever.

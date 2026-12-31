@@ -25,6 +25,9 @@ pub struct Card {
 pub struct Home {
     /// How many devices are connected.
     pub connected: u32,
+    /// Whether it is updating QBSheet Live. One from before it said so may still be running.
+    #[serde(default)]
+    pub live: bool,
 }
 
 impl Card {

@@ -23,6 +23,7 @@ import {
   type QbliveDataTable,
   type QbliveEvent,
   type QbliveEventPage,
+  type QbliveGameBox,
   type QbliveLiveGame,
   type QbliveManifest,
   type QblivePublicPlayer,
@@ -58,6 +59,7 @@ export const qbliveLimits = {
   maxStringLength: 4096,
   maxBodyBytes: 8 * 1024 * 1024,
   maxEventsPerPage: 256,
+  maxTablesPerGame: 8,
 } as const;
 
 export class QbliveValidationError extends Error {
@@ -291,6 +293,7 @@ export function parseResults(value: unknown, path = 'results'): QbliveResult[] {
       scores: parseScores(raw.scores, `${at}.scores`),
       outcome: oneOf(raw.outcome, `${at}.outcome`, ['played', 'forfeit', 'cancelled'] as const),
       acceptedAt: optionalTimestamp(raw.acceptedAt, `${at}.acceptedAt`),
+      ...(raw.box === undefined || raw.box === null ? {} : { box: str(raw.box, `${at}.box`) }),
     };
   });
 }
@@ -355,8 +358,12 @@ function parseCell(value: unknown, path: string): QbliveCell {
   };
 }
 
-export function parseTables(value: unknown, path: string): QbliveDataTable[] {
-  return list(value, path, qbliveLimits.maxTables).map((entry, index) => {
+export function parseTables(
+  value: unknown,
+  path: string,
+  limit: number = qbliveLimits.maxTables,
+): QbliveDataTable[] {
+  return list(value, path, limit).map((entry, index) => {
     const at = `${path}[${index}]`;
     const raw = record(entry, at);
     const columns = list(raw.columns, `${at}.columns`, qbliveLimits.maxTableColumns).map(
@@ -393,6 +400,16 @@ export function parseTables(value: unknown, path: string): QbliveDataTable[] {
       rows,
     };
   });
+}
+
+export function parseGameBox(value: unknown, path = 'game'): QbliveGameBox {
+  const raw = record(value, path);
+  return {
+    gameId: str(raw.gameId, `${path}.gameId`),
+    tossups: optionalNum(raw.tossups, `${path}.tossups`),
+    overtime: raw.overtime === true,
+    tables: parseTables(raw.tables, `${path}.tables`, qbliveLimits.maxTablesPerGame),
+  };
 }
 
 export function parseAnnouncements(value: unknown, path = 'announcements'): QbliveAnnouncement[] {

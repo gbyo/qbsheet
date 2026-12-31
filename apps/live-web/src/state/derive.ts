@@ -136,6 +136,22 @@ export function recentResultsForTeam(snapshot: QbliveSnapshot, teamId: string, l
     .slice(0, limit);
 }
 
+/** What a scoreboard says about a game: the score so far or at the end, and who is ahead. */
+export function gameLine(snapshot: QbliveSnapshot, game: QbliveScheduledGame) {
+  const result = resultFor(snapshot, game.id);
+  const live =
+    game.state === 'live' ? snapshot.liveGames.find((entry) => entry.gameId === game.id) : undefined;
+  const scores = result?.scores ?? live?.scores;
+  const best = scores ? Math.max(...scores.map((score) => score.score)) : null;
+  const ahead = scores?.filter((score) => score.score === best) ?? [];
+  return {
+    live,
+    /** Null when it is not published. */
+    scoreOf: (teamId: string) => scores?.find((score) => score.teamId === teamId)?.score ?? null,
+    leading: ahead.length === 1 ? ahead[0].teamId : null,
+  };
+}
+
 /** Every game being played, whether or not its score is published. */
 export function gamesPlaying(snapshot: QbliveSnapshot): QbliveScheduledGame[] {
   return snapshot.schedule.filter((game) => game.state === 'live');
@@ -148,6 +164,14 @@ export function gamesInLastRound(snapshot: QbliveSnapshot): QbliveScheduledGame[
   const place = (game: QbliveScheduledGame) => game.sequence ?? game.roundNumber ?? 0;
   const last = Math.max(...finished.map(place));
   return finished.filter((game) => place(game) === last);
+}
+
+/** The games of the next round, if it is already public. */
+export function gamesNext(snapshot: QbliveSnapshot): QbliveScheduledGame[] {
+  const waiting = snapshot.schedule.filter((game) => game.state === 'upcoming');
+  const place = (game: QbliveScheduledGame) => game.sequence ?? game.roundNumber ?? 0;
+  const next = Math.min(...waiting.map(place));
+  return waiting.filter((game) => place(game) === next);
 }
 
 export type DayEntry =
@@ -215,21 +239,47 @@ export function placementForPlayer(
 ): { rank: number; of: number; table: QbliveDataTable } | null {
   for (const table of snapshot.statistics) {
     const index = table.rows.findIndex((row) => row.playerId === playerId);
-    if (index !== -1) return { rank: index + 1, of: table.rows.length, table };
+    if (index === -1) continue;
+    // Players who are tied share a place, which only Director's own column says.
+    const place = table.rows[index].cells[table.columns.findIndex((column) => column.kind === 'rank')]?.value;
+    return { rank: typeof place === 'number' ? place : index + 1, of: table.rows.length, table };
   }
   return null;
 }
 
-/** Announcements this team should see, newest first, expired ones removed. */
-export function announcementsForTeam(
+/** The whole day's stats for one team: its own line, and its players if they are published. */
+export function statsOfTeam(snapshot: QbliveSnapshot, teamId: string): QbliveDataTable[] {
+  const day = snapshot.statistics.filter((table) => table.scope === 'overall');
+  const only = (table: QbliveDataTable | undefined, id: string, title: string): QbliveDataTable[] => {
+    const rows = table?.rows.filter((row) => row.teamId === teamId) ?? [];
+    if (!table || rows.length === 0) return [];
+    // The page already says which team this is, and what its record is.
+    const keep = table.columns.map((column) => column.kind !== 'team' && column.kind !== 'record');
+    return [
+      {
+        id,
+        title,
+        scope: table.scope,
+        columns: table.columns.filter((_, index) => keep[index]),
+        rows: rows.map((row) => ({ ...row, cells: row.cells.filter((_, index) => keep[index]) })),
+      },
+    ];
+  };
+  const about = (player: boolean) =>
+    day.find((table) => table.rows.some((row) => row.teamId && (row.playerId !== undefined) === player));
+  return [...only(about(true), 'players', 'Players'), ...only(about(false), 'team', 'Team stats')];
+}
+
+/** Announcements for everybody or for any of these teams, newest first, expired ones removed. */
+export function announcementsForTeams(
   snapshot: QbliveSnapshot,
-  teamId: string | null,
+  teamIds: string[],
   now: Date,
 ): QbliveAnnouncement[] {
   return snapshot.announcements.filter((announcement) => {
     if (announcement.expiresAt && Date.parse(announcement.expiresAt) <= now.getTime()) return false;
     if (announcement.audienceTeamIds.length === 0) return true;
-    return teamId !== null && announcement.audienceTeamIds.includes(teamId);
+    return announcement.audienceTeamIds.some((id) => teamIds.includes(id));
   });
 }
 
@@ -240,4 +290,33 @@ export function playersOf(snapshot: QbliveSnapshot, teamId: string): { id: strin
 /** Whether the tournament publishes any player-level information at all. */
 export function publishesPlayers(snapshot: QbliveSnapshot): boolean {
   return snapshot.teams.some((team) => (team.players?.length ?? 0) > 0);
+}
+
+/** A table with only some of its columns. */
+export function pick(
+  table: QbliveDataTable,
+  keep: (column: QbliveDataTable['columns'][number], index: number) => boolean,
+): QbliveDataTable {
+  const kept = table.columns.map(keep);
+  return {
+    ...table,
+    columns: table.columns.filter((_, index) => kept[index]),
+    rows: table.rows.map((row) => ({ ...row, cells: row.cells.filter((_, index) => kept[index]) })),
+  };
+}
+
+/** The table that the places are in: the one for the whole day, or the only one there is. */
+export function finalTable(snapshot: QbliveSnapshot): QbliveDataTable | null {
+  const overall = snapshot.standings.find((table) => table.scope === 'overall');
+  return overall ?? (snapshot.standings.length === 1 ? snapshot.standings[0] : null);
+}
+
+/** The teams in first place, read from Director's table. None until that table exists. */
+export function champions(snapshot: QbliveSnapshot): string[] {
+  const table = finalTable(snapshot);
+  if (!table) return [];
+  const rank = table.columns.findIndex((column) => column.kind === 'rank');
+  return table.rows
+    .filter((row, index) => (rank === -1 ? index === 0 : row.cells[rank]?.value === 1))
+    .flatMap((row) => (row.teamId ? [row.teamId] : []));
 }

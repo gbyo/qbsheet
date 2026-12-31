@@ -1,5 +1,5 @@
 /**
- * Home: how one team is doing and where it goes next, or every game when nobody is followed.
+ * Home: how the followed teams are doing and where they go next, or every game when nobody is followed.
  *
  * Nothing on it is invented. When the tournament has not stated a time, no time appears.
  */
@@ -7,8 +7,9 @@
 import type { ReactNode } from 'react';
 import type { QbliveSnapshot } from '@qbsheet/qblive-protocol';
 import { Scoreboard } from '../components/Games';
+import { DataTable } from '../components/DataTable';
 import {
-  announcementsForTeam,
+  announcementsForTeams,
   gamesInLastRound,
   gamesPlaying,
   liveGameForTeam,
@@ -20,75 +21,183 @@ import {
   recordForTeam,
   roomDirections,
   roomName,
+  statsOfTeam,
   teamName,
 } from '../state/derive';
 import { formatDate, formatTime, ordinal, outcomeOf } from '../state/format';
+import { gameLink, teamLink } from '../state/route';
 
 /** "Lunch is ready" is no use at four o'clock. It stays under Updates. */
-const TIMELY_MS = 3 * 60 * 60 * 1000;
+export const TIMELY_MS = 3 * 60 * 60 * 1000;
 
 interface HomeProps {
   snapshot: QbliveSnapshot;
   now: Date;
-  /** Pick a team, or a different one. */
+  /** Pick teams, or different ones. */
   onChoose: () => void;
 }
 
-export function TeamHome({
-  snapshot,
-  now,
-  onChoose,
-  followedTeamId,
-  selectedPlayerId,
-}: HomeProps & { followedTeamId: string; selectedPlayerId: string | null }) {
-  const placement = placementForTeam(snapshot, followedTeamId);
-  const record = recordForTeam(snapshot, followedTeamId);
-  const player = selectedPlayerId ? placementForPlayer(snapshot, selectedPlayerId) : null;
-  const recent = recentResultsForTeam(snapshot, followedTeamId, 5);
-  const others = gamesPlaying(snapshot).filter((game) => !game.teamIds.includes(followedTeamId));
+interface TeamProps {
+  snapshot: QbliveSnapshot;
+  teamId: string;
+  selectedPlayerId: string | null;
+  now: Date;
+}
+
+/** For somebody who follows one team. */
+export function TeamHome({ onChoose, ...team }: HomeProps & TeamProps) {
+  const { snapshot, teamId, now } = team;
+  return (
+    <>
+      <TeamHead {...team}>
+        <button type="button" onClick={onChoose}>
+          Choose teams
+        </button>
+      </TeamHead>
+      <Announcement snapshot={snapshot} teamIds={[teamId]} now={now} />
+      <TeamBody {...team} />
+    </>
+  );
+}
+
+/** For somebody who follows several, such as a coach. Each one opens. */
+export function TeamsHome({ snapshot, now, onChoose, teamIds }: HomeProps & { teamIds: string[] }) {
   return (
     <>
       <header className="page-head">
-        <div>
-          <h2>{teamName(snapshot, followedTeamId)}</h2>
-          {(record || placement) && (
-            <p className="standing">
-              {record && <b>{record}</b>}
-              {placement && (
-                <span>
-                  {ordinal(placement.rank)} of {placement.of}
-                  {placement.table.scope !== 'overall' &&
-                    ` in ${placement.table.scopeLabel ?? placement.table.title}`}
-                </span>
-              )}
-            </p>
-          )}
-          {player && selectedPlayerId && (
-            <p className="muted">
-              {playerNameOf(snapshot, selectedPlayerId)} is {ordinal(player.rank)} of {player.of} players
-            </p>
-          )}
-        </div>
+        <h2>Your teams</h2>
         <button type="button" onClick={onChoose}>
-          Change team
+          Choose teams
         </button>
       </header>
-      <Announcement snapshot={snapshot} teamId={followedTeamId} now={now} />
-      <div className="columns">
+      <Announcement snapshot={snapshot} teamIds={teamIds} now={now} />
+      <div className="teams">
+        {teamIds.map((teamId) => (
+          <section key={teamId} aria-label={teamName(snapshot, teamId)}>
+            <h3>
+              <a href={teamLink(teamId)}>{teamName(snapshot, teamId)}</a>
+            </h3>
+            <Standing snapshot={snapshot} teamId={teamId} />
+            <Next snapshot={snapshot} teamId={teamId} now={now} />
+          </section>
+        ))}
+      </div>
+      <OtherGames snapshot={snapshot} teamIds={teamIds} />
+    </>
+  );
+}
+
+/** Any team, opened from a game or a table. */
+export function TeamPage({
+  onBack,
+  following,
+  onFollow,
+  ...team
+}: TeamProps & { onBack: () => void; following: boolean; onFollow: () => void }) {
+  if (!team.snapshot.teams.some((entry) => entry.id === team.teamId))
+    return (
+      <>
+        <Back onBack={onBack} />
+        <p className="empty">Team not found</p>
+      </>
+    );
+  return (
+    <>
+      <Back onBack={onBack} />
+      <TeamHead {...team}>
+        <button type="button" onClick={onFollow}>
+          {following ? 'Following' : 'Follow'}
+        </button>
+      </TeamHead>
+      <TeamBody {...team} all />
+    </>
+  );
+}
+
+export function Back({ onBack }: { onBack: () => void }) {
+  return (
+    <button type="button" className="back" onClick={onBack}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m15 5-7 7 7 7" />
+      </svg>
+      Back
+    </button>
+  );
+}
+
+function TeamHead({
+  snapshot,
+  teamId,
+  selectedPlayerId,
+  children,
+}: Omit<TeamProps, 'now'> & { children: ReactNode }) {
+  const players = snapshot.teams.find((team) => team.id === teamId)?.players;
+  const player = players?.find((entry) => entry.id === selectedPlayerId);
+  const place = player && placementForPlayer(snapshot, player.id);
+  return (
+    <header className="page-head">
+      <div>
+        <h2>{teamName(snapshot, teamId)}</h2>
+        <Standing snapshot={snapshot} teamId={teamId} />
+        {place && (
+          <p className="muted">
+            {player.name} is {ordinal(place.rank)} of {place.of} players
+          </p>
+        )}
+      </div>
+      {children}
+    </header>
+  );
+}
+
+/** A team's record and place, once it has them. */
+function Standing({ snapshot, teamId }: { snapshot: QbliveSnapshot; teamId: string }) {
+  const placement = placementForTeam(snapshot, teamId);
+  const record = recordForTeam(snapshot, teamId);
+  if (!record && !placement) return null;
+  return (
+    <p className="standing">
+      {record && <b>{record}</b>}
+      {placement && (
+        <span>
+          {ordinal(placement.rank)} of {placement.of}
+          {placement.table.scope !== 'overall' &&
+            ` in ${placement.table.scopeLabel ?? placement.table.title}`}
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** What is next for a team, how it has done, and its stats. */
+function TeamBody({
+  snapshot,
+  teamId,
+  selectedPlayerId,
+  now,
+  all,
+}: TeamProps & {
+  /** Every result, and nothing about other teams. */
+  all?: boolean;
+}) {
+  const results = recentResultsForTeam(snapshot, teamId, all ? Infinity : 5);
+  return (
+    <>
+      <div className={all ? undefined : 'columns'}>
         <div>
           <section aria-label="Next">
-            <Next snapshot={snapshot} teamId={followedTeamId} now={now} />
+            <Next snapshot={snapshot} teamId={teamId} now={now} />
           </section>
-          {recent.length > 0 && (
+          {results.length > 0 && (
             <section aria-labelledby="results-title">
               <h3 id="results-title">Results</h3>
               <div className="rows">
-                {recent.map((result) => {
+                {results.map((result) => {
                   const game = snapshot.schedule.find((entry) => entry.id === result.gameId);
-                  const ours = result.scores.find((score) => score.teamId === followedTeamId)?.score ?? 0;
-                  const other = result.scores.find((score) => score.teamId !== followedTeamId);
+                  const ours = result.scores.find((score) => score.teamId === teamId)?.score ?? 0;
+                  const other = result.scores.find((score) => score.teamId !== teamId);
                   return (
-                    <div className="row" key={result.gameId}>
+                    <a className="row plain" key={result.gameId} href={gameLink(result.gameId)}>
                       <Outcome ours={ours} theirs={other?.score ?? 0} />
                       <div className="row-main">
                         <div className="row-title">{teamName(snapshot, other?.teamId)}</div>
@@ -97,21 +206,34 @@ export function TeamHome({
                       <div className="row-score">
                         {ours}–{other?.score ?? 0}
                       </div>
-                    </div>
+                    </a>
                   );
                 })}
               </div>
             </section>
           )}
         </div>
-        {others.length > 0 && (
-          <section aria-labelledby="others-title">
-            <h3 id="others-title">Other games now</h3>
-            <Scoreboard snapshot={snapshot} games={others} followedTeamId={null} />
-          </section>
-        )}
+        {!all && <OtherGames snapshot={snapshot} teamIds={[teamId]} />}
       </div>
+      {statsOfTeam(snapshot, teamId).map((table) => (
+        <section key={table.id}>
+          <h3>{table.title}</h3>
+          <DataTable table={table} followedTeamIds={[]} selectedPlayerId={selectedPlayerId} />
+        </section>
+      ))}
     </>
+  );
+}
+
+/** The games being played that none of these teams is in. */
+function OtherGames({ snapshot, teamIds }: { snapshot: QbliveSnapshot; teamIds: string[] }) {
+  const others = gamesPlaying(snapshot).filter((game) => !game.teamIds.some((id) => teamIds.includes(id)));
+  if (others.length === 0) return null;
+  return (
+    <section aria-labelledby="others-title">
+      <h3 id="others-title">Other games now</h3>
+      <Scoreboard snapshot={snapshot} games={others} followedTeamIds={[]} />
+    </section>
   );
 }
 
@@ -132,17 +254,17 @@ export function TournamentHome({ snapshot, now, onChoose }: HomeProps) {
           Follow a team
         </button>
       </header>
-      <Announcement snapshot={snapshot} teamId={null} now={now} />
+      <Announcement snapshot={snapshot} teamIds={[]} now={now} />
       {playing.length > 0 && (
         <section aria-labelledby="playing-title">
           <h3 id="playing-title">Playing now</h3>
-          <Scoreboard snapshot={snapshot} games={playing} followedTeamId={null} rounds />
+          <Scoreboard snapshot={snapshot} games={playing} followedTeamIds={[]} rounds />
         </section>
       )}
       {last.length > 0 && (
         <section aria-labelledby="last-title">
           <h3 id="last-title">{last[0].roundName} results</h3>
-          <Scoreboard snapshot={snapshot} games={last} followedTeamId={null} />
+          <Scoreboard snapshot={snapshot} games={last} followedTeamIds={[]} />
         </section>
       )}
       {playing.length === 0 && last.length === 0 && (
@@ -164,21 +286,27 @@ export function Outcome({ ours, theirs }: { ours: number; theirs: number }) {
   );
 }
 
-function Announcement({
-  snapshot,
-  teamId,
-  now,
-}: {
-  snapshot: QbliveSnapshot;
-  teamId: string | null;
-  now: Date;
-}) {
-  const all = announcementsForTeam(snapshot, teamId, now);
-  const top =
+/** The one that people should see wherever they are. */
+export function topAnnouncement(snapshot: QbliveSnapshot, teamIds: string[], now: Date) {
+  const all = announcementsForTeams(snapshot, teamIds, now);
+  return (
     all.find((entry) => entry.severity === 'urgent') ??
     all.find(
       (entry) => entry.severity === 'important' && now.getTime() - Date.parse(entry.publishedAt) < TIMELY_MS,
-    );
+    )
+  );
+}
+
+export function Announcement({
+  snapshot,
+  teamIds,
+  now,
+}: {
+  snapshot: QbliveSnapshot;
+  teamIds: string[];
+  now: Date;
+}) {
+  const top = topAnnouncement(snapshot, teamIds, now);
   if (!top) return null;
   return (
     <section className="announcement" data-severity={top.severity} aria-label="Announcement">
@@ -196,6 +324,7 @@ function Next({ snapshot, teamId, now }: { snapshot: QbliveSnapshot; teamId: str
     const [ours, theirs] = [scoreOf(teamId), scoreOf(opponent)];
     return (
       <Card
+        href={gameLink(live.gameId)}
         kicker={<span className="playing">Playing now</span>}
         details={[
           roomName(snapshot, live.roomId),
@@ -238,6 +367,7 @@ function Next({ snapshot, teamId, now }: { snapshot: QbliveSnapshot; teamId: str
   const game = next.game!;
   return (
     <Card
+      href={gameLink(game.id)}
       kicker={game.state === 'live' ? <span className="playing">Playing now</span> : 'Next'}
       // No time is rendered when the tournament has not stated one. Never an estimate.
       details={[game.roundName, time, roomName(snapshot, game.roomId)]}
@@ -254,21 +384,30 @@ function Card({
   kicker,
   details,
   note,
+  href,
   children,
 }: {
+  /** The game it is about. */
+  href?: string;
   kicker: ReactNode;
   details: (string | null | false | undefined)[];
   note?: string | null;
   children: ReactNode;
 }) {
   const shown = details.filter((entry): entry is string => Boolean(entry));
-  return (
-    <div className="next">
+  const about = (
+    <>
       <p className="kicker">{kicker}</p>
       {children}
       {shown.length > 0 && <p className="next-detail">{shown.join(' · ')}</p>}
       {note && <p className="note">{note}</p>}
-    </div>
+    </>
+  );
+  if (!href) return <div className="next">{about}</div>;
+  return (
+    <a className="next plain" href={href}>
+      {about}
+    </a>
   );
 }
 
@@ -279,12 +418,4 @@ function Side({ name, score, leading }: { name: string; score: number; leading: 
       <span className="side-score">{score}</span>
     </p>
   );
-}
-
-function playerNameOf(snapshot: QbliveSnapshot, playerId: string): string {
-  for (const team of snapshot.teams) {
-    const player = team.players?.find((entry) => entry.id === playerId);
-    if (player) return player.name;
-  }
-  return 'Player';
 }

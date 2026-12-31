@@ -179,10 +179,18 @@ function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
         </Deploy>
       </Sheet>
     );
+  const tv = `${link}#tv`;
   return (
     <Sheet title="QBSheet Live" onClose={onClose}>
       <div className="fields">
         <p>{old && status === 'on' ? OLD : LIVE[status]}</p>
+        {status !== 'off' && !over && (
+          <p className="stay-on">
+            <Icon name="alert" />
+            Keep the computer running Director on, with its lid open. Live stops updating if it sleeps or
+            shuts down.
+          </p>
+        )}
         <label>
           Link to share
           <span className="with-button">
@@ -198,14 +206,26 @@ function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
         {status !== 'off' && (
           <div className="live-code">
             <Code link={link} />
-            <Button onPress={() => window.print()}>
-              <Icon name="print" /> Print
-            </Button>
+            <div className="live-actions">
+              <Button onPress={() => window.print()}>
+                <Icon name="print" /> Print
+              </Button>
+              <a className="link" href={`${link}#board`} target="_blank" rel="noreferrer">
+                Projector view
+              </a>
+              <button
+                type="button"
+                className="link"
+                onClick={() => void navigator.clipboard.writeText(tv).then(() => setCopied(tv))}
+              >
+                {copied === tv ? 'Copied' : 'Copy TV link'}
+              </button>
+            </div>
             <LiveCard name={view.name} link={link} />
           </div>
         )}
         <p className="muted">
-          Anyone with the link can see team names, rooms, scores and standings
+          Anyone with the link can see team names, rooms, scores, standings and team stats
           {players ? ', and players’ names and stats.' : ', but not player names.'}
         </p>
         <div>

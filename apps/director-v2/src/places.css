@@ -2265,6 +2265,46 @@ small.warn {
   align-items: end;
   gap: 16px;
 }
+.finished {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+  padding: 20px;
+  border-radius: var(--qbs-radius-lg);
+  background: var(--qbs-success-bg);
+}
+.finished h2 {
+  margin: 0;
+}
+.finished p {
+  margin: 4px 0 0;
+}
+.finished-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stay-on {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--qbs-radius);
+  background: var(--qbs-warning-bg);
+  color: var(--qbs-warning-fg);
+}
+.stay-on svg {
+  flex: none;
+  margin-top: 2px;
+}
+.live-actions {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
 .staff-code .actions {
   margin-top: 16px;
 }

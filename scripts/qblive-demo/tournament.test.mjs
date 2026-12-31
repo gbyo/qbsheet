@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { projectLiveSnapshot, changedSections, pickSections } from '@qbsheet/qblive-projection';
-import { applyEvent, parseSnapshot } from '@qbsheet/qblive-protocol';
+import { applyEvent, parseGameBox, parseSnapshot } from '@qbsheet/qblive-protocol';
 import { acceptedGameRecords, deriveTeamStandings } from '@qbsheet/tournament-domain';
 
 import { createDemoBackend } from './server.mjs';
@@ -176,7 +176,7 @@ describe('the demo backend', () => {
   });
 
   it('serves the QBLive routes over HTTP', async () => {
-    const backend = createDemoBackend({ port: 0, host: '127.0.0.1', day: '2026-09-05', speed: 0 });
+    const backend = createDemoBackend({ port: 0, host: '127.0.0.1', day: '2026-09-05', speed: 0, at: '2h' });
     const address = await backend.listen();
     const origin = `http://127.0.0.1:${address.port}`;
     const base = `${origin}/qblive/v1/tournaments/${backend.snapshot.publicationId}`;
@@ -190,6 +190,12 @@ describe('the demo backend', () => {
       const snapshot = await (await fetch(`${base}/snapshot`)).json();
       expect(() => parseSnapshot(snapshot)).not.toThrow();
       expect(snapshot.revision).toBe(manifest.revision);
+
+      const { gameId, box } = snapshot.results[0];
+      expect(box).toBeTruthy();
+      const game = parseGameBox(await (await fetch(`${base}/games/${gameId}`)).json());
+      expect(game.tables.map((table) => table.rows.length)).toEqual([2, 4, 4]);
+      expect((await fetch(`${base}/games/nothing`)).status).toBe(404);
 
       const page = await (await fetch(`${base}/events?after=0&limit=8`)).json();
       expect(page.resyncRequired).toBe(false);

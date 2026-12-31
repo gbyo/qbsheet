@@ -78,7 +78,18 @@
     },
     "timelineEvent": {
       "type": "object",
-      "required": ["id", "type", "title", "description", "scheduledStart", "scheduledEnd", "sequence", "teamIds", "roomId", "location"],
+      "required": [
+        "id",
+        "type",
+        "title",
+        "description",
+        "scheduledStart",
+        "scheduledEnd",
+        "sequence",
+        "teamIds",
+        "roomId",
+        "location"
+      ],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "type": { "enum": ["round", "lunch", "break", "check-in", "awards", "ceremony", "custom"] },
@@ -98,7 +109,21 @@
     },
     "scheduledGame": {
       "type": "object",
-      "required": ["id", "roundId", "roundName", "roundNumber", "sequence", "phaseId", "phaseName", "poolId", "poolName", "teamIds", "roomId", "scheduledStart", "state"],
+      "required": [
+        "id",
+        "roundId",
+        "roundName",
+        "roundNumber",
+        "sequence",
+        "phaseId",
+        "phaseName",
+        "poolId",
+        "poolName",
+        "teamIds",
+        "roomId",
+        "scheduledStart",
+        "state"
+      ],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "roundId": { "$ref": "#/$defs/id" },
@@ -136,7 +161,24 @@
         "roundId": { "$ref": "#/$defs/id" },
         "scores": { "type": "array", "maxItems": 2, "items": { "$ref": "#/$defs/teamScore" } },
         "outcome": { "enum": ["played", "forfeit", "cancelled"] },
-        "acceptedAt": { "$ref": "#/$defs/nullableTimestamp" }
+        "acceptedAt": { "$ref": "#/$defs/nullableTimestamp" },
+        "box": {
+          "description": "Present when the game has a box score at games/{gameId}. Changes whenever that does.",
+          "type": "string",
+          "maxLength": 4096
+        }
+      },
+      "additionalProperties": false
+    },
+    "gameBox": {
+      "description": "How each side of a finished game got its points. Served at games/{gameId}, and never in a snapshot or event.",
+      "type": "object",
+      "required": ["gameId", "tossups", "overtime", "tables"],
+      "properties": {
+        "gameId": { "$ref": "#/$defs/id" },
+        "tossups": { "type": ["integer", "null"] },
+        "overtime": { "type": "boolean" },
+        "tables": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/dataTable" } }
       },
       "additionalProperties": false
     },
@@ -215,7 +257,16 @@
     },
     "announcement": {
       "type": "object",
-      "required": ["id", "title", "body", "severity", "publishedAt", "updatedAt", "expiresAt", "audienceTeamIds"],
+      "required": [
+        "id",
+        "title",
+        "body",
+        "severity",
+        "publishedAt",
+        "updatedAt",
+        "expiresAt",
+        "audienceTeamIds"
+      ],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "title": { "type": "string", "maxLength": 256 },
@@ -251,9 +302,22 @@
     "snapshot": {
       "type": "object",
       "required": [
-        "protocolVersion", "publicationId", "revision", "generatedAt", "capabilities", "final",
-        "tournament", "teams", "rooms", "timeline", "schedule", "results", "liveGames",
-        "standings", "statistics", "announcements"
+        "protocolVersion",
+        "publicationId",
+        "revision",
+        "generatedAt",
+        "capabilities",
+        "final",
+        "tournament",
+        "teams",
+        "rooms",
+        "timeline",
+        "schedule",
+        "results",
+        "liveGames",
+        "standings",
+        "statistics",
+        "announcements"
       ],
       "properties": {
         "protocolVersion": { "const": 1 },
@@ -277,7 +341,16 @@
     },
     "manifest": {
       "type": "object",
-      "required": ["protocolVersion", "publicationId", "revision", "generatedAt", "tournament", "capabilities", "endpoints", "final"],
+      "required": [
+        "protocolVersion",
+        "publicationId",
+        "revision",
+        "generatedAt",
+        "tournament",
+        "capabilities",
+        "endpoints",
+        "final"
+      ],
       "properties": {
         "protocolVersion": { "const": 1 },
         "publicationId": { "$ref": "#/$defs/id" },
@@ -327,7 +400,18 @@
       "required": ["error", "message"],
       "properties": {
         "error": {
-          "enum": ["not-found", "unauthorized", "forbidden", "conflict", "bad-request", "payload-too-large", "unsupported-protocol", "gone", "rate-limited", "internal"]
+          "enum": [
+            "not-found",
+            "unauthorized",
+            "forbidden",
+            "conflict",
+            "bad-request",
+            "payload-too-large",
+            "unsupported-protocol",
+            "gone",
+            "rate-limited",
+            "internal"
+          ]
         },
         "message": { "type": "string", "maxLength": 4096 },
         "currentRevision": { "type": "integer", "minimum": 0 }
