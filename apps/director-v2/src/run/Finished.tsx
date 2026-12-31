@@ -1,12 +1,14 @@
 import { Button } from '@qbsheet/ui';
 import type { LiveView } from '@qbsheet/hub-types';
 import { useGo } from '../Answers';
+import { AWAY } from '../away';
 import { hub } from '../hub';
 
 /** What to do once every game is in: look over the standings, and say on QBSheet Live that they are final. */
 export function Finished({ live, onStandings }: { live?: LiveView; onStandings: () => void }) {
   const { run } = useGo();
-  const onLive = !!live && live.status !== 'off';
+  // A phone leaves Live to the laptop, which refuses it.
+  const onLive = !AWAY && !!live && live.status !== 'off';
   const done = onLive && live.over;
   const finalize = (on: boolean) => void run(() => hub.liveShows({ set: 'over', on }));
   return (

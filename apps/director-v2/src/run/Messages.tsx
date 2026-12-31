@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { LiveView, RoomCard, RunMessage } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
+import { AWAY } from '../away';
 import { hub } from '../hub';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
@@ -52,7 +53,8 @@ export function Messages({
 }) {
   const { run } = useGo();
   const field = useFocus<HTMLInputElement>();
-  const onLive = live.status !== 'off';
+  // A phone leaves Live to the laptop, which refuses it.
+  const onLive = !AWAY && live.status !== 'off';
   const [chosen, setTo] = useState<number | typeof LIVE | null>(rooms.length > 0 ? null : LIVE);
   // Live may have been turned off since.
   const to = chosen === LIVE && !onLive ? null : chosen;
