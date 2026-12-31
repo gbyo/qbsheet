@@ -898,7 +898,7 @@ mod tests {
 
     #[test]
     fn a_page_turned_on_again_is_sent_again() {
-        let (origin, said) = server(vec![("200 OK", ""); 3]);
+        let (origin, said) = server(vec![("200 OK", ""); 5]);
         let to = page_at(origin);
         let on = Feed { to: Some(to.clone()), ..Feed::default() };
         let (feed, to_serve) = watch::channel(on.clone());
@@ -910,12 +910,14 @@ mod tests {
         })
         .unwrap();
         let next = || said.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert!(next().starts_with("POST /qblive/v1/manage/tournaments/p/games"));
         assert!(next().starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"));
         published.recv_timeout(Duration::from_secs(20)).unwrap();
         feed.send_replace(Feed { hide: Some(to), ..Feed::default() });
         assert!(next().starts_with("POST /qblive/v1/manage/tournaments/p/unpublish"));
         // Nothing in the tournament has changed.
         feed.send_replace(on);
+        assert!(next().starts_with("POST /qblive/v1/manage/tournaments/p/games"));
         assert!(next().starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"));
     }
 
@@ -923,7 +925,9 @@ mod tests {
     fn a_server_put_back_from_a_backup_is_brought_up_to_date() {
         let (origin, said) = server(vec![
             ("200 OK", r#"{"revision":2}"#),
+            ("200 OK", ""),
             ("409 Conflict", r#"{"currentRevision":2}"#),
+            ("200 OK", ""),
             ("200 OK", ""),
         ]);
         let to = page_at(origin);
@@ -931,8 +935,8 @@ mod tests {
         let mut page = Page { id: "p".into(), revision: 5, sections: Some(Map::new()), ..Page::default() };
         assert!(!runtime.block_on(is_there(&to, page.revision)));
         assert_eq!(runtime.block_on(publish(&to, &Public::default(), &mut page)), LiveStatus::On);
-        let asked: Vec<String> = said.iter().take(3).collect();
-        assert!(asked[2].starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"), "{asked:?}");
+        let asked: Vec<String> = said.iter().take(5).collect();
+        assert!(asked[4].starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"), "{asked:?}");
         // Above what phones have already seen, not only above what the server has.
         assert_eq!(page.revision, 6);
     }
