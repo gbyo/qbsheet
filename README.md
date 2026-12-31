@@ -1,4 +1,6 @@
 # QBSheet
+[![Better Stack Badge](https://incidents.betterstack.com/status-badges/v1/monitor/39ps9.svg)](https://incidents.betterstack.com/?utm_source=status_badge)
+
 
 QBSheet is an offline-first electronic scoresheet for quiz bowl. It runs entirely in a web browser.
 
