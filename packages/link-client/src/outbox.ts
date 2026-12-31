@@ -24,6 +24,8 @@ export interface Call {
 /** Something done on a staff device that Director has not confirmed. */
 export interface Act {
   id: string;
+  /** When it was done, by Director's clock. */
+  at: number;
   act: StaffAct;
 }
 
@@ -59,6 +61,8 @@ export interface Membership {
   staff?: StaffPlace;
   /** In the order they were done. */
   acts?: Act[];
+  /** How far Director's clock was ahead of this device's when it last let the device in. */
+  ahead?: number;
   /** The name typed on this device, until Director has it. */
   who?: string;
   /** When the director's messages read here were sent, until Director knows they were read. */

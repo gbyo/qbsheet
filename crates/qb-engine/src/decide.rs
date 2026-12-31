@@ -963,6 +963,19 @@ fn start_round(t: &Tournament, round: u32) -> Decision {
     if t.started.contains(&round) {
         return Ok(vec![]);
     }
+    // Once a round has started, no division can get a schedule any more.
+    if t.started.is_empty() {
+        for d in &t.divisions {
+            let teams = t.teams.iter().filter(|x| !x.dropped && x.division == Some(d.id)).count();
+            if teams > 0 && !t.stages.iter().any(|s| s.division == Some(d.id)) {
+                return no(if teams == 1 {
+                    format!("{} has one team. Add another, or move that one, first.", d.name)
+                } else {
+                    format!("Choose a format for {} first.", d.name)
+                });
+            }
+        }
+    }
     if games.iter().any(|g| t.sides(g).is_none()) {
         return no(if games.iter().any(|g| t.stage(g.stage).is_some_and(|s| s.decides(g.group) && s.groups[g.group].teams.is_some())) {
             "Finish the round before this one first. Its results decide who plays."

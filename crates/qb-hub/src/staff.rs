@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use qb_engine::desk::{Can, Condition, DeskChange, Kind, PersonId, Presence};
+use qb_engine::desk::{Can, Condition, Desk, DeskChange, Kind, PersonId, Presence};
 use qb_engine::history::Actor;
 use qb_engine::view::{self, joining, listed, DeskView, Joining, Live};
 use qb_engine::{Command, Job, Outcome, Refusal};
@@ -24,6 +24,9 @@ pub struct Staffing {
     pub jobs: StaffJobs,
     /// By device. A device in a room is here too if it typed a name, or came from the staff page.
     pub who: BTreeMap<String, Who>,
+    /// When each thing that staff can change was last changed, so that an older change arriving late does nothing.
+    /// See [`subject`].
+    pub changed: BTreeMap<String, i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +99,17 @@ pub fn names(said: &str) -> (Option<String>, String) {
     }
 }
 
+/// What an act sets, if a later one could set it again. Anything else is refused once it is out of date.
+fn subject(device: &str, act: &StaffAct) -> Option<String> {
+    match act {
+        StaffAct::Me { .. } | StaffAct::New { .. } => Some(format!("me {device}")),
+        StaffAct::Team { team, .. } => Some(format!("team {team}")),
+        StaffAct::Person { person, .. } => Some(format!("person {person}")),
+        StaffAct::Buzzers { thing, .. } => Some(format!("buzzers {thing}")),
+        _ => None,
+    }
+}
+
 /// `Err` when it could not be saved, so the device keeps it and tries again. `Some` says why it cannot be done.
 type Done = Result<Option<String>, ()>;
 
@@ -120,6 +134,28 @@ impl Core {
             self.changed = true;
         }
         Ok(())
+    }
+
+    /// Note when these were changed.
+    fn mark(&mut self, subjects: Vec<String>, at: i64) {
+        if subjects.is_empty() {
+            return;
+        }
+        let mut next = self.staffing.clone();
+        next.changed.extend(subjects.into_iter().map(|s| (s, at)));
+        if let Err(why) = self.keep_staffing(next) {
+            self.note(why.message);
+        }
+    }
+
+    /// Whatever anybody just changed on the desk that staff can change too.
+    pub(crate) fn mark_desk(&mut self, before: &Desk) {
+        let after = &self.history.state().desk;
+        let teams = before.arrived.symmetric_difference(&after.arrived).map(|t| format!("team {t}"));
+        let people = after.staff.iter().filter(|p| before.staff.iter().any(|x| x.id == p.id && x.state != p.state));
+        let things = after.things.iter().filter(|t| before.things.iter().any(|x| x.id == t.id && x.room != t.room));
+        let changed = teams.chain(people.map(|p| format!("person {}", p.id))).chain(things.map(|t| format!("buzzers {}", t.id))).collect();
+        self.mark(changed, crate::now());
     }
 
     /// A device was let in, by its code or by the director. A name on the staff list is that person.
@@ -277,7 +313,7 @@ impl Core {
     }
 
     /// Something done on a staff device. `None` when there is nothing to answer yet.
-    pub(crate) fn act_staff(&mut self, device: &str, id: String, act: &StaffAct) -> Option<FromDirector> {
+    pub(crate) fn act_staff(&mut self, device: &str, id: String, at: i64, act: &StaffAct) -> Option<FromDirector> {
         if !(8..=64).contains(&id.len()) {
             return None;
         }
@@ -298,10 +334,20 @@ impl Core {
                 return None;
             }
         }
-        let problem = if self.is_staff(device) {
-            self.do_act(device, &id, act).ok()?
-        } else {
+        let made = if at > 0 { at.min(crate::now()) } else { crate::now() };
+        let subject = subject(device, act);
+        let late = subject.as_ref().and_then(|s| self.staffing.changed.get(s)).is_some_and(|last| *last > made);
+        let problem = if !self.is_staff(device) {
             Some("This device is not signed in as staff any more.".into())
+        } else if late {
+            // What was done since stands, and the device is shown it.
+            None
+        } else {
+            let problem = self.do_act(device, &id, act).ok()?;
+            if problem.is_none() {
+                self.mark(subject.into_iter().collect(), made);
+            }
+            problem
         };
         // Unanswered, the device sends it again. So nothing is answered that would not be remembered.
         if let Err(e) = self.store.add_receipt(&id, problem.as_deref()) {

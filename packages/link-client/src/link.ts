@@ -469,7 +469,7 @@ export class RoomLink {
   /** Do something as staff. It shows at once, and is sent whenever that is possible. */
   async act(act: StaffAct): Promise<void> {
     if (!this.member) return;
-    const next = { id: newId(), act };
+    const next = { id: newId(), at: Date.now() + (this.member.ahead ?? 0), act };
     this.problem = null;
     // Shown before it is saved, so that a tick does not flicker.
     this.member = { ...this.member, acts: queued(this.member.acts ?? NO_ACTS, next) };
@@ -882,6 +882,7 @@ export class RoomLink {
           card,
           ...told,
           roomAt: m.at,
+          ahead: m.at - Date.now(),
           link: undefined,
           who: undefined,
           ...(member.staff && card.room === STAFF ? { staff: { ...member.staff, card } } : {}),

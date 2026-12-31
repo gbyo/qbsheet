@@ -119,6 +119,33 @@ describe('limits', () => {
     expect(codes[0]).toBe(200);
     expect(codes.at(-1)).toBe(429);
   });
+
+  it('keeps only as much of the update history as fits', async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(1);
+    const big = 'x'.repeat(1024 * 1024);
+    const fit = hostedLimits.maxEventBytes / big.length;
+    await runInDurableObject(d.stub, (_page, state) => {
+      for (let i = 2; i <= fit + 4; i++)
+        state.storage.sql.exec(
+          'INSERT INTO event (revision, generated_at, body) VALUES (?, ?, ?)',
+          i,
+          '',
+          big,
+        );
+    });
+    expect((await d.publish(fit + 5)).status).toBe(200);
+    await runInDurableObject(d.stub, (_page, state) => {
+      const [kept] = state.storage.sql
+        .exec<{ bytes: number; newest: number }>(
+          'SELECT SUM(length(body)) AS bytes, MAX(revision) AS newest FROM event',
+        )
+        .toArray();
+      expect(kept?.newest).toBe(fit + 5);
+      expect(kept?.bytes).toBeLessThanOrEqual(hostedLimits.maxEventBytes);
+    });
+  });
 });
 
 describe('old pages', () => {
@@ -277,6 +304,20 @@ describe('box scores', () => {
     expect((await d.manage('POST', '/games', more)).status).toBe(413);
     expect(await (await d.read('games/game-1')).text()).toContain('Dana Cruz');
     expect((await d.read('games/one-more')).status).toBe(404);
+  });
+
+  it('are refused past what one page may store', async () => {
+    const d = await started();
+    const big = 'x'.repeat(1024 * 1024);
+    await runInDurableObject(d.stub, (_page, state) => {
+      for (let i = 0; i < hostedLimits.maxGameBytes / big.length; i++)
+        state.storage.sql.exec('INSERT INTO game (id, body) VALUES (?, ?)', `big-${i}`, big);
+    });
+    expect((await d.manage('POST', '/games', { games: { 'game-1': box('game-1') } })).status).toBe(413);
+    expect((await d.read('games/game-1')).status).toBe(404);
+    // Sending them all afresh takes off what was there first.
+    const afresh = { replace: true, games: { 'game-1': box('game-1') } };
+    expect((await d.manage('POST', '/games', afresh)).status).toBe(200);
   });
 
   it('go when Live is turned off', async () => {

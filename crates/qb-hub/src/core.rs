@@ -940,8 +940,10 @@ impl Core {
 
     pub(crate) fn save(&mut self, record: Recorded, command: Option<&str>) -> Answer {
         self.store.add_event(&record, command).map_err(broken)?;
+        let desk = self.history.state().desk.clone();
         self.history.commit(record);
         self.changed = true;
+        self.mark_desk(&desk);
         Ok(())
     }
 
@@ -1171,10 +1173,10 @@ impl Core {
                 let calls = self.calls.iter().filter(|c| c.room != room).cloned().collect();
                 let _ = self.keep_calls(calls);
             }
-            Ok(FromScorer::Act { id: act_id, act }) => {
+            Ok(FromScorer::Act { id: act_id, at, act }) => {
                 if let Some(device) = t.device.clone().filter(|_| t.allowed) {
                     let conn = t.conn.clone();
-                    if let Some(answer) = self.act_staff(&device, act_id, &act) {
+                    if let Some(answer) = self.act_staff(&device, act_id, at, &act) {
                         // What it shows comes first. Otherwise the device would show the old state for a moment.
                         let live = self.live();
                         self.tell_staff(&live);

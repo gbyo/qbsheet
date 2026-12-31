@@ -1444,6 +1444,33 @@ fn a_protest_can_wait_while_its_game_counts() {
 }
 
 #[test]
+fn no_file_has_final_places_while_a_protest_is_open() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    for round in 1..=day.t().last_round() {
+        day.go(Command::StartRound { round });
+    }
+    let games: Vec<GameId> = day.t().games.iter().map(|g| g.id).collect();
+    let (last, rest) = games.split_last().unwrap();
+    for g in rest {
+        day.go(Command::EnterResult { game: *g, points: [200, 100], outcome: Outcome::Played, sheet: None, settles: false, force: false });
+    }
+    let protest = Protest { question: 12, team: Some(0), about: "Tossup answer".into(), text: "Should accept Turkey.".into() };
+    sent(&mut day, *last, [210, 200], vec![protest]);
+    press(&mut day, *last, "Count it for now");
+
+    let places = |day: &Day| {
+        let ranked = view::qbj(day.t())["objects"].as_array().unwrap().iter().any(|o| o["type"] == "Ranking");
+        (view::reports(day.t()).finished, ranked, view::yft(day.t())["objects"][0]["YfData"]["finalRankingsReady"].clone())
+    };
+    let (finished, ranked, ready) = places(&day);
+    assert_eq!((finished, ranked, ready), (false, false, serde_json::json!(false)));
+    day.go(Command::SettleProtest { game: *last });
+    let (finished, ranked, ready) = places(&day);
+    assert_eq!((finished, ranked, ready), (true, true, serde_json::json!(true)));
+}
+
+#[test]
 fn a_protest_ends_when_the_room_or_the_director_settles_it() {
     // The room settles it and sends the game again.
     let (mut day, g, p) = protested();

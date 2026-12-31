@@ -53,6 +53,10 @@ export const KEEP_FINAL_MS = 365 * 24 * 60 * 60 * 1000;
 export const hostedLimits = {
   maxBodyBytes: 2 * 1024 * 1024,
   maxViewers: 2000,
+  /** All the box scores on a page. Those of a day with hundreds of games are a few megabytes. */
+  maxGameBytes: 32 * 1024 * 1024,
+  /** Updates kept for viewers who were away. One who was away for more loads the whole page instead. */
+  maxEventBytes: 16 * 1024 * 1024,
   /** Director sends at most one every 10 seconds, and a repair now and then. */
   maxUpdatesPerMinute: 30,
 } as const;
@@ -190,6 +194,14 @@ export class QblivePublication extends DurableObject<Env> {
     // Trimming here rather than on a timer keeps the object's storage bounded without needing an
     // alarm that would wake a hibernating object for housekeeping.
     this.sql.exec('DELETE FROM event WHERE revision <= ?', event.revision - replayWindow);
+    if (!this.hosted) return;
+    // The newest ones that fit. A count alone would let one page keep hundreds of large updates.
+    this.sql.exec(
+      'DELETE FROM event WHERE revision <= (SELECT MAX(revision) FROM ' +
+        '(SELECT revision, SUM(length(CAST(body AS BLOB))) OVER (ORDER BY revision DESC) AS bytes FROM event) ' +
+        'WHERE bytes > ?)',
+      hostedLimits.maxEventBytes,
+    );
   }
 
   private capabilities(): QbliveSnapshot['capabilities'] {
@@ -719,8 +731,12 @@ export class QblivePublication extends DurableObject<Env> {
           this.sql.exec('INSERT OR REPLACE INTO game (id, body) VALUES (?, ?)', id, JSON.stringify(box));
         else this.sql.exec('DELETE FROM game WHERE id = ?', id);
       }
-      const [{ count }] = this.sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM game').toArray();
-      if (count > qbliveLimits.maxResults) {
+      const [{ count, bytes }] = this.sql
+        .exec<{ count: number; bytes: number }>(
+          'SELECT COUNT(*) AS count, COALESCE(SUM(length(CAST(body AS BLOB))), 0) AS bytes FROM game',
+        )
+        .toArray();
+      if (count > qbliveLimits.maxResults || (this.hosted && bytes > hostedLimits.maxGameBytes)) {
         throw new HttpError(413, 'payload-too-large', 'That is too many box scores.');
       }
       return count;

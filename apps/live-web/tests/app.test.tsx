@@ -90,8 +90,7 @@ describe('bootstrapping', () => {
     render(<App />);
     await screen.findByText('Saturday Invitational');
     const requested = fetchStub.mock.calls.map((call) => String(call[0]));
-    expect(requested.every((url) => url.startsWith(backend))).toBe(true);
-    expect(requested.some((url) => url.includes('live.qbsheet.com'))).toBe(false);
+    expect(requested.filter((url) => new URL(url).origin !== new URL(backend).origin)).toEqual([]);
   });
 
   test('a link with no tournament shows a plain problem page', async () => {

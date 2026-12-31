@@ -9,6 +9,8 @@ const run = (command, cwd = root) => execSync(command, { cwd, env, stdio: 'inher
 run('npm run build --workspace=@qbsheet/tournament-formats');
 run('npx vite build');
 run('npx vite build', path.join(root, 'apps/director-v2'));
+// The pages a phone that directs gets from this computer.
+run('npx vite build --mode away', path.join(root, 'apps/director-v2'));
 run('cargo build -p qb-hub', path.join(root, 'crates'));
 
 // Room codes open Scorer on qbsheet.com. The copy built here is for a venue with no internet.

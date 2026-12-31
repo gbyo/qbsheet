@@ -191,7 +191,8 @@ pub fn standings(report: &ReportView, begun: &dyn Fn(StageId) -> bool) -> Vec<Va
         }
     }
     // Before the end, the places of teams in different groups would give away who meets whom next.
-    if report.finished && made.len() > 1 {
+    // Places the director traded show only here, so one group needs this table too.
+    if report.finished && (made.len() > 1 || !report.swaps.is_empty()) {
         let rows: Vec<Ranked> = report.teams.iter().map(|t| (t.rank, &t.line)).collect();
         made.insert(0, table("standings-final", "Final", ("overall", "Final"), &columns, &rows, about_team));
     }
@@ -416,4 +417,34 @@ fn game_box(report: &ReportView, game: &GameReport, players: bool) -> Value {
         }));
     }
     json!({ "gameId": format!("game-{}", game.id), "tossups": game.tossups, "overtime": game.overtime, "tables": tables })
+}
+
+#[cfg(test)]
+mod tests {
+    use qb_engine::history::Actor;
+    use qb_engine::plan::Shape;
+    use qb_engine::{Command, History, Outcome, PlaceSwap};
+
+    use super::*;
+
+    #[test]
+    fn traded_places_reach_the_page_of_a_tournament_with_one_group() {
+        let mut h = History::default();
+        let go = |h: &mut History, c: Command| {
+            let record = h.prepare(&c, Actor::Director, 0).unwrap().unwrap();
+            h.commit(record);
+        };
+        go(&mut h, Command::AddTeams { text: "A\nB\nC".into(), division: None, force: false });
+        go(&mut h, Command::ChoosePlan { division: None, shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+        for g in h.state().games.clone() {
+            let [a, b] = h.state().sides(&g).unwrap();
+            let points = [500 - a as i32, 500 - b as i32];
+            go(&mut h, Command::EnterResult { game: g.id, points, outcome: Outcome::Played, sheet: None, settles: false, force: true });
+        }
+        let ids = |h: &History| standings(&qb_engine::view::reports(h.state()), &|_| true).iter().map(|t| t["id"].clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&h), ["standings-0-0"]);
+        let teams = [h.state().teams[0].id, h.state().teams[1].id];
+        go(&mut h, Command::SetSwaps { swaps: vec![PlaceSwap { teams, reason: "Ineligible player".into() }] });
+        assert_eq!(ids(&h), ["standings-final", "standings-0-0"]);
+    }
 }

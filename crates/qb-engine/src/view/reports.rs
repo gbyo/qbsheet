@@ -361,8 +361,7 @@ pub fn reports(t: &Tournament) -> ReportView {
         packets: packets(t, &counted, &values),
         bests: bests(t, &counted),
         typed: typed(&counted),
-        // An open protest can still change a place.
-        finished: !t.games.is_empty() && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty() && t.protests.is_empty(),
+        finished: places_settled(t),
         teams,
         swaps: t.swaps.clone(),
         rounds,
@@ -530,10 +529,14 @@ fn stages(t: &Tournament, done: &[&Done], values: &[i32]) -> Vec<ReportStage> {
     out
 }
 
-/// Each team's final place, for a file. Nothing until every game is over.
+/// Every game is over, and nothing is waiting that could still change a place.
+fn places_settled(t: &Tournament) -> bool {
+    !t.games.is_empty() && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty() && t.protests.is_empty()
+}
+
+/// Each team's final place, for a file. Nothing until the places are settled.
 pub(super) fn final_places(t: &Tournament) -> BTreeMap<TeamId, usize> {
-    let done = !t.games.is_empty() && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty();
-    if done { finishing_order(t).into_iter().map(|(place, id)| (id, place)).collect() } else { BTreeMap::new() }
+    if places_settled(t) { finishing_order(t).into_iter().map(|(place, id)| (id, place)).collect() } else { BTreeMap::new() }
 }
 
 /// Every team's finishing place: the final, then the last stage tier by tier, place by place.

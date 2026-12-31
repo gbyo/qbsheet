@@ -390,6 +390,20 @@ fn divisions_never_play_each_other_and_stay_put_once_play_starts() {
 }
 
 #[test]
+fn no_round_starts_while_a_division_has_no_schedule() {
+    let mut day = Day::with(&[("Varsity", 4), ("JV", 4)], 5);
+    day.plan("Varsity", round_robin());
+    let start = Command::StartRound { round: 1 };
+    assert_eq!(day.refused(start.clone()), "Choose a format for JV first.");
+    day.plan("JV", round_robin());
+    day.go(start);
+
+    let mut short = Day::with(&[("Varsity", 4), ("JV", 1)], 5);
+    short.plan("Varsity", round_robin());
+    assert_eq!(short.refused(Command::StartRound { round: 1 }), "JV has one team. Add another, or move that one, first.");
+}
+
+#[test]
 fn a_shorter_division_ends_first() {
     let mut day = Day::with(&[("Varsity", 8), ("JV", 4)], 6);
     day.go(Command::SetTieOrder { order: vec![TieStep::PlayOff, TieStep::PointsPerGame] });

@@ -1626,8 +1626,12 @@ impl Phone {
     }
     /// Why it could not be done, or `None`.
     fn act(&mut self, id: &str, act: StaffAct) -> Option<String> {
+        self.act_at(id, qb_hub::now(), act)
+    }
+    /// The same for something done at this time, which may only arrive now.
+    fn act_at(&mut self, id: &str, at: i64, act: StaffAct) -> Option<String> {
         let id = format!("staff-act-{id}");
-        self.say(&FromScorer::Act { id: id.clone(), act });
+        self.say(&FromScorer::Act { id: id.clone(), at, act });
         match self.hear_until(|m| matches!(m, FromDirector::Did { id: done, .. } if *done == id)) {
             FromDirector::Did { problem, .. } => problem,
             _ => unreachable!(),
@@ -1668,6 +1672,36 @@ fn staff_scan_one_code_say_who_they_are_and_check_teams_in() {
     assert_eq!(desk["schools"][0]["teams"][0]["here"], false);
     let devices = desk["sign_in"]["devices"].as_array().unwrap();
     assert_eq!((devices.len(), devices[0]["person"].is_null(), devices[1]["person"].is_null()), (2, false, true));
+    hub.close();
+}
+
+#[test]
+fn an_older_staff_change_that_arrives_late_does_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (mut one, first) = Phone::staff(&hub, 1);
+    let (mut two, _) = Phone::staff(&hub, 2);
+    let [a, b] = [first.schools[0].teams[0].id, first.schools[1].teams[0].id];
+    let here = |school: usize| hub.view("desk")["schools"][school]["teams"][0]["here"].clone();
+    let earlier = qb_hub::now();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+
+    // The other phone said later that the team has not come, which is what Director had already.
+    assert_eq!(two.act("later", StaffAct::Team { team: a, here: false }), None);
+    assert_eq!(one.act_at("late", earlier, StaffAct::Team { team: a, here: true }), None);
+    assert_eq!(here(0), false);
+
+    // The same when it is the director who changed it since.
+    hub.desk(DeskChange::Arrived { teams: vec![b], here: true });
+    hub.desk(DeskChange::Arrived { teams: vec![b], here: false });
+    assert_eq!(one.act_at("late-too", earlier, StaffAct::Team { team: b, here: true }), None);
+    assert_eq!(here(1), false);
+
+    // One phone's changes go in the order it made them, however quickly.
+    let now = qb_hub::now();
+    assert_eq!(one.act_at("on", now, StaffAct::Team { team: a, here: true }), None);
+    assert_eq!(one.act_at("off", now + 1, StaffAct::Team { team: a, here: false }), None);
+    assert_eq!(here(0), false);
     hub.close();
 }
 

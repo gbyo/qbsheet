@@ -160,6 +160,15 @@ describe('a staff device', () => {
     expect([...director.here]).toEqual([2]);
     expect(new Set(director.done).size).toBe(director.done.length);
   });
+  it('says when each thing was done by the clock of Director, which may not agree with its own', async () => {
+    const fast = new FakeDirector();
+    fast.at = Date.now() + 3_600_000;
+    const { director, link } = await signIn(fast);
+    await arrive(link, 1);
+    await vi.waitFor(() => expect(director.said.some((m) => m.t === 'act')).toBe(true));
+    const act = director.said.find((m) => m.t === 'act')!;
+    expect(Math.abs((act as { at: number }).at - Date.now() - 3_600_000)).toBeLessThan(5000);
+  });
   it('asks again when Director stays connected and does not answer', async () => {
     const { director, link } = await signIn();
     director.answers = false;
@@ -214,7 +223,7 @@ describe('a staff device', () => {
 });
 
 describe('what was done, before Director has it', () => {
-  const act = (id: string, a: Parameters<typeof queued>[1]['act']) => ({ id, act: a });
+  const act = (id: string, a: Parameters<typeof queued>[1]['act']) => ({ id, at: 0, act: a });
   it('shows a call somebody took under their own name', () => {
     const shown = withActs(state, [act('1', { do: 'call', room: 1, at: 5, coming: true })]);
     expect(shown.calls[0]).toMatchObject({ coming: true, who: 'Pat Lee' });

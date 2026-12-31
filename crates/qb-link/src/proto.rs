@@ -137,8 +137,14 @@ pub enum FromScorer {
     },
     /// The room does not need the director any more.
     CallOff,
-    /// Something done on a staff device. `id` names it, however often it is sent.
-    Act { id: String, act: StaffAct },
+    /// Something done on a staff device. `id` names it, however often it is sent. `at` is when it was done, by
+    /// Director's clock: it can arrive after something done later.
+    Act {
+        id: String,
+        #[serde(default)]
+        at: i64,
+        act: StaffAct,
+    },
     /// A staff device wants to score in this room.
     Go { room: u32 },
     /// Somebody in the room has read the director's message sent `at` that time.
