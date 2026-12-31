@@ -1,6 +1,7 @@
 //! The local API the Director window uses. Loopback only, and every request carries a token.
 
 use std::collections::{HashMap, HashSet};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -77,7 +78,7 @@ impl Mishaps {
                 self.set_aside.insert(message);
             }
         }
-        self.at.len() <= MOST_CRASHES
+        self.at.len() < MOST_CRASHES
     }
 
     fn set_aside(&self, file: &Path) -> HashSet<String> {
@@ -341,10 +342,24 @@ async fn error_log(State(hub): State<Arc<Hub>>) -> Response {
 
 /// The log before the last one, then the newest, keeping the end if together they are very long.
 fn read_log(log: &Path) -> String {
-    let mut all = std::fs::read(log.with_extension("old.log")).unwrap_or_default();
-    all.extend(std::fs::read(log).unwrap_or_default());
-    let from = all.len().saturating_sub(2 * 1024 * 1024);
-    String::from_utf8_lossy(&all[from..]).into_owned()
+    const MOST: u64 = 2 * 1024 * 1024;
+    let newest = tail(log, MOST);
+    let mut all = tail(&log.with_extension("old.log"), MOST - newest.len() as u64);
+    all.extend(newest);
+    String::from_utf8_lossy(&all).into_owned()
+}
+
+/// The last `most` bytes of a file, or nothing if it cannot be read. The rest of it is not read.
+fn tail(file: &Path, most: u64) -> Vec<u8> {
+    let read = || -> std::io::Result<Vec<u8>> {
+        let mut file = std::fs::File::open(file)?;
+        let len = file.metadata()?.len();
+        file.seek(SeekFrom::Start(len.saturating_sub(most)))?;
+        let mut bytes = Vec::new();
+        file.take(most).read_to_end(&mut bytes)?;
+        Ok(bytes)
+    };
+    read().unwrap_or_default()
 }
 
 /// The open tournament as one file, for a USB stick.
@@ -914,10 +929,10 @@ mod tests {
     fn it_gives_up_on_a_tournament_that_keeps_crashing() {
         let (mut mishaps, start) = (Mishaps::default(), Instant::now());
         let file = Path::new("Day.qbst");
-        for _ in 0..MOST_CRASHES {
+        for _ in 1..MOST_CRASHES {
             assert!(mishaps.note(file, None, start));
         }
-        assert!(!mishaps.note(file, None, start));
+        assert!(!mishaps.note(file, None, start), "that was the last one");
         // Long after, or with another tournament, it starts counting again.
         assert!(mishaps.note(file, None, start + CRASHES_WITHIN));
         assert!(mishaps.note(Path::new("Other.qbst"), Some("one".into()), start));
@@ -932,6 +947,13 @@ mod tests {
         std::fs::write(dir.path().join("hub.old.log"), "before\n").unwrap();
         std::fs::write(&log, "now\n").unwrap();
         assert_eq!(read_log(&log), "before\nnow\n");
+
+        // Too long together, so the start of the older one goes. Then all of it, and the start of the newest.
+        let most = 2 * 1024 * 1024;
+        std::fs::write(&log, "n".repeat(most - 3)).unwrap();
+        assert_eq!(read_log(&log), format!("re\n{}", "n".repeat(most - 3)));
+        std::fs::write(&log, format!("gone{}", "n".repeat(most))).unwrap();
+        assert_eq!(read_log(&log), "n".repeat(most));
     }
 
     #[test]
