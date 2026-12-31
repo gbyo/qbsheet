@@ -375,9 +375,9 @@ impl Core {
             },
             "/format" => {
                 // Only a question. Nothing is changed or remembered.
-                let shape = read(body)?;
+                let crate::api::Trying { division, shape } = read(body)?;
                 let (reply, mut found) = oneshot::channel();
-                self.handle(Msg::TryFormat { shape, reply });
+                self.handle(Msg::TryFormat { division, shape, reply });
                 let offer = found.try_recv().map_err(|_| Refusal::new("Director could not do that."))?;
                 return Ok(serde_json::to_value(offer.map_err(Refusal::new)?).unwrap_or_default());
             }

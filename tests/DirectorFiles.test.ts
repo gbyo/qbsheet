@@ -2,11 +2,12 @@
 import { PLAIN } from '../apps/director-v2/src/setup/rules';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { ReportView, SideReport, TeamLine } from '@qbsheet/hub-types';
-import { parseSqbsTournamentFile } from '@qbsheet/tournament-formats';
+import type { ReportView, SideReport, Tag, TeamLine } from '@qbsheet/hub-types';
+import { exportSqbsTournamentFile, parseSqbsTournamentFile } from '@qbsheet/tournament-formats';
 import { sqbs, webPages } from '../apps/director-v2/src/reports/files';
 import { readFile } from '../apps/director-v2/src/setup/readFile';
-import { isOld, readOld } from '../apps/director-v2/src/setup/readOld';
+import { areDivisions, likelyDivision, teamsFrom } from '../apps/director-v2/src/setup/fields';
+import { isOld, readAny, readOld } from '../apps/director-v2/src/setup/readOld';
 
 const fixture = (name: string) => readFileSync(`packages/tournament-formats/tests/fixtures/${name}`, 'utf8');
 
@@ -171,6 +172,43 @@ describe('teams from another program', () => {
     ]);
   });
 
+  it('reads the divisions in an SQBS file, and knows them from pools', async () => {
+    const write = async (divisions: string[]) => {
+      const made = exportSqbsTournamentFile({
+        tournamentName: 'Two Divisions',
+        pointValues: [15, 10, -5],
+        useBonuses: true,
+        divisions,
+        teams: ['Alpha', 'Beta', 'Alpha JV', 'Beta JV'].map((name, i) => ({
+          name,
+          players: ['Ana'],
+          divisionIndex: i < 2 ? 0 : 1,
+        })),
+        games: [],
+        packetNames: [],
+      });
+      if (!made.ok) throw new Error(made.errors[0].message);
+      return readAny(new File([made.value.text], 'two.sqbs'));
+    };
+    const found = await write(['Varsity', 'JV']);
+    expect(found.teams.map((t) => t.division)).toEqual(['Varsity', 'Varsity', 'JV', 'JV']);
+    expect(areDivisions(found.divisions)).toBe(true);
+    const pools = await write(['Pool A', 'Pool B']);
+    expect(areDivisions(pools.divisions)).toBe(false);
+    expect(teamsFrom(pools.teams, false).every((t) => t.division === null)).toBe(true);
+  });
+
+  it('works out who is in which division from names and marks', () => {
+    const at = (name: string, tags: Tag[] = [], names = ['Varsity', 'JV']) =>
+      likelyDivision({ name, tags }, names);
+    expect(at('Greenwood')).toBe(0);
+    expect(at('Greenwood JV')).toBe(1);
+    expect(at('Greenwood (Junior Varsity)')).toBe(1);
+    expect(at('Greenwood B', ['junior-varsity'])).toBe(1);
+    expect(at('JVC Academy')).toBe(0);
+    expect(at('Lakeside Middle School', [], ['High School', 'Middle School'])).toBe(1);
+  });
+
   it('says what is wrong with a file it cannot use', () => {
     expect(() => readFile('list.csv', 'Team,Player\nAlpha,Ana')).toThrow(/paste the teams instead/);
     expect(() => readFile('half.yft', '{"objects": [')).toThrow(/damaged or incomplete/);
@@ -317,6 +355,12 @@ const view: ReportView = {
   parts: [],
   tie_order: [],
   sections: [],
+  awards: {
+    settings: { teams: 3, players: 5, least_heard: 50, first_part: false },
+    part: null,
+    teams: [],
+    players: [],
+  },
 };
 
 describe('reports for another program', () => {

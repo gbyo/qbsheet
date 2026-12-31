@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import type { Offer, SetupView, Shape, Style, Tier } from '@qbsheet/hub-types';
+import type { Offer, Shape, Style, Tier } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
@@ -8,6 +8,7 @@ import { Icon } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
 import { count } from '../ui/words';
 import { Drawing } from './Drawing';
+import { playingIn, type Field } from './fields';
 
 type Stages = Extract<Shape, { kind: 'stages' }>;
 
@@ -35,25 +36,26 @@ const wayOf = (t: Tier) =>
   WAYS.find((w) => w.style === t.style && (t.style !== 'round-robin' || w.legs === t.legs)) ?? null;
 
 /** Make a format from pools and brackets, starting from the one in use or the one suggested. */
-export function BuildFormat({ view, onClose }: { view: SetupView; onClose: () => void }) {
+export function BuildFormat({ field, onClose }: { field: Field; onClose: () => void }) {
   const { go } = useGo(true);
-  const teams = view.teams.filter((t) => !t.dropped).length;
-  const [shape, setShape] = useState<Stages>(() => start(view, teams));
+  const teams = playingIn(field);
+  const division = field.id;
+  const [shape, setShape] = useState<Stages>(() => start(field, teams));
   const [found, setFound] = useState<{ offer: Offer | null; problem: string } | null>(null);
   useEffect(() => {
     let over = false;
-    hub.tryFormat(shape).then(
+    hub.tryFormat(division, shape).then(
       (offer) => !over && setFound({ offer, problem: '' }),
       (e: Error) => !over && setFound({ offer: null, problem: e.message }),
     );
     return () => {
       over = true;
     };
-  }, [shape]);
+  }, [division, shape]);
   const set = (change: Partial<Stages>) => setShape({ ...shape, ...change });
   const { first, then } = shape;
   const offer = found?.offer;
-  const rooms = offer ? offer.rooms - view.rooms.length : 0;
+  const rooms = offer ? offer.rooms - field.rooms : 0;
   const setStage = (n: number, tiers: Tier[] | null) =>
     set({ then: tiers ? then.map((s, i) => (i === n ? tiers : s)) : then.filter((_, i) => i !== n) });
 
@@ -121,12 +123,12 @@ export function BuildFormat({ view, onClose }: { view: SetupView; onClose: () =>
                     : `${offer.games[0]} to ${offer.games[1]} games each`,
                 ].join(', ')}
               </span>
-              {(rooms > 0 || offer.rounds > view.rounds) && (
+              {(rooms > 0 || offer.rounds > field.rounds) && (
                 <span className="builder-problem">
                   <Icon name="alert" />
                   {rooms > 0
-                    ? `You have ${count(view.rooms.length, 'room')}. Add ${rooms} more to use this format.`
-                    : `You said you have time for ${count(view.rounds, 'round')}.`}
+                    ? `${division === null ? 'You have' : 'The other divisions leave'} ${count(field.rooms, 'room')}. Add ${rooms} more to use this format.`
+                    : `You said you have time for ${count(field.rounds, 'round')}.`}
                 </span>
               )}
             </p>
@@ -141,7 +143,7 @@ export function BuildFormat({ view, onClose }: { view: SetupView; onClose: () =>
           variant="primary"
           isDisabled={!offer || rooms > 0}
           onPress={() =>
-            void go({ do: 'choose-plan', division: null, shape, force: false }).then((ok) => ok && onClose())
+            void go({ do: 'choose-plan', division, shape, force: false }).then((ok) => ok && onClose())
           }
         >
           Use this format
@@ -151,8 +153,7 @@ export function BuildFormat({ view, onClose }: { view: SetupView; onClose: () =>
   );
 }
 
-function start(view: SetupView, teams: number): Stages {
-  const { chosen, offers } = view;
+function start({ chosen, offers }: Field, teams: number): Stages {
   const same = offers.find((o) => JSON.stringify(o.shape) === JSON.stringify(chosen));
   const parts = chosen?.kind === 'stages' ? chosen : (same ?? offers.find((o) => o.best))?.parts;
   if (parts?.kind === 'stages') return parts;

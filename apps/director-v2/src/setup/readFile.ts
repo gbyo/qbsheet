@@ -19,6 +19,8 @@ export interface Found {
   games: number;
   /** The schedule and results, if they can be used. */
   day: NewDay | null;
+  /** What the file calls its divisions, which each team says it is in. Often these are only its pools. */
+  divisions: string[];
 }
 
 export function readFile(name: string, contents: string): Found {
@@ -93,6 +95,7 @@ export function readTree(root: unknown): Found {
     question_set: text(tournament.question_set),
   };
   return {
+    divisions: [],
     kind: tournament.YfData ? 'YellowFruit file' : 'QBJ file',
     name: text(tournament.name),
     teams,
@@ -153,6 +156,18 @@ function rules(r: Node, at: (x: unknown) => Node): Rules | null {
   };
 }
 
+/** Put each team in the division an SQBS file says. They come after every game, so it is a second look at the file. */
+export async function withDivisions(found: Found, source: string): Promise<Found> {
+  if (found.kind !== 'SQBS file') return found;
+  const { parseSqbsTournamentFile } = await import('@qbsheet/tournament-formats');
+  const read = parseSqbsTournamentFile(source.replace(/^\uFEFF/, ''));
+  if (!read.ok) return found;
+  const { divisions, teams } = read.value;
+  const of = (i: number) => divisions[teams[i]?.divisionIndex ?? -1]?.trim() ?? '';
+  if (new Set(divisions).size < 2 || !found.teams.every((_, i) => of(i))) return found;
+  return { ...found, divisions, teams: found.teams.map((t, i) => ({ ...t, division: of(i) })) };
+}
+
 function readSqbs(source: string): Found {
   const lines = source.split(/\r?\n/);
   const damaged = (line: number) =>
@@ -175,6 +190,7 @@ function readSqbs(source: string): Found {
   }
   if (!teams.length) throw new Error('There are no teams in this file.');
   return {
+    divisions: [],
     kind: 'SQBS file',
     name: '',
     teams,

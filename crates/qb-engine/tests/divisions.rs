@@ -49,7 +49,7 @@ impl Day {
         for (i, (d, _)) in sizes.iter().enumerate() {
             let division = day.t().divisions[i].id;
             let teams = day.t().teams.iter().filter(|x| x.name.starts_with(&format!("{d} "))).map(|x| x.id).collect();
-            day.go(Command::AssignTeams { teams, division, force: false });
+            day.go(Command::AssignTeams { teams, division, order: None, force: false });
         }
         day
     }
@@ -89,7 +89,7 @@ impl Day {
 }
 
 fn divide(names: &[(Option<DivisionId>, &str)]) -> Command {
-    let divisions = names.iter().map(|(id, name)| WantedDivision { id: *id, name: name.to_string() }).collect();
+    let divisions = names.iter().map(|(id, name)| WantedDivision { id: *id, name: name.to_string(), teams: vec![] }).collect();
     Command::SetDivisions { divisions, force: false }
 }
 fn round_robin() -> Shape {
@@ -280,7 +280,7 @@ fn the_first_division_takes_over_what_is_there() {
     // Two teams move, and only the first division needs a new schedule.
     let teams: Vec<TeamId> = day.t().teams[4..].iter().map(|x| x.id).collect();
     let jv = day.id("JV");
-    day.go(Command::AssignTeams { teams, division: jv, force: false });
+    day.go(Command::AssignTeams { teams, division: jv, order: None, force: false });
     assert_eq!(day.games("Varsity").len(), 6);
     // Back to one field, with everyone in it and the format that the first one had.
     day.go(divide(&[(Some(v), "Varsity")]));
@@ -381,7 +381,7 @@ fn divisions_never_play_each_other_and_stay_put_once_play_starts() {
     day.go(Command::StartRound { round: 1 });
     let forced = Command::ChoosePlan { division: Some(day.id("JV")), shape: round_robin(), force: true };
     assert!(day.refused(forced).starts_with("Rounds have started"));
-    assert!(day.refused(Command::AssignTeams { teams: vec![v], division: day.id("JV"), force: true }).starts_with("Rounds have started"));
+    assert!(day.refused(Command::AssignTeams { teams: vec![v], division: day.id("JV"), order: None, force: true }).starts_with("Rounds have started"));
     assert!(day.refused(divide(&[])).starts_with("Rounds have started"));
     assert!(day.refused(Command::AddTeams { text: "New".into(), division: None, force: true }).starts_with("Rounds have started"));
     let names: Vec<_> = day.t().divisions.iter().map(|d| (Some(d.id), if d.name == "JV" { "Junior varsity" } else { "Varsity" })).collect();
@@ -484,6 +484,55 @@ fn undo_and_older_files() {
     let mut saved = serde_json::to_value(&t).unwrap();
     saved.as_object_mut().unwrap().remove("divisions");
     assert_eq!(serde_json::from_value::<Tournament>(saved).unwrap(), t);
+}
+
+/// The Setup screen names the divisions and says who is in them in one step, which one Undo takes back.
+#[test]
+fn naming_the_divisions_moves_the_teams_too() {
+    let mut day = Day::default();
+    let list: Vec<String> = (1..=10).map(|i| format!("Team {i:02}")).collect();
+    day.go(Command::AddTeams { text: list.join("\n"), division: None, force: false });
+    day.go(Command::ChoosePlan { division: None, shape: round_robin(), force: false });
+    let teams: Vec<TeamId> = day.t().teams.iter().map(|x| x.id).collect();
+    let wanted = |id, name: &str, teams: &[TeamId]| WantedDivision { id, name: name.into(), teams: teams.to_vec() };
+    day.go(Command::SetDivisions { divisions: vec![wanted(None, "Varsity", &teams[..5]), wanted(None, "JV", &teams[5..])], force: false });
+    let (varsity, jv) = (day.id("Varsity"), day.id("JV"));
+    assert_eq!(day.t().teams.iter().filter(|x| x.division == Some(jv)).count(), 5);
+    assert_eq!(day.t().plan_of(Some(varsity)), Some(&round_robin()), "Varsity keeps the format there was, with five teams");
+    assert_eq!((day.games("Varsity").len(), day.games("JV").len()), (10, 0));
+
+    // Moving one and putting it first is also one step.
+    let moved = teams[9];
+    let order: Vec<TeamId> = [moved].into_iter().chain(teams.iter().copied().filter(|x| *x != moved)).collect();
+    day.go(Command::AssignTeams { teams: vec![moved], division: varsity, order: Some(order), force: false });
+    assert_eq!(day.t().field(Some(varsity)).teams[0].id, moved);
+    assert_eq!(day.games("Varsity").len(), 15);
+
+    // And back to one field, which plays the format the first one had.
+    day.go(Command::SetDivisions { divisions: vec![wanted(Some(varsity), "Varsity", &[])], force: false });
+    assert!(day.t().divisions.is_empty() && day.t().teams.iter().all(|x| x.division.is_none()));
+    assert_eq!(day.t().games.len(), 45);
+}
+
+#[test]
+fn setup_says_what_each_division_has() {
+    let mut day = Day::with(&[("Varsity", 8), ("JV", 5)], 7);
+    day.plan("Varsity", round_robin());
+    let view = view::setup(day.t());
+    assert_eq!(view.divisions.iter().map(|d| (d.name.as_str(), d.rooms)).collect::<Vec<_>>(), [("Varsity", 7), ("JV", 3)]);
+    assert!(view.offers.is_empty() && view.chosen.is_none(), "a format is a division's own");
+    assert!(view.divisions[1].offers.iter().filter(|o| o.fits).all(|o| o.rooms <= 3));
+
+    day.plan("JV", round_robin());
+    day.go(Command::SetPackets { division: Some(day.id("JV")), names: (1..=5).map(|n| format!("Novice {n}")).collect(), spare: None });
+    let schedule = view::setup(day.t()).schedule;
+    let first = &schedule[0];
+    assert_eq!((first.packet.as_str(), first.parts.len()), ("", 2), "no one packet is everybody's");
+    let jv = &first.parts[1];
+    assert_eq!((jv.division.name.as_str(), jv.packet.as_str(), jv.byes.len()), ("JV", "Novice 1", 1));
+    assert_eq!(first.byes, jv.byes, "only JV has an odd number");
+    assert!(first.games.iter().all(|g| g.division.as_ref().unwrap().name == if g.names[0].starts_with("JV") { "JV" } else { "Varsity" }));
+    assert_eq!(schedule[6].parts.len(), 1, "JV is finished by round 7");
 }
 
 /// Copying every result is the price of a field, and every screen pays it on every change.

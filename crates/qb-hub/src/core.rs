@@ -129,7 +129,7 @@ pub enum Msg {
     /// One game's scoresheet, to type into. `None` if the game is gone or has no teams yet.
     Sheet { game: u32, reply: oneshot::Sender<Option<qb_engine::sheet::SheetView>> },
     /// What a format somebody is building would be like, without choosing it.
-    TryFormat { shape: qb_engine::plan::Shape, reply: oneshot::Sender<Result<qb_engine::plan::Offer, String>> },
+    TryFormat { division: Option<u32>, shape: qb_engine::plan::Shape, reply: oneshot::Sender<Result<qb_engine::plan::Offer, String>> },
     /// How rooms that use QBSheet connect.
     Connect { how: Connect, reply: oneshot::Sender<Answer> },
     /// The director is done with the choices on the Rooms screen, or wants to see them again.
@@ -714,8 +714,8 @@ impl Core {
             Msg::Sheet { game, reply } => {
                 let _ = reply.send(qb_engine::sheet::sheet(self.history.state(), game));
             }
-            Msg::TryFormat { shape, reply } => {
-                let _ = reply.send(qb_engine::view::try_format(self.history.state(), &shape));
+            Msg::TryFormat { division, shape, reply } => {
+                let _ = reply.send(qb_engine::view::try_format(self.history.state(), division, &shape));
             }
             Msg::Device { id, allow, reply } => {
                 let _ = reply.send(self.decide_device(&id, allow));

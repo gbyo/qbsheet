@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -34,6 +35,32 @@ pub struct SetupView {
     pub spare_packets: Vec<String>,
     pub times: Times,
     pub tie_order: Vec<TieStep>,
+    /// Each has rounds and a format of its own, and what is above about those is then empty. None when there is one field.
+    pub divisions: Vec<SetupDivision>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct SetupDivision {
+    pub id: DivisionId,
+    pub name: String,
+    /// Rooms the other divisions leave it in every round.
+    pub rooms: u32,
+    pub rounds: u32,
+    pub offers: Vec<Offer>,
+    pub chosen: Option<Shape>,
+    pub chosen_title: Option<String>,
+}
+
+/// What one division does in a round.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RoundPart {
+    pub division: DivisionName,
+    pub stage: String,
+    /// Empty when nobody has said which packet it uses.
+    pub packet: String,
+    pub byes: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -45,6 +72,7 @@ pub struct SetupTeam {
     pub players: Vec<Player>,
     pub dropped: bool,
     pub tags: Vec<Tag>,
+    pub division: Option<DivisionId>,
     /// Players with statistics, and how many finished games they are in.
     pub played: Vec<PlayerGames>,
 }
@@ -60,8 +88,9 @@ pub struct PlayerGames {
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct ScheduleRound {
     pub round: u32,
+    /// Empty when the divisions are at different ones.
     pub stage: String,
-    /// Empty when nobody has said which packet this round uses.
+    /// Empty when nobody has said which packet this round uses, or the divisions use different ones.
     pub packet: String,
     /// Minutes after midnight.
     pub planned: Option<u32>,
@@ -70,12 +99,16 @@ pub struct ScheduleRound {
     /// "Lunch", when a break follows this round.
     pub then: Option<String>,
     pub then_minutes: u32,
+    /// Each division that plays this round. None when there is one field.
+    pub parts: Vec<RoundPart>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct ScheduleGame {
     pub id: GameId,
+    pub division: Option<DivisionName>,
+    pub stage: StageId,
     pub room: Option<RoomId>,
     pub room_name: String,
     pub names: [String; 2],
@@ -101,25 +134,48 @@ pub fn suggested_rounds(teams: usize) -> u32 {
 }
 
 /// What a format the director is building would be like here, or why it cannot work.
-pub fn try_format(t: &Tournament, shape: &Shape) -> Result<Offer, String> {
-    let teams = t.teams.iter().filter(|x| !x.dropped).count();
-    let rounds = t.rounds_wanted.unwrap_or_else(|| suggested_rounds(teams));
-    crate::plan::check(shape, teams, t.rooms.len() as u32, rounds)
+pub fn try_format(t: &Tournament, division: Option<DivisionId>, shape: &Shape) -> Result<Offer, String> {
+    let field = t.field(division);
+    let teams = active(&field);
+    let rounds = field.rounds_wanted.unwrap_or_else(|| suggested_rounds(teams));
+    crate::plan::check(shape, teams, t.rooms_left(division), rounds)
 }
 
-pub fn setup(t: &Tournament) -> SetupView {
-    let active = t.teams.iter().filter(|x| !x.dropped).count();
-    let rounds = t.rounds_wanted.unwrap_or_else(|| suggested_rounds(active));
-    let mut schools: Vec<&str> = t.teams.iter().map(|x| x.school.as_str()).collect();
-    schools.sort_unstable();
-    schools.dedup();
-    let offers = if !t.has_scores() { offers(active, t.rooms.len() as u32, rounds) } else { vec![] };
-    let chosen_title = t.plan.as_ref().filter(|_| !t.stages.is_empty()).map(|p| {
+fn active(t: &Tournament) -> usize {
+    t.teams.iter().filter(|x| !x.dropped).count()
+}
+
+/// The formats one field could have in this many rooms, and the title of the one it has.
+fn formats(t: &Tournament, rooms: u32) -> (u32, Vec<Offer>, Option<String>) {
+    let teams = active(t);
+    let rounds = t.rounds_wanted.unwrap_or_else(|| suggested_rounds(teams));
+    let offers = if !t.has_scores() { offers(teams, rooms, rounds) } else { vec![] };
+    let chosen = t.plan.as_ref().filter(|_| !t.stages.is_empty()).map(|p| {
         // The list may have added words to tell it from another.
         offers.iter().find(|o| o.shape == *p).map_or_else(|| title(p, &t.stages), |o| o.title.clone())
     });
+    (rounds, offers, chosen)
+}
+
+pub fn setup(t: &Tournament) -> SetupView {
+    let mut schools: Vec<&str> = t.teams.iter().map(|x| x.school.as_str()).collect();
+    schools.sort_unstable();
+    schools.dedup();
+    let one = t.divisions.is_empty();
+    let (rounds, offers, chosen_title) = if one { formats(t, t.rooms.len() as u32) } else { (0, vec![], None) };
     let mut played = played(t);
     SetupView {
+        divisions: t
+            .divisions
+            .iter()
+            .map(|d| {
+                let rooms = t.rooms_left(Some(d.id));
+                let (rounds, offers, chosen_title) = formats(&t.field(Some(d.id)), rooms);
+                // The rounds are shared, so once one starts no division's format can change.
+                let offers = if t.in_play() { vec![] } else { offers };
+                SetupDivision { id: d.id, name: d.name.clone(), rooms, rounds, offers, chosen: d.plan.clone(), chosen_title }
+            })
+            .collect(),
         in_play: t.in_play(),
         late: if t.in_play() { spots(t) } else { vec![] },
         spare_packets: t.spare_packets.clone(),
@@ -136,6 +192,7 @@ pub fn setup(t: &Tournament) -> SetupView {
                 players: x.players.clone(),
                 dropped: x.dropped,
                 tags: x.tags.clone(),
+                division: x.division,
                 played: played.remove(&x.id).unwrap_or_default(),
             })
             .collect(),
@@ -147,7 +204,7 @@ pub fn setup(t: &Tournament) -> SetupView {
         chosen: t.plan.clone(),
         chosen_title,
         schedule: schedule(t),
-        arranged: t.arranged,
+        arranged: t.any_arranged(),
         details: t.details.clone(),
         locked: t.has_scores(),
     }
@@ -170,15 +227,42 @@ fn played(t: &Tournament) -> HashMap<TeamId, Vec<PlayerGames>> {
     out
 }
 
+/// What each division does in a round, for those that play in it. Nothing when there is one field.
+pub(super) fn parts(fields: &[(Option<&Division>, Cow<'_, Tournament>)], round: u32) -> Vec<RoundPart> {
+    fields
+        .iter()
+        .filter_map(|(d, t)| {
+            let (d, first) = (d.as_ref()?, t.games.iter().find(|g| g.round == round)?);
+            Some(RoundPart {
+                division: DivisionName { id: d.id, name: d.name.clone() },
+                stage: t.stage(first.stage).map_or(String::new(), |s| s.name.clone()),
+                packet: t.packet(round).unwrap_or_default().into(),
+                byes: field_byes(t, round),
+            })
+        })
+        .collect()
+}
+
+/// What every division agrees on, or nothing.
+pub(super) fn agreed<'a>(parts: &'a [RoundPart], what: impl Fn(&'a RoundPart) -> &'a String) -> String {
+    let first = parts.first().map(&what);
+    first.filter(|x| parts.iter().all(|p| what(p) == *x)).cloned().unwrap_or_default()
+}
+
 pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
+    let fields = t.each_field();
     (1..=t.last_round())
         .map(|round| {
             let games: Vec<&Game> = t.games.iter().filter(|g| g.round == round).collect();
+            let parts = parts(&fields, round);
+            let one = t.divisions.is_empty();
+            let stage = || games.first().and_then(|g| t.stage(g.stage)).map_or(String::new(), |s| s.name.clone());
             ScheduleRound {
                 round,
-                stage: games.first().and_then(|g| t.stage(g.stage)).map_or(String::new(), |s| s.name.clone()),
-                packet: t.packet(round).unwrap_or_default().into(),
+                stage: if one { stage() } else { agreed(&parts, |p| &p.stage) },
+                packet: if one { t.packet(round).unwrap_or_default().into() } else { agreed(&parts, |p| &p.packet) },
                 byes: byes(t, round),
+                parts,
                 planned: t.planned(round),
                 then: t.breaks.iter().find(|b| b.after_round == round).map(|b| b.name.clone()),
                 then_minutes: t.breaks.iter().find(|b| b.after_round == round).map_or(0, |b| b.minutes),
@@ -186,6 +270,8 @@ pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
                     .iter()
                     .map(|g| ScheduleGame {
                         id: g.id,
+                        division: t.division_of(g).and_then(|d| t.division(d)).map(|d| DivisionName { id: d.id, name: d.name.clone() }),
+                        stage: g.stage,
                         room: g.room,
                         room_name: g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),
                         names: side_names(t, g),
@@ -207,8 +293,13 @@ pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
         .collect()
 }
 
-/// Teams with nothing to play this round, while their stage is under way and its teams are known.
+/// Teams with nothing to play this round, in every division.
 pub fn byes(t: &Tournament, round: u32) -> Vec<String> {
+    t.each_field().iter().flat_map(|(_, t)| field_byes(t, round)).collect()
+}
+
+/// Teams with nothing to play this round, while their stage is under way and its teams are known.
+fn field_byes(t: &Tournament, round: u32) -> Vec<String> {
     let games: Vec<&Game> = t.games.iter().filter(|g| g.round == round).collect();
     if games.iter().any(|g| t.sides(g).is_none()) {
         return vec![];

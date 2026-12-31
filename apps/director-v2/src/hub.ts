@@ -62,7 +62,8 @@ export const hub = {
   /** One game's scoresheet, to type into. */
   sheet: (game: number) => request(`/sheet/${encodeURIComponent(game)}`) as Promise<SheetView>,
   /** What a format would be like here. Refused, with the reason, if it cannot work. */
-  tryFormat: (shape: Shape) => request('/format', shape) as Promise<Offer>,
+  tryFormat: (division: number | null, shape: Shape) =>
+    request('/format', { division, shape }) as Promise<Offer>,
   device: (device: string, allow: boolean) => request('/devices', { device, allow }),
   /** Whether rooms may also connect over the internet. On also takes the connection from another computer. */
   mailbox: (on: boolean) => request('/mailbox', { on }),

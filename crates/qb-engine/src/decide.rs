@@ -26,7 +26,7 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
         }
         Command::AddTeams { text, division, force } => add_teams(t, text, *division, *force),
         Command::SetDivisions { divisions, force } => set_divisions(t, divisions, *force),
-        Command::AssignTeams { teams, division, force } => assign_teams(t, teams, *division, *force),
+        Command::AssignTeams { teams, division, order, force } => assign_teams(t, teams, *division, order.as_deref(), *force),
         Command::SetTeam { team, name, players, tags, fixed } => set_team(t, *team, name, players, tags, fixed),
         Command::JoinLate { name, players, place } => join_late(t, name, players, place),
         Command::ImportTeams { teams, rules, details, day: Some(day), .. } => open_day(t, teams, rules.as_ref(), details.as_ref(), day),
@@ -58,10 +58,7 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             ok(Event::PacketsSet { division: *division, names, spare })
         }
         Command::OrderTeams { order, force } => {
-            let same: HashSet<_> = order.iter().collect();
-            if order.len() != t.teams.len() || !t.teams.iter().all(|x| same.contains(&x.id)) {
-                return no("The team list changed. Try again.");
-            }
+            whole_list(t, order)?;
             let place = |id: TeamId| order.iter().position(|x| *x == id);
             let moved = |d: &Option<DivisionId>| {
                 let places: Vec<_> = t.teams.iter().filter(|x| x.division == *d).map(|x| place(x.id)).collect();
@@ -409,28 +406,54 @@ fn set_divisions(t: &Tournament, wanted: &[WantedDivision], force: bool) -> Deci
         return no("Name at least two divisions.");
     }
     let now: Vec<DivisionName> = t.divisions.iter().map(|d| DivisionName { id: d.id, name: d.name.clone() }).collect();
-    if list == now {
+    let gone: Vec<DivisionId> = now.iter().map(|d| d.id).filter(|id| !list.iter().any(|d| d.id == *id)).collect();
+    let home = list.first().or(now.first()).map(|d| d.id);
+    // Where a team is once the divisions have changed, before any are moved: with the first one if it had none.
+    let place = |x: &Team| x.division.filter(|d| !gone.contains(d)).or(home);
+    let mut moves = vec![];
+    let mut changed: Vec<Option<DivisionId>> = vec![];
+    if list.len() > 1 {
+        for (d, new) in wanted.iter().zip(&list) {
+            let moving: Vec<&Team> = t.teams.iter().filter(|x| d.teams.contains(&x.id) && place(x) != Some(new.id)).collect();
+            if !moving.is_empty() {
+                changed.push(Some(new.id));
+                changed.extend(moving.iter().map(|x| place(x)));
+                moves.push(Event::TeamsAssigned { teams: moving.iter().map(|x| x.id).collect(), division: new.id });
+            }
+        }
+    }
+    if list == now && moves.is_empty() {
         return Ok(vec![]);
     }
-    let same = list.len() == now.len() && list.iter().all(|d| now.iter().any(|x| x.id == d.id));
+    let same = list.len() == now.len() && gone.is_empty();
     if t.in_play() && !same {
         return no("Rounds have started, so divisions can no longer be added or removed.");
     }
     // Teams of a division that goes away join the first one, which then needs a new schedule.
-    let gone: Vec<Option<DivisionId>> = now.iter().map(|d| d.id).filter(|id| !list.iter().any(|d| d.id == *id)).map(Some).collect();
-    let join = t.teams.iter().any(|x| gone.contains(&x.division));
-    let home = list.first().or(now.first()).map(|d| d.id);
-    if !gone.is_empty() {
-        new_schedule(t, &[&gone[..], &[home]].concat(), force)?;
+    if t.teams.iter().any(|x| x.division.is_some_and(|d| gone.contains(&d))) {
+        changed.push(home);
     }
-    let after = if list.len() > 1 { home } else { None };
-    let which = if join { vec![after] } else { vec![] };
-    replan(t, vec![Event::DivisionsSet { divisions: list }], &which)
+    if !gone.is_empty() || !changed.is_empty() {
+        let mut asking = changed.clone();
+        asking.extend(gone.iter().map(|d| Some(*d)));
+        new_schedule(t, &asking, force)?;
+    }
+    if list.len() < 2 {
+        changed.iter_mut().for_each(|d| *d = None);
+    }
+    changed.sort_unstable();
+    changed.dedup();
+    let mut change = if list == now { vec![] } else { vec![Event::DivisionsSet { divisions: list }] };
+    change.extend(moves);
+    replan(t, change, &changed)
 }
 
-fn assign_teams(t: &Tournament, teams: &[TeamId], division: DivisionId, force: bool) -> Decision {
+fn assign_teams(t: &Tournament, teams: &[TeamId], division: DivisionId, order: Option<&[TeamId]>, force: bool) -> Decision {
     if t.division(division).is_none() || teams.iter().any(|id| t.team(*id).is_none()) {
         return no("The divisions changed. Try again.");
+    }
+    if let Some(order) = order {
+        whole_list(t, order)?;
     }
     let moving: Vec<&Team> = t.teams.iter().filter(|x| teams.contains(&x.id) && x.division != Some(division)).collect();
     if moving.is_empty() {
@@ -439,8 +462,14 @@ fn assign_teams(t: &Tournament, teams: &[TeamId], division: DivisionId, force: b
     let changes = |d: &Option<DivisionId>| *d == Some(division) || moving.iter().any(|x| x.division == *d);
     let which: Vec<_> = t.fields().into_iter().filter(changes).collect();
     new_schedule(t, &which, force)?;
-    let teams = moving.iter().map(|x| x.id).collect();
-    replan(t, vec![Event::TeamsAssigned { teams, division }], &which)
+    let mut change = vec![Event::TeamsAssigned { teams: moving.iter().map(|x| x.id).collect(), division }];
+    change.extend(order.map(|order| Event::TeamsOrdered { order: order.to_vec() }));
+    replan(t, change, &which)
+}
+
+fn whole_list(t: &Tournament, order: &[TeamId]) -> Result<(), Refusal> {
+    let same: HashSet<_> = order.iter().collect();
+    if order.len() != t.teams.len() || !t.teams.iter().all(|x| same.contains(&x.id)) { no("The team list changed. Try again.") } else { Ok(()) }
 }
 
 fn plan_event(t: &Tournament, division: Option<DivisionId>, shape: &Shape) -> Result<Event, Refusal> {
@@ -643,10 +672,10 @@ fn join(t: &Tournament, new: Vec<NewTeam>, division: Option<DivisionId>, force: 
         return no(format!("QBSheet can run up to {MAX_TEAMS} teams."));
     }
     let mut named: Vec<Option<String>> = new.iter().map(|x| x.division.as_deref().map(str::trim).filter(|d| !d.is_empty()).map(str::to_string)).collect();
-    let mut wanted: Vec<WantedDivision> = t.divisions.iter().map(|d| WantedDivision { id: Some(d.id), name: d.name.clone() }).collect();
+    let mut wanted: Vec<WantedDivision> = t.divisions.iter().map(|d| WantedDivision { id: Some(d.id), name: d.name.clone(), teams: vec![] }).collect();
     for name in named.iter().flatten() {
         if !wanted.iter().any(|d| d.name.to_lowercase() == name.to_lowercase()) {
-            wanted.push(WantedDivision { id: None, name: name.clone() });
+            wanted.push(WantedDivision { id: None, name: name.clone(), teams: vec![] });
         }
     }
     if wanted.len() < 2 {

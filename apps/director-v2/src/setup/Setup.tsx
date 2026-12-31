@@ -9,6 +9,7 @@ import { CheckIn } from '../desk/CheckIn';
 import { Equipment } from '../desk/Equipment';
 import { Staff } from '../desk/Staff';
 import { deskPages, type DeskPage } from '../desk/pages';
+import { fieldsOf, playingIn } from './fields';
 import { Format } from './Format';
 import { Rooms } from './Rooms';
 import { Schedule } from './Schedule';
@@ -33,7 +34,7 @@ export function Setup(props: SetupProps) {
 
 function firstUnanswered(view: SetupView): Step {
   if (view.teams.length < 2) return 'teams';
-  return view.chosen ? 'rooms' : 'format';
+  return fieldsOf(view).every((f) => f.chosen) ? 'rooms' : 'format';
 }
 
 function Steps({ view, at, onRun }: SetupProps & { view: SetupView }) {
@@ -42,8 +43,10 @@ function Steps({ view, at, onRun }: SetupProps & { view: SetupView }) {
   const { view: rooms } = useView('rooms');
   const { view: desk } = useView('desk');
   const playing = view.teams.filter((t) => !t.dropped).length;
-  const enough = playing >= 2;
-  const planned = view.schedule.length > 0;
+  const fields = fieldsOf(view);
+  const enough = fields.every((f) => playingIn(f) >= 2);
+  const chosen = fields.filter((f) => f.chosen).length;
+  const planned = chosen === fields.length && view.schedule.length > 0;
   // Rooms on paper or another app have nothing to connect.
   const devices = rooms?.rooms.filter((r) => r.way === 'qbsheet') ?? [];
   const connected = devices.filter((r) => r.devices.some((d) => d.connected && !d.waiting)).length;
@@ -58,8 +61,13 @@ function Steps({ view, at, onRun }: SetupProps & { view: SetupView }) {
     {
       id: 'format',
       label: 'Format',
-      answer: view.chosen_title ?? 'How will they play?',
-      done: view.chosen !== null,
+      answer:
+        fields.length === 1
+          ? (view.chosen_title ?? 'How will they play?')
+          : chosen === fields.length
+            ? count(chosen, 'division')
+            : `${chosen} of ${count(fields.length, 'division')}`,
+      done: chosen === fields.length,
       ready: enough,
     },
     {

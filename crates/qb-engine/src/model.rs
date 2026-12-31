@@ -861,6 +861,10 @@ impl Tournament {
     pub fn fields(&self) -> Vec<Option<DivisionId>> {
         if self.divisions.is_empty() { vec![None] } else { self.divisions.iter().map(|d| Some(d.id)).collect() }
     }
+    /// Each field with its division, for looking at all of them in turn. See [`Tournament::field`].
+    pub fn each_field(&self) -> Vec<(Option<&Division>, Cow<'_, Tournament>)> {
+        self.fields().into_iter().map(|d| (d.and_then(|id| self.division(id)), self.field(d))).collect()
+    }
     pub fn division_of(&self, game: &Game) -> Option<DivisionId> {
         self.stage(game.stage)?.division
     }

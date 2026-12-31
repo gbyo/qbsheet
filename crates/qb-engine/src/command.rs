@@ -21,7 +21,8 @@ pub enum Command {
     /// Every division, in order. One with an `id` is kept, and the first one ever takes over the teams and format there
     /// are. Teams of one that is not listed go to the first. A single one is the same as none.
     SetDivisions { divisions: Vec<WantedDivision>, #[serde(default)] force: bool },
-    AssignTeams { teams: Vec<TeamId>, division: DivisionId, #[serde(default)] force: bool },
+    /// `order` is the whole list in a new seed order, when that changes too.
+    AssignTeams { teams: Vec<TeamId>, division: DivisionId, #[serde(default)] order: Option<Vec<TeamId>>, #[serde(default)] force: bool },
     SetTeam {
         team: TeamId,
         name: String,
@@ -183,6 +184,9 @@ pub struct WantedDivision {
     /// `None` for a new one.
     pub id: Option<DivisionId>,
     pub name: String,
+    /// Teams to move into it, besides any it has.
+    #[serde(default)]
+    pub teams: Vec<TeamId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

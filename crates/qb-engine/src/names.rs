@@ -64,9 +64,13 @@ fn strip_marker(name: &str) -> &str {
     bare
 }
 
-/// "Greenwood B" belongs to Greenwood. A single letter, a number or a Roman numeral marks a second team.
+/// "Greenwood B" belongs to Greenwood. A single letter, a number or a Roman numeral marks a second team, and so do
+/// "JV" and "Varsity", which can come after one of those.
 pub fn school_of(name: &str) -> String {
     let Some((head, tail)) = name.rsplit_once(' ') else { return name.to_string() };
+    if ["jv", "varsity"].contains(&tail.to_lowercase().as_str()) {
+        return school_of(head);
+    }
     let letter = tail.len() == 1 && tail.chars().all(|c| c.is_ascii_uppercase());
     let number = !tail.is_empty() && tail.len() <= 2 && tail.chars().all(|c| c.is_ascii_digit());
     let roman = matches!(tail, "II" | "III" | "IV" | "VI" | "VII");
@@ -105,6 +109,8 @@ mod tests {
     fn groups_teams_by_school() {
         assert_eq!(school_of("Greenwood B"), "Greenwood");
         assert_eq!(school_of("PS 118 2"), "PS 118");
+        assert_eq!(school_of("Greenwood JV"), "Greenwood");
+        assert_eq!(school_of("Greenwood B Varsity"), "Greenwood");
         assert_eq!(school_of("Riverton"), "Riverton");
         assert_eq!(school_of("Thomas Jefferson"), "Thomas Jefferson");
     }

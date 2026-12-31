@@ -556,7 +556,7 @@ division: number | null, };
 export type Room = { id: number, name: string, };
 export type Outcome = "played" | "first-forfeits" | "second-forfeits";
 export type HoldReason = "conflict" | "tied" | "late-change" | "protest" | "unknown" | "altered" | "other-app" | "other-room";
-export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, division: number | null, force: boolean, } | { "do": "set-divisions", divisions: Array<WantedDivision>, force: boolean, } | { "do": "assign-teams", teams: Array<number>, division: number, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, 
+export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, division: number | null, force: boolean, } | { "do": "set-divisions", divisions: Array<WantedDivision>, force: boolean, } | { "do": "assign-teams", teams: Array<number>, division: number, order: Array<number> | null, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, 
 /**
  * Names that were wrong, each with the right one. Finished games change too, and two names that
  * were one player become one.
@@ -623,15 +623,23 @@ in_play: boolean,
 /**
  * Where a late team could go.
  */
-late: Array<LateSpot>, spare_packets: Array<string>, times: Times, tie_order: Array<TieStep>, };
-export type SetupTeam = { id: number, name: string, school: string, players: Array<Player>, dropped: boolean, tags: Array<Tag>, 
+late: Array<LateSpot>, spare_packets: Array<string>, times: Times, tie_order: Array<TieStep>, 
+/**
+ * Each has rounds and a format of its own, and what is above about those is then empty. None when there is one field.
+ */
+divisions: Array<SetupDivision>, };
+export type SetupTeam = { id: number, name: string, school: string, players: Array<Player>, dropped: boolean, tags: Array<Tag>, division: number | null, 
 /**
  * Players with statistics, and how many finished games they are in.
  */
 played: Array<PlayerGames>, };
-export type ScheduleRound = { round: number, stage: string, 
+export type ScheduleRound = { round: number, 
 /**
- * Empty when nobody has said which packet this round uses.
+ * Empty when the divisions are at different ones.
+ */
+stage: string, 
+/**
+ * Empty when nobody has said which packet this round uses, or the divisions use different ones.
  */
 packet: string, 
 /**
@@ -641,8 +649,12 @@ planned: number | null, games: Array<ScheduleGame>, byes: Array<string>,
 /**
  * "Lunch", when a break follows this round.
  */
-then: string | null, then_minutes: number, };
-export type ScheduleGame = { id: number, room: number | null, room_name: string, names: [string, string], 
+then: string | null, then_minutes: number, 
+/**
+ * Each division that plays this round. None when there is one field.
+ */
+parts: Array<RoundPart>, };
+export type ScheduleGame = { id: number, division: DivisionName | null, stage: number, room: number | null, room_name: string, names: [string, string], 
 /**
  * `None` until earlier results decide them.
  */
@@ -1322,7 +1334,21 @@ export type WantedDivision = {
 /**
  * `None` for a new one.
  */
-id: number | null, name: string, };
+id: number | null, name: string, 
+/**
+ * Teams to move into it, besides any it has.
+ */
+teams: Array<number>, };
+export type SetupDivision = { id: number, name: string, 
+/**
+ * Rooms the other divisions leave it in every round.
+ */
+rooms: number, rounds: number, offers: Array<Offer>, chosen: Shape | null, chosen_title: string | null, };
+export type RoundPart = { division: DivisionName, stage: string, 
+/**
+ * Empty when nobody has said which packet it uses.
+ */
+packet: string, byes: Array<string>, };
 export type Awards = { 
 /**
  * How many places get one.
