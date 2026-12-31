@@ -58,6 +58,8 @@ pub enum Command {
     RemoveTeam { team: TeamId, #[serde(default)] force: bool },
     SetRoomCount { count: u32 },
     RenameRoom { room: RoomId, name: String },
+    /// Give a room no more games and send the ones it still has to other rooms, or use it again.
+    CloseRoom { room: RoomId, closed: bool, #[serde(default)] force: bool },
     SetRounds { #[serde(default)] division: Option<DivisionId>, count: u32 },
     SetRules { rules: Rules, #[serde(default)] force: bool },
     ChoosePlan { #[serde(default)] division: Option<DivisionId>, shape: Shape, #[serde(default)] force: bool },
@@ -234,7 +236,8 @@ pub enum Event {
     GameBegun { game: GameId, begun: Begun },
     ResultStray { stray: Stray },
     StrayDropped { log: String },
-    BracketsSet { stage: StageId, groups: Vec<Vec<TeamId>> },
+    /// `ranked` is what the standings said, which can differ from what the director chose.
+    BracketsSet { stage: StageId, groups: Vec<Vec<TeamId>>, #[serde(default)] ranked: Vec<Vec<TeamId>> },
     TieBroken { tie: TieDecision },
     GamesMoved { moves: Vec<(GameId, RoomId)> },
     GameAdded { game: Game },

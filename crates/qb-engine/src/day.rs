@@ -332,7 +332,7 @@ fn rooms(games: &mut [Game], named: &HashMap<GameId, &str>, next: &mut impl FnMu
         let Some(name) = named.get(&g.id) else { continue };
         let found = rooms.iter().find(|r| r.name.eq_ignore_ascii_case(name)).map(|r| r.id);
         g.room = Some(found.unwrap_or_else(|| {
-            rooms.push(Room { id: next(), name: name.to_string() });
+            rooms.push(Room { id: next(), name: name.to_string(), closed: false });
             rooms[rooms.len() - 1].id
         }));
     }
@@ -352,7 +352,7 @@ fn rooms(games: &mut [Game], named: &HashMap<GameId, &str>, next: &mut impl FnMu
                     break name;
                 }
             };
-            rooms.push(Room { id: next(), name });
+            rooms.push(Room { id: next(), name, closed: false });
             rooms[rooms.len() - 1].id
         }));
     }

@@ -35,7 +35,13 @@ export function GameSheet({
     settled && !game.forfeit ? (game.points?.map(String) ?? ['', '']) : ['', ''],
   );
   const [outcome, setOutcome] = useState<Outcome>(
-    !game.forfeit ? 'played' : game.winner === 0 ? 'second-forfeits' : 'first-forfeits',
+    !game.forfeit
+      ? 'played'
+      : game.winner === null
+        ? 'both-forfeit'
+        : game.winner === 0
+          ? 'second-forfeits'
+          : 'first-forfeits',
   );
   const [room, setRoom] = useState(game.room);
   const [settles, setSettles] = useState(settling);
@@ -143,6 +149,7 @@ export function GameSheet({
             <option value="played">No forfeit</option>
             <option value="first-forfeits">{game.names[0]} forfeited</option>
             <option value="second-forfeits">{game.names[1]} forfeited</option>
+            <option value="both-forfeit">Both teams forfeited</option>
           </select>
         </label>
         {!settled && others.length + round.free_rooms.length > 0 && (

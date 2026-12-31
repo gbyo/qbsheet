@@ -185,6 +185,10 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::RemoveTeam { team: id, .. } => format!("Remove {}", team(id)),
         Command::SetRoomCount { count } => format!("Use {count} rooms"),
         Command::RenameRoom { .. } => "Rename room".into(),
+        Command::CloseRoom { room: id, closed, .. } => {
+            let name = t.room(*id).map_or("room", |r| &r.name);
+            if *closed { format!("Close {name}") } else { format!("Use {name} again") }
+        }
         Command::SetRounds { count, .. } => format!("Plan for {count} rounds"),
         Command::SetRules { .. } => "Change scoring".into(),
         Command::ChoosePlan { .. } => "Choose format".into(),

@@ -52,14 +52,16 @@ export function DoorSigns({ rooms, setup }: Props) {
   const line = [rooms.name, longDate(setup.details.date)].filter(Boolean).join(' · ');
   return (
     <Paper title={`${rooms.name} - Door signs`}>
-      {rooms.rooms.map((r) => (
-        <article key={r.id} className="door-sign">
-          <h1>{r.name}</h1>
-          <p>{line}</p>
-          <RoomTable room={r} schedule={setup.schedule} />
-          <footer>Game in progress? Please wait for a break between questions before coming in.</footer>
-        </article>
-      ))}
+      {rooms.rooms
+        .filter((r) => !r.closed)
+        .map((r) => (
+          <article key={r.id} className="door-sign">
+            <h1>{r.name}</h1>
+            <p>{line}</p>
+            <RoomTable room={r} schedule={setup.schedule} />
+            <footer>Game in progress? Please wait for a break between questions before coming in.</footer>
+          </article>
+        ))}
     </Paper>
   );
 }

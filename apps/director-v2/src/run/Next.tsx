@@ -223,6 +223,12 @@ function Brackets({ step, of }: { step: Extract<NextStep, { kind: 'confirm-brack
   const [chosen, setSeats] = useState<number[][] | null>(null);
   const since = useRef<number>(null);
   const seats = chosen ?? step.groups.map((g) => g.seats.map((s) => s.team));
+  /** The bracket a team was in, if these brackets put it in another. */
+  const left = (team: number, group: number) => {
+    const was = step.now?.findIndex((g) => g.includes(team)) ?? group;
+    return was === group || was < 0 ? '' : `, was in ${step.groups[was].name}`;
+  };
+  const use = (groups: number[][]) => void go({ do: 'confirm-brackets', stage: step.stage, groups }, since);
   const swap = (group: number, seat: number, team: number) => {
     const old = seats[group][seat];
     since.current ??= seen();
@@ -234,7 +240,10 @@ function Brackets({ step, of }: { step: Extract<NextStep, { kind: 'confirm-brack
     <section className="decide" aria-labelledby={title}>
       <header>
         <div>
-          <h2 id={title}>Check the {of && `${of} `}brackets</h2>
+          <h2 id={title}>
+            {step.now ? `The ${of && `${of} `}standings changed` : `Check the ${of && `${of} `}brackets`}
+          </h2>
+          {step.now && <p>A score was corrected or a team left after you used these brackets.</p>}
           <p>
             These come from the standings, and round {step.first_round} uses them. To change a place, choose
             another team and the two trade places.
@@ -243,16 +252,16 @@ function Brackets({ step, of }: { step: Extract<NextStep, { kind: 'confirm-brack
             <p className="warn">
               <Icon name="flag" />
               Round {list(step.protested.map(String))} {step.protested.length === 1 ? 'has' : 'have'} an open
-              protest that could change these. The brackets do not change after you use them.
+              protest that could change these.
             </p>
           )}
         </div>
-        <Button
-          variant="primary"
-          onPress={() => void go({ do: 'confirm-brackets', stage: step.stage, groups: seats }, since)}
-        >
-          Use these brackets
-        </Button>
+        <div className="actions">
+          {step.now && <Button onPress={() => step.now && use(step.now)}>Keep the old brackets</Button>}
+          <Button variant="primary" onPress={() => use(seats)}>
+            Use these brackets
+          </Button>
+        </div>
       </header>
       <div className="brackets">
         {step.groups.map((g, i) => (
@@ -272,7 +281,10 @@ function Brackets({ step, of }: { step: Extract<NextStep, { kind: 'confirm-brack
                     </option>
                   ))}
                 </select>
-                <small>{all.find((s) => s.team === team)?.from}</small>
+                <small>
+                  {all.find((s) => s.team === team)?.from}
+                  {left(team, i)}
+                </small>
               </label>
             ))}
           </fieldset>

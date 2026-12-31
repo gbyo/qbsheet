@@ -1590,7 +1590,7 @@ impl Core {
     fn old_links(&self) -> Option<String> {
         let hears = |room| self.talking.values().any(|t| t.allowed && self.devices.iter().any(|d| d.room == room && Some(&d.id) == t.device.as_ref()));
         let old: Vec<&str> =
-            self.history.state().rooms.iter().filter(|r| self.links.stale(r.id) && !hears(r.id)).map(|r| r.name.as_str()).collect();
+            self.history.state().open_rooms().filter(|r| self.links.stale(r.id) && !hears(r.id)).map(|r| r.name.as_str()).collect();
         let (last, rest) = old.split_last()?;
         Some(if rest.is_empty() {
             format!("{last} needs a new link. Its games changed after you copied the last one. Copy it under Setup, Rooms.")
@@ -1876,6 +1876,7 @@ impl Core {
                 .map(|r| RoomCard {
                     id: r.id,
                     name: r.name.clone(),
+                    closed: r.closed,
                     way: self.ways.of(r.id),
                     paper: (self.ways.of(r.id) == Way::Paper).then(|| rooms::state(t, live, &self.send, r.id)),
                     code: self.code_of(r.id),

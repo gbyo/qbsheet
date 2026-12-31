@@ -48,7 +48,7 @@ function Steps({ view, at, onRun }: SetupProps & { view: SetupView }) {
   const chosen = fields.filter((f) => f.chosen).length;
   const planned = chosen === fields.length && view.schedule.length > 0;
   // Rooms on paper or another app have nothing to connect.
-  const devices = rooms?.rooms.filter((r) => r.way === 'qbsheet') ?? [];
+  const devices = rooms?.rooms.filter((r) => r.way === 'qbsheet' && !r.closed) ?? [];
   const connected = devices.filter((r) => r.devices.some((d) => d.connected && !d.waiting)).length;
   const steps: { id: Step; label: string; answer: string; done: boolean; ready: boolean }[] = [
     {
@@ -84,7 +84,7 @@ function Steps({ view, at, onRun }: SetupProps & { view: SetupView }) {
         ? 'How they keep score'
         : devices.length || !rooms
           ? `${connected} of ${devices.length} connected`
-          : count(rooms.rooms.length, 'room'),
+          : count(rooms.rooms.filter((r) => !r.closed).length, 'room'),
       done: planned && rooms !== null && connected === devices.length,
       ready: planned,
     },

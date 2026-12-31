@@ -186,7 +186,8 @@ export function HeadToHead({ view }: { view: ReportView }) {
                               .filter((x) => x.sides.some((k) => k.team === b.team))
                               .map((x) => {
                                 const me = x.sides[0].team === a.team ? 0 : 1;
-                                const how = x.winner === null ? 'tied' : x.winner === me ? 'won' : 'lost';
+                                const how =
+                                  x.winner === me ? 'won' : x.winner === null && !x.forfeit ? 'tied' : 'lost';
                                 return (
                                   <span key={x.id} className={how}>
                                     {how === 'won' ? 'W' : how === 'lost' ? 'L' : 'T'}{' '}

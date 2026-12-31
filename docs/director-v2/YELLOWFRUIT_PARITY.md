@@ -44,7 +44,7 @@ calling it done, open a real one.
 
 ## Known limits
 
-- A game that both teams forfeited is left out when a file is opened.
+- A game that both teams forfeited is left out of an SQBS file, which has no such result.
 - `.yft`, SQBS and QBJ files hold one field, so a tournament with divisions is saved as one file for each.
 - A saved `.yft` file holds finished games only. A team with no players gets one called "Unknown player",
   because YellowFruit needs a player for each result.

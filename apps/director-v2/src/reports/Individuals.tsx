@@ -174,7 +174,7 @@ export function PlayerDetail({ view }: { view: ReportView }) {
 /** Two cells: who it was against, and how it ended. */
 export function Against({ game, me }: { game: GameReport; me: 0 | 1 }) {
   const them = game.sides[1 - me];
-  const how = game.winner === null ? 'T' : game.winner === me ? 'W' : 'L';
+  const how = game.winner === me ? 'W' : game.winner === null && !game.forfeit ? 'T' : 'L';
   return (
     <>
       <th scope="row">
