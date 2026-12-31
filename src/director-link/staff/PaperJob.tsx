@@ -19,8 +19,8 @@ const SCORE = /^-?\d{1,4}$/;
 
 function Game({ game, act }: { game: StaffGame; act: Act }) {
   const [points, setPoints] = useState(['', '']);
-  const ready = points.every((p) => SCORE.test(p.trim()) && Number(p) % 5 === 0);
-  const odd = points.some((p) => SCORE.test(p.trim()) && Number(p) % 5 !== 0);
+  // Any whole number, as on Director. Some formats give one point for an answer.
+  const ready = points.every((p) => SCORE.test(p.trim()));
   const save = (e: FormEvent) => {
     e.preventDefault();
     if (ready) void act({ do: 'score', game: game.id, points: [Number(points[0]), Number(points[1])] });
@@ -48,7 +48,6 @@ function Game({ game, act }: { game: StaffGame; act: Act }) {
           />
         </label>
       ))}
-      {odd && <p className="room-problem">Scores end in 0 or 5.</p>}
       <button type="submit" className="shell-button room-button is-primary" disabled={!ready}>
         <ControlIcon name="check" />
         Save score

@@ -270,9 +270,15 @@ impl Core {
         if !(8..=64).contains(&id.len()) {
             return None;
         }
-        if !self.is_staff(device) {
-            return Some(FromDirector::Did { id, problem: Some("This device is not signed in as staff any more.".into()) });
+        match self.store.receipt(&id) {
+            Ok(Some(problem)) => return Some(FromDirector::Did { id, problem }),
+            Ok(None) => {}
+            Err(e) => {
+                self.note(e.to_string());
+                return None;
+            }
         }
+        // Its change may have been saved just before its receipt could not be.
         match self.store.has_command(&id) {
             Ok(true) => return Some(FromDirector::Did { id, problem: None }),
             Ok(false) => {}
@@ -281,7 +287,16 @@ impl Core {
                 return None;
             }
         }
-        let problem = self.do_act(device, &id, act).ok()?;
+        let problem = if self.is_staff(device) {
+            self.do_act(device, &id, act).ok()?
+        } else {
+            Some("This device is not signed in as staff any more.".into())
+        };
+        // Unanswered, the device sends it again. So nothing is answered that would not be remembered.
+        if let Err(e) = self.store.add_receipt(&id, problem.as_deref()) {
+            self.note(e.to_string());
+            return None;
+        }
         Some(FromDirector::Did { id, problem })
     }
 

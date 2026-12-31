@@ -1870,3 +1870,45 @@ fn someone_not_on_the_list_is_added_and_given_no_room() {
     assert_eq!(hub.view("desk")["staff"].as_array().unwrap().len(), 2);
     hub.close();
 }
+
+#[test]
+fn an_act_that_was_answered_never_runs_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let hub = day(&path);
+    let (mut one, first) = Phone::staff(&hub, 1);
+    let (mut two, _) = Phone::staff(&hub, 2);
+    let team = first.schools[0].teams[0].id;
+    assert_eq!(one.act("first", StaffAct::Team { team, here: true }), None);
+    // Already ticked, so this one changes nothing.
+    assert_eq!(two.act("second", StaffAct::Team { team, here: true }), None);
+    let school = first.schools[0].name.clone();
+    let paid = StaffAct::Paid { school, owed: 0 };
+    let refused = two.act("third", paid.clone()).expect("fees are off");
+    hub.desk(DeskChange::Arrived { teams: vec![team], here: false });
+    hub.staffing(StaffChange::Jobs { jobs: StaffJobs { fees: true, ..StaffJobs::default() } });
+    hub.close();
+
+    // The answers were lost, and it asks again after Director has been closed.
+    let hub = Hub::open(&path);
+    let (mut two, _) = Phone::staff(&hub, 2);
+    assert_eq!(two.act("second", StaffAct::Team { team, here: true }), None);
+    assert_eq!(two.act("third", paid), Some(refused));
+    assert_eq!(hub.view("desk")["schools"][0]["teams"][0]["here"], false);
+    hub.close();
+}
+
+#[test]
+fn a_new_staff_code_is_in_the_mailbox_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    day(&path).close();
+    let (hub, mut slots, _) = with_codes(&path);
+    let old = hub.staff_card().1;
+    left(&mut slots, &old, |l| l.staff.is_some());
+    hub.staffing(StaffChange::NewCode);
+    let new = hub.staff_card().1;
+    assert_ne!(new, old);
+    left(&mut slots, &new, |l| l.staff.is_some());
+    hub.close();
+}

@@ -104,6 +104,8 @@ class FakeDirector {
       this.say({ t: 'did', id: m.id, problem: null });
     }
     if (m.t === 'go') this.say({ t: 'card', card: cardText(m.room) });
+    // It is there all along, so silence is not what makes a device connect again.
+    if (m.t === 'ping') this.say({ t: 'pong' });
   }
 }
 /** As Director writes a card: see crates/qb-link/src/join.rs. */
@@ -158,6 +160,14 @@ describe('a staff device', () => {
     expect([...director.here]).toEqual([2]);
     expect(new Set(director.done).size).toBe(director.done.length);
   });
+  it('asks again when Director stays connected and does not answer', async () => {
+    const { director, link } = await signIn();
+    director.answers = false;
+    await arrive(link, 1);
+    director.answers = true;
+    await vi.waitFor(() => expect(link.getState().acts).toBe(0), { timeout: 14_000 });
+    expect([...director.here]).toEqual([1]);
+  }, 20_000);
   it('takes back what Director refused, and says why', async () => {
     const { director, link } = await signIn();
     director.refuses = 'The director turned this off for staff.';
@@ -183,6 +193,17 @@ describe('a staff device', () => {
     await link.go(3);
     await vi.waitFor(() => expect(link.getState()).toMatchObject({ staffed: true, status: 'connected' }));
     expect(link.getState().problem).toMatch(/did not let this device/);
+  });
+  it('keeps a call for help while it is away from the room', async () => {
+    const { director, link } = await signIn();
+    await link.go(3);
+    await vi.waitFor(() => expect(link.getState()).toMatchObject({ staffed: false, status: 'connected' }));
+    director.cut();
+    await link.call('Buzzers not working', { packet: false, game: null });
+    await link.toStaff();
+    expect(link.getState().call).toBeNull();
+    await link.join(card(3));
+    expect(link.getState().call?.reason).toBe('Buzzers not working');
   });
   it('cannot go to a room without a connection', async () => {
     const { director, link } = await signIn();

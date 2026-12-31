@@ -88,6 +88,26 @@ function inDate(room: RoomState, until: Record<number, number> = {}): RoomState 
 
 /** The room a device is in. */
 const roomOf = (m: Membership) => m.roomId ?? m.card?.room;
+/**
+ * What `room` still has to tell Director, on a device that was where `before` says. What other rooms still have to
+ * tell is held until the device is back in them.
+ */
+function calls(
+  before: Membership | null | undefined,
+  room: number,
+): Pick<Membership, 'call' | 'calledOff' | 'held'> {
+  if (!before) return {};
+  const held = { ...before.held };
+  const here = roomOf(before);
+  if (here !== undefined) {
+    if (before.call || before.calledOff !== undefined)
+      held[here] = { call: before.call, calledOff: before.calledOff };
+    else delete held[here];
+  }
+  const mine = held[room];
+  delete held[room];
+  return { ...mine, ...(Object.keys(held).length ? { held } : {}) };
+}
 /** The same games, whatever has happened in them. */
 const sameGames = (a: RoomState | null, b: RoomState) =>
   JSON.stringify(a?.games.map((g) => [g.id, g.round, g.teams, g.packet])) ===
@@ -174,6 +194,8 @@ export class RoomLink {
   private clock: ReturnType<typeof setInterval> | undefined;
   private heard = 0;
   private asked = 0;
+  /** The same for what was done on the staff page. */
+  private acting = 0;
   /** How far each log has been sent on this connection. */
   private sent = new Map<string, number>();
   private pumping: Promise<void> | null = null;
@@ -258,6 +280,7 @@ export class RoomLink {
       key: before?.key ?? null,
       roomId: card.room,
       ...(moved ? {} : { link: before.link, until: before.until }),
+      ...calls(before, card.room),
       room: moved ? null : before.room,
       roomAt: moved ? 0 : (before.roomAt ?? 0),
       ...(staff ? { staff } : {}),
@@ -295,6 +318,7 @@ export class RoomLink {
       room: kept ?? copy.room,
       roomAt: kept ? before?.roomAt : copy.at,
       ...(before?.staff ? { staff: before.staff, acts: before.acts } : {}),
+      ...calls(before, copy.room_id),
       joined: Date.now(),
     };
     await this.outbox.saveMember(this.member);
@@ -447,8 +471,13 @@ export class RoomLink {
     this.member = { ...this.member, acts: queued(this.member.acts ?? NO_ACTS, next) };
     this.publish();
     await this.remember(this.member);
-    if (this.status === 'connected') this.say({ t: 'act', ...next });
+    if (this.status === 'connected') this.sayAct(next);
     this.renew?.();
+  }
+
+  private sayAct(act: Act) {
+    this.acting ||= Date.now();
+    this.say({ t: 'act', ...act });
   }
 
   /** Say who is holding this device while the director is being asked about it. */
@@ -661,6 +690,7 @@ export class RoomLink {
     this.route = pipe.route;
     this.heard = Date.now();
     this.asked = 0;
+    this.acting = 0;
     this.sent.clear();
     pipe.onClose = () => {
       if (this.pipe === pipe) this.lost();
@@ -826,7 +856,7 @@ export class RoomLink {
         this.set('connected');
         this.sayCall();
         this.sayRead();
-        for (const a of this.member?.acts ?? []) this.say({ t: 'act', ...a });
+        for (const a of this.member?.acts ?? []) this.sayAct(a);
         void this.pump();
         return;
       }
@@ -837,6 +867,7 @@ export class RoomLink {
       case 'did': {
         const acts = member.acts?.filter((a) => a.id !== m.id);
         this.problem = m.problem ?? this.problem;
+        this.acting = acts?.length ? Date.now() : 0;
         await this.remember({ ...member, acts: acts?.length ? acts : undefined });
         this.publish();
         return;
@@ -955,7 +986,8 @@ export class RoomLink {
     const now = Date.now();
     const slow = this.pipe.route === 'mailbox';
     const quiet = slow ? MAILBOX_QUIET_MS : QUIET_MS;
-    if (now - this.heard > quiet || (this.asked && now - this.asked > UNANSWERED_MS)) return this.lost();
+    const unanswered = [this.asked, this.acting].some((since) => since && now - since > UNANSWERED_MS);
+    if (now - this.heard > quiet || unanswered) return this.lost();
     if (now - this.heard > (slow ? MAILBOX_PING_MS : PING_MS)) this.say({ t: 'ping' });
     if (slow && this.status === 'connected' && now >= this.seekAt) void this.seek(this.pipe);
   }

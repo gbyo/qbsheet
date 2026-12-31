@@ -1461,6 +1461,10 @@ impl Core {
     }
     pub(crate) fn new_staff_code(&mut self) -> Result<(), StoreError> {
         self.codes.forget(STAFF);
+        // What was left for staff is sealed with the old code, and what it says may not have changed.
+        if let Some(post) = &mut self.post {
+            post.left.remove(&STAFF);
+        }
         self.store.set_fact("codes", &serde_json::to_vec(&self.codes).unwrap_or_default())
     }
 

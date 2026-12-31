@@ -50,6 +50,8 @@ export interface Membership {
   call?: Call;
   /** When a call this room has taken back was made, until Director no longer has it. */
   calledOff?: number;
+  /** What rooms this device has left still had to tell Director, by room, for when it comes back. */
+  held?: Record<number, Pick<Membership, 'call' | 'calledOff'>>;
   staff?: StaffPlace;
   /** In the order they were done. */
   acts?: Act[];

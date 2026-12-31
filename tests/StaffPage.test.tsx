@@ -146,12 +146,11 @@ describe('the jobs', () => {
     });
     press(/Type paper scores/);
     fireEvent.change(screen.getByLabelText('Dixie'), { target: { value: '-5' } });
-    fireEvent.change(screen.getByLabelText('Greenwood A'), { target: { value: '213' } });
-    expect(screen.getByText('Scores end in 0 or 5.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Greenwood A'), { target: { value: '2.5' } });
     expect(screen.getByRole('button', { name: 'Save score' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Greenwood A'), { target: { value: '215' } });
+    fireEvent.change(screen.getByLabelText('Greenwood A'), { target: { value: '13' } });
     press('Save score');
-    expect(act).toHaveBeenCalledExactlyOnceWith({ do: 'score', game: 4, points: [-5, 215] });
+    expect(act).toHaveBeenCalledExactlyOnceWith({ do: 'score', game: 4, points: [-5, 13] });
   });
   it('opens a room, and says so when it cannot', async () => {
     const { go } = show({}, {}, false);
