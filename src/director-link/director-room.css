@@ -93,6 +93,7 @@
   color: var(--qbs-success-solid);
 }
 .director-room-unsaved,
+.mailbox-warning,
 .room-notice {
   grid-column: 1 / -1;
 }
@@ -175,6 +176,9 @@
 }
 .room-problem {
   color: var(--room-warning);
+}
+.join-room > .mailbox-warning {
+  margin: 0 0 16px;
 }
 .room-check {
   flex: none;
