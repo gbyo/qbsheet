@@ -238,6 +238,7 @@ export function placementForPlayer(
   playerId: string,
 ): { rank: number; of: number; table: QbliveDataTable } | null {
   for (const table of snapshot.statistics) {
+    if (table.scope === AWARDS) continue;
     const index = table.rows.findIndex((row) => row.playerId === playerId);
     if (index === -1) continue;
     // Players who are tied share a place, which only Director's own column says.
@@ -310,6 +311,9 @@ export function finalTable(snapshot: QbliveSnapshot): QbliveDataTable | null {
   const overall = snapshot.standings.find((table) => table.scope === 'overall');
   return overall ?? (snapshot.standings.length === 1 ? snapshot.standings[0] : null);
 }
+
+/** The scope of the tables that say who gets an award. Only a tournament with final results has any. */
+export const AWARDS = 'awards';
 
 export interface Winner {
   teamId: string;

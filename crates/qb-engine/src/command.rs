@@ -153,6 +153,7 @@ pub enum Command {
     },
     /// Every pair that trades final places. The whole list each time.
     SetSwaps { swaps: Vec<PlaceSwap> },
+    SetAwards { awards: Awards },
     /// Staff, equipment, arrivals, fees and jobs.
     Desk { change: DeskChange },
 }
@@ -216,6 +217,7 @@ pub enum Event {
     RoundChanged { game: GameId, round: u32, room: RoomId },
     TeamsTraded { games: Vec<(GameId, [TeamId; 2])> },
     SwapsSet { swaps: Vec<PlaceSwap> },
+    AwardsSet { awards: Awards },
     DeskSet { part: DeskPart },
 }
 

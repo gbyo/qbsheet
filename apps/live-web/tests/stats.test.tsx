@@ -275,3 +275,22 @@ test('teams of one pool that share first place are co-champions', async () => {
   expect(within(winners).getByRole('link', { name: x })).toBeInTheDocument();
   expect(winners).not.toHaveTextContent('Pool');
 });
+
+test('awards show with the final results, and not among the stats', async () => {
+  const people = snapshot.statistics.find((table) => table.rows.some((row) => row.playerId))!;
+  snapshot.final = true;
+  snapshot.statistics.push({
+    ...people,
+    id: 'awards-players-0',
+    title: 'Top JV scorer',
+    scope: 'awards',
+    scopeLabel: 'Awards',
+    rows: people.rows.slice(0, 1),
+  });
+  const user = await following(ours.name);
+  expect(screen.getByRole('heading', { level: 3, name: 'Top JV scorer' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { level: 3, name: 'Top scorers' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Stats' }));
+  expect(await screen.findByRole('heading', { level: 2, name: 'Stats' })).toBeInTheDocument();
+  expect(screen.queryByText('Top JV scorer')).not.toBeInTheDocument();
+});

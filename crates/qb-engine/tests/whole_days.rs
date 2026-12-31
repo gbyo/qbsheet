@@ -1577,3 +1577,100 @@ fn press_any(day: &mut Day, g: GameId, label: &str) {
     let ask = run.round.unwrap().games.into_iter().find(|x| x.id == g).unwrap().ask.expect("a question");
     day.go(ask.choices.into_iter().find(|c| c.label == label).unwrap().command);
 }
+
+#[test]
+fn awards_go_to_the_right_teams_and_players() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    let teams: Vec<Team> = day.t().teams.clone();
+    let tagged = |name: &str, tags: Vec<Tag>| Player { tags, ..Player::named(name) };
+    // The last two teams are small schools, and one player on each team is on JV.
+    for (i, x) in teams.iter().enumerate() {
+        let tags = if i > 1 { vec![Tag::SmallSchool] } else { vec![] };
+        let players = vec![tagged(&format!("Star {i}"), vec![]), tagged(&format!("Young {i}"), vec![Tag::JuniorVarsity])];
+        day.go(Command::SetTeam { team: x.id, name: x.name.clone(), players, tags, fixed: vec![] });
+    }
+    let index = |id: TeamId| teams.iter().position(|x| x.id == id).unwrap();
+    let mut games = day.t().games.clone();
+    games.sort_by_key(|g| g.round);
+    for g in &games {
+        if !day.t().started.contains(&g.round) {
+            day.go(Command::StartRound { round: g.round });
+        }
+        // The team that comes first on the list wins. Stars 1 and 2 score the same. The youngest play a quarter of
+        // each game, and the first of them scores the most for that.
+        let sides = day.t().sides(g).unwrap().map(index);
+        let names: Vec<[String; 2]> = sides.iter().map(|i| [format!("Star {i}"), format!("Young {i}")]).collect();
+        let tens = |i: usize| [6, 4, 4, 2][i];
+        let lines: Vec<Vec<(&str, u32, u32, u32)>> = sides
+            .iter()
+            .zip(&names)
+            .map(|(i, [star, young])| vec![(star.as_str(), 20, tens(*i), 0), (young.as_str(), 5, if *i == 0 { 2 } else { 1 }, 0)])
+            .collect();
+        let points = sides.map(|i| (tens(i) as i32 + if i == 0 { 2 } else { 1 }) * 10 + 40 - i as i32 * 10);
+        let paper = typed(20, [(&lines[0], 40 - sides[0] as i32 * 10), (&lines[1], 40 - sides[1] as i32 * 10)]);
+        day.go(Command::EnterResult { game: g.id, points, outcome: Outcome::Played, sheet: Some(paper), settles: false, force: true });
+    }
+    let awards = |day: &Day| view::reports(day.t()).awards;
+    let set = |players, least_heard| Command::SetAwards { awards: Awards { teams: 2, players, least_heard, first_part: false } };
+    day.go(set(2, 50));
+    let made = awards(&day);
+    assert_eq!(made.part, None, "a round robin has one part");
+    let list = |rows: &[view::TeamWinner]| rows.iter().map(|x| (x.rank, index(x.team))).collect::<Vec<_>>();
+    let of: Vec<(&str, Vec<(usize, usize)>)> = made.teams.iter().map(|a| (a.title.as_str(), list(&a.rows))).collect();
+    assert_eq!(of, [("Top teams", vec![(1, 0), (2, 1)]), ("Top small school team", vec![(3, 2)])]);
+
+    let names = |rows: &[view::PlayerWinner]| rows.iter().map(|x| (x.rank, x.name.clone())).collect::<Vec<_>>();
+    let is = |rank: usize, name: &str| (rank, name.to_string());
+    let top = &made.players[0];
+    assert_eq!(names(&top.rows), [is(1, "Star 0"), is(2, "Star 1"), is(2, "Star 2")], "a tie for the last place counts for both");
+    assert!(top.rows[1].shared && !top.rows[0].shared);
+    assert_eq!(names(&top.left_out), [is(0, "Young 0"), is(0, "Young 1"), is(0, "Young 2"), is(0, "Young 3")]);
+    assert_eq!(top.left_out[0].heard, Some(0.25));
+    assert_eq!((made.players[1].title.as_str(), made.players[1].rows.len()), ("Top JV scorer", 0));
+    assert_eq!(made.players.len(), 2, "nobody is in the other groups");
+
+    day.go(set(1, 25));
+    let made = awards(&day);
+    assert_eq!(names(&made.players[0].rows), [is(1, "Young 0")]);
+    assert!(made.players[0].left_out.is_empty());
+    assert_eq!(names(&made.players[1].rows), [is(1, "Young 0")]);
+    day.go(set(0, 25));
+    assert_eq!(awards(&day).players.len(), 1, "only the marks are left");
+    assert!(day.try_go(set(5, 101)).is_err());
+}
+
+#[test]
+fn player_awards_can_be_for_the_prelims_alone() {
+    let mut day = Day::new(8, 4, 7);
+    day.go(Command::ChoosePlan { shape: Shape::Pools { pools: 2, per_tier: 2 }, force: false });
+    let first = view::reports(day.t()).awards;
+    assert_eq!(first.part.as_deref(), Some("Prelims"));
+    let score = |day: &mut Day, name: &str, tens: u32| {
+        let round = day.t().games.iter().filter(|g| !day.t().results.contains_key(&g.id)).map(|g| g.round).min().unwrap();
+        day.go(Command::StartRound { round });
+        for g in day.t().games.clone().into_iter().filter(|g| g.round == round) {
+            let [a, b] = day.t().sides(&g).unwrap();
+            let (hero, other) = (day.t().teams[0].id, format!("Nobody {}", a.max(b)));
+            let side = |id: TeamId| if id == hero { vec![(name, 20, tens, 0)] } else { vec![(other.as_str(), 20, 1, 0)] };
+            let (one, two) = (side(a), side(b));
+            let points = [&one, &two].map(|s| s[0].2 as i32 * 10);
+            let points = if points[0] == points[1] { [points[0] + 5, points[1]] } else { points };
+            day.go(Command::EnterResult { game: g.id, points, outcome: Outcome::Played, sheet: Some(typed(20, [(&one, 0), (&two, 0)])), settles: false, force: true });
+        }
+    };
+    let ends = day.t().stages[0].rounds.1;
+    (0..ends).for_each(|_| score(&mut day, "Early", 5));
+    while let Some(NextStep::SettleTie { stage, group, teams, .. }) = view::run(day.t(), &Live::default(), None).next {
+        day.go(Command::BreakTie { stage, group, order: teams.iter().map(|t| t.team).collect() });
+    }
+    let Some(NextStep::ConfirmBrackets { stage, groups, .. }) = view::run(day.t(), &Live::default(), None).next else { panic!("no brackets") };
+    day.go(Command::ConfirmBrackets { stage, groups: groups.iter().map(|g| g.seats.iter().map(|s| s.team).collect()).collect() });
+    score(&mut day, "Late", 9);
+    let best = |day: &Day| view::reports(day.t()).awards.players[0].rows[0].name.clone();
+    let set = |first_part| Command::SetAwards { awards: Awards { teams: 1, players: 1, least_heard: 0, first_part } };
+    day.go(set(false));
+    assert_eq!(best(&day), "Late");
+    day.go(set(true));
+    assert_eq!(best(&day), "Early");
+}

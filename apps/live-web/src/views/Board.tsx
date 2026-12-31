@@ -10,7 +10,7 @@ import type { QbliveDataTable, QbliveScheduledGame, QbliveSnapshot } from '@qbsh
 import { DataTable } from '../components/DataTable';
 import { GameCard } from '../components/Games';
 import { Logo } from '../components/Logo';
-import { champions, gamesInLastRound, gamesNext, gamesPlaying, pick } from '../state/derive';
+import { AWARDS, champions, gamesInLastRound, gamesNext, gamesPlaying, pick } from '../state/derive';
 import { Champions } from './Final';
 import { topAnnouncement } from './Home';
 
@@ -75,10 +75,12 @@ function slidesOf(snapshot: QbliveSnapshot, room: typeof ROOM): Slide[] {
   // Once it is over, the games matter less than who won.
   if (snapshot.final) {
     const won = champions(snapshot).length > 0;
+    const awards = snapshot.statistics.filter((table) => table.scope === AWARDS);
     return [
       ...(won ? [{ title: 'Final results', show: <Champions snapshot={snapshot} /> }] : []),
+      ...awards.flatMap((table) => rows(table.title, table, table.rows)),
       ...places,
-      ...(players ? topPlayers(players) : []),
+      ...(players && awards.length === 0 ? topPlayers(players) : []),
     ];
   }
   return [

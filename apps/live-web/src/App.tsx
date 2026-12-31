@@ -32,7 +32,7 @@ import {
   type LiveWebState,
 } from './state/store';
 import { formatAge } from './state/format';
-import { liveGameForTeam, playersOf, teamName } from './state/derive';
+import { AWARDS, liveGameForTeam, playersOf, teamName } from './state/derive';
 import { boardLink, useRoute } from './state/route';
 import { restoreSelections } from './state/selections';
 
@@ -333,7 +333,9 @@ export default function App() {
         : [...previous.followedTeamIds, teamId];
       return { followedTeamIds: ids, everyone: ids.length === 0 };
     });
-  const shown = tabs.filter((entry) => entry.id !== 'stats' || snapshot.statistics.length > 0);
+  const shown = tabs.filter(
+    (entry) => entry.id !== 'stats' || snapshot.statistics.some((table) => table.scope !== AWARDS),
+  );
   // The director can stop showing stats while somebody is looking at them.
   const current = shown.some((entry) => entry.id === tab) ? tab : 'home';
 

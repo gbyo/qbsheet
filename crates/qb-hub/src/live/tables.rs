@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use qb_engine::view::{BestList, BestRow, GameReport, PlayerGame, PlayerReport, ReportView, RoundReport, SideReport, TeamLine};
+use qb_engine::view::{PlayerWinner, TeamWinner, BestList, BestRow, GameReport, PlayerGame, PlayerReport, ReportView, RoundReport, SideReport, TeamLine};
 use serde_json::{json, Value};
 
 use super::player_id;
@@ -168,8 +168,9 @@ pub fn standings(report: &ReportView, begun: &dyn Fn(&str) -> bool) -> Vec<Value
 
 /// Everything there is to know about the teams, players and rounds, for the whole day and for each part of it.
 ///
-/// How each question went is left out: other tournaments may still have to play the same questions.
-pub fn stats(report: &ReportView, players: bool) -> Vec<Value> {
+/// How each question went is left out: other tournaments may still have to play the same questions. The awards are
+/// there once the results are final.
+pub fn stats(report: &ReportView, players: bool, over: bool) -> Vec<Value> {
     if report.games.is_empty() {
         return vec![];
     }
@@ -203,7 +204,41 @@ pub fn stats(report: &ReportView, players: bool) -> Vec<Value> {
         let rounds = report.rounds.iter().filter(|r| part.stages.contains(&r.stage)).chain(&part.overall);
         add((&format!("phase:{i}"), &part.name), part.teams.iter().map(|t| &t.line).collect(), &part.players, rounds.collect(), &part.bests);
     }
-    made.truncate(MAX_TABLES);
+    let awards = if over { awards(report, players) } else { vec![] };
+    made.truncate(MAX_TABLES.saturating_sub(awards.len()));
+    made.extend(awards);
+    made
+}
+
+fn awards(report: &ReportView, players: bool) -> Vec<Value> {
+    const SCOPE: Scope = ("awards", "Awards");
+    let teams = [
+        column("rank", "#", "rank", "Place", |t: &TeamWinner| whole(t.rank as i64)),
+        column("team", "Team", "team", "Team", |t: &TeamWinner| entity(&t.name, &team_id(t.team))),
+        column("record", "W–L", "record", "Wins and losses", |t: &TeamWinner| {
+            text(&if t.ties > 0 { format!("{}–{}–{}", t.wins, t.losses, t.ties) } else { format!("{}–{}", t.wins, t.losses) })
+        }),
+    ];
+    let (short, long) = per_tossups(report);
+    let named = [
+        column("rank", "#", "rank", "Place", |p: &PlayerWinner| whole(p.rank as i64)),
+        column("player", "Player", "player", "Player", |p: &PlayerWinner| entity(&p.name, &player_id(p.team, &p.name))),
+        column("team", "Team", "team", "Team", |p: &PlayerWinner| entity(&p.team_name, &team_id(p.team))),
+        column("rate", &short, "decimal", &long, |p: &PlayerWinner| rate(p.per_regulation, 2)),
+    ];
+    let mut made = vec![];
+    for (i, a) in report.awards.teams.iter().enumerate() {
+        made.push(table(&format!("awards-teams-{i}"), &a.title, SCOPE, &teams, &a.rows, |t| {
+            let id = team_id(t.team);
+            json!({ "id": id, "teamId": id })
+        }));
+    }
+    for (i, a) in report.awards.players.iter().enumerate().filter(|(_, a)| players && !a.rows.is_empty()) {
+        made.push(table(&format!("awards-players-{i}"), &a.title, SCOPE, &named, &a.rows, |p| {
+            let id = player_id(p.team, &p.name);
+            json!({ "id": id, "playerId": id, "teamId": team_id(p.team) })
+        }));
+    }
     made
 }
 

@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import type { QbliveSnapshot } from '@qbsheet/qblive-protocol';
 import { DataTable, Key, ScopePicker } from '../components/DataTable';
-import { placementForTeam } from '../state/derive';
+import { AWARDS, placementForTeam } from '../state/derive';
 
 interface TablesProps {
   snapshot: QbliveSnapshot;
@@ -48,7 +48,8 @@ export function Stats({
   selectedPlayerId,
 }: TablesProps & { selectedPlayerId: string | null }) {
   const [chosen, setChosen] = useState<string | null>(null);
-  const tables = snapshot.statistics;
+  // Awards have their place with the final results.
+  const tables = snapshot.statistics.filter((table) => table.scope !== AWARDS);
   const scope = (
     tables.find((table) => table.scope === chosen) ??
     tables.find((table) => table.scope === 'overall') ??

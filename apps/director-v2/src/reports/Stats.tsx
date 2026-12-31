@@ -30,10 +30,11 @@ export function Stats({ day }: { day: RunView }) {
   }, [at]);
   const going = useMemo(() => (page: PageId, id: string) => () => setAt({ page, id }), []);
   if (!view) return null;
-  const only = view.sections.some((s) => s.name === part) ? part : null;
-  const seen = within(view, only);
-  const pages = PAGES.filter((p) => p.has(seen));
+  const chosen = view.sections.some((s) => s.name === part) ? part : null;
+  const pages = PAGES.filter((p) => p.has(within(view, chosen)));
   const shown = pages.find((p) => p.id === at.page) ?? pages[0];
+  const only = shown?.whole ? null : chosen;
+  const seen = within(view, only);
   if (!shown) {
     return (
       <main className="stats">
@@ -64,7 +65,7 @@ export function Stats({ day }: { day: RunView }) {
       >
         {asOf(day)}
       </PageHead>
-      {view.sections.length > 1 && (
+      {view.sections.length > 1 && !shown.whole && (
         <div className="report-scope" role="group" aria-label="Which games">
           {[null, ...view.sections.map((s) => s.name)].map((name) => (
             <button key={name ?? ''} type="button" aria-pressed={name === only} onClick={() => setPart(name)}>
@@ -85,6 +86,7 @@ export function Stats({ day }: { day: RunView }) {
           </button>
         ))}
       </nav>
+      {shown.Settings && <shown.Settings view={view} />}
       <div className="report">
         <Going.Provider value={going}>
           <shown.Page view={seen} />
@@ -99,7 +101,7 @@ export function Stats({ day }: { day: RunView }) {
         </div>
       </Paper>
       {places && <Places view={view} onClose={() => setPlaces(false)} />}
-      {!AWAY && saving && <Export view={view} first={only} onClose={() => setSaving(false)} />}
+      {!AWAY && saving && <Export view={view} first={chosen} onClose={() => setSaving(false)} />}
     </main>
   );
 }

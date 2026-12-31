@@ -260,7 +260,7 @@ pub fn public(t: &Tournament, live: &Live, shows: &Shows) -> Public {
         playing,
         began: live.began.values().min().copied(),
         ahead: shows.ahead,
-        statistics: tables::stats(&report, shows.players),
+        statistics: tables::stats(&report, shows.players, shows.is_over(t)),
         boxes: tables::boxes(&report, shows.players),
         players,
         over: shows.is_over(t),
@@ -593,7 +593,7 @@ fn version(body: &Value) -> String {
 
 /// Names that were taken off cannot wait, and neither can the first stats of the day.
 fn stats_can_wait(changed: &Map<String, Value>, page: &Page) -> bool {
-    let has_some = page.sections.as_ref().is_some_and(|s| s["statistics"].as_array().is_some_and(|tables| !tables.is_empty()));
+    let has_some = page.sections.as_ref().and_then(|s| s.get("statistics")?.as_array()).is_some_and(|tables| !tables.is_empty());
     let lately = page.stats_at.is_some_and(|at| at.elapsed() < STATS_GAP);
     changed.contains_key("statistics") && !changed.contains_key("teams") && has_some && lately
 }
@@ -884,7 +884,7 @@ mod tests {
 
     #[test]
     fn a_page_turned_on_again_is_sent_again() {
-        let (origin, said) = server(vec![("200 OK", ""); 3]);
+        let (origin, said) = server(vec![("200 OK", ""); 5]);
         let to = page_at(origin);
         let on = Feed { to: Some(to.clone()), ..Feed::default() };
         let (feed, to_serve) = watch::channel(on.clone());
@@ -896,12 +896,15 @@ mod tests {
         })
         .unwrap();
         let next = || said.recv_timeout(Duration::from_secs(20)).unwrap();
+        // The box scores go first, and hiding the page deletes them too.
+        assert!(next().starts_with("POST /qblive/v1/manage/tournaments/p/games"));
         assert!(next().starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"));
         published.recv_timeout(Duration::from_secs(20)).unwrap();
         feed.send_replace(Feed { hide: Some(to), ..Feed::default() });
         assert!(next().starts_with("POST /qblive/v1/manage/tournaments/p/unpublish"));
         // Nothing in the tournament has changed.
         feed.send_replace(on);
+        assert!(next().starts_with("POST /qblive/v1/manage/tournaments/p/games"));
         assert!(next().starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"));
     }
 
@@ -909,7 +912,9 @@ mod tests {
     fn a_server_put_back_from_a_backup_is_brought_up_to_date() {
         let (origin, said) = server(vec![
             ("200 OK", r#"{"revision":2}"#),
+            ("200 OK", ""),
             ("409 Conflict", r#"{"currentRevision":2}"#),
+            ("200 OK", ""),
             ("200 OK", ""),
         ]);
         let to = page_at(origin);
@@ -917,8 +922,9 @@ mod tests {
         let mut page = Page { id: "p".into(), revision: 5, sections: Some(Map::new()), ..Page::default() };
         assert!(!runtime.block_on(is_there(&to, page.revision)));
         assert_eq!(runtime.block_on(publish(&to, &Public::default(), &mut page)), LiveStatus::On);
-        let asked: Vec<String> = said.iter().take(3).collect();
-        assert!(asked[2].starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"), "{asked:?}");
+        let asked: Vec<String> = said.iter().take(5).collect();
+        assert!(asked[3].starts_with("POST /qblive/v1/manage/tournaments/p/games"), "{asked:?}");
+        assert!(asked[4].starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"), "{asked:?}");
         // Above what phones have already seen, not only above what the server has.
         assert_eq!(page.revision, 6);
     }
@@ -1156,6 +1162,20 @@ mod tests {
         assert_eq!(runtime.block_on(publish(&to, &public, &mut page)), LiveStatus::On, "it is not asked again so soon");
         assert!(said.recv_timeout(Duration::from_secs(20)).unwrap().contains("/p/games "));
         assert!(said.recv_timeout(Duration::from_secs(20)).unwrap().contains("/p/snapshot "));
+    }
+
+    #[test]
+    fn awards_wait_until_the_results_are_final() {
+        let t = first_result();
+        let titles = |shows: Shows| {
+            let page = public(&t, &Live::default(), &shows);
+            let awards = page.statistics.iter().filter(|x| x["scope"] == "awards");
+            awards.map(|x| x["title"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        };
+        let over = Some(t.started.len());
+        assert!(titles(Shows::default()).is_empty());
+        assert_eq!(titles(Shows { over, ..Shows::default() }), ["Top teams", "Top scorers"]);
+        assert_eq!(titles(Shows { over, players: false, ..Shows::default() }), ["Top teams"]);
     }
 
     #[test]

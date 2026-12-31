@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use super::team_name;
+use super::{awards::awards, team_name, AwardReport};
 use crate::boxes::{read, GameBox, TeamBox};
 use crate::desk::Job;
 use crate::model::*;
@@ -41,6 +41,7 @@ pub struct ReportView {
     pub overall: Option<RoundReport>,
     pub packets: Vec<PacketReport>,
     pub bests: Vec<BestList>,
+    pub awards: AwardReport,
     /// Finished games with a score but no box score.
     pub typed: u32,
     pub finished: bool,
@@ -324,16 +325,21 @@ pub fn reports(t: &Tournament) -> ReportView {
             Some(round(t, &games, r, stage))
         })
         .collect();
+    let players = players(t, &counted, &values);
+    let sections = sections(t, &counted, &values);
+    let parts_of_day = parts_of_day(t);
+    let first = parts_of_day.first().filter(|_| parts_of_day.len() > 1).map(|(name, _)| name.clone());
     ReportView {
+        awards: awards(t, first, &teams, &players, &sections),
         parts: parts(t),
         tie_order: t.tie_order.clone(),
-        sections: sections(t, &counted, &values),
+        sections,
         name: t.name.clone(),
         details: t.details.clone(),
         rules: t.rules.clone(),
         overall: (rounds.len() > 1).then(|| round(t, &counted, 0, String::new())),
         stages,
-        players: players(t, &counted, &values),
+        players,
         games: done.iter().map(|d| game(t, d, &values)).collect(),
         packets: packets(t, &counted, &values),
         bests: bests(t, &counted),
@@ -361,7 +367,8 @@ fn part_points(t: &Tournament, side: &TeamBox) -> Vec<i32> {
     parts(t).iter().map(|n| side.parts.iter().filter(|(x, _)| x.eq_ignore_ascii_case(n)).map(|(_, p)| p).sum()).collect()
 }
 
-fn sections(t: &Tournament, counted: &[&Done], values: &[i32]) -> Vec<ReportSection> {
+/// The stages, in the parts that people think of a day as having: a final belongs with what came before it.
+fn parts_of_day(t: &Tournament) -> Vec<(String, Vec<&Stage>)> {
     let mut covers: Vec<(String, Vec<&Stage>)> = vec![];
     for s in &t.stages {
         // One last game is too little for a report of its own.
@@ -371,8 +378,12 @@ fn sections(t: &Tournament, counted: &[&Done], values: &[i32]) -> Vec<ReportSect
             _ => covers.push((s.name.clone(), vec![s])),
         }
     }
+    covers
+}
+
+fn sections(t: &Tournament, counted: &[&Done], values: &[i32]) -> Vec<ReportSection> {
     let mut out = vec![];
-    for (name, stages) in &covers {
+    for (name, stages) in &parts_of_day(t) {
         let games: Vec<&Done> = counted.iter().copied().filter(|d| stages.iter().any(|s| s.id == d.game.stage)).collect();
         if games.is_empty() {
             continue;

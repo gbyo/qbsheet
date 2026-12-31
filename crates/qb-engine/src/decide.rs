@@ -276,6 +276,12 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             }
             Ok(if swaps == t.swaps { vec![] } else { vec![Event::SwapsSet { swaps }] })
         }
+        Command::SetAwards { awards } => {
+            if awards.teams > 50 || awards.players > 100 || awards.least_heard > 100 {
+                return no("Choose up to 50 places and 100 players, and a share of tossups up to 100%.");
+            }
+            Ok(if *awards == t.awards { vec![] } else { vec![Event::AwardsSet { awards: awards.clone() }] })
+        }
     }
 }
 

@@ -569,7 +569,7 @@ sheet: Scoresheet | null,
 /**
  * This score is how the game's open protests came out.
  */
-settles: boolean, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, protests: Array<Protest>, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, protests: Array<Protest>, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, settled: boolean, } | { "do": "settle-protest", game: number, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, } | { "do": "add-game", round: number, teams: [number, number], room: number | null, tiebreaker: boolean, force: boolean, } | { "do": "remove-game", game: number, force: boolean, } | { "do": "move-round", game: number, round: number, force: boolean, } | { "do": "trade-teams", round: number, teams: [number, number], force: boolean, } | { "do": "change-game", game: number, teams: [number, number] | null, round: number, room: number | null, force: boolean, } | { "do": "set-swaps", swaps: Array<PlaceSwap>, } | { "do": "desk", change: DeskChange, };
+settles: boolean, force: boolean, } | { "do": "clear-result", game: number, force: boolean, } | { "do": "record-begun", game: number, teams: [number, number], rules: Rules, } | { "do": "record-final", game: number, log: string, teams: [number, number] | null, points: [number, number], tossups: number | null, protest: boolean, protests: Array<Protest>, qbj: JsonValue | null, } | { "do": "record-import", game: number, log: string, points: [number, number], tossups: number | null, protest: boolean, protests: Array<Protest>, qbj: JsonValue | null, why: HoldReason, } | { "do": "record-players", team: number, players: Array<string>, } | { "do": "settle-held", game: number, take: string | null, settled: boolean, } | { "do": "settle-protest", game: number, } | { "do": "refuse-held", game: number, log: string, } | { "do": "place-stray", log: string, game: number | null, } | { "do": "skip-numbers" } | { "do": "confirm-brackets", stage: number, groups: Array<Array<number>>, } | { "do": "break-tie", stage: number, group: number, order: Array<number>, } | { "do": "move-game", game: number, room: number, } | { "do": "add-game", round: number, teams: [number, number], room: number | null, tiebreaker: boolean, force: boolean, } | { "do": "remove-game", game: number, force: boolean, } | { "do": "move-round", game: number, round: number, force: boolean, } | { "do": "trade-teams", round: number, teams: [number, number], force: boolean, } | { "do": "change-game", game: number, teams: [number, number] | null, round: number, room: number | null, force: boolean, } | { "do": "set-swaps", swaps: Array<PlaceSwap>, } | { "do": "set-awards", awards: Awards, } | { "do": "desk", change: DeskChange, };
 export type Refusal = { message: string, 
 /**
  * Sending the same command with `force` would work.
@@ -1218,7 +1218,7 @@ players: Array<PlayerReport>, games: Array<GameReport>, rounds: Array<RoundRepor
 /**
  * The same figures over the whole tournament.
  */
-overall: RoundReport | null, packets: Array<PacketReport>, bests: Array<BestList>, 
+overall: RoundReport | null, packets: Array<PacketReport>, bests: Array<BestList>, awards: AwardReport, 
 /**
  * Finished games with a score but no box score.
  */
@@ -1309,3 +1309,49 @@ export type BestList = { title: string,
  */
 names_players: boolean, rows: Array<BestRow>, };
 export type BestRow = { value: string, who: string, detail: string, game: number, };
+export type Awards = { 
+/**
+ * How many places get one.
+ */
+teams: number, 
+/**
+ * How many of the top scorers get one.
+ */
+players: number, 
+/**
+ * The least a player must have heard of their team's tossups, out of 100.
+ */
+least_heard: number, 
+/**
+ * Only the first part of the day counts for players, such as the prelims.
+ */
+first_part: boolean, };
+export type AwardReport = { settings: Awards, 
+/**
+ * The first part of the day, when there is more than one. Player awards can be for that part alone.
+ */
+part: string | null, teams: Array<TeamAward>, players: Array<PlayerAward>, };
+export type TeamAward = { title: string, rows: Array<TeamWinner>, };
+export type TeamWinner = { 
+/**
+ * Its place among everyone, whichever list this is.
+ */
+rank: number, shared: boolean, team: number, name: string, wins: number, losses: number, ties: number, };
+export type PlayerAward = { title: string, rows: Array<PlayerWinner>, 
+/**
+ * Would be on the list, but heard too few of their team's tossups.
+ */
+left_out: Array<PlayerWinner>, };
+export type PlayerWinner = { 
+/**
+ * Among everyone who can be on this list. 0 for somebody who was left out.
+ */
+rank: number, shared: boolean, name: string, team: number, team_name: string, 
+/**
+ * Points for each full game's worth of tossups, which puts them in order.
+ */
+per_regulation: number | null, 
+/**
+ * The share of the team's tossups that this player heard, between 0 and 1.
+ */
+heard: number | null, };

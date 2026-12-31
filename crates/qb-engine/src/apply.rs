@@ -266,6 +266,7 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             }
         }
         Event::SwapsSet { swaps } => t.swaps = swaps,
+        Event::AwardsSet { awards } => t.awards = awards,
         Event::DeskSet { part } => crate::desk::apply(&mut t.desk, part),
     }
     t.deal_cards();

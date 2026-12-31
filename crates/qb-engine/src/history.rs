@@ -203,6 +203,7 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::ChangeGame { game: id, .. } => format!("Change {}", game(id)),
         Command::TradeTeams { teams: [a, b], .. } => format!("Trade {} and {}", team(a), team(b)),
         Command::SetSwaps { .. } => "Change final places".into(),
+        Command::SetAwards { .. } => "Change awards".into(),
         Command::Desk { change } => desk_label(t, change),
     }
 }

@@ -2,7 +2,15 @@
 
 import type { QbliveDataTable, QbliveSnapshot } from '@qbsheet/qblive-protocol';
 import { DataTable } from '../components/DataTable';
-import { champions, finalTable, pick, placementForTeam, recordForTeam, teamName } from '../state/derive';
+import {
+  AWARDS,
+  champions,
+  finalTable,
+  pick,
+  placementForTeam,
+  recordForTeam,
+  teamName,
+} from '../state/derive';
 import { formatDate, ordinal } from '../state/format';
 import { teamLink } from '../state/route';
 import { Announcement } from './Home';
@@ -63,7 +71,9 @@ export function Final({
   const table = finalTable(snapshot);
   const standings =
     table && pick(table, (column) => ['rank', 'team', 'record', 'ppg', 'ppb'].includes(column.id));
-  const players = topScorers(snapshot);
+  // The director's awards say more than a list of the top scorers does.
+  const awards = snapshot.statistics.filter((entry) => entry.scope === AWARDS);
+  const players = awards.length > 0 ? null : topScorers(snapshot);
   // A champion who is followed is already at the top.
   const others = followedTeamIds.filter((teamId) => !winners.some((winner) => winner.teamId === teamId));
   return (
@@ -98,6 +108,12 @@ export function Final({
           </div>
         </section>
       )}
+      {awards.map((award) => (
+        <section key={award.id} aria-labelledby={award.id}>
+          <h3 id={award.id}>{award.title}</h3>
+          <DataTable table={award} followedTeamIds={followedTeamIds} selectedPlayerId={selectedPlayerId} />
+        </section>
+      ))}
       {standings && (
         <section aria-labelledby="final-standings-title">
           <h3 id="final-standings-title">Standings</h3>

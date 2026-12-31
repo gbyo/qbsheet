@@ -1,5 +1,6 @@
 //! What each screen shows. The app draws these and decides nothing.
 
+mod awards;
 mod desk;
 mod qbj;
 mod reports;
@@ -7,6 +8,7 @@ mod run;
 mod setup;
 mod yft;
 
+pub use awards::{AwardReport, PlayerAward, PlayerWinner, TeamAward, TeamWinner};
 pub use desk::*;
 pub use qbj::qbj;
 pub use reports::*;

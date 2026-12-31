@@ -488,6 +488,27 @@ pub struct PlaceSwap {
     pub reason: String,
 }
 
+/// How many awards there are, and who can have one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(default)]
+pub struct Awards {
+    /// How many places get one.
+    pub teams: u32,
+    /// How many of the top scorers get one.
+    pub players: u32,
+    /// The least a player must have heard of their team's tossups, out of 100.
+    pub least_heard: u32,
+    /// Only the first part of the day counts for players, such as the prelims.
+    pub first_part: bool,
+}
+
+impl Default for Awards {
+    fn default() -> Self {
+        Awards { teams: 3, players: 5, least_heard: 50, first_part: false }
+    }
+}
+
 /// What questions are worth, sent to every room so nobody has to set it up twice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
@@ -742,6 +763,8 @@ pub struct Tournament {
     pub details: Details,
     #[serde(default)]
     pub desk: crate::desk::Desk,
+    #[serde(default)]
+    pub awards: Awards,
     pub next_id: u32,
 }
 
@@ -779,6 +802,7 @@ impl Default for Tournament {
             times: Times::default(),
             details: Details::default(),
             desk: crate::desk::Desk::default(),
+            awards: Awards::default(),
             next_id: 0,
         }
     }
