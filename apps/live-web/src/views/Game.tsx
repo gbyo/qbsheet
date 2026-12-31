@@ -67,6 +67,14 @@ export function Game({
         </div>
         {about.length > 0 && <p className="next-detail">{about.join(' · ')}</p>}
       </section>
+      {failed && (
+        <p className="empty">
+          {box ? 'These stats are out of date.' : 'Stats failed to load.'}{' '}
+          <button type="button" className="link" onClick={retry}>
+            Try again
+          </button>
+        </p>
+      )}
       {box?.tables.map((table) => (
         <section key={table.id}>
           <h3>{table.title}</h3>
@@ -74,14 +82,6 @@ export function Game({
         </section>
       ))}
       {box && <Key tables={box.tables} />}
-      {!box && failed && (
-        <p className="empty">
-          Stats failed to load.{' '}
-          <button type="button" className="link" onClick={retry}>
-            Try again
-          </button>
-        </p>
-      )}
       {!box && !failed && result?.box && <p className="empty">Loading stats…</p>}
       {result && !result.box && result.outcome === 'played' && <p className="empty">No stats available</p>}
     </>

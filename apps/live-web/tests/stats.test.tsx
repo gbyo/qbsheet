@@ -1,5 +1,5 @@
 /** Box scores, pages for a game and a team, following several teams, and the view for a projector or a TV. */
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { QbliveSnapshot } from '@qbsheet/qblive-protocol';
@@ -105,6 +105,25 @@ test('a box score that fails to load can be tried again', async () => {
   box = { ...boxFixture, gameId };
   await user.click(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByRole('cell', { name: 'Dana Cruz' })).toBeInTheDocument();
+});
+
+test('older stats are marked as such when newer ones fail to load', async () => {
+  const gameId = 'game-with-old-stats';
+  snapshot.schedule.push({ ...snapshot.schedule.find((game) => game.id === played.gameId)!, id: gameId });
+  snapshot.results.push({ ...snapshot.results[0], gameId });
+  box = { ...boxFixture, gameId };
+  await following(ours.name);
+  await go(`#game/${gameId}`);
+  await screen.findByRole('cell', { name: 'Dana Cruz' });
+  cleanup();
+
+  snapshot.results.at(-1)!.box = 'two';
+  box = null;
+  await following(ours.name);
+  await go(`#game/${gameId}`);
+  await screen.findByText(/out of date/);
+  expect(screen.getByRole('cell', { name: 'Dana Cruz' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
 });
 
 test('a game with only a score says that there are no stats', async () => {

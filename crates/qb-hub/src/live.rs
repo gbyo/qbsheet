@@ -557,18 +557,20 @@ async fn send(to: &Saved, method: &str, action: &str, body: &Value) -> Option<(u
 }
 
 /// Send the box scores that a page does not have yet, and take off those it should not have any more.
+///
+/// What arrived is remembered part by part. QBSheet's copy takes only so many requests a minute, so a long
+/// day's box scores have to carry on from where they were stopped.
 async fn send_boxes(to: &Saved, boxes: &BTreeMap<String, Value>, page: &mut Page) -> Option<(u16, Value)> {
     if page.no_boxes.is_some_and(|at| at.elapsed() < BOXES_AGAIN) {
         return Some((200, Value::Null));
     }
     let versions: BTreeMap<String, String> = boxes.iter().map(|(id, b)| (id.clone(), version(b))).collect();
-    // In doubt until all of it has been answered for.
-    let had = page.boxes.take();
-    let mut replace = had.is_none();
-    let had = had.unwrap_or_default();
+    let mut replace = page.boxes.is_none();
+    let had = page.boxes.clone().unwrap_or_default();
     let gone = had.keys().filter(|id| !versions.contains_key(*id)).map(|id| (id, &Value::Null));
     let new = boxes.iter().filter(|(id, _)| had.get(*id) != versions.get(*id));
-    let mut left: Vec<(&String, &Value)> = gone.chain(new).collect();
+    // Taken from the end, so what is gone goes first and makes room.
+    let mut left: Vec<(&String, &Value)> = new.chain(gone).collect();
     while replace || !left.is_empty() {
         let (mut part, mut size) = (Map::new(), 0);
         while size < BOXES_AT_ONCE {
@@ -576,11 +578,23 @@ async fn send_boxes(to: &Saved, boxes: &BTreeMap<String, Value>, page: &mut Page
             size += body.to_string().len();
             part.insert(id.clone(), body.clone());
         }
+        let ids: Vec<String> = part.keys().cloned().collect();
+        // In doubt until it is answered for. A part whose answer is lost is sent again, or taken off.
+        if let Some(has) = &mut page.boxes {
+            has.extend(ids.iter().map(|id| (id.clone(), String::new())));
+        }
         let (code, answer) = send(to, "POST", "/games", &json!({ "replace": replace, "games": part })).await?;
         if code != 200 {
             return Some((code, answer));
         }
         replace = false;
+        let has = page.boxes.get_or_insert_with(BTreeMap::new);
+        for id in ids {
+            match versions.get(&id) {
+                Some(version) => _ = has.insert(id, version.clone()),
+                None => _ = has.remove(&id),
+            }
+        }
     }
     page.boxes = Some(versions);
     Some((200, Value::Null))
@@ -921,6 +935,23 @@ mod tests {
         assert!(asked[2].starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"), "{asked:?}");
         // Above what phones have already seen, not only above what the server has.
         assert_eq!(page.revision, 6);
+    }
+
+    #[test]
+    fn box_scores_carry_on_from_where_they_were_stopped() {
+        let (origin, said) = server(vec![("200 OK", ""), ("429 Too Many Requests", ""), ("200 OK", ""), ("200 OK", "")]);
+        let to = page_at(origin);
+        // Each is too big to go with the other.
+        let long = |id: &str| (id.to_owned(), json!("x".repeat(BOXES_AT_ONCE)));
+        let public = Public { boxes: [long("game-1"), long("game-2")].into(), ..Public::default() };
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let mut page = Page { id: "p".into(), ..Page::default() };
+        assert_eq!(runtime.block_on(publish(&to, &public, &mut page)), LiveStatus::Behind);
+        assert_eq!(runtime.block_on(publish(&to, &public, &mut page)), LiveStatus::On);
+        let asked: Vec<String> = said.iter().take(4).collect();
+        // The part that arrived is not sent again, and the page is not emptied a second time.
+        assert!(asked[2].contains(r#""replace":false"#) && asked[2].contains("game-1") && !asked[2].contains("game-2"));
+        assert!(asked[3].starts_with("PUT /qblive/v1/manage/tournaments/p/snapshot"));
     }
 
     #[test]
