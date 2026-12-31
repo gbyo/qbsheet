@@ -8,6 +8,8 @@ const publicationId = 'bcdfghjkmnpqrstvwxyz';
 const backendOrigin = 'https://backend.example';
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -106,5 +108,56 @@ describe('LiveConnection request lifecycle', () => {
     };
     expect(await said(defaultSnapshot)).toEqual(['offline']);
     expect(await said(null)).toEqual(['removed']);
+  });
+
+  test('keeps waiting for a lost page longer than Director takes to put it back', async () => {
+    vi.useFakeTimers();
+    let lost = true;
+    const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+      if (lost) return Response.json({ error: 'not-found', message: 'No such tournament.' }, { status: 404 });
+      return String(input).endsWith('/manifest') ? manifestResponse() : Response.json(defaultSnapshot);
+    });
+    const connectionHooks = hooks();
+    const connection = new LiveConnection(
+      clientWithFetch(fetchStub as unknown as typeof fetch),
+      connectionHooks,
+    );
+    await connection.start(defaultSnapshot as never);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    lost = false;
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    connection.stop();
+    const states = connectionHooks.onConnection.mock.calls.map(([state]) => state);
+    expect(states).not.toContain('removed');
+    expect(states.at(-1)).toBe('polling');
+  });
+
+  test('backs off and goes on polling when the page is too full for a socket', async () => {
+    vi.useFakeTimers();
+    let sockets = 0;
+    vi.stubGlobal(
+      'WebSocket',
+      class extends EventTarget {
+        constructor() {
+          super();
+          sockets += 1;
+          setTimeout(() => this.dispatchEvent(new Event('close')), 0);
+        }
+        close() {}
+      },
+    );
+    let manifests = 0;
+    const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+      if (!String(input).endsWith('/manifest')) return Response.json(defaultSnapshot);
+      manifests += 1;
+      return Response.json({ ...manifestFixture, revision: defaultSnapshot.revision });
+    });
+    const connection = new LiveConnection(clientWithFetch(fetchStub as unknown as typeof fetch), hooks());
+    await connection.start(null);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    connection.stop();
+    expect(sockets).toBeLessThan(25);
+    // Thirty seconds apart, and once for each try at a socket.
+    expect(manifests).toBeGreaterThan(20);
   });
 });
