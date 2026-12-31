@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import snapshotFixture from '../../../../packages/qblive-protocol/fixtures/snapshot-default.json';
 import { publicationIdFor } from '../../src/ids';
+import { qbliveLimits } from '../../src/protocol/validate';
 import { hostedLimits, KEEP_FINAL_MS, KEEP_MS } from '../../src/publication';
 
 const base = 'https://live.example/qblive/v1';
@@ -262,6 +263,20 @@ describe('box scores', () => {
     }
     expect((await d.read('games/game-1')).status).toBe(404);
     expect((await d.read('games/a%2Fb')).status).toBe(404);
+  });
+
+  it('are all kept when an update would leave too many', async () => {
+    const d = await started();
+    await d.manage('POST', '/games', { games: { 'game-1': box('game-1') } });
+    // Filled up directly, because sending this many would be more than one request may carry.
+    await runInDurableObject(d.stub, (_page, state) => {
+      for (let i = 2; i <= qbliveLimits.maxResults; i++)
+        state.storage.sql.exec('INSERT INTO game (id, body) VALUES (?, ?)', `game-${i}`, '{}');
+    });
+    const more = { games: { 'one-more': box('one-more'), 'game-1': box('game-1', 'Lee Park') } };
+    expect((await d.manage('POST', '/games', more)).status).toBe(413);
+    expect(await (await d.read('games/game-1')).text()).toContain('Dana Cruz');
+    expect((await d.read('games/one-more')).status).toBe(404);
   });
 
   it('go when Live is turned off', async () => {

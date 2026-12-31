@@ -503,7 +503,12 @@ export function createDemoBackend(options = {}) {
       return;
     }
     if (gameId) {
-      const box = boxes.get(decodeURIComponent(gameId));
+      let box;
+      try {
+        box = boxes.get(decodeURIComponent(gameId));
+      } catch {
+        // A broken escape, such as a lone %, names no game.
+      }
       if (box) json(response, 200, box);
       else json(response, 404, { error: 'not-found', message: 'That game has no box score.' });
       return;

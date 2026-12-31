@@ -117,7 +117,7 @@ try {
   await shot(sam, 'directing-playing');
   say('the phone started round 1 and sees live scores');
 
-  await button(his, 'Message rooms').click();
+  await button(his, 'Send a message').click();
   await his.getByLabel('Message', { exact: true }).fill('Lunch is at 12:30.');
   await shot(sam, 'directing-message');
   await button(his, 'Send').click();

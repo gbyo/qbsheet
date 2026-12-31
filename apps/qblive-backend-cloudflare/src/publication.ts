@@ -711,16 +711,20 @@ export class QblivePublication extends DurableObject<Env> {
         throw new HttpError(400, 'bad-request', 'That box score is for another game.');
       return [id, box];
     });
-    if (body.replace === true) this.sql.exec('DELETE FROM game');
-    for (const [id, box] of games) {
-      if (box) this.sql.exec('INSERT OR REPLACE INTO game (id, body) VALUES (?, ?)', id, JSON.stringify(box));
-      else this.sql.exec('DELETE FROM game WHERE id = ?', id);
-    }
-    const [{ kept }] = this.sql.exec<{ kept: number }>('SELECT COUNT(*) AS kept FROM game').toArray();
-    if (kept > qbliveLimits.maxResults) {
-      this.sql.exec('DELETE FROM game');
-      throw new HttpError(413, 'payload-too-large', 'That is too many box scores.');
-    }
+    // An update that would leave too many changes nothing: what was there is still pointed to by the results.
+    const kept = this.ctx.storage.transactionSync(() => {
+      if (body.replace === true) this.sql.exec('DELETE FROM game');
+      for (const [id, box] of games) {
+        if (box)
+          this.sql.exec('INSERT OR REPLACE INTO game (id, body) VALUES (?, ?)', id, JSON.stringify(box));
+        else this.sql.exec('DELETE FROM game WHERE id = ?', id);
+      }
+      const [{ count }] = this.sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM game').toArray();
+      if (count > qbliveLimits.maxResults) {
+        throw new HttpError(413, 'payload-too-large', 'That is too many box scores.');
+      }
+      return count;
+    });
     return json({ publicationId: row.publication_id, revision: row.revision, games: kept });
   }
 

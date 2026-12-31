@@ -72,7 +72,7 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
         current={view.current}
         onShow={setRound}
         onMessage={
-          rooms && (rooms.live.status !== 'off' || rooms.rooms.some((r) => r.way === 'qbsheet'))
+          rooms && ((!AWAY && rooms.live.status !== 'off') || rooms.rooms.some((r) => r.way === 'qbsheet'))
             ? () => setTelling(true)
             : undefined
         }
