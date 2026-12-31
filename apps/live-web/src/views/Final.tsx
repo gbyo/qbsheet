@@ -13,15 +13,16 @@ const TOP = 5;
 export function Champions({ snapshot }: { snapshot: QbliveSnapshot }) {
   const winners = champions(snapshot);
   if (winners.length === 0) return null;
+  const apart = winners.some((winner) => winner.group);
   return (
     <section className="champion" aria-labelledby="champion-title">
-      <p id="champion-title">{winners.length > 1 ? 'Co-champions' : 'Champion'}</p>
-      {winners.map((teamId) => (
+      <p id="champion-title">{apart ? 'Winners' : winners.length > 1 ? 'Co-champions' : 'Champion'}</p>
+      {winners.map(({ teamId, group }) => (
         <div key={teamId}>
           <h3>
             <a href={teamLink(teamId)}>{teamName(snapshot, teamId)}</a>
           </h3>
-          <p>{recordForTeam(snapshot, teamId)}</p>
+          <p>{[group, recordForTeam(snapshot, teamId)].filter(Boolean).join(', ')}</p>
         </div>
       ))}
     </section>
@@ -64,7 +65,7 @@ export function Final({
     table && pick(table, (column) => ['rank', 'team', 'record', 'ppg', 'ppb'].includes(column.id));
   const players = topScorers(snapshot);
   // A champion who is followed is already at the top.
-  const others = followedTeamIds.filter((teamId) => !winners.includes(teamId));
+  const others = followedTeamIds.filter((teamId) => !winners.some((winner) => winner.teamId === teamId));
   return (
     <>
       <header className="page-head">

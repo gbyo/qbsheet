@@ -227,3 +227,51 @@ test('once the results are final, Home and the projector say who won', async () 
   expect(await screen.findByRole('heading', { level: 2, name: 'Final results' })).toBeInTheDocument();
   expect(within(screen.getByRole('main')).getByRole('link', { name: winner.name })).toBeInTheDocument();
 });
+
+/** Two pools and nothing after them, the way Director sends it: the pools, and one list of final places. */
+function twoPools(first: { a: number[]; b: number[] }) {
+  const overall = snapshot.standings.find((entry) => entry.scope === 'overall')!;
+  const rank = overall.columns.findIndex((column) => column.kind === 'rank');
+  const placed = (rows: typeof overall.rows, places: number[]) =>
+    rows.map((row, index) => ({
+      ...row,
+      cells: row.cells.map((cell, at) => (at === rank ? { value: places[index] } : cell)),
+    }));
+  const pool = (name: string, at: number, rows: typeof overall.rows, places: number[]) => ({
+    ...overall,
+    id: `standings-0-${at}`,
+    title: `Prelims: ${name}`,
+    scope: `pool:0-${at}`,
+    scopeLabel: `Prelims: ${name}`,
+    rows: placed(rows, places),
+  });
+  const [w, x, y, z] = overall.rows;
+  snapshot.final = true;
+  snapshot.standings = [
+    { ...overall, rows: placed([w, x, y, z], [first.a[0], first.a[1], first.b[0], first.b[1]]) },
+    pool('Pool A', 0, [w, x], first.a),
+    pool('Pool B', 1, [y, z], first.b),
+  ] as typeof snapshot.standings;
+  const name = (row: typeof w) => page.teams.find((team) => team.id === row.teamId)!.name;
+  return [w, x, y, z].map(name);
+}
+
+test('two pools that never met have two winners, and no co-champions', async () => {
+  const [w, x, y] = twoPools({ a: [1, 3], b: [1, 3] });
+  await following(x);
+  const winners = screen.getByRole('region', { name: 'Winners' });
+  expect(within(winners).getByRole('link', { name: w }).closest('div')).toHaveTextContent('Pool A');
+  expect(within(winners).getByRole('link', { name: y }).closest('div')).toHaveTextContent('Pool B');
+  expect(screen.queryByText('Co-champions')).not.toBeInTheDocument();
+  await go('#board');
+  expect(await screen.findByRole('region', { name: 'Winners' })).toHaveTextContent('Pool B');
+});
+
+test('teams of one pool that share first place are co-champions', async () => {
+  const [w, x, y] = twoPools({ a: [1, 1], b: [3, 4] });
+  await following(y);
+  const winners = screen.getByRole('region', { name: 'Co-champions' });
+  expect(within(winners).getByRole('link', { name: w })).toBeInTheDocument();
+  expect(within(winners).getByRole('link', { name: x })).toBeInTheDocument();
+  expect(winners).not.toHaveTextContent('Pool');
+});

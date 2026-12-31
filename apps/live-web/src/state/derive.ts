@@ -311,12 +311,32 @@ export function finalTable(snapshot: QbliveSnapshot): QbliveDataTable | null {
   return overall ?? (snapshot.standings.length === 1 ? snapshot.standings[0] : null);
 }
 
+export interface Winner {
+  teamId: string;
+  /** What it won, when groups that never played each other each have a winner. */
+  group: string | null;
+}
+
 /** The teams in first place, read from Director's table. None until that table exists. */
-export function champions(snapshot: QbliveSnapshot): string[] {
+export function champions(snapshot: QbliveSnapshot): Winner[] {
   const table = finalTable(snapshot);
   if (!table) return [];
   const rank = table.columns.findIndex((column) => column.kind === 'rank');
-  return table.rows
+  const first = table.rows
     .filter((row, index) => (rank === -1 ? index === 0 : row.cells[rank]?.value === 1))
     .flatMap((row) => (row.teamId ? [row.teamId] : []));
+  // The latest stage comes first, so this is the group each of them finished in.
+  const last = first.map((teamId) =>
+    snapshot.standings.find(
+      (entry) => entry.scope.startsWith('pool:') && entry.rows.some((row) => row.teamId === teamId),
+    ),
+  );
+  // Teams of one group that share first place did play for it. Winners of different groups never met.
+  const apart = new Set(last.map((entry) => entry?.id)).size > 1;
+  return first.map((teamId, index) => ({ teamId, group: (apart && groupName(last[index])) || null }));
+}
+
+/** "Pool A", from "Prelims: Pool A". */
+function groupName(table: QbliveDataTable | undefined): string | undefined {
+  return (table?.scopeLabel ?? table?.title)?.split(': ').pop();
 }
