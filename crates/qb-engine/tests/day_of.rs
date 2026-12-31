@@ -51,7 +51,7 @@ impl Day {
         }
     }
     fn last(&mut self, game: GameId, points: [i32; 2], qbj: Option<serde_json::Value>) {
-        let c = Command::RecordFinal { game, log: format!("log-{game}"), teams: None, points, tossups: Some(20), protest: false, qbj };
+        let c = Command::RecordFinal { game, log: format!("log-{game}"), teams: None, points, tossups: Some(20), protest: false, protests: vec![], qbj };
         self.send(c, Actor::Room).unwrap();
     }
     /// Nobody plays twice in a round, and no room is used twice.
@@ -461,7 +461,7 @@ fn a_typed_game_in_parts_adds_up_and_reaches_every_report() {
         points,
         outcome: Outcome::Played,
         sheet: Some(Scoresheet { tossups: 10, teams: [a, side("Bo", 3, 1, 30, [20, 50])], ..Scoresheet::default() }),
-        force: false,
+        settles: false, force: false,
     };
     let why = day.refused(enter(side("Ana", 5, 1, 20, [80, 10]), [160, 130]));
     assert!(why.can_force && why.message.contains("cannot score 80 in Directed. The most is 70."), "{}", why.message);

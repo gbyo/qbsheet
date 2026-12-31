@@ -87,6 +87,7 @@ import SendFileDialog from '../director-link/SendFileDialog';
 import { nowSent, type SendBy, type WayBack } from '../director-link/ways';
 import { downloadStoredGameQbj } from './FinishedGameDownload';
 import GetDirectorDialog, { callAlert, canCall } from '../director-link/GetDirectorDialog';
+import { messageAlerts } from '../director-link/RoomMessages';
 import { directorDefinition, directorGameOf, rulesOf } from '../director-link/directorGame';
 import type { ScoreEvent } from '../scoring/ScoreEvents';
 import { carriedGame } from '../director-link/carryOn';
@@ -1265,6 +1266,11 @@ export default function App() {
     [directorRoom.state],
   );
 
+  const directorMessages = useMemo(
+    () => messageAlerts(directorRoom.state.room, (at) => void directorRoom.link?.read(at)),
+    [directorRoom.state.room, directorRoom.link],
+  );
+
   /** The game whose file is being sent to the director. */
   const [sending, setSending] = useState<{ record: IStoredGameRecord; way?: SendBy } | null>(null);
   /** Read afresh: while a game is being scored, the list in memory is behind what has been saved. */
@@ -1645,6 +1651,7 @@ export default function App() {
               onSendFile: () => openSendFile(current.id),
               onGetDirector: canCall(directorRoom.state) ? () => setAskingDirector(true) : undefined,
               call: directorCall,
+              messages: directorMessages,
             }
           }
           onConnectionLost={() => {

@@ -380,7 +380,7 @@ mod tests {
         go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
         let t = go(Command::StartRound { round: 1 });
         let game = t.games[0].id;
-        let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, sheet: None, force: false });
+        let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, sheet: None, settles: false, force: false });
         let scores = snapshot(&t, "p", 1)["results"][0]["scores"].clone();
         assert_eq!((&scores[0]["score"], &scores[1]["score"]), (&json!(0), &json!(1)));
     }

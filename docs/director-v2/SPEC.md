@@ -111,7 +111,16 @@ A tournament is one SQLite file, `Name.qbst`.
 - `snapshots` only make opening faster. They can be deleted at any time and rebuilt.
 - `synchronous=FULL`. Nothing is acknowledged to a room before it is on disk.
 - A backup copy is written as each round finishes, and `Latest.qbst` at most a minute after any change. Both
-  are on the same computer, so Run also offers **Save a copy** for a USB stick, and the first screen opens one.
+  are on the same computer, and the first screen opens one.
+- **A second place.** The director can choose a USB stick, a folder that iCloud, OneDrive, Google Drive or Dropbox
+  keeps online, or any other folder. Each round is copied there as it finishes, and `Latest.qbst` at most every five
+  minutes and when Director closes. The choice belongs to the computer (`backup-place.json`), so it is made once. The
+  place is tested before it is used. Each tournament has its own folder there, named for its file and a few
+  characters of its identity, so two files with the same name do not overwrite each other. Copying has its own thread (`crates/qb-hub/src/elsewhere.rs`), so a slow stick or
+  a drive that hangs never holds up a score. If the place goes away, Director does not make a folder where it was; it
+  says so on Run and tries again each minute. **Save a copy** is still there for one copy by hand.
+- An event this version does not know means the file came from a newer Director. It says to update, and not that the
+  file is damaged.
 
 V1 rewrites the whole tournament twice on every save. V2 appends one row.
 
@@ -134,8 +143,14 @@ what rooms are scoring, so opening one skips ahead, and any number a room mentio
 **Once a game has started**, a change that would make a new schedule asks first. A new room or more time does
 not touch the schedule. Each game keeps the rules it began with. After the first score, the format is fixed.
 
-**Overrides** (a moved team, a hand-set placement, a corrected score) are events with a reason and an
-author. The calculated value stays visible beside them.
+**Overrides** (a moved team, a hand-set placement, a corrected score) are events like any other, so each has a time
+and can be undone. Director does not ask for a reason.
+
+**Protests.** A score with an open protest waits for the director, with what each protest is about. The director can
+say it is settled, wait for a new score, or **count it for now**. A counted game keeps its open protest until the
+director says the score stands or changes it, or the room settles it and submits the game again. A score from another
+device or a file does not settle it. The day is not finished while one is open, and a stage that is about to be
+filled says which rounds have one.
 
 **Results** come from Scorer as a finished QBJ match. The engine does not re-score games from buzzes, so
 there is only one implementation of scoring rules. It does check that the totals add up.
@@ -348,7 +363,7 @@ Director has told it about. As a last resort, scan the code again: the game in p
 
 ```
 entry  = { logId, seq, prev, at, op }          hash = SHA-256(prev + entry)
-op     = begin(teams, rules, at) | add(event, after) | replace(event) | remove(eventId) | roster(team, players) | summary | final(qbj)
+op     = begin(teams, rules, at) | add(event, after) | replace(event) | remove(eventId) | roster(team, players) | summary | final(qbj, protests)
 ```
 
 - One log per game per device. `seq` starts at 1 and has no gaps.
@@ -387,8 +402,15 @@ Rules:
    of them deletes anything.
 4. Sending restarts on load, on reconnect, when the tab becomes visible, and on a timer with random
    delay, up to 15 seconds.
-5. Messages are at most 16 KB. Larger entries are split.
-6. If another device takes over, it copies the acknowledged log and starts its own, linked to the first.
+5. **Versions.** Scorer updates itself and an installed Director does not, so they often differ. Each side has a
+   version and the oldest version it can work with, `hello` carries both, and the two connect when the ranges meet.
+   A field or message that can be ignored needs no new version: both sides skip what they do not know. The oldest goes
+   up only when an older program would get a game wrong. When they cannot connect, `no` carries Director's version.
+   A Scorer that is too old says to reload. If Director is too old, Scorer says to tell the director, keeps scoring and
+   asks again every half minute, and Run names the rooms and says to update Director. Tests hold the first version's
+   messages word for word, so changing one by accident fails.
+6. Messages are at most 16 KB. Larger entries are split.
+7. If another device takes over, it copies the acknowledged log and starts its own, linked to the first.
 
 ### 6.6 Director → Scorer: the room state
 
@@ -396,7 +418,7 @@ Not a log. Director sends the room's whole current state with a revision number,
 device that was away for an hour needs one message.
 
 It contains: this game, **every later game already known for this room**, rosters, game format, packet
-names, decisions on results already sent, and messages.
+names, decisions on results already sent, and what the director has told this room (6.14).
 
 Sending later games in advance matters. In a round robin the room has its whole day, so it can start
 Round 6 even if the network died in Round 5. If the next game was not known, the scorekeeper starts it by
@@ -676,6 +698,15 @@ is sent again after every reconnect until the room or the director ends it. The 
 Director does not lose it. Until Director has it, the room says so and to send someone. A device that only has a
 room link has no button, because nothing would hear it.
 
+### 6.14 Telling rooms something
+
+**Message rooms** on Run sends one line, up to 200 characters, to every room or to one. It is part of the room's
+state, so a room that was away gets it on reconnecting. Scorer shows it above the next game, or above the scoresheet
+during one, until somebody presses **OK**. That is `seen`, named by the time the message was sent, and is sent again
+after a reconnect until Director has it. Director shows which rooms have not read it, says before sending which
+rooms have no device, and can take a message back. A message goes away after three hours. It is kept in the
+tournament. Room links do not carry messages, because they would be old by the time they were opened.
+
 ## 7. The app
 
 Three places. V1 has twelve.
@@ -729,6 +760,8 @@ the bottom.
   that team's phone number.
 - **Start Round 6** is one button. If Round 5 still has games, it says which rooms and what that affects. A
   result that arrives early does not take the button away while other rooms are waiting.
+- **Open protests** lists games that count while a protest in them waits, whatever round is on screen, with **Score
+  stands** and **Change score**. It is not red, because nothing has to be done yet.
 - "No contact" is grey, with the time last heard. The room is probably fine.
 - Typing a score by hand is always available on the row.
 
@@ -797,7 +830,8 @@ managed Chromebook.
   shows results as codes and scans them with a stand-in camera. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
   `links.mjs` scores a game from a room link with everything else unreachable. `paper.mjs` types a paper
   scoresheet, `saturday.mjs` has a late team, a wrong packet, a wrong name and a game in parts, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats,
-  `desk.mjs` runs the staff, equipment, check-in and checklist, and `crash.mjs` kills the hub with 40 rooms connected.
+  `desk.mjs` runs the staff, equipment, check-in and checklist, `told.mjs` leaves a protest open, messages rooms and
+  loses the second backup place, and `crash.mjs` kills the hub with 40 rooms connected.
 - **Installed app:** `app.mjs` drives the packaged program: it kills the hub, then the window, opens the app twice,
   and checks what the page may do. V1's allow list is missing 16 of its 47 native commands, and its browser-only
   tests could not notice.

@@ -10,7 +10,9 @@ import { fromText, MAILBOX_URL, sealWith, toText } from './mailbox';
 
 /** Must match CODE in apps/mailbox/src/messages.ts. */
 const CODE = /^[2346789BCDFGHJKMPQRTVWXY]{6}$/;
+/** Must match VERSION and OLDEST in crates/qb-link/src/asking.rs. */
 const VERSION = 1;
+const OLDEST = 1;
 /** How long to wait for a program to answer. */
 const PATIENCE_MS = 15_000;
 /** Networks forget a connection that says nothing. The service answers this without waking up. */
@@ -149,7 +151,7 @@ export async function askToJoin(typed: string, options: JoinOptions): Promise<Ca
       ws.onopen = wake;
     });
     if (ended) throw ended;
-    say({ t: 'ask', v: VERSION, commit: toText(commit) });
+    say({ t: 'ask', v: VERSION, oldest: OLDEST, commit: toText(commit) });
     const theirs = await hear('key', PATIENCE_MS);
     const [theirKey, theirNonce] = [fromText(theirs.key), fromText(theirs.nonce)];
     if (theirKey.length !== 65 || theirNonce.length !== 16) throw new JoinError('version');

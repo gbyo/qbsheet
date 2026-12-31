@@ -20,6 +20,7 @@ import LeaveRoomDialog from './LeaveRoomDialog';
 import NextGame from './NextGame';
 import { clockTime, directorGameOf } from './directorGame';
 import LinkNotice from './LinkNotice';
+import RoomMessages from './RoomMessages';
 import RoomGameList, { type GameRow } from './RoomGameList';
 import RoomStatus from './RoomStatus';
 import { roomGames } from './roomGames';
@@ -201,6 +202,8 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           {notice}
         </p>
       )}
+
+      <RoomMessages room={state.room} onRead={(at) => void link?.read(at)} />
 
       {state.call && (
         <div className="room-card room-call">
