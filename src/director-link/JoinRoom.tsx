@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import BrandLogo from '../BrandLogo';
 import ControlIcon from '../scorer/ControlIcon';
+import MailboxWarning from './MailboxWarning';
 import { myName, rememberName } from './staff/myName';
 import type { NoWay, Room } from './useRoomLink';
 import './director-room.css';
@@ -68,6 +69,7 @@ export default function JoinRoom(props: { room: Room; onJoined: () => void; onCa
         <BrandLogo className="shell-brand-logo" />
       </header>
       <h1>{number ? 'Tell the director this number' : 'Join a tournament'}</h1>
+      <MailboxWarning />
       {number ? (
         <>
           <div className="room-card">

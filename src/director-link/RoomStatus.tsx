@@ -1,6 +1,7 @@
 /** The connection: a quiet corner of the header, or a box when someone has to do something about it. */
 import type { LinkStatus } from '@qbsheet/link-client';
 import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
+import MailboxWarning from './MailboxWarning';
 import type { Room } from './useRoomLink';
 
 interface Said {
@@ -113,6 +114,7 @@ export default function RoomStatus(props: { room: Room; onScan: () => void }) {
           </button>
         )}
       </div>
+      {!failed && state.status === 'offline' && <MailboxWarning />}
       {!state.durable && (
         <p className="room-problem director-room-unsaved" role="alert">
           This browser is not saving anything. Keep this tab open until the director has your results.

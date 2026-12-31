@@ -80,7 +80,9 @@ const enter = (env: Cloudflare.Env, id: string, who: string, network = '', term 
 export default {
   async fetch(request: Request, env: Cloudflare.Env): Promise<Response> {
     const { pathname, searchParams } = new URL(request.url);
-    if (pathname === '/') return new Response('QBSheet mailbox\n');
+    // Scorer reads this to say when the mailbox is down.
+    if (pathname === '/')
+      return new Response('QBSheet mailbox\n', { headers: { 'access-control-allow-origin': '*' } });
     if (pathname === '/check')
       return (await welcome(request, env)) ? new Response('QBSheet mailbox\n') : no(403, 'Wrong secret');
     if (pathname === '/v1/near') return near(request, env);

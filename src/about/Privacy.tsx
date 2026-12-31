@@ -157,7 +157,8 @@ export default function Privacy() {
               knows which encrypted mailbox each code belongs to, not which tournament or room. It passes the
               request to Director and does not store it. Your name and the kind of device and browser are
               encrypted, and are shown to the director. Codes are given up when the director turns the mailbox
-              off, or 30 days after Director last used it.
+              off, or 30 days after Director last used it. The join page also asks the mailbox whether it is
+              running, and so does a room that has lost Director.
             </p>
             <p>
               Joining there without a code asks the mailbox which tournaments are run from the network this

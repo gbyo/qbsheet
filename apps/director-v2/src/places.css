@@ -785,12 +785,15 @@
   max-width: none;
   margin: 0;
 }
-.service[data-status='missing'] {
+.service .link + .link {
+  margin-left: 8px;
+}
+.service:is([data-status='missing'], [data-status='unreachable']) {
   padding: 12px 14px;
   border-radius: var(--qbs-radius);
   background: var(--qbs-warning-bg);
 }
-.service[data-status='missing'] .icon {
+.service:is([data-status='missing'], [data-status='unreachable']) .icon {
   color: var(--qbs-warning-fg);
 }
 .service + .service {
