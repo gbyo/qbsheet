@@ -69,6 +69,9 @@ pub enum Command {
         /// The players and bonuses too, if the director typed them.
         #[serde(default)]
         sheet: Option<Scoresheet>,
+        /// This score is how the game's open protests came out.
+        #[serde(default)]
+        settles: bool,
         #[serde(default)]
         force: bool,
     },
@@ -85,6 +88,8 @@ pub enum Command {
         tossups: Option<u32>,
         #[serde(default)]
         protest: bool,
+        #[serde(default)]
+        protests: Vec<Protest>,
         qbj: Option<serde_json::Value>,
     },
     /// A finished game from a file that cannot be counted without asking. `why` says what is wrong with it.
@@ -95,13 +100,18 @@ pub enum Command {
         tossups: Option<u32>,
         #[serde(default)]
         protest: bool,
+        #[serde(default)]
+        protests: Vec<Protest>,
         qbj: Option<serde_json::Value>,
         why: HoldReason,
     },
     /// Names typed in a room. They are added to the team, so the next room already has them.
     RecordPlayers { team: TeamId, players: Vec<String> },
-    /// Decide a game with scores waiting: take the one from this log, or none of them.
-    SettleHeld { game: GameId, take: Option<String> },
+    /// Decide a game with scores waiting: take the one from this log, or none of them. Its protest stays open
+    /// unless `settled`.
+    SettleHeld { game: GameId, take: Option<String>, #[serde(default)] settled: bool },
+    /// The protests in a counted game are over, and its score stands.
+    SettleProtest { game: GameId },
     /// Turn down one waiting score and leave any others waiting.
     RefuseHeld { game: GameId, log: String },
     /// Count a stray for this game, or leave it out.
@@ -185,6 +195,10 @@ pub enum Event {
     ResultSet { game: GameId, result: GameResult },
     ResultCleared { game: GameId },
     ResultHeld { held: Held },
+    /// The protests one scoresheet has open in a counted game. Empty once its room withdraws them.
+    ProtestsSet { game: GameId, log: String, protests: Vec<Protest> },
+    /// The director ruled on these. None of the game's protests stays open, and these do not open again.
+    ProtestsSettled { game: GameId, protests: Vec<Protest> },
     HeldDropped { game: GameId },
     /// One waiting score is turned down. Any others go on waiting.
     HeldRefused { game: GameId, log: String },

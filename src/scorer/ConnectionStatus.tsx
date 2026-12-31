@@ -29,6 +29,8 @@ export interface IScorerAlert {
    * the scorer, so the scorer supplies the button and wires it.
    */
   offerDownload?: boolean;
+  /** It goes only by its own action, because someone else is waiting to hear about that. */
+  mustAnswer?: boolean;
 }
 
 /** Where this game currently exists, for the detail dialog. Facts only. */

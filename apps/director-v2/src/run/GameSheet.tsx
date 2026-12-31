@@ -13,12 +13,15 @@ import { readBox, startBox, total, type Box } from './box';
 export function GameSheet({
   game,
   round,
+  settling,
   onRoom,
   onPacket,
   onClose,
 }: {
   game: RunGame;
   round: RoundView;
+  /** This was opened to change the score because of a protest. */
+  settling: boolean;
   onRoom: (room: number) => void;
   /** Change what this game reads. */
   onPacket: () => void;
@@ -34,6 +37,7 @@ export function GameSheet({
     !game.forfeit ? 'played' : game.winner === 0 ? 'second-forfeits' : 'first-forfeits',
   );
   const [room, setRoom] = useState(game.room);
+  const [settles, setSettles] = useState(settling);
   const [paper, setPaper] = useState<SheetView | null>(null);
   const [box, setBox] = useState<Box | null>(null);
   /** What is there now, so that saving it unchanged sends nothing. */
@@ -81,6 +85,7 @@ export function GameSheet({
         points: played ? numbers : [0, 0],
         outcome,
         sheet: paper && box && played ? readBox(paper, box) : null,
+        settles: game.protested && settles,
         force: false,
       }))
     )
@@ -109,6 +114,12 @@ export function GameSheet({
             </label>
           ))}
         </div>
+        {game.protested && (
+          <label className="check">
+            <input type="checkbox" checked={settles} onChange={(e) => setSettles(e.target.checked)} />
+            This settles the protest
+          </label>
+        )}
         {played && paper && box && (
           <BoxScore
             view={paper}

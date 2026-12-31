@@ -85,13 +85,13 @@ fn rename(players: &mut Vec<Value>, f: &NameFix) {
 /// Add one player's numbers to another's.
 fn add(to: &mut Value, from: &Value) {
     let heard = |v: &Value| v.get("tossups_heard").and_then(Value::as_f64).unwrap_or(0.0) as i64;
-    to["tossups_heard"] = json!(heard(to) + heard(from));
+    to["tossups_heard"] = json!(heard(to).saturating_add(heard(from)));
     let worth = |c: &Value| c.pointer("/answer/value").or_else(|| c.pointer("/answer_type/value")).and_then(Value::as_f64);
     let number = |c: &Value| c.get("number").and_then(Value::as_f64).unwrap_or(0.0) as i64;
     let mut counts = to.get("answer_counts").and_then(Value::as_array).cloned().unwrap_or_default();
     for c in from.get("answer_counts").and_then(Value::as_array).into_iter().flatten() {
         match counts.iter_mut().find(|x| worth(x) == worth(c)) {
-            Some(x) => x["number"] = json!(number(x) + number(c)),
+            Some(x) => x["number"] = json!(number(x).saturating_add(number(c))),
             None => counts.push(c.clone()),
         }
     }

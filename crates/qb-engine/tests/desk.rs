@@ -59,7 +59,7 @@ impl Day {
         self.go(Command::StartRound { round });
         let games: Vec<GameId> = self.t().games.iter().filter(|g| g.round == round && !self.t().is_settled(g)).map(|g| g.id).collect();
         for game in games {
-            self.go(Command::EnterResult { game, points: [200, 100], outcome: Outcome::Played, sheet: None, force: false });
+            self.go(Command::EnterResult { game, points: [200, 100], outcome: Outcome::Played, sheet: None, settles: false, force: false });
         }
     }
     /// Nobody is in two places, in any round.
@@ -304,7 +304,7 @@ fn finished_games_keep_who_was_there() {
     let (room, bo) = (d.room(1), d.person("Bo"));
     d.desk(DeskChange::Post { person: Some(bo), room, job: Job::Moderator, round: 2, only: false });
     let game = d.t().games.iter().find(|g| g.round == 2 && g.room == Some(room)).unwrap().id;
-    d.go(Command::EnterResult { game, points: [200, 100], outcome: Outcome::Played, sheet: None, force: false });
+    d.go(Command::EnterResult { game, points: [200, 100], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     d.desk(DeskChange::Presence { person: bo, state: Presence::Gone });
     assert_eq!([d.on(1, Job::Moderator, 2), d.on(1, Job::Moderator, 3)], [Some("Bo"), None]);
     // Somebody new from round 2 on starts with round 3 there.

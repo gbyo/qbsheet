@@ -88,7 +88,8 @@ fn start(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&logs)?;
     std::fs::create_dir_all(&dir)?;
     let exe = std::env::current_exe()?.with_file_name(format!("qbsheet-hub{}", std::env::consts::EXE_SUFFIX));
-    let program = Program { exe, ui: app.path().resource_dir()?.join("ui"), dir, log: logs.join("hub.log") };
+    let held = app.path().resource_dir()?;
+    let program = Program { exe, ui: held.join("ui"), scorer: held.join("scorer"), dir, log: logs.join("hub.log") };
     let (card, child) = program.find_or_start()?;
 
     #[cfg(target_os = "macos")]

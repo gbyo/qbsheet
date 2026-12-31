@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::core::{Core, Msg, Reach};
+use crate::elsewhere::{self, Copier};
 use crate::live::{self, Feed};
 use crate::{lan, now, random};
 
@@ -132,6 +133,12 @@ impl Session {
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
         let backups = path.parent().map(|p| p.join("Backups").join(stem.as_ref()));
         let mut owner = Core::new(store, reach, backups).map_err(|e| e.to_string())?;
+        let to_core = core.clone();
+        // A tournament opens whether or not this works.
+        if let Ok(copier) = Copier::start(move |c| drop(to_core.send(Msg::Copied(c)))) {
+            let place = path.parent().and_then(elsewhere::read);
+            owner = owner.with_second(copier, elsewhere::folder(&stem, &name), place);
+        }
         if let Some(url) = options.mailbox_url.clone() {
             let hosted = mailbox::Slots { place: mailbox::Place { url, secret: None }, ..Default::default() };
             let ((leave, slots), (leave_own, own_slots)) = (watch::channel(hosted), watch::channel(Default::default()));

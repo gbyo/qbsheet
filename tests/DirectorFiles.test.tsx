@@ -178,6 +178,17 @@ describe.each([
     expect(final?.op === 'final' && final.qbj).toEqual(finish && qbj);
   });
 
+  it('names who was in the room, as the finished result does', async () => {
+    const { record, link } = await scored(events, finish);
+    const staffed = { ...record, finalQbj: { moderator: 'Ms. Reed', scorekeeper: 'Sam' } };
+    const { text } = await gameFile(link, staffed);
+    const { objects } = JSON.parse(text) as { objects: { type?: string }[] };
+    expect(objects.find((o) => o.type === 'Match')).toMatchObject({
+      moderator: 'Ms. Reed',
+      scorekeeper: 'Sam',
+    });
+  });
+
   it('is an ordinary QBJ file to everything else', async () => {
     const { record, link } = await scored(events, finish);
     const { text } = await gameFile(link, record);

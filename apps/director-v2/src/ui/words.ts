@@ -35,6 +35,10 @@ export function joinPage(link: string): string {
 export const clock = (minutes: number) =>
   new Date(2000, 0, 1, 0, minutes).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+/** The same, from milliseconds since 1970. */
+export const timeOf = (at: number) =>
+  new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
 /** "45 minutes", "1 hour", "2 hours 10 minutes" */
 export const lasting = (minutes: number) => {
   const [h, m] = [Math.floor(minutes / 60), minutes % 60];

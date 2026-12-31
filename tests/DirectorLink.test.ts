@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Op } from '@qbsheet/hub-types';
+import { carriedGame } from '../src/director-link/carryOn';
 import { changes, replay } from '../src/director-link/eventLog';
 import { directorDefinition, directorGameOf } from '../src/director-link/directorGame';
 import { GameWriter } from '../src/director-link/GameWriter';
@@ -94,6 +95,27 @@ describe('GameWriter', () => {
     const answerTypes = format.answerTypes.map((a, i) => (i ? a : { ...a, value: 20 }));
     await writer.use({ ...format, answerTypes });
     expect(points()).toEqual([20, 0]);
+  });
+
+  it('logs corrected rules once, for whoever carries the game on', async () => {
+    const log = fakeLog();
+    const format = definition.scorekeeperFormat;
+    log.ops.push({ op: 'begin', teams: [1, 2], rules: room.rules, at: 1 });
+    const writer = new GameWriter(log, 9, format);
+    await writer.events([note(1)], setup as never);
+    expect(log.ops.filter((o) => o.op === 'format')).toEqual([]);
+    const corrected = {
+      ...format,
+      answerTypes: format.answerTypes.map((a, i) => (i ? a : { ...a, value: 20 })),
+    };
+    await writer.use(corrected);
+    // A reload builds a new writer, which reads the log back.
+    await new GameWriter(log, 9, corrected).events([note(1), note(2)], setup as never);
+    expect(log.ops.filter((o) => o.op === 'format')).toEqual([{ op: 'format', format: corrected }]);
+    const carried = carriedGame(game, log.ops);
+    const rebuilt = directorDefinition('abc', room, game, [['Ada'], ['Bo']], carried.format);
+    expect(rebuilt?.scorekeeperFormat).toEqual(corrected);
+    expect(directorDefinition('abc', room, game, [['Ada'], ['Bo']], { version: 99 })).toBeNull();
   });
 
   it('carries on after a reload without repeating anything', async () => {

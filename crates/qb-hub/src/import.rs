@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use qb_engine::history::Actor;
 use qb_engine::view::{self, Ask};
-use qb_engine::{Command, Game, GameId, HoldReason, Outcome, Source};
+use qb_engine::{Command, Game, GameId, HoldReason, Outcome, Protest, Source};
 use qb_link::join::hex;
 use qb_link::proto::{FromDirector, Op, WireEntry};
 use qb_link::result::{canonical, file_matches, in_text, sha, Packed, Unreadable, SECTION};
@@ -85,6 +85,7 @@ struct Final {
     points: [i32; 2],
     tossups: Option<u32>,
     protest: bool,
+    protests: Vec<Protest>,
     qbj: Value,
 }
 
@@ -164,8 +165,9 @@ impl Core {
         let head = p.head();
         let all: Vec<Op> = p.entries.iter().flat_map(|e| ops(e)).collect();
         let last = all.iter().rev().find_map(|op| match op {
-            Op::Final { points, tossups, protest, qbj } => {
-                Some(Final { points: *points, tossups: *tossups, protest: *protest, qbj: qbj.clone() })
+            Op::Final { points, tossups, protest, protests, qbj } => {
+                let protests = crate::rooms::engine_protests(protests.clone());
+                Some(Final { points: *points, tossups: *tossups, protest: *protest, protests, qbj: qbj.clone() })
             }
             _ => None,
         });
@@ -263,7 +265,7 @@ impl Core {
                 }
             },
         };
-        let mut last = Final { points, tossups: m.tossups, protest: false, qbj: m.qbj };
+        let mut last = Final { points, tossups: m.tossups, protest: false, protests: vec![], qbj: m.qbj };
         if swapped {
             last.points.reverse();
             if let Some(teams) = last.qbj.get_mut("match_teams").and_then(Value::as_array_mut) {
@@ -289,8 +291,8 @@ impl Core {
                 None => Imported::new(title, Had, text),
             };
         }
-        let Final { points, tossups, protest, qbj } = last;
-        let command = Command::RecordImport { game, log: id.into(), points, tossups, protest, qbj: Some(qbj), why };
+        let Final { points, tossups, protest, protests, qbj } = last;
+        let command = Command::RecordImport { game, log: id.into(), points, tossups, protest, protests, qbj: Some(qbj), why };
         let record = match self.history.prepare(&command, Actor::Room, now()) {
             Ok(Some(record)) => record,
             Ok(None) => return Imported::new(title, Had, "Director already has this score."),
