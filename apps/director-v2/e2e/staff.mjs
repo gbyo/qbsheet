@@ -261,8 +261,10 @@ try {
     code,
   );
   await director.getByLabel('Close').click();
-  await button(director, 'Run').click();
+  // With something that needs the director, the button's name says how many.
+  await button(director, /^Run/).click();
   await director.waitForFunction(() => document.querySelectorAll('.game.final').length === 2);
+  console.log(await director.locator('.needs').allInnerTexts());
   say('a new staff code signed everyone out, and both scores stayed');
   assert.deepEqual(problems, []);
 } catch (error) {
