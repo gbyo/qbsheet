@@ -116,6 +116,8 @@ function Frame({
       title={tournament ?? 'QBSheet Director'}
       // Without allow-same-origin it has a site of its own, and nothing stored there or here is shared.
       sandbox="allow-scripts allow-forms"
+      // Copying a room's link.
+      allow="clipboard-write *"
       srcDoc={SHELL}
       onLoad={(e) => {
         if (!pages) return;

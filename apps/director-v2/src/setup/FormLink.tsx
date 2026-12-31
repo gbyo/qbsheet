@@ -87,7 +87,8 @@ export function FormLink(props: { to: string; found: FormCheck | null; onChange:
           <li>Publish it, and let anyone with the link respond.</li>
           <li>Paste its link above. The one in the address bar works too.</li>
           <li>
-            To import, open Responses in Google Forms and download them as a CSV. Drop that on this window.
+            To import, open Responses in Google Forms and download them as a CSV. Drop that on Director’s
+            window.
           </li>
         </ol>
       </details>

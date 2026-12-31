@@ -15,7 +15,7 @@ const LINES: Record<MissingKind, { icon: IconName; words: string; page: DeskPage
 const some = (who: string[]) => list(who.length > 5 ? [...who.slice(0, 4), `${who.length - 4} more`] : who);
 
 /** What a round still lacks, from the lists the director keeps. The round can start anyway. */
-export function Before({ round, missing, onDesk }: BeforeRound & { onDesk?: (page: DeskPage) => void }) {
+export function Before({ round, missing, onDesk }: BeforeRound & { onDesk: (page: DeskPage) => void }) {
   return (
     <section className="before" aria-labelledby="before-title">
       <h2 id="before-title">Round {round} still needs</h2>
@@ -27,11 +27,9 @@ export function Before({ round, missing, onDesk }: BeforeRound & { onDesk?: (pag
               <Icon name={icon} />
               <b>{words}</b>
               <span>{some(who)}</span>
-              {onDesk && (
-                <button type="button" className="link" onClick={() => onDesk(page)}>
-                  {go}
-                </button>
-              )}
+              <button type="button" className="link" onClick={() => onDesk(page)}>
+                {go}
+              </button>
             </li>
           );
         })}

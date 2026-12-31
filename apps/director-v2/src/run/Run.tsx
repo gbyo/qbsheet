@@ -18,11 +18,10 @@ import { expected } from './times';
 import { useNow } from '../ui/useNow';
 
 interface RunProps {
+  onSetup: () => void;
+  onRoom: (room: number) => void;
   onStandings: () => void;
-  /** The rest lead to Setup, and are missing where that is not shown. */
-  onSetup?: () => void;
-  onRoom?: (room: number) => void;
-  onDesk?: (page: DeskPage) => void;
+  onDesk: (page: DeskPage) => void;
 }
 
 /** The whole day from one screen: where we are, what needs a person, and what to do next. */
@@ -44,16 +43,12 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
         <PageHead
           title="No schedule yet"
           actions={
-            onSetup && (
-              <Button variant="primary" onPress={onSetup}>
-                Go to Setup
-              </Button>
-            )
+            <Button variant="primary" onPress={onSetup}>
+              Go to Setup
+            </Button>
           }
         >
-          {onSetup
-            ? 'Add your teams and choose a format, then run the day from here.'
-            : 'Add teams and choose a format on the laptop first.'}
+          Add your teams and choose a format, then run the day from here.
         </PageHead>
         {/* A schedule can be cleared while rooms are still finishing games from it. */}
         <NeedsYou view={view} />

@@ -3,6 +3,7 @@ import type { SetupView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Icon } from '../ui/Icon';
+import { Print } from '../ui/Print';
 import { PageHead } from '../ui/PageHead';
 import { clock, count } from '../ui/words';
 import { SchedulePaper } from '../print/SchedulePaper';
@@ -32,9 +33,7 @@ export function Schedule({ view, onNext }: { view: SetupView; onNext: () => void
             <Button onPress={() => setOpen('new')}>
               <Icon name="add" /> Add a game
             </Button>
-            <Button onPress={() => window.print()}>
-              <Icon name="print" /> Print
-            </Button>
+            <Print />
             {!view.locked && (
               <Button variant="primary" onPress={onNext}>
                 Next: Rooms

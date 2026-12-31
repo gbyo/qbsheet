@@ -3,7 +3,13 @@ import type { StaffState } from '@qbsheet/hub-types';
 import ControlIcon from '../../scorer/ControlIcon';
 import type { Act } from './StaffPage';
 
-export default function HelpJob({ staff, act }: { staff: StaffState; act: Act }) {
+export default function HelpJob(props: {
+  staff: StaffState;
+  act: Act;
+  sound: boolean;
+  onSound: (on: boolean) => void;
+}) {
+  const { staff, act, sound, onSound } = props;
   const me = staff.people.find((p) => p.id === staff.me)?.name;
   const without = staff.rooms.filter((r) => r.no_buzzers && !staff.buzzers.some((b) => b.room === r.id));
   return (
@@ -13,6 +19,11 @@ export default function HelpJob({ staff, act }: { staff: StaffState; act: Act })
           Round {staff.round.round}: {staff.round.done} of {staff.round.games} games finished
         </p>
       )}
+      <label className="staff-sound">
+        <input type="checkbox" checked={sound} onChange={(e) => onSound(e.target.checked)} />
+        <ControlIcon name="message" />
+        Sound when a room calls
+      </label>
       {staff.calls.map((c) => (
         <section key={`${c.room} ${c.at}`} className="room-card room-task" aria-label={c.room_name}>
           <h3>{c.room_name}</h3>

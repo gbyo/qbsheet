@@ -104,7 +104,6 @@ try {
   await Promise.all(rooms.map(connected));
   await fits(his, 'Run');
   await shot(sam, 'directing-before');
-  assert.equal(await button(his, 'Setup').count(), 0);
   await button(his, 'Start round 1').click();
   await button(director, 'Run').click();
   await director.locator('.page-head h1', { hasText: 'Round 1' }).waitFor();
@@ -159,8 +158,35 @@ try {
   assert.equal(await button(his, 'Export').count(), 0);
   await shot(sam, 'directing-stats');
 
+  // Setup, one step at a time.
+  await button(his, 'Setup').click();
+  const step = async (label) => {
+    await his.locator('.steps button').filter({ hasText: label }).click();
+    await his.locator('.steps button[aria-current]').filter({ hasText: label }).waitFor();
+    await shot(sam, `directing-${label.toLowerCase()}`);
+    await fits(his, label);
+  };
+  for (const label of ['Teams', 'Format', 'Schedule', 'Rooms', 'Equipment', 'Checklist']) await step(label);
+  assert.equal(await his.getByRole('button', { name: /Print|Import|Desk cards/ }).count(), 0);
+  await step('Check-in');
+  await his.getByLabel('Riverton', { exact: true }).check();
   await button(director, 'Setup').click();
+  await goTo('Check-in');
+  await director.getByLabel('Riverton', { exact: true }).and(director.locator(':checked')).waitFor();
+  await step('Staff');
+  assert.equal(await button(his, 'Let someone direct').count(), 0);
+  await button(his, 'Add staff').click();
+  await his.getByLabel('Staff, one per line').fill('Pat Lee');
+  await button(his, 'Add 1 person').click();
   await goTo('Staff');
+  await button(director, 'People').click();
+  await director.getByText('Pat Lee').waitFor();
+  await his.locator('.bar-undo').click();
+  await his.getByRole('heading', { name: 'Undo your change?' }).waitFor();
+  await button(his, 'Undo it').click();
+  await director.getByText('Pat Lee').waitFor({ state: 'detached' });
+  say('the phone checked a team in, added staff and undid it');
+
   await button(director, 'Let someone direct').click();
   await button(director, 'Remove Sam Ortiz').click();
   await sam.getByRole('heading', { name: 'This device cannot direct' }).waitFor();

@@ -8,6 +8,9 @@ import { createContext, useContext } from 'react';
 /** Known when this is built, so what only the laptop can do is left out of the script. */
 export const AWAY = import.meta.env.MODE === 'away';
 
+/** What to call the computer that runs the tournament. */
+export const HERE = AWAY ? 'the laptop' : 'this computer';
+
 /** The laptop cannot be reached, so what is shown is old and nothing on it can be used. */
 export const Off = createContext(false);
 export const useOff = () => useContext(Off);

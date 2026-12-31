@@ -416,8 +416,8 @@ async fn device(State(hub): State<Arc<Hub>>, Json(c): Json<DeviceChoice>) -> Res
 }
 
 #[derive(Deserialize)]
-struct Switch {
-    on: bool,
+pub(crate) struct Switch {
+    pub(crate) on: bool,
 }
 
 async fn mailbox(State(hub): State<Arc<Hub>>, Json(Switch { on }): Json<Switch>) -> Response {
@@ -459,10 +459,10 @@ async fn check(address: &str, secret: &str) -> Result<String, String> {
 }
 
 #[derive(Deserialize)]
-struct KeepScore {
+pub(crate) struct KeepScore {
     /// `None` for every room.
-    room: Option<u32>,
-    way: Way,
+    pub(crate) room: Option<u32>,
+    pub(crate) way: Way,
 }
 
 async fn keep_score(State(hub): State<Arc<Hub>>, Json(KeepScore { room, way }): Json<KeepScore>) -> Response {
@@ -598,9 +598,9 @@ async fn keep_template(State(hub): State<Arc<Hub>>, Json(KeepTemplate { name, te
 }
 
 #[derive(Deserialize)]
-struct Gave {
+pub(crate) struct Gave {
     /// Each room, and the `at` of the link that was copied.
-    rooms: Vec<(u32, i64)>,
+    pub(crate) rooms: Vec<(u32, i64)>,
 }
 
 async fn gave_links(State(hub): State<Arc<Hub>>, Json(Gave { rooms }): Json<Gave>) -> Response {
@@ -622,8 +622,8 @@ async fn settled(State(hub): State<Arc<Hub>>, Json(Switch { on }): Json<Switch>)
 }
 
 #[derive(Deserialize)]
-struct Pasted {
-    link: String,
+pub(crate) struct Pasted {
+    pub(crate) link: String,
 }
 
 /// Look at the form a director means to use, before anyone relies on it.
@@ -639,7 +639,7 @@ async fn send_to(State(hub): State<Arc<Hub>>, Json(asked): Json<SendTo>) -> Resp
 }
 
 /// Catch the wrong link now, rather than when a room full of people is trying to use it.
-fn checked(mut to: SendTo) -> Result<SendTo, &'static str> {
+pub(crate) fn checked(mut to: SendTo) -> Result<SendTo, &'static str> {
     let real_email = |e: &str| {
         let (name, host) = e.split_once('@').unwrap_or_default();
         !name.is_empty() && host.contains('.') && !host.contains('@') && !e.contains(char::is_whitespace)

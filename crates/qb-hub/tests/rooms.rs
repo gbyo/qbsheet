@@ -2256,3 +2256,28 @@ fn directing_carries_on_with_the_computer_that_takes_over() {
     assert!(second > first);
     hub.close();
 }
+
+#[test]
+fn setup_can_be_changed_from_a_phone_but_not_who_directs() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let code = hub.let_direct("Sam");
+    let mut sam = Phone::directs(&hub, 1, &code);
+    sam.hear();
+    sam.ask("ways", "/ways", serde_json::json!({ "room": null, "way": "paper" })).unwrap();
+    assert_eq!(hub.view("rooms")["way"], "paper");
+    let mut jobs = hub.view("desk")["sign_in"]["jobs"].clone();
+    jobs["scores"] = (!jobs["scores"].as_bool().unwrap()).into();
+    sam.ask("jobs", "/staff", serde_json::json!({ "set": "jobs", "jobs": jobs })).unwrap();
+    assert_eq!(hub.view("desk")["sign_in"]["jobs"], jobs);
+    let send = serde_json::json!({ "form": null, "email": { "to": "not an address", "always": true }, "folder": null, "note": null });
+    assert!(sam.ask("send", "/send-to", send).is_err());
+
+    let direct = serde_json::json!({ "set": "direct", "name": "Pat" });
+    let end = serde_json::json!({ "set": "end-direct", "place": code.0 });
+    for (i, change) in [direct, end, serde_json::json!({ "set": "new-code" })].into_iter().enumerate() {
+        assert!(sam.ask(&format!("staff {i}"), "/staff", change).is_err());
+    }
+    assert_eq!(hub.view("desk")["sign_in"]["directors"].as_array().unwrap().len(), 1);
+    hub.close();
+}

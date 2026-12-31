@@ -298,6 +298,8 @@ pub struct Core {
     pub(crate) directing: HashMap<u64, u32>,
     pub(crate) ui: Option<PathBuf>,
     pub(crate) pages: Option<Pages>,
+    /// For the one thing a device asks for that needs the internet.
+    pub(crate) net: Option<tokio::runtime::Handle>,
     pub(crate) reach: Reach,
     secret: Vec<u8>,
     backups: Option<PathBuf>,
@@ -405,6 +407,7 @@ impl Core {
             directing: HashMap::new(),
             ui: None,
             pages: None,
+            net: None,
             reach,
             secret,
             backups,
@@ -473,6 +476,7 @@ impl Core {
     /// Where the window's pages are, for devices somewhere else.
     pub fn with_ui(mut self, ui: Option<PathBuf>) -> Core {
         self.ui = ui;
+        self.net = tokio::runtime::Handle::try_current().ok();
         self
     }
 

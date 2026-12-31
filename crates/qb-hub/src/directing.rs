@@ -18,15 +18,20 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::sync::oneshot;
 
-use crate::api::{from_a_window, Asked, CallAnswer, DeviceChoice, Tell, Told, Undoing};
+use crate::api::{checked, from_a_window, Asked, CallAnswer, DeviceChoice, Gave, KeepScore, Pasted, Switch, Tell, Told, Undoing};
 use crate::core::{broken, clip, say, Answer, Core, Msg, Out, Sent, Watch, Watching};
+use crate::form::{self, FormCheck};
+use crate::staff::StaffChange;
 use crate::{now, random};
 
 /// How long a code waits to be scanned.
 const UNUSED_MS: i64 = 10 * 60_000;
 const MOST: usize = 20;
+/// The device takes longer than this for a lost connection.
+const FORM: std::time::Duration = std::time::Duration::from_secs(6);
 /// How many screens one device can have open.
 const VIEWS: u32 = 16;
+const ON_THE_LAPTOP: &str = "That can only be done at the computer that runs the tournament.";
 /// Characters of the pages in one message.
 const PART: usize = 400_000;
 
@@ -272,6 +277,17 @@ impl Core {
     /// Do what a window would ask for, for somebody who is somewhere else.
     pub(crate) fn asked(&mut self, conn: u64, id: String, route: &str, body: Value) {
         let Some(c) = self.talking.get(&conn).map(|t| t.conn.clone()) else { return };
+        if let ("/form", Some(_), Some(net)) = (route, self.who_directs(conn), &self.net) {
+            // This looks at a page on the internet, which must not hold up the tournament.
+            if let Ok(Pasted { link }) = read(body) {
+                net.spawn(async move {
+                    let found = tokio::time::timeout(FORM, form::check(&link)).await;
+                    let found = found.unwrap_or_else(|_| FormCheck { to: link, ..FormCheck::default() });
+                    say(&c, &FromDirector::Answer { id, ok: true, body: serde_json::to_value(found).unwrap_or_default() });
+                });
+            }
+            return;
+        }
         let answer = match self.who_directs(conn) {
             Some(_) if !(8..=64).contains(&id.len()) => return,
             Some(by) => match self.finished(&id) {
@@ -333,7 +349,37 @@ impl Core {
                 let DeviceChoice { device, allow } = read(body)?;
                 self.decide_device(&device, allow)?;
             }
-            _ => return Err(Refusal::new("That can only be done at the computer that runs the tournament.")),
+            "/ways" => {
+                let KeepScore { room, way } = read(body)?;
+                self.ask_now(|reply| Msg::KeepScore { room, way, reply })?;
+            }
+            "/settled" => {
+                let Switch { on } = read(body)?;
+                self.ask_now(|reply| Msg::Settled { settled: on, reply })?;
+            }
+            "/send-to" => {
+                let to = checked(read(body)?).map_err(Refusal::new)?;
+                self.ask_now(|reply| Msg::SendTo { to, reply })?;
+            }
+            "/links" => {
+                let Gave { rooms } = read(body)?;
+                self.ask_now(|reply| Msg::GaveLinks { rooms, reply })?;
+            }
+            "/staff" => match read(body)? {
+                change @ (StaffChange::Jobs { .. } | StaffChange::Lead { .. }) => {
+                    self.ask_now(|reply| Msg::Staff { change, reply })?;
+                }
+                _ => return Err(Refusal::new(ON_THE_LAPTOP)),
+            },
+            "/format" => {
+                // Only a question. Nothing is changed or remembered.
+                let shape = read(body)?;
+                let (reply, mut found) = oneshot::channel();
+                self.handle(Msg::TryFormat { shape, reply });
+                let offer = found.try_recv().map_err(|_| Refusal::new("Director could not do that."))?;
+                return Ok(serde_json::to_value(offer.map_err(Refusal::new)?).unwrap_or_default());
+            }
+            _ => return Err(Refusal::new(ON_THE_LAPTOP)),
         }
         self.store.add_receipt(id, None).map_err(broken)?;
         Ok(json!({ "ok": true }))
