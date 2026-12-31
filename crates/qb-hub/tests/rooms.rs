@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use qb_engine::Command;
 use qb_hub::core::{Core, Msg, Own, Reach};
 use qb_hub::import::*;
-use qb_hub::rooms::Way;
+use qb_hub::rooms::{Connect, Way};
 use qb_link::asking::{Device as Typed, FromAsker, Me, ToAsker};
 use qb_link::join::Card;
 use qb_link::proto::*;
@@ -368,6 +368,21 @@ fn each_room_finds_its_newest_games_in_the_mailbox() {
         Card::decode(link.split("#j=").nth(1).unwrap()).unwrap()
     };
     assert_eq!(card(&hub).host, "m.green.workers.dev");
+
+    // Links leave the mailbox on, for a room that can connect after all. This Wi-Fi only turns it off.
+    let connect = |hub: &Hub, how| {
+        let (reply, answer) = oneshot::channel();
+        hub.core.send(Msg::Connect { how, reply }).ok().unwrap();
+        answer.blocking_recv().unwrap().unwrap();
+        hub.view("rooms")["connect"].as_str().unwrap().to_string()
+    };
+    assert_eq!(hub.view("rooms")["connect"], "automatic");
+    assert_eq!(connect(&hub, Connect::Wifi), "wifi");
+    assert!(slots.borrow().rooms.is_none());
+    assert_eq!(connect(&hub, Connect::Links), "links");
+    assert!(slots.borrow().rooms.is_some());
+    assert_eq!(connect(&hub, Connect::Automatic), "automatic");
+    assert!(slots.borrow().rooms.is_some());
 
     // Off is remembered, and nothing is left.
     let turn = |hub: &Hub, on| {

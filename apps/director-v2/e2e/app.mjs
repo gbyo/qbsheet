@@ -64,20 +64,21 @@ const api = async (route, body) => {
 
 const running = [];
 /** Starts the app, and waits for its page unless another one is already open. */
-async function launch(more = '', expectPage = true) {
+async function launch(more = '', expectPage = true, env = {}) {
   const app = spawn(program, [], {
     env: {
       ...process.env,
       HOME: home,
       QBSHEET_DIR: dir,
       QBSHEET_HUB_ARGS: `--mailbox none --link-port ${PORT + 1} ${more}`,
+      ...env,
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   running.push(app);
   let said = '';
   app.stdout.on('data', (d) => (said += d));
-  if (expectPage) await until('the page is open', () => said.includes('The page is open.'));
+  if (expectPage) await until('the page is open', () => said.includes('The page is open'));
   return app;
 }
 const kill = async (app) => {
@@ -198,6 +199,16 @@ try {
   await until('the second one leaves', () => twice.exitCode !== null);
   assert.ok(alive(app.pid) && card().pid === kept);
   say('opening it twice kept one window');
+
+  if (process.platform === 'win32') {
+    await kill(app);
+    // Where there is no WebView2, Director opens in the browser.
+    const none = path.join(home, 'no-webview');
+    mkdirSync(none);
+    app = await launch('', true, { WEBVIEW2_BROWSER_EXECUTABLE_FOLDER: none });
+    assert.ok(card().pid === kept && app.exitCode === null);
+    say('without WebView2 it opened in the browser');
+  }
 } catch (e) {
   console.error(e);
   failed = true;

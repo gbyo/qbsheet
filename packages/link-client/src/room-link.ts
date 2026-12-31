@@ -8,6 +8,7 @@ import type {
   RoomRules,
   RoomState,
   RoomTeam,
+  FormFill,
   SendForm,
   SendTo,
   SendWay,
@@ -124,7 +125,8 @@ const game = shape<RoomGame>({
   rules: maybe(rules),
 });
 const way = shape<SendWay>({ to: text, always: flag });
-const form = shape<SendForm>({ to: text, always: flag, paste: flag, upload: flag });
+const fill = shape<FormFill>({ result: text, room: maybe(text), round: maybe(text) });
+const form = shape<SendForm>({ to: text, always: flag, fill: maybe(fill) });
 const send = shape<SendTo>({ form: maybe(form), email: maybe(way), folder: maybe(way), note: maybe(text) });
 const calling = shape<RoomCalling>({ reason: text, at: num, coming: flag });
 const room = shape<RoomState>({

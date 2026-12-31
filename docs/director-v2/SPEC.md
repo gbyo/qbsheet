@@ -20,16 +20,16 @@ complexity should be caused by the tournament, not by QBSheet.
 
 ## 2. Decisions
 
-| #   | Decision                                                                                                            | Why                                                                                                                                                                                                                                      |
-| --- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | The engine is a separate Rust program, `qbsheet-hub`.                                                               | It owns the tournament. A web page that can be suspended or reloaded must not.                                                                                                                                                           |
-| 2   | Tauri 2 stays, only as a window that starts the hub and shows the UI.                                               | It has no tournament logic, so replacing it later is cheap.                                                                                                                                                                              |
-| 3   | The UI stays React and TypeScript.                                                                                  | The existing components carry over.                                                                                                                                                                                                      |
-| 4   | QBTCP is dropped from Director. **QBLink** (section 6) replaces it.                                                 | QBTCP is plain HTTP polling. Browsers block that from `https://qbsheet.com`, and it can lose a final.                                                                                                                                    |
-| 5   | Scorer reaches Director over WebRTC first and WebTransport second, on the local network, with no server in between. | Tested: section 6.2.                                                                                                                                                                                                                     |
-| 6   | A QR code can carry a whole finished game.                                                                          | It needs no network at all.                                                                                                                                                                                                              |
-| 7   | An internet mailbox is on by default and can be turned off. The local network is always tried first.                | It covers Wi-Fi that isolates devices, separate networks and a changed address, without anyone having to notice first. The old relay was removed on purpose; this must stay small. _Changed 2026-12-27; it was off by default and last._ |
-| 8   | Every change is an event in an append-only log.                                                                     | Undo, history, crash recovery and sync all come from one mechanism.                                                                                                                                                                      |
+| #   | Decision                                                                                                           | Why                                                                                                                                                                                                                                                                                              |
+| --- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | The engine is a separate Rust program, `qbsheet-hub`.                                                              | It owns the tournament. A web page that can be suspended or reloaded must not.                                                                                                                                                                                                                   |
+| 2   | Tauri 2 stays, only as a window that starts the hub and shows the UI.                                              | It has no tournament logic, so replacing it later is cheap.                                                                                                                                                                                                                                      |
+| 3   | The UI stays React and TypeScript.                                                                                 | The existing components carry over.                                                                                                                                                                                                                                                              |
+| 4   | QBTCP is dropped from Director. **QBLink** (section 6) replaces it.                                                | QBTCP is plain HTTP polling. Browsers block that from `https://qbsheet.com`, and it can lose a final.                                                                                                                                                                                            |
+| 5   | Scorer reaches Director through the internet mailbox (7), and directly over WebRTC wherever the network allows it. | Tested: section 6.2.                                                                                                                                                                                                                                                                             |
+| 6   | A QR code can carry a whole finished game.                                                                         | It needs no network at all.                                                                                                                                                                                                                                                                      |
+| 7   | An internet mailbox is the usual route and can be turned off. A direct connection replaces it whenever one works.  | It covers Wi-Fi that isolates devices, separate networks and a changed address, without anyone having to notice first. The old relay was removed on purpose; this must stay small. _Changed 2026-12-27; it was off by default and last. Changed 2026-12-30; it was second to the local network._ |
+| 8   | Every change is an event in an append-only log.                                                                    | Undo, history, crash recovery and sync all come from one mechanism.                                                                                                                                                                                                                              |
 
 ### One consequence to know about
 
@@ -91,6 +91,13 @@ One hub holds one tournament file. A lock file stops a second hub from opening i
 
 The app is called **QBSheet Director 2**, so it can be installed beside V1. To build it, run
 `npm run app:build --workspace=@qbsheet/director-v2`. It is not signed, and it does not update itself.
+
+**No administrator is needed.** The Windows installer installs for one person. `npm run app:zip` makes a zip that is
+extracted anywhere, such as a USB stick, and opened without installing. Both keep tournaments in Documents, so one
+finds the other's. If WebView2 is missing, Director opens in the browser, with the tray icon in place of the window.
+Windows may ask about the firewall, which only an administrator can allow. Pressing Cancel is fine, because rooms
+connect through the mailbox. A school that blocks every program it has not approved blocks these too, and only a
+signature the school trusts, or a Director that is a web page, would get around that.
 
 ### 3.3 Local API
 
@@ -280,7 +287,7 @@ delivered an entry, or how many times.**
 
 ### 6.2 Routes
 
-Scorer tries these at the same time and uses whatever works:
+Scorer uses whichever of these opens first, and moves to route 1 later if it can (6.11):
 
 | #   | Route                                              | Needs                  | Covers                                                            |
 | --- | -------------------------------------------------- | ---------------------- | ----------------------------------------------------------------- |
@@ -415,7 +422,7 @@ from it.
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Result code** | One QR, or several that alternate for a long game. Director scans it with the laptop camera, or a connected scorer scans it and passes it on.                                         |
 | **Copy result** | One block of text with a clear start, end and checksum. It is pasted into a text, email, shared document or form. Director finds every result in what is pasted and ignores the rest. |
-| **Google Form** | A form the director made. It takes a pasted Copy result, an uploaded Send file, or both. The responses are downloaded as a CSV, and uploads as a folder from Google Drive.            |
+| **Google Form** | A form the director made. Scorer opens it with the result already in it, or copies the result to paste. The responses are downloaded as a CSV.                                        |
 | **Send file**   | A `.qbj` with the full QBJ and a QBSheet section holding the same result. Shared or downloaded. Unfinished games work too. Other programs must ignore the section.                    |
 
 **The director chooses.** Results always send themselves. Under "How results reach you" the director can add a
@@ -430,11 +437,19 @@ so it works with the connection down. Room links carry it too (6.12). It shows i
   needs scored again is listed first on every screen.
 - **On the printed desk card**, under "After each game" and "If QBSheet can't reach the director".
 
-**The form.** Director gives short instructions for making it: Room, Round, a paragraph question for pasting, and
-a file upload question if the director wants uploads. Room and Round are only for people to read. Google makes
-people sign in to upload a file, and Director says so beside that choice. Pasting needs no sign-in. QBSheet
-itself uses no Google sign-in and no Google API. Director turns away a form's edit link, because scorekeepers
-could change the form with it.
+**The form.** It has two short answer questions, Room and Round, and a paragraph question, Result. Room and Round
+are only for people to read. There are no file uploads, because Google makes people sign in for them. When the
+director pastes the form's link, Director opens the form's public page and reads Google's number for each question
+(`crates/qb-hub/src/form.rs`). Any of its links will do, also the one in the address bar while editing it. Scorer then
+opens the form with everything filled in, and the scorekeeper presses Submit. Google takes an address of about 8,000
+letters and a long overtime game needs about 4,000; over 7,500, or if the numbers are not known, Scorer copies the
+result and opens the form for pasting. Director says so at once if the form asks people to sign in, is closed, is not
+published, or has nowhere to put the result. Google does not document that page, so when it cannot be read nothing
+breaks: results are pasted. QBSheet uses no Google sign-in and no Google API.
+
+`apps/director-v2/src/setup/formTemplate.ts` holds the link for copying QBSheet's own form. It is empty until that
+form exists, and Director then says how to make one by hand. A copy may get new numbers, which does not matter,
+because Director reads them from the copy.
 
 **The text.** A line naming the game, a line with the score, and `[[QBSHEET1:…]]`. Inside the brackets is the
 file's QBSheet section, without the checksum of the rest of the file, compressed with zlib and written in
@@ -553,8 +568,12 @@ them. Only a real `ack` from Director counts, whichever way it came.
   device leaves its unconfirmed entries in the mailbox, again after every change, and Director takes them
   when it returns. So a device can be switched off as soon as its game ends. It still keeps its own copy
   until Director acknowledges them.
-- **Local first.** A device tries WebRTC at once and the mailbox 2.5 seconds later. WebTransport waits
-  longer, because some browsers ask for permission.
+- **Mailbox first, then direct.** A device tries WebRTC at once and the mailbox 0.3 seconds later, so on good Wi-Fi
+  the mailbox may not be used at all. A room that came through the mailbox looks for a direct connection straight
+  away with the addresses Director just gave it, then after 15 seconds, a minute, and every 5 minutes, and at once
+  when the network changes. When one opens it moves over: Director closes the old connection as the device says
+  hello on the new one, and whatever was on its way is still unsent and goes again. If the direct one is lost, the
+  mailbox is there. WebTransport waits longer, because some browsers ask for permission.
 - **Newest wins.** State carries the time Director wrote it, by Director's clock, so an old copy in the
   mailbox never replaces something newer that arrived locally.
 
@@ -628,7 +647,7 @@ The number and the key both come from the room's code, both public keys and both
 
 **Finding the right Director.** The hosted mailbox keeps, for each code, only which mailbox has it. Director
 claims its codes when it connects. A code another tournament already has is refused, and Director picks another
-before showing it to anyone. Turning the backup connection off gives the codes back, and a code that nobody has
+before showing it to anyone. Turning the internet connection off gives the codes back, and a code that nobody has
 used for 30 days is free again. If one is taken by then, Director makes a new one and says to print that card
 again. A request to join is passed on and never stored, so Director has to be open and online.
 
@@ -636,7 +655,7 @@ again. A request to join is passed on and never stored, so Director has to be op
 200 codes for one tournament. Director lets a request go after 5 minutes. There are 191 million codes, and
 guessing one only puts a request in front of the director.
 
-**When there is no code.** The backup connection is off, or the mailbox has not confirmed the code yet. The card
+**When there is no code.** The internet connection is off, or the mailbox has not confirmed the code yet. The card
 and Director's screen then leave it out. A director's own copy of the mailbox does not take part, because
 `qbsheet.com/join` only asks the hosted one.
 
@@ -689,8 +708,15 @@ Three places. V1 has twelve.
 4. **How will rooms keep score?** QBSheet (already chosen), Paper or Another app. It applies to every room,
    and any room can be changed at any time, including during a round. It only changes what Director shows and
    prints: a device with the room's code can always connect.
-   - **QBSheet:** desk cards, how results reach the director (6.7), and the backup connection. What to do if a
-     room can't connect is folded away: Send file, Copy as text, and Import results.
+   - **QBSheet** asks two more questions, with the recommended answer marked and what each one gives up side by
+     side. What to do if a room can't connect is folded away: Send file, Copy as text, and Import results.
+     - **How will rooms connect?** Automatic (recommended) uses the mailbox and moves to a direct connection.
+       This Wi-Fi only turns the mailbox off. Room links gives each room its games in a link (6.12) in place of
+       a code, and the mailbox stays on for a room that can connect after all.
+     - **How will results reach you?** A Google Form is recommended with every one of them, after every game, also
+       when results arrive by themselves. It opens filled in, so it costs the scorekeeper one press, and a result
+       that arrives twice is counted once.
+     - **Done choosing** folds the questions into one line, with Change beside it.
    - **Paper:** a scoresheet for each game and a blank one. Scores are typed on the Run screen.
    - **Another app:** how to export QBJ and where to import it. Name an app here only after testing a real
      export from it.
@@ -771,14 +797,14 @@ Each phase ends with something a person can use.
 
 Where each phase stands:
 
-| Phase | Built                                                                                                       | Still needed                                                                                  |
-| ----- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 0     | All of it                                                                                                   | Nothing                                                                                       |
-| 1     | All of it, plus the backup connection, joining with a code, results as codes, text or files, and room links | The ten-team day on real iPads, a Chromebook, a phone and Windows, and the mailbox put online |
-| 2     | All of it                                                                                                   | An outside director trying it                                                                 |
-| 3     | All of it, plus building a format, box scores, tiebreakers and saving `.yft`                                | Real published tournaments to compare with (5.4)                                              |
-| 4     | Installers for Mac, Windows and Linux, and QBSheet Live                                                     | Signing certificates, updates, a rehearsal and a real tournament. V1 stays until then         |
-| 5     | Wave 3, and the parts of wave 4 that are only scoring rules                                                 | Three-sided games and individual events                                                       |
+| Phase | Built                                                                                                         | Still needed                                                                                  |
+| ----- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 0     | All of it                                                                                                     | Nothing                                                                                       |
+| 1     | All of it, plus the internet connection, joining with a code, results as codes, text or files, and room links | The ten-team day on real iPads, a Chromebook, a phone and Windows, and the mailbox put online |
+| 2     | All of it                                                                                                     | An outside director trying it                                                                 |
+| 3     | All of it, plus building a format, box scores, tiebreakers and saving `.yft`                                  | Real published tournaments to compare with (5.4)                                              |
+| 4     | Installers for Mac, Windows and Linux, and QBSheet Live                                                       | Signing certificates, updates, a rehearsal and a real tournament. V1 stays until then         |
+| 5     | Wave 3, and the parts of wave 4 that are only scoring rules                                                   | Three-sided games and individual events                                                       |
 
 Phase 1 comes before the rich engine because the connection is the largest unknown. Its test list
 includes the things a lab cannot fake: Windows Firewall, real school Wi-Fi, iPad sleep, Firefox, and a

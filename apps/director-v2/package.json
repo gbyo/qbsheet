@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
-    "app:build": "tauri build"
+    "app:build": "tauri build",
+    "app:zip": "node zip-app.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.2.5",

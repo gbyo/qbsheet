@@ -169,13 +169,12 @@ try {
     .first()
     .click();
   assert.deepEqual(await codes(), [one, two]);
-  await director.locator('[data-service=backup]').getByRole('button').click();
-  await button(director, 'Turn off').click();
+  await director.getByText('This Wi-Fi only', { exact: true }).click();
   await director.locator('.room-code').getByText('No camera?').waitFor({ state: 'detached' });
   const off = await device('off');
   await type(off, one);
   await off.getByText('No room has that code').waitFor();
-  say('with the backup connection off, codes are hidden and do nothing');
+  say('with the internet connection off, codes are hidden and do nothing');
   assert.deepEqual(problems, []);
 } catch (error) {
   failed = true;

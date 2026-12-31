@@ -19,9 +19,10 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::sync::{oneshot, Mutex, Notify};
 
 use crate::core::{Answer, Msg, Own, Watch};
+use crate::form::{self, FormCheck};
 use crate::import::{ImportFile, Imported};
 use crate::live;
-use crate::rooms::Way;
+use crate::rooms::{Connect, Way};
 use crate::session::{Options, Session};
 use crate::templates::Template;
 use crate::web::{ask, host, origin};
@@ -111,8 +112,11 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/mailbox/own", post(own_mailbox))
         .route("/live", post(show_live))
         .route("/ways", post(keep_score))
+        .route("/connect", post(connect))
+        .route("/settled", post(settled))
         .route("/live/setup", post(set_up_live))
         .route("/send-to", post(send_to))
+        .route("/form", post(check_form))
         .route("/calls", post(answer_call))
         .route("/templates", get(templates).post(keep_template))
         .route("/links", post(gave_links))
@@ -396,7 +400,7 @@ async fn check(address: &str, secret: &str) -> Result<String, String> {
         Some((200, text)) if text.starts_with("QBSheet mailbox") => Ok(origin),
         Some((403, text)) if text == "Wrong secret" => Err("That is not the setup secret you gave Cloudflare.".into()),
         Some((429, _)) => Err("That Cloudflare account has used up its allowance for today.".into()),
-        Some(_) => Err("There is no backup connection at that address. Copy the one Cloudflare shows after it deploys.".into()),
+        Some(_) => Err("QBSheet’s connection service is not at that address. Copy the one Cloudflare shows after it deploys.".into()),
         None => Err(format!("Director could not reach {}. Check the address and your internet.", host(&origin))),
     }
 }
@@ -462,6 +466,30 @@ async fn gave_links(State(hub): State<Arc<Hub>>, Json(Gave { rooms }): Json<Gave
     answer(hub.ask(|reply| Msg::GaveLinks { rooms, reply }).await)
 }
 
+#[derive(Deserialize)]
+struct Connecting {
+    how: Connect,
+}
+
+async fn connect(State(hub): State<Arc<Hub>>, Json(Connecting { how }): Json<Connecting>) -> Response {
+    answer(hub.ask(|reply| Msg::Connect { how, reply }).await)
+}
+
+/// The switch says whether the choices are done with.
+async fn settled(State(hub): State<Arc<Hub>>, Json(Switch { on }): Json<Switch>) -> Response {
+    answer(hub.ask(|reply| Msg::Settled { settled: on, reply }).await)
+}
+
+#[derive(Deserialize)]
+struct Pasted {
+    link: String,
+}
+
+/// Look at the form a director means to use, before anyone relies on it.
+async fn check_form(Json(Pasted { link }): Json<Pasted>) -> Json<FormCheck> {
+    Json(form::check(&link).await)
+}
+
 async fn send_to(State(hub): State<Arc<Hub>>, Json(asked): Json<SendTo>) -> Response {
     match checked(asked) {
         Ok(to) => answer(hub.ask(|reply| Msg::SendTo { to, reply }).await),
@@ -485,9 +513,7 @@ fn checked(mut to: SendTo) -> Result<SendTo, &'static str> {
         if page.contains("docs.google.com/forms") && page.ends_with("/edit") {
             return Err("That link is for editing the form. In Google Forms, copy the link for people who fill it in.");
         }
-        if !form.paste && !form.upload {
-            return Err("Choose whether scorekeepers paste the result into the form or upload the file.");
-        }
+        form.fill = form.fill.take().filter(form::is_usable);
     }
     if let Some(email) = &mut to.email {
         email.to = email.to.trim().into();

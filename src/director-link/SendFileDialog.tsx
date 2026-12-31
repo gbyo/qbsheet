@@ -91,6 +91,7 @@ export default function SendFileDialog(props: {
     shared: 'Shared. The game stays on this device.',
     downloaded: `Downloaded as ${file?.name}.`,
     copied: 'Copied. Paste it into a message or document for the director.',
+    filled: 'The form was opened with the result in it.',
     scanned: 'Scanned. The game stays on this device.',
   };
   const what = (): ReactNode => {

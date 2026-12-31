@@ -298,7 +298,7 @@ describe('carrying on from another device', () => {
 
 describe('after a game', () => {
   const send = {
-    form: { to: 'https://forms.example/1', always: true, paste: true, upload: true },
+    form: { to: 'https://forms.example/1', always: true },
     email: { to: 'td@example.org', always: false },
     folder: null,
     note: 'Bring the packet back.',
@@ -362,12 +362,11 @@ describe('after a game', () => {
     expect(screen.getByText('Finished rounds')).toBeInTheDocument();
     expect(button(/^Round 1/)).toBeInTheDocument();
   });
-  it('does not ask for an upload the form cannot take', async () => {
+  it('does not open the form for a result that does not fit in it', async () => {
     // A result only this device can pack has nothing to paste.
-    const form = { ...send.form, upload: false };
     const side = (name: string) => ({ name, players: [] });
     const played = { ...done, setup: { left: side('Greenwood'), right: side('Riverton') } };
-    const { onSent } = show({ room: inRoom({ send: { ...send, form } }) }, { records: [played] }, { pack });
+    const { onSent } = show({ room: inRoom({ send }) }, { records: [played] }, { pack });
     await waitFor(() => expect(panel()).toHaveTextContent('too long to paste'));
     expect(screen.queryByRole('button', { name: /open form/ })).toBeNull();
     expect(button('Download file')).toBeInTheDocument();

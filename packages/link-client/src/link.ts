@@ -3,7 +3,7 @@ import type { Card } from './card';
 import type { WhileAway } from './mailbox';
 import { newId, Outbox, type Call, type Membership } from './outbox';
 import { pack, type Labels, type Packed } from './result';
-import { openAny, type Pipe, type RouteName } from './routes';
+import { openAny, openWebRtc, type Pipe, type RouteName } from './routes';
 
 export type LinkStatus =
   /** Not part of a tournament. */
@@ -39,6 +39,8 @@ export interface LinkState {
 export interface LinkOptions {
   outbox?: Outbox;
   open?: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>;
+  /** Open a connection that does not go through the internet. */
+  direct?: (card: Card, signal: AbortSignal) => Promise<Pipe>;
 }
 
 /** What became of a room link that was opened here. */
@@ -71,6 +73,10 @@ const MAILBOX_QUIET_MS = 70_000;
 const PARCEL_BYTES = 1_500_000;
 /** Director answers a push at once, so this much silence means something went wrong with it. */
 const UNANSWERED_MS = 8000;
+/** While the mailbox carries everything, how long to wait before each look for a direct connection. */
+const DIRECT_WAITS = [0, 15_000, 60_000, 300_000];
+/** A direct connection opens well within this, or not at all. */
+const DIRECT_MS = 8000;
 const WAITS = [300, 800, 2000, 4000, 8000, 15_000];
 const VERSION = 1;
 
@@ -113,6 +119,10 @@ export class RoomLink {
   private renew: (() => void) | null = null;
   private trying = false;
   private closed = false;
+  /** Looking for a direct connection, when to look next, and how often it has. */
+  private seeking = false;
+  private seekAt = 0;
+  private seeks = 0;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private clock: ReturnType<typeof setInterval> | undefined;
   private heard = 0;
@@ -130,6 +140,7 @@ export class RoomLink {
   private constructor(
     private outbox: Outbox,
     private open: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>,
+    private direct: (card: Card, signal: AbortSignal) => Promise<Pipe>,
   ) {
     this.snapshot = {
       status: 'none',
@@ -142,7 +153,11 @@ export class RoomLink {
   }
 
   static async start(options: LinkOptions = {}): Promise<RoomLink> {
-    const link = new RoomLink(options.outbox ?? (await Outbox.open()), options.open ?? openAny);
+    const link = new RoomLink(
+      options.outbox ?? (await Outbox.open()),
+      options.open ?? openAny,
+      options.direct ?? openWebRtc,
+    );
     link.member = link.outbox.membership();
     if (typeof BroadcastChannel !== 'undefined') {
       link.tabs = new BroadcastChannel('qbsheet-link');
@@ -151,6 +166,7 @@ export class RoomLink {
       };
     }
     if (typeof window !== 'undefined') {
+      window.addEventListener('online', link.moved);
       window.addEventListener('online', link.wake);
       window.addEventListener('pageshow', link.wake);
       document.addEventListener('visibilitychange', link.wake);
@@ -368,6 +384,7 @@ export class RoomLink {
     this.closed = true;
     clearInterval(this.clock);
     if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.moved);
       window.removeEventListener('online', this.wake);
       window.removeEventListener('pageshow', this.wake);
       document.removeEventListener('visibilitychange', this.wake);
@@ -405,6 +422,38 @@ export class RoomLink {
   private stop(status: LinkStatus) {
     this.drop();
     this.set(status);
+  }
+
+  /** Another network may allow what the last one did not. */
+  private moved = () => {
+    this.seeks = 0;
+    this.seekAt = 0;
+  };
+
+  /**
+   * The mailbox works, so nothing waits for this. A direct connection needs no internet and uses none of the
+   * mailbox's allowance, so use one as soon as it can be had. Director drops the old connection when this
+   * device says hello on the new one, and anything lost in between is still unsent here.
+   */
+  private async seek(from: Pipe) {
+    const card = this.member?.card;
+    if (this.seeking || !card) return;
+    this.seeking = true;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), DIRECT_MS);
+    try {
+      const pipe = await this.direct(card, stop.signal);
+      const { member } = this;
+      if (this.pipe !== from || this.status !== 'connected' || !member?.card) return pipe.close();
+      this.opened(pipe, member, member.card);
+      from.close();
+    } catch {
+      // This network keeps the two apart. The mailbox carries on.
+    } finally {
+      clearTimeout(timer);
+      this.seekAt = Date.now() + DIRECT_WAITS[Math.min(++this.seeks, DIRECT_WAITS.length - 1)];
+      this.seeking = false;
+    }
   }
 
   /** The page came back, or the network did. Do not wait for the timer. */
@@ -682,5 +731,6 @@ export class RoomLink {
     const quiet = slow ? MAILBOX_QUIET_MS : QUIET_MS;
     if (now - this.heard > quiet || (this.asked && now - this.asked > UNANSWERED_MS)) return this.lost();
     if (now - this.heard > (slow ? MAILBOX_PING_MS : PING_MS)) this.say({ t: 'ping' });
+    if (slow && this.status === 'connected' && now >= this.seekAt) void this.seek(this.pipe);
   }
 }

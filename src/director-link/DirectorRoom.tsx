@@ -372,6 +372,7 @@ const SENT_WORDS: Record<IFileSent['how'], string> = {
   shared: 'You shared its file',
   downloaded: 'You downloaded its file',
   copied: 'You copied it',
+  filled: 'You opened the form with it',
   scanned: 'Someone scanned it',
 };
 

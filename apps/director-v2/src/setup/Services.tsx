@@ -6,12 +6,13 @@ import { hub } from '../hub';
 import { Icon, type IconName } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
 
-const BACKUP: Record<MailboxStatus, string> = {
-  on: 'Rooms switch to this if the Wi-Fi fails.',
-  connecting: 'Connecting to the internet…',
-  unreachable: 'No internet. Rooms must be on the same Wi-Fi as this computer.',
-  elsewhere: 'This tournament is also open on another computer, which has the backup connection.',
-  off: 'Rooms must be on the same Wi-Fi as this computer.',
+const INTERNET: Record<MailboxStatus, string> = {
+  on: 'on. Rooms switch to a direct connection where the Wi-Fi allows it.',
+  connecting: 'starting…',
+  unreachable: 'no internet. Rooms must be on the same Wi-Fi as this computer.',
+  elsewhere:
+    'in use elsewhere. This tournament is also open on another computer, and rooms connect to that one.',
+  off: 'off.',
 };
 const LIVE: Record<LiveStatus, string> = {
   off: 'A public page where anyone can follow scores and standings.',
@@ -55,25 +56,25 @@ export function Service({
   );
 }
 
-/** The connection rooms switch to by themselves. It needs no setting up. */
-export function BackupConnection({ view }: { view: RoomsView }) {
+/** How rooms reach this computer from any network. It needs no setting up. */
+export function InternetConnection({ view }: { view: RoomsView }) {
   const { run } = useGo();
   const [open, setOpen] = useState(false);
   const { mailbox, own_mailbox: own } = view;
-  if (!mailbox) return null;
+  if (!mailbox || view.connect !== 'automatic') return null;
   const spare = mailbox === 'on' && own !== null && own.status !== 'on';
   return (
     <>
       <Service
-        id="backup"
+        id="internet"
         status={mailbox}
         icon="cloud"
-        title={`Backup connection: ${mailbox === 'off' ? 'Off' : 'On'}.`}
-        about={BACKUP[mailbox] + (spare ? ' Your own copy is not answering, so rooms use QBSheet’s.' : '')}
+        title="Internet connection:"
+        about={INTERNET[mailbox] + (spare ? ' Your own copy is not answering, so rooms use QBSheet’s.' : '')}
         action={mailbox === 'elsewhere' ? 'Use it here' : 'Change'}
         onPress={() => (mailbox === 'elsewhere' ? void run(() => hub.mailbox(true)) : setOpen(true))}
       />
-      {open && <Backup view={view} onClose={() => setOpen(false)} />}
+      {open && <Internet view={view} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -99,17 +100,16 @@ export function LivePage({ view }: { view: RoomsView }) {
   );
 }
 
-function Backup({ view, onClose }: { view: RoomsView; onClose: () => void }) {
+function Internet({ view, onClose }: { view: RoomsView; onClose: () => void }) {
   const { run } = useGo();
   const [deploying, setDeploying] = useState(false);
   const own = view.own_mailbox;
-  const off = view.mailbox === 'off';
   const then = async (ask: () => Promise<unknown>) => {
     if (await run(ask)) onClose();
   };
   if (deploying)
     return (
-      <Sheet title="Use my own backup connection" onClose={onClose}>
+      <Sheet title="Use my own connection service" onClose={onClose}>
         <Deploy
           app="mailbox"
           secretName="SETUP_SECRET"
@@ -122,10 +122,10 @@ function Backup({ view, onClose }: { view: RoomsView; onClose: () => void }) {
       </Sheet>
     );
   return (
-    <Sheet title="Backup connection" onClose={onClose}>
+    <Sheet title="Internet connection" onClose={onClose}>
       <div className="fields">
         <p>
-          If a room cannot connect to this computer directly, it connects over the internet instead. Scores
+          Rooms connect over the internet, and switch to a direct connection where the Wi-Fi allows it. Scores
           and names are encrypted on the way.
         </p>
         {own && (
@@ -143,7 +143,6 @@ function Backup({ view, onClose }: { view: RoomsView; onClose: () => void }) {
               Use my own
             </Button>
           )}
-          <Button onPress={() => void then(() => hub.mailbox(off))}>{off ? 'Turn on' : 'Turn off'}</Button>
         </footer>
       </div>
     </Sheet>

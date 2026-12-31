@@ -23,11 +23,31 @@ pub enum Way {
     App,
 }
 
+/// How rooms that use QBSheet get their games and send results. Like [`Way`], it mostly decides what Director
+/// shows: a device with a door card can connect whichever is chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(rename_all = "kebab-case")]
+pub enum Connect {
+    /// Through the internet mailbox, and directly where that works.
+    Automatic,
+    /// Only on the same Wi-Fi as this computer. The mailbox is off.
+    Wifi,
+    /// Each room gets its games in a link and sends every result back by hand.
+    Links,
+}
+
 /// The way for every room, and the rooms that differ.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ways {
     pub all: Way,
     pub rooms: BTreeMap<RoomId, Way>,
+    /// Rooms get links instead of connecting.
+    #[serde(default)]
+    pub links: bool,
+    /// The director has been through the choices, so the screen shows them in short.
+    #[serde(default)]
+    pub settled: bool,
 }
 impl Ways {
     pub fn of(&self, room: RoomId) -> Way {
@@ -35,7 +55,7 @@ impl Ways {
     }
     pub fn set(&mut self, room: Option<RoomId>, way: Way) {
         match room {
-            None => *self = Ways { all: way, rooms: BTreeMap::new() },
+            None => (self.all, self.rooms) = (way, BTreeMap::new()),
             Some(r) if way == self.all => drop(self.rooms.remove(&r)),
             Some(r) => drop(self.rooms.insert(r, way)),
         }
@@ -125,6 +145,9 @@ pub struct RoomsView {
     pub send: SendTo,
     /// How rooms keep score, unless a room says otherwise.
     pub way: Way,
+    pub connect: Connect,
+    /// The director has been through the choices on this screen.
+    pub settled: bool,
     pub rooms: Vec<RoomCard>,
 }
 

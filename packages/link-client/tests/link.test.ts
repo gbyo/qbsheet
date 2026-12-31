@@ -471,6 +471,52 @@ describe('RoomLink', () => {
     });
   });
 
+  it('moves from the mailbox to a direct connection once there is one, and loses nothing', async () => {
+    // The parts of a page that say the network changed.
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+    const director = new FakeDirector();
+    let near = false;
+    let looks = 0;
+    const link = await RoomLink.start({
+      outbox: await Outbox.open(fresh()),
+      open: async () => Object.assign(await director.open(), { route: 'mailbox' as const }),
+      direct: async () => {
+        looks += 1;
+        if (!near) throw new Error('This network keeps devices apart.');
+        return director.open();
+      },
+    });
+    await link.join(card);
+    await link.record(7, op(1));
+    await settle(link);
+    for (let i = 0; i < 400 && !looks; i++) await wait(5);
+    expect([looks, director.pipes.length], 'it stays in the mailbox').toEqual([1, 1]);
+
+    near = true;
+    // Another network, so it looks again at once and not after the usual wait.
+    window.dispatchEvent(new Event('online'));
+    const statuses = new Set<string>();
+    link.subscribe(() => statuses.add(link.getState().status));
+    for (let i = 2; director.pipes.length < 2 && i < 600; i++) {
+      await link.record(7, op(i));
+      await wait(5);
+    }
+    expect(director.pipes.map((p) => p.route)).toEqual(['mailbox', 'webrtc']);
+    // The mailbox hanging up afterwards is not news.
+    director.pipes[0].onClose();
+    await link.record(7, op(999));
+    await settle(link);
+    const [log, ...others] = [...director.logs.values()];
+    expect(others).toEqual([]);
+    expect(log.at(-1)?.body).toBe(JSON.stringify(op(999)));
+    expect([...statuses], 'nobody was told anything was wrong').toEqual(['connected']);
+    await wait(1200);
+    expect(looks, 'it stops looking').toBe(2);
+    link.close();
+    vi.unstubAllGlobals();
+  }, 15_000);
+
   it('calls a game delivered only once Director has its final score', async () => {
     const director = new FakeDirector();
     const link = await RoomLink.start({ outbox: await Outbox.open(fresh()), open: director.open });

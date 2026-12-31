@@ -25,7 +25,7 @@ use crate::awake::Awake;
 use crate::import::{ImportFile, Imported};
 use crate::links::Links;
 use crate::live::{self, Feed, LiveStatus, LiveView};
-use crate::rooms::{self, OwnMailbox, RoomCard, RoomCopyLink, RoomDevice, RoomsView, Way, Ways};
+use crate::rooms::{self, Connect, OwnMailbox, RoomCard, RoomCopyLink, RoomDevice, RoomsView, Way, Ways};
 use crate::web::host;
 use crate::{now, random};
 
@@ -88,6 +88,10 @@ pub enum Msg {
     Sheet { game: u32, reply: oneshot::Sender<Option<qb_engine::sheet::SheetView>> },
     /// What a format somebody is building would be like, without choosing it.
     TryFormat { shape: qb_engine::plan::Shape, reply: oneshot::Sender<Result<qb_engine::plan::Offer, String>> },
+    /// How rooms that use QBSheet connect.
+    Connect { how: Connect, reply: oneshot::Sender<Answer> },
+    /// The director is done with the choices on the Rooms screen, or wants to see them again.
+    Settled { settled: bool, reply: oneshot::Sender<Answer> },
     /// The director copied these rooms' links, so somebody has them.
     /// Each comes with the time the link says it last changed.
     GaveLinks { rooms: Vec<(RoomId, i64)>, reply: oneshot::Sender<Answer> },
@@ -447,12 +451,13 @@ impl Core {
             Msg::KeepScore { room, way, reply } => {
                 let mut ways = self.ways.clone();
                 ways.set(room, way);
-                let saved = self.store.set_fact("ways", &serde_json::to_vec(&ways).unwrap_or_default());
-                if saved.is_ok() {
-                    self.ways = ways;
-                    self.changed = true;
-                }
-                let _ = reply.send(saved.map_err(broken));
+                let _ = reply.send(self.keep_ways(ways));
+            }
+            Msg::Connect { how, reply } => {
+                let _ = reply.send(self.connect(how));
+            }
+            Msg::Settled { settled, reply } => {
+                let _ = reply.send(self.keep_ways(Ways { settled, ..self.ways.clone() }));
             }
             Msg::GaveLinks { rooms, reply } => {
                 for (room, at) in rooms {
@@ -597,6 +602,22 @@ impl Core {
             let name = self.history.state().room(room).map_or(String::new(), |r| r.name.clone());
             self.note(format!("{name} has a new code to type at qbsheet.com/join. Print its desk card again."));
         }
+    }
+
+    fn keep_ways(&mut self, ways: Ways) -> Answer {
+        self.store.set_fact("ways", &serde_json::to_vec(&ways).unwrap_or_default()).map_err(broken)?;
+        self.ways = ways;
+        self.changed = true;
+        Ok(())
+    }
+
+    fn connect(&mut self, how: Connect) -> Answer {
+        // Links leave the mailbox on, for a room that can connect after all.
+        let on = how != Connect::Wifi;
+        if self.post.as_ref().map_or(how == Connect::Automatic, |p| p.on != on) {
+            self.use_mailbox(on)?;
+        }
+        self.keep_ways(Ways { links: how == Connect::Links, ..self.ways.clone() })
     }
 
     fn use_mailbox(&mut self, on: bool) -> Answer {
@@ -1145,6 +1166,12 @@ impl Core {
             live: self.live_view(),
             send: self.send.clone(),
             way: self.ways.all,
+            connect: match &self.post {
+                _ if self.ways.links => Connect::Links,
+                Some(p) if p.on => Connect::Automatic,
+                _ => Connect::Wifi,
+            },
+            settled: self.ways.settled,
             rooms: t
                 .rooms
                 .iter()

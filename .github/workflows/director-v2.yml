@@ -141,6 +141,11 @@ jobs:
             Windows)
               MSYS_NO_PATHCONV=1 "$(ls "$bundle"/nsis/*-setup.exe)" /S
               node apps/director-v2/e2e/app.mjs "$LOCALAPPDATA/QBSheet Director 2/qbsheet-director-app.exe"
+              # The zip, from a folder of its own, with nothing installed.
+              MSYS_NO_PATHCONV=1 "$LOCALAPPDATA/QBSheet Director 2/uninstall.exe" /S
+              node apps/director-v2/zip-app.mjs "$MODE"
+              unzip -q apps/director-v2/zip/*.zip -d "$RUNNER_TEMP/usb stick"
+              node apps/director-v2/e2e/app.mjs "$RUNNER_TEMP/usb stick/QBSheet Director 2/QBSheet Director.exe"
               ;;
             Linux)
               sudo apt-get install -y "./$(ls "$bundle"/deb/*.deb)"
@@ -153,4 +158,5 @@ jobs:
           path: |
             apps/director-v2/src-tauri/target/${{ env.MODE }}/bundle/dmg/*.dmg
             apps/director-v2/src-tauri/target/${{ env.MODE }}/bundle/nsis/*.exe
+            apps/director-v2/zip/*.zip
             apps/director-v2/src-tauri/target/${{ env.MODE }}/bundle/deb/*.deb

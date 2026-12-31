@@ -71,11 +71,13 @@ try {
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await button(director, 'Use the suggested format').click();
   await button(director, 'Next: Rooms').click();
-  await button(director, 'Add another way').click();
+  await button(director, 'Choose how').click();
   await director.getByRole('checkbox', { name: /^Google Form/ }).check();
+  // Google could not be reached to look at the form, so results are pasted into it.
+  await director.route('**/api/form', (r) => r.fulfill({ json: { to: FORM } }));
   await director.getByLabel('Link to the form').fill(FORM);
   await director.getByRole('button', { name: 'Save', exact: true }).click();
-  await director.getByText('If a room can’t connect').click();
+  await director.getByText('If a room can’t connect', { exact: true }).click();
   await shot(director, 'links-rooms');
   await button(director, 'Copy link').click();
   await director.getByText('You copied version 1, which is up to date.').waitFor();
