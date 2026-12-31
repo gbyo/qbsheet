@@ -363,7 +363,7 @@ impl Core {
                 if !self.staff_state().paper.iter().any(|g| g.id == *game) {
                     return no("That game already has a score, or is not on paper any more. The director can change it.");
                 }
-                self.staff_do(id, &Command::EnterResult { game: *game, points: *points, outcome: Outcome::Played, sheet: None, force: false })
+                self.staff_do(id, &Command::EnterResult { game: *game, points: *points, outcome: Outcome::Played, sheet: None, settles: false, force: false })
             }
             StaffAct::Join { device: other, allow } => {
                 if !self.staffing.who.get(device).is_some_and(|w| w.lead) {
