@@ -174,7 +174,7 @@ function matchQuestions(game: IDerivedGame, teamNames: Record<LeftOrRight, strin
   });
 }
 
-const protestSubjectText: Record<ProtestSubject, string> = {
+export const protestSubjectText: Record<ProtestSubject, string> = {
   'tossup-answer': 'Tossup answer',
   'bonus-answer': 'Bonus answer',
   question: 'The question',

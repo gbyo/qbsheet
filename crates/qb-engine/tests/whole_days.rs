@@ -8,7 +8,7 @@ use qb_engine::plan::{offers, Shape};
 use qb_engine::day::{NewDay, NewGame, NewGroup, NewStage};
 use qb_engine::swaps::Style;
 use qb_engine::sheet::{Scoresheet, SheetPlayer, SheetTeam};
-use qb_engine::view::{self, Live, LiveDevice, LiveGame, NextStep};
+use qb_engine::view::{self, OpenProtest, Live, LiveDevice, LiveGame, NextStep};
 use qb_engine::*;
 
 struct Dice(u64);
@@ -55,7 +55,7 @@ impl Day {
         self.final_between(None, game, log, points);
     }
     fn final_between(&mut self, teams: Option<[TeamId; 2]>, game: GameId, log: &str, points: [i32; 2]) {
-        let c = Command::RecordFinal { game, log: log.into(), teams, points, tossups: Some(20), protest: false, qbj: None };
+        let c = Command::RecordFinal { game, log: log.into(), teams, points, tossups: Some(20), protest: false, protests: vec![], qbj: None };
         if let Some(r) = self.h.prepare(&c, Actor::Room, 0).unwrap() {
             self.h.commit(r);
         }
@@ -223,13 +223,13 @@ fn a_card_system_pairs_equal_records_and_keeps_rounds_that_began() {
     };
     let first = day.t().games[0].clone();
     let before = sides(&day, 2);
-    day.go(Command::EnterResult { game: first.id, points: [0, 10], outcome: Outcome::Played, sheet: None, force: false });
+    day.go(Command::EnterResult { game: first.id, points: [0, 10], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     assert_ne!(sides(&day, 2), before, "a correction before round 2 changes who plays");
     day.go(Command::StartRound { round: 2 });
     let before = sides(&day, 2);
-    let late = Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, sheet: None, force: false };
+    let late = Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, sheet: None, settles: false, force: false };
     assert!(day.try_go(late).unwrap_err().can_force);
-    day.go(Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, sheet: None, force: true });
+    day.go(Command::EnterResult { game: first.id, points: [20, 10], outcome: Outcome::Played, sheet: None, settles: false, force: true });
     assert_eq!(sides(&day, 2), before, "a round that began keeps its teams");
 }
 
@@ -259,7 +259,7 @@ fn reports_come_from_the_box_scores() {
             { "question_number": 2, "buzzes": [] },
         ],
     });
-    let sent = Command::RecordFinal { game: g.id, log: "x".into(), teams: None, points: [200, 60], tossups: Some(20), protest: false, qbj: Some(qbj) };
+    let sent = Command::RecordFinal { game: g.id, log: "x".into(), teams: None, points: [200, 60], tossups: Some(20), protest: false, protests: vec![], qbj: Some(qbj) };
     let r = day.h.prepare(&sent, Actor::Room, 0).unwrap().unwrap();
     day.h.commit(r);
 
@@ -382,7 +382,7 @@ fn a_file_is_never_counted_or_lost_without_asking() {
         log: log.into(),
         points,
         tossups: None,
-        protest: false,
+        protest: false, protests: vec![],
         qbj: qbj.map(Into::into),
         why: HoldReason::Unknown,
     };
@@ -398,7 +398,7 @@ fn a_file_is_never_counted_or_lost_without_asking() {
     assert_eq!(day.t().held.len(), 2, "the room's own score does not answer what the files say");
 
     assert_eq!(labels(&ask(&day).unwrap()), ["Use 200–100", "Use 150–100", "Keep 300–100"]);
-    let late = Command::SettleHeld { game: g, take: Some("gone".into()) };
+    let late = Command::SettleHeld { game: g, take: Some("gone".into()), settled: false };
     assert!(day.try_go(late).is_err(), "an answer to a question that is gone does nothing");
     // Turning down one file leaves the other waiting.
     day.go(Command::RefuseHeld { game: g, log: "a".into() });
@@ -406,7 +406,7 @@ fn a_file_is_never_counted_or_lost_without_asking() {
     day.go(ask(&day).unwrap().choices[0].command.clone());
     assert_eq!((day.t().results[&g].points, ask(&day)), ([150, 100], None));
 
-    day.go(Command::EnterResult { game: g, points: [120, 100], outcome: Outcome::Played, sheet: None, force: false });
+    day.go(Command::EnterResult { game: g, points: [120, 100], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     day.go(file("d", [120, 100], None));
     assert_eq!(ask(&day), None, "it says nothing new");
     day.go(file("d", [120, 100], Some("box score")));
@@ -425,7 +425,7 @@ fn turning_down_a_file_does_not_ask_the_room_to_score_again() {
         log: "file".into(),
         points: [200, 100],
         tossups: None,
-        protest: false,
+        protest: false, protests: vec![],
         qbj: None,
         why: HoldReason::Unknown,
     });
@@ -440,9 +440,9 @@ fn a_rooms_score_turned_down_is_asked_for_again_while_a_file_waits() {
     day.go(Command::StartRound { round: 1 });
     let g = day.t().games[0].id;
     let why = HoldReason::Unknown;
-    let file = Command::RecordImport { game: g, log: "file".into(), points: [150, 100], tossups: None, protest: false, qbj: None, why };
+    let file = Command::RecordImport { game: g, log: "file".into(), points: [150, 100], tossups: None, protest: false, protests: vec![], qbj: None, why };
     day.go(file);
-    let room = Command::RecordFinal { game: g, log: "room".into(), teams: None, points: [200, 100], tossups: None, protest: true, qbj: None };
+    let room = Command::RecordFinal { game: g, log: "room".into(), teams: None, points: [200, 100], tossups: None, protest: true, protests: vec![], qbj: None };
     let r = day.h.prepare(&room, Actor::Room, 0).unwrap().unwrap();
     day.h.commit(r);
     day.go(Command::RefuseHeld { game: g, log: "room".into() });
@@ -466,7 +466,7 @@ fn a_file_that_only_corrects_players_is_asked_about() {
         log: log.into(),
         points: [10, 0],
         tossups: None,
-        protest: false,
+        protest: false, protests: vec![],
         qbj: Some(sheet(scorer)),
         why: HoldReason::OtherApp,
     };
@@ -487,7 +487,7 @@ fn undo_takes_back_the_latest_change_but_never_a_played_game() {
     day.go(Command::ChoosePlan { shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
     let g = day.t().games[0].id;
     day.go(Command::StartRound { round: 1 });
-    day.go(Command::EnterResult { game: g, points: [10, 20], outcome: Outcome::Played, sheet: None, force: false });
+    day.go(Command::EnterResult { game: g, points: [10, 20], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     let undo = |d: &mut Day| d.h.prepare_undo(0).map(|r| d.h.commit(r));
     undo(&mut day).unwrap();
     assert!(day.t().results.is_empty());
@@ -730,7 +730,7 @@ fn a_correction_that_matches_the_counted_score_stops_waiting() {
     let (mut day, g, _) = Day::playing();
     let send = |day: &mut Day, log: &str, points: [i32; 2]| {
         let qbj = Some(Default::default());
-        let c = Command::RecordFinal { game: g, log: log.into(), teams: None, points, tossups: None, protest: false, qbj };
+        let c = Command::RecordFinal { game: g, log: log.into(), teams: None, points, tossups: None, protest: false, protests: vec![], qbj };
         if let Some(r) = day.h.prepare(&c, Actor::Room, 0).unwrap() {
             day.h.commit(r);
         }
@@ -759,7 +759,7 @@ fn an_edited_score_still_follows_its_scoresheet() {
     let ask = view::run(day.t(), &Live::default(), None).strays[0].clone();
     day.go(ask.choices[0].command.clone());
     let placed = *day.t().results.keys().next().unwrap();
-    day.go(Command::EnterResult { game: placed, points: [300, 0], outcome: Outcome::Played, sheet: None, force: true });
+    day.go(Command::EnterResult { game: placed, points: [300, 0], outcome: Outcome::Played, sheet: None, settles: false, force: true });
     day.final_between(Some(teams), g, "one", [210, 100]);
     assert!(day.t().strays.is_empty(), "it is not offered for another game");
     assert_eq!(day.t().held.iter().map(|h| h.game).collect::<Vec<_>>(), [placed]);
@@ -784,7 +784,7 @@ fn a_paper_scoresheet_can_be_typed_in_and_changed() {
     day.go(ROUND_ROBIN);
     let g = day.t().games[0].clone();
     let enter = |points, sheet: &Scoresheet, force| {
-        Command::EnterResult { game: g.id, points, outcome: Outcome::Played, sheet: Some(sheet.clone()), force }
+        Command::EnterResult { game: g.id, points, outcome: Outcome::Played, sheet: Some(sheet.clone()), settles: false, force }
     };
     let mut paper = typed(20, [(&[("Ana", 20, 3, 1), ("Bo", 10, 2, 0)], 90), (&[("Cy", 20, 4, 0)], 60)]);
     let mut nameless = paper.clone();
@@ -831,12 +831,12 @@ fn changing_a_rooms_box_score_keeps_what_still_fits() {
         "match_teams": [{ "match_players": [player("Ana", 2)], "bonus_points": 30 }, { "match_players": [player("Cy", 1)], "bonus_points": 0 }],
         "match_questions": [{ "question_number": 1 }],
     });
-    let c = Command::RecordFinal { game: g, log: "a".into(), teams: None, points: [50, 10], tossups: Some(20), protest: false, qbj: Some(qbj) };
+    let c = Command::RecordFinal { game: g, log: "a".into(), teams: None, points: [50, 10], tossups: Some(20), protest: false, protests: vec![], qbj: Some(qbj) };
     day.go(c);
     let mut now = qb_engine::sheet::sheet(day.t(), g).unwrap();
     assert!(now.questions);
     now.sheet.scorekeeper = "Sam".into();
-    let save = |s: &Scoresheet, a| Command::EnterResult { game: g, points: [a, 10], outcome: Outcome::Played, sheet: Some(s.clone()), force: false };
+    let save = |s: &Scoresheet, a| Command::EnterResult { game: g, points: [a, 10], outcome: Outcome::Played, sheet: Some(s.clone()), settles: false, force: false };
     day.go(save(&now.sheet, 50));
     let kept = day.t().results[&g].qbj.clone().unwrap();
     assert!(kept["match_questions"].is_array() && kept["serial"] == "A1" && kept["scorekeeper"] == "Sam");
@@ -857,7 +857,7 @@ fn rules_can_have_any_values_and_uneven_bonuses() {
     let g = day.t().games[0].id;
     let mut paper = typed(20, [(&[("Ana", 20, 1, 0)], 50), (&[("Cy", 20, 0, 0)], 0)]);
     paper.teams[1].players[0].counts = vec![(5, 2), (-10, 1)];
-    day.go(Command::EnterResult { game: g, points: [60, 0], outcome: Outcome::Played, sheet: Some(paper), force: false });
+    day.go(Command::EnterResult { game: g, points: [60, 0], outcome: Outcome::Played, sheet: Some(paper), settles: false, force: false });
     assert_eq!(view::reports(day.t()).values, rules.values());
     let file = view::qbj(day.t());
     let out = file["objects"].as_array().unwrap().iter().find(|o| o["type"] == "ScoringRules").unwrap();
@@ -918,7 +918,7 @@ fn a_day_begun_in_another_program_is_finished_here() {
     for g in left {
         let [a, b] = day.t().sides(&g).unwrap();
         let better = |x: TeamId| 400 - x as i32 * 10;
-        day.go(Command::EnterResult { game: g.id, points: [better(a), better(b)], outcome: Outcome::Played, sheet: None, force: false });
+        day.go(Command::EnterResult { game: g.id, points: [better(a), better(b)], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     }
     let Some(NextStep::ConfirmBrackets { stage, groups, .. }) = view::run(day.t(), &Live::default(), None).next else { panic!("no brackets") };
     assert_eq!(groups[0].seats.iter().map(|s| s.name.as_str()).collect::<HashSet<_>>(), HashSet::from(["Team A", "Team B", "Team E", "Team F"]));
@@ -952,7 +952,7 @@ fn a_tiebreaker_settles_a_tie_and_counts_for_nothing_else() {
     day.go(ROUND_ROBIN);
     // Everyone ends up level: each team beats the one after it, and the rest are ties.
     for g in day.t().games.clone() {
-        day.go(Command::EnterResult { game: g.id, points: [100, 100], outcome: Outcome::Played, sheet: None, force: false });
+        day.go(Command::EnterResult { game: g.id, points: [100, 100], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     }
     let stage = day.t().stages[0].id;
     let ids: Vec<TeamId> = day.t().teams.iter().map(|x| x.id).collect();
@@ -962,7 +962,7 @@ fn a_tiebreaker_settles_a_tie_and_counts_for_nothing_else() {
     let g = day.t().games.last().unwrap().clone();
     assert!(!day.t().stage_done(stage), "the next stage waits for it");
     assert!(day.t().started.contains(&3));
-    day.go(Command::EnterResult { game: g.id, points: [50, 90], outcome: Outcome::Played, sheet: None, force: false });
+    day.go(Command::EnterResult { game: g.id, points: [50, 90], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     // The other two have not played one, so nobody is placed yet. The winner is listed first.
     let after = rows(&day);
     assert!(after.iter().all(|r| r.rank == 1 && r.level));
@@ -971,7 +971,7 @@ fn a_tiebreaker_settles_a_tie_and_counts_for_nothing_else() {
 
     day.go(Command::AddGame { round: 3, teams: [ids[1], ids[0]], room: None, tiebreaker: true, force: false });
     let g = day.t().games.last().unwrap().id;
-    day.go(Command::EnterResult { game: g, points: [50, 90], outcome: Outcome::Played, sheet: None, force: false });
+    day.go(Command::EnterResult { game: g, points: [50, 90], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     let after = rows(&day);
     let at = |id| after.iter().find(|r| r.team == id).unwrap();
     assert_eq!([0, 1, 2, 3].map(|i| at(ids[i]).rank), [1, 3, 1, 3]);
@@ -995,14 +995,14 @@ fn play_offs(winners: &[(usize, usize)]) -> Vec<(usize, usize, bool)> {
     let mut day = Day::new(3, 1, 3);
     day.go(ROUND_ROBIN);
     for g in day.t().games.clone() {
-        day.go(Command::EnterResult { game: g.id, points: [100, 100], outcome: Outcome::Played, sheet: None, force: false });
+        day.go(Command::EnterResult { game: g.id, points: [100, 100], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     }
     let stage = day.t().stages[0].id;
     let ids: Vec<TeamId> = day.t().teams.iter().map(|x| x.id).collect();
     for (won, lost) in winners {
         day.go(Command::AddGame { round: 3, teams: [ids[*won], ids[*lost]], room: None, tiebreaker: true, force: false });
         let g = day.t().games.last().unwrap().id;
-        day.go(Command::EnterResult { game: g, points: [90, 50], outcome: Outcome::Played, sheet: None, force: false });
+        day.go(Command::EnterResult { game: g, points: [90, 50], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     }
     let rows = standings::table(day.t(), stage, 0).unwrap();
     let team = |id| ids.iter().position(|x| *x == id).unwrap();
@@ -1097,7 +1097,7 @@ fn games_can_be_added_moved_and_traded() {
     assert!(day.t().game(g).is_none());
     day.go(Command::AddGame { round: 1, teams: [a, c], room: None, tiebreaker: false, force: true });
     let added = day.t().games.last().unwrap().id;
-    day.go(Command::EnterResult { game: added, points: [100, 50], outcome: Outcome::Played, sheet: None, force: false });
+    day.go(Command::EnterResult { game: added, points: [100, 50], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     assert!(day.try_go(Command::RemoveGame { game: added, force: true }).is_err());
     let rows = standings::table(day.t(), day.t().stages[0].id, 0).unwrap();
     assert_eq!(rows.iter().find(|r| r.team == a).unwrap().wins, 1);
@@ -1109,7 +1109,7 @@ fn two_final_places_can_be_traded_with_a_reason() {
     day.go(ROUND_ROBIN);
     for g in day.t().games.clone() {
         let [a, b] = day.t().sides(&g).unwrap();
-        day.go(Command::EnterResult { game: g.id, points: [500 - a as i32, 500 - b as i32], outcome: Outcome::Played, sheet: None, force: false });
+        day.go(Command::EnterResult { game: g.id, points: [500 - a as i32, 500 - b as i32], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     }
     let first = view::reports(day.t()).teams.iter().map(|x| x.line.team).collect::<Vec<_>>();
     let swap = |reason: &str| Command::SetSwaps { swaps: vec![PlaceSwap { teams: [first[0], first[1]], reason: reason.into() }] };
@@ -1127,7 +1127,7 @@ fn best_wins(day: &mut Day, round: u32) {
     let games: Vec<Game> = day.t().games.iter().filter(|g| g.round == round && !off(day, g)).cloned().collect();
     for g in games {
         let [a, b] = day.t().sides(&g).unwrap();
-        day.go(Command::EnterResult { game: g.id, points: [500 - a as i32, 500 - b as i32], outcome: Outcome::Played, sheet: None, force: false });
+        day.go(Command::EnterResult { game: g.id, points: [500 - a as i32, 500 - b as i32], outcome: Outcome::Played, sheet: None, settles: false, force: false });
     }
 }
 
@@ -1166,7 +1166,7 @@ fn a_second_final_is_played_only_if_it_is_needed() {
     let sides = day.t().sides(&before).unwrap();
     // The other team wins the first final instead.
     let points = if sides[0] < sides[1] { [10, 20] } else { [20, 10] };
-    day.go(Command::EnterResult { game: before.id, points, outcome: Outcome::Played, sheet: None, force: true });
+    day.go(Command::EnterResult { game: before.id, points, outcome: Outcome::Played, sheet: None, settles: false, force: true });
     assert!(!view::reports(day.t()).finished);
     day.go(Command::StartRound { round: last });
     best_wins(&mut day, last);
@@ -1192,7 +1192,7 @@ fn first_place_has_an_advantage_in_the_final_only_if_it_is_ahead() {
                 won = !won;
             }
             let points = if won { [300, 100] } else { [100, 300] };
-            day.go(Command::EnterResult { game: g.id, points, outcome: Outcome::Played, sheet: None, force: false });
+            day.go(Command::EnterResult { game: g.id, points, outcome: Outcome::Played, sheet: None, settles: false, force: false });
         }
         let Some(NextStep::ConfirmBrackets { stage, groups, .. }) = view::run(day.t(), &Live::default(), None).next else {
             panic!("no final")
@@ -1208,13 +1208,13 @@ fn first_place_has_an_advantage_in_the_final_only_if_it_is_ahead() {
         assert_eq!(on(&day), 1 + upsets as usize);
         // Second place wins the first final.
         let g = day.t().games.iter().find(|g| g.round == 6).unwrap().clone();
-        day.go(Command::EnterResult { game: g.id, points: [100, 200], outcome: Outcome::Played, sheet: None, force: false });
+        day.go(Command::EnterResult { game: g.id, points: [100, 200], outcome: Outcome::Played, sheet: None, settles: false, force: false });
         assert_eq!(view::reports(day.t()).finished, upsets == 0);
         if upsets == 1 {
             day.go(Command::StartRound { round: 7 });
             let g = day.t().games.iter().find(|g| g.round == 7).unwrap().clone();
             assert_eq!(day.t().sides(&g).unwrap()[0], groups[0].seats[1].team);
-            day.go(Command::EnterResult { game: g.id, points: [200, 100], outcome: Outcome::Played, sheet: None, force: false });
+            day.go(Command::EnterResult { game: g.id, points: [200, 100], outcome: Outcome::Played, sheet: None, settles: false, force: false });
         }
         let v = view::reports(day.t());
         assert!(v.finished);
@@ -1335,4 +1335,245 @@ fn a_yellowfruit_file_has_what_that_program_needs() {
     };
     assert_eq!((again(prelims), again(&all["phases"][1])), (2, 0));
     assert_eq!(all["phases"][1]["pools"][0]["YfData"]["hasCarryover"], true);
+    // The plain QBJ export says the same, or a program opening it forgets those results.
+    let plain = view::qbj(t);
+    let objects = plain["objects"].as_array().unwrap();
+    let carried: Vec<&str> = objects.iter().filter_map(|o| o["carryover_phases"][0]["$ref"].as_str()).collect();
+    assert_eq!(carried, [objects[0]["phases"][1]["id"].as_str().unwrap(); 2]);
+}
+
+#[test]
+fn numbers_no_game_could_have_are_left_out() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    day.go(Command::StartRound { round: 1 });
+    let game = day.t().games[0].clone();
+    let huge = serde_json::json!({ "number": 2_000_000_000, "answer": { "value": 2_000_000_000 } });
+    let side = serde_json::json!({ "match_players": [{ "player": { "name": "Ada" }, "tossups_heard": 20, "answer_counts": [huge] }] });
+    let qbj = Some(serde_json::json!({ "match_teams": [side, side] }));
+    let command = Command::RecordFinal { game: game.id, log: "x".into(), teams: None, points: [100, 50], tossups: Some(20), protest: false, protests: vec![], qbj };
+    let record = day.h.prepare(&command, Actor::Room, 0).unwrap().unwrap();
+    day.h.commit(record);
+    let result = &day.t().results[&game.id];
+    assert_eq!((result.points, result.qbj.is_none()), ([100, 50], true));
+    view::reports(day.t());
+    view::yft(day.t());
+}
+
+#[test]
+fn formats_that_play_differently_are_both_offered() {
+    let offered = offers(8, 4, 4);
+    assert!(offered.iter().any(|o| matches!(o.shape, Shape::SomeRounds { .. })));
+    let swiss = |t: &Tier| t.style == Style::Swiss;
+    assert!(offered.iter().any(|o| matches!(&o.shape, Shape::Stages { first, .. } if swiss(first))));
+}
+
+/// The first game of a day, with a protest from the first team over question 12.
+fn protested() -> (Day, GameId, Protest) {
+    let (day, g, _) = Day::playing();
+    let p = Protest { question: 12, team: Some(0), about: "Tossup answer".into(), text: "Should accept Turkey.".into() };
+    (day, g, p)
+}
+fn sent(day: &mut Day, g: GameId, points: [i32; 2], protests: Vec<Protest>) {
+    let c = Command::RecordFinal {
+        game: g, log: "room".into(), teams: None, points, tossups: Some(20), protest: !protests.is_empty(), protests, qbj: None,
+    };
+    if let Some(r) = day.h.prepare(&c, Actor::Room, 0).unwrap() {
+        day.h.commit(r);
+    }
+}
+fn press(day: &mut Day, g: GameId, label: &str) {
+    let run = view::run(day.t(), &Live::default(), None);
+    let ask = run.round.unwrap().games.into_iter().find(|x| x.id == g).unwrap().ask.expect("a question");
+    let labels: Vec<&String> = ask.choices.iter().map(|c| &c.label).collect();
+    let choice = ask.choices.iter().find(|c| c.label.starts_with(label)).unwrap_or_else(|| panic!("no {label} in {labels:?}"));
+    day.go(choice.command.clone());
+}
+fn open(day: &Day) -> Vec<OpenProtest> {
+    view::run(day.t(), &Live::default(), None).protests
+}
+
+#[test]
+fn a_protest_can_wait_while_its_game_counts() {
+    let (mut day, g, p) = protested();
+    let names = view::side_names(day.t(), day.t().game(g).unwrap());
+    sent(&mut day, g, [210, 200], vec![p.clone()]);
+    let run = view::run(day.t(), &Live::default(), None);
+    let ask = run.round.unwrap().games[0].ask.clone().unwrap();
+    assert_eq!(ask.details, [format!("{}, question 12, tossup answer: Should accept Turkey.", names[0])]);
+
+    press(&mut day, g, "Count it for now");
+    assert_eq!(day.t().results[&g].points, [210, 200]);
+    let waiting = open(&day);
+    assert_eq!((waiting.len(), waiting[0].round, &waiting[0].details), (1, 1, &ask.details));
+    assert!(view::run(day.t(), &Live::default(), None).round.unwrap().games[0].protested);
+
+    // The room fixes something else. The director has already said to count this one.
+    sent(&mut day, g, [215, 200], vec![p]);
+    assert_eq!((day.t().results[&g].points, day.t().held.len(), open(&day).len()), ([215, 200], 0, 1));
+
+    day.go(Command::SettleProtest { game: g });
+    assert!(open(&day).is_empty());
+    assert!(day.try_go(Command::SettleProtest { game: g }).is_err());
+    day.undo().unwrap();
+    assert_eq!(open(&day).len(), 1);
+    assert_eq!(day.t().results[&g].points, [215, 200], "undo touches only the protest");
+}
+
+#[test]
+fn a_protest_ends_when_the_room_or_the_director_settles_it() {
+    // The room settles it and sends the game again.
+    let (mut day, g, p) = protested();
+    sent(&mut day, g, [210, 200], vec![p.clone()]);
+    press(&mut day, g, "Count it for now");
+    sent(&mut day, g, [200, 200 + 5], vec![]);
+    assert_eq!((day.t().results[&g].points, open(&day).len()), ([200, 205], 0));
+
+    // The same, with nothing else changed.
+    let (mut day, g, p) = protested();
+    sent(&mut day, g, [210, 200], vec![p.clone()]);
+    press(&mut day, g, "Count it for now");
+    sent(&mut day, g, [210, 200], vec![]);
+    assert!(open(&day).is_empty());
+
+    // The director says so when the score arrives.
+    let (mut day, g, p) = protested();
+    sent(&mut day, g, [210, 200], vec![p.clone()]);
+    press(&mut day, g, "Settled, use");
+    assert!(open(&day).is_empty() && day.t().results.contains_key(&g));
+
+    // The director types how it came out. A typed correction about something else leaves it open.
+    let (mut day, g, p) = protested();
+    sent(&mut day, g, [210, 200], vec![p.clone()]);
+    press(&mut day, g, "Count it for now");
+    let typed = |points, settles| Command::EnterResult { game: g, points, outcome: Outcome::Played, sheet: None, settles, force: true };
+    day.go(typed([205, 200], false));
+    assert_eq!(open(&day).len(), 1);
+    day.go(typed([205, 200], true));
+    assert!(open(&day).is_empty(), "even when the score itself stands");
+
+    // An erased score takes its protest with it.
+    let (mut day, g, p) = protested();
+    sent(&mut day, g, [210, 200], vec![p]);
+    press(&mut day, g, "Count it for now");
+    day.go(Command::ClearResult { game: g, force: true });
+    assert!(open(&day).is_empty());
+}
+
+#[test]
+fn a_protest_with_no_details_is_still_one() {
+    let (mut day, g, _) = protested();
+    let c = Command::RecordFinal {
+        game: g, log: "room".into(), teams: None, points: [210, 200], tossups: None, protest: true, protests: vec![], qbj: None,
+    };
+    let r = day.h.prepare(&c, Actor::Room, 0).unwrap().unwrap();
+    day.h.commit(r);
+    press(&mut day, g, "Count it for now");
+    assert_eq!(open(&day)[0].details, ["The room did not say what the protest is about."]);
+}
+
+#[test]
+fn another_devices_score_does_not_settle_a_protest() {
+    let (mut day, g, p) = protested();
+    sent(&mut day, g, [210, 200], vec![p]);
+    press(&mut day, g, "Count it for now");
+    day.room_final(g, "other", [190, 200]);
+    press(&mut day, g, "Use 190");
+    assert_eq!((day.t().results[&g].points, open(&day).len()), ([190, 200], 1));
+    // Nor does that device correcting its own score later.
+    day.room_final(g, "other", [185, 200]);
+    assert_eq!((day.t().results[&g].points, open(&day).len()), ([185, 200], 1));
+}
+
+#[test]
+fn a_settled_protest_does_not_come_back_with_its_scoresheet() {
+    // Settled after counting for now, and settled as the score arrived.
+    for label in ["Count it for now", "Settled, use"] {
+        let (mut day, g, p) = protested();
+        sent(&mut day, g, [210, 200], vec![p.clone()]);
+        press(&mut day, g, label);
+        if !open(&day).is_empty() {
+            day.go(Command::SettleProtest { game: g });
+        }
+        // The room presses "Fix a mistake": once changing nothing, once changing something else.
+        for points in [[210, 200], [215, 200]] {
+            sent(&mut day, g, points, vec![p.clone()]);
+            assert!(open(&day).is_empty() && day.t().held.is_empty(), "{label}");
+            assert_eq!(day.t().results[&g].points, points);
+        }
+        // A protest nobody has ruled on still reaches the director.
+        let other = Protest { question: 3, ..p.clone() };
+        sent(&mut day, g, [220, 200], vec![p, other]);
+        assert_eq!(day.t().held.len(), 1);
+        assert_eq!(day.t().held[0].protests.len(), 1);
+    }
+}
+
+#[test]
+fn places_are_not_final_while_a_protest_is_open() {
+    let (mut day, g, p) = protested();
+    sent(&mut day, g, [210, 200], vec![p]);
+    press(&mut day, g, "Count it for now");
+    for _ in 0..100 {
+        match view::run(day.t(), &Live::default(), None).next {
+            Some(NextStep::StartRound { round, .. }) => {
+                day.go(Command::StartRound { round });
+                let games: Vec<GameId> = day.t().games.iter().filter(|x| x.round == round).map(|x| x.id).collect();
+                for x in games {
+                    day.room_final(x, &format!("log{x}"), [300 - x as i32, x as i32]);
+                }
+            }
+            _ => break,
+        }
+    }
+    for x in day.t().games.iter().map(|x| x.id).collect::<Vec<_>>() {
+        if !day.t().results.contains_key(&x) {
+            day.room_final(x, &format!("log{x}"), [300 - x as i32, x as i32]);
+        }
+    }
+    assert!(!view::reports(day.t()).finished);
+    day.go(Command::SettleProtest { game: g });
+    assert!(view::reports(day.t()).finished);
+}
+
+#[test]
+fn brackets_say_when_a_protest_could_change_them() {
+    let mut day = Day::new(12, 6, 10);
+    let shape = view::setup(day.t()).offers.into_iter().find(|o| o.stages.len() > 1).expect("a format with playoffs").shape;
+    day.go(Command::ChoosePlan { shape, force: false });
+    let p = Protest { question: 1, team: None, about: String::new(), text: "Clock.".into() };
+    let mut first = None;
+    for _ in 0..100 {
+        match view::run(day.t(), &Live::default(), None).next.expect("something to do") {
+            NextStep::StartRound { round, .. } => {
+                day.go(Command::StartRound { round });
+                let games: Vec<GameId> = day.t().games.iter().filter(|g| g.round == round).map(|g| g.id).collect();
+                for g in games {
+                    day.room_final(g, &format!("log{g}"), [300 - g as i32, g as i32]);
+                    first.get_or_insert(g);
+                }
+            }
+            NextStep::SettleTie { stage, group, teams, .. } => {
+                day.go(Command::BreakTie { stage, group, order: teams.iter().map(|t| t.team).collect() })
+            }
+            NextStep::ConfirmBrackets { protested, .. } => {
+                assert!(protested.is_empty());
+                let g = first.unwrap();
+                day.go(Command::ClearResult { game: g, force: true });
+                sent(&mut day, g, [300 - g as i32, g as i32], vec![p.clone()]);
+                press_any(&mut day, g, "Count it for now");
+                let next = view::run(day.t(), &Live::default(), None).next;
+                assert!(matches!(next, Some(NextStep::ConfirmBrackets { ref protested, .. }) if protested == &[1]), "{next:?}");
+                return;
+            }
+        }
+    }
+    panic!("never reached the brackets");
+}
+/// As [`press`], for a round that is not on screen.
+fn press_any(day: &mut Day, g: GameId, label: &str) {
+    let round = day.t().game(g).unwrap().round;
+    let run = view::run(day.t(), &Live::default(), Some(round));
+    let ask = run.round.unwrap().games.into_iter().find(|x| x.id == g).unwrap().ask.expect("a question");
+    day.go(ask.choices.into_iter().find(|c| c.label == label).unwrap().command);
 }

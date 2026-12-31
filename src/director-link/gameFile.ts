@@ -28,7 +28,14 @@ export async function gameFile(
   const definition = record.package as IGameDefinition;
   const { round, room, tournament, left, right, scorekeeperFormat: format } = definition;
   const game = deriveGame(format, record.setup, record.events);
-  const meta = { round: round.number, location: room?.name };
+  // Who was in the room: as the finished result has it, or else who the director put there.
+  const said = (record.finalQbj ?? {}) as { moderator?: string; scorekeeper?: string };
+  const meta = {
+    round: round.number,
+    location: room?.name,
+    moderator: said.moderator ?? definition.officials?.moderator ?? undefined,
+    scorekeeper: said.scorekeeper ?? definition.officials?.scorekeeper ?? undefined,
+  };
   const document = portableQbjDocument(buildResultDocument({ definition, format, game, meta }));
   const mine = directorGameOf(definition);
   const labels = {

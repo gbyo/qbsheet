@@ -179,6 +179,17 @@ describe.each([
     expect(final?.op === 'final' && final.qbj).toEqual(finish && qbj);
   });
 
+  it('names who was in the room, as the finished result does', async () => {
+    const { record, link } = await scored(events, finish);
+    const staffed = { ...record, finalQbj: { moderator: 'Ms. Reed', scorekeeper: 'Sam' } };
+    const { text } = await gameFile(link, staffed);
+    const { objects } = JSON.parse(text) as { objects: { type?: string }[] };
+    expect(objects.find((o) => o.type === 'Match')).toMatchObject({
+      moderator: 'Ms. Reed',
+      scorekeeper: 'Sam',
+    });
+  });
+
   it('is an ordinary QBJ file to everything else', async () => {
     const { record, link } = await scored(events, finish);
     const { text } = await gameFile(link, record);
@@ -338,6 +349,8 @@ describe('the Send result window', () => {
     // Google refuses a longer address, so that game is pasted.
     expect(filledForm({ to, always: true, fill }, { ...file, copy: 'x'.repeat(7500) })).toBeNull();
     expect(filledForm({ to, always: true }, file)).toBeNull();
+    // An address no browser can read is pasted too, rather than breaking the screen.
+    expect(filledForm({ to: 'https://[broken]/form', always: true, fill }, file)).toBeNull();
   });
   it('asks for nothing but Submit when the form fills itself in', async () => {
     const page = vi.fn(() => null);

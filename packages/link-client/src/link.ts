@@ -18,8 +18,10 @@ export type LinkStatus =
   | 'link'
   /** Director turned this device away. Scan the room's code again. */
   | 'refused'
-  /** This page is too old or too new for this Director. */
+  /** This page is too old for this Director. Reloading gets the new one. */
   | 'version'
+  /** Director is too old for this page. It keeps trying, for when the director has updated. */
+  | 'director-old'
   /** The tournament is open in a newer tab. */
   | 'elsewhere';
 
@@ -51,6 +53,18 @@ export type LinkOpened =
   /** This device is in another room, here or in another tournament. Nothing changed. */
   | 'another-room';
 
+/** The room, with the messages somebody here has read marked as read. */
+function withRead(room: RoomState, read: number[] = []): RoomState {
+  if (!read.length || !room.messages) return room;
+  return { ...room, messages: room.messages.map((m) => (read.includes(m.at) ? { ...m, seen: true } : m)) };
+}
+
+/** The room without the director's messages whose time is up. */
+function inDate(room: RoomState, until: Record<number, number> = {}): RoomState {
+  const messages = room.messages?.filter((m) => (until[m.at] ?? m.at + MESSAGE_MS) > Date.now());
+  return messages?.length === room.messages?.length ? room : { ...room, messages };
+}
+
 /** The room a device is in. */
 const roomOf = (m: Membership) => m.roomId ?? m.card?.room;
 /** The same games, whatever has happened in them. */
@@ -78,7 +92,16 @@ const DIRECT_WAITS = [0, 15_000, 60_000, 300_000];
 /** A direct connection opens well within this, or not at all. */
 const DIRECT_MS = 8000;
 const WAITS = [300, 800, 2000, 4000, 8000, 15_000];
+/**
+ * Director stops sending a message this long after it was sent. A device that cannot hear that stops showing it
+ * too. Must match FRESH_MS in crates/qb-hub/src/messages.rs.
+ */
+const MESSAGE_MS = 3 * 60 * 60 * 1000;
+/** This page asks again this often once Director has turned out to be too old. */
+const OUTDATED_MS = 30_000;
+/** Must match VERSION and OLDEST in crates/qb-link/src/proto.rs, which says when to raise them. */
 const VERSION = 1;
+const OLDEST = 1;
 
 export function deviceName() {
   const ua = navigator.userAgent;
@@ -117,6 +140,8 @@ export class RoomLink {
   private attempt = 0;
   /** Updates what this device left in the mailbox. Set once the mailbox has said Director is away. */
   private renew: (() => void) | null = null;
+  /** Director was too old for this page the last time it answered. */
+  private outdated = false;
   private trying = false;
   private closed = false;
   /** Looking for a direct connection, when to look next, and how often it has. */
@@ -159,6 +184,8 @@ export class RoomLink {
       options.direct ?? openWebRtc,
     );
     link.member = link.outbox.membership();
+    // Before anything is shown, so that yesterday's instructions do not appear even for a moment.
+    link.expire();
     if (typeof BroadcastChannel !== 'undefined') {
       link.tabs = new BroadcastChannel('qbsheet-link');
       link.tabs.onmessage = (e: MessageEvent<string>) => {
@@ -196,7 +223,7 @@ export class RoomLink {
       card,
       key: before?.key ?? null,
       roomId: card.room,
-      ...(moved ? {} : { link: before.link }),
+      ...(moved ? {} : { link: before.link, until: before.until }),
       room: moved ? null : before.room,
       roomAt: moved ? 0 : (before.roomAt ?? 0),
       joined: Date.now(),
@@ -206,6 +233,7 @@ export class RoomLink {
     void navigator.storage?.persist?.().catch(() => false);
     this.drop();
     this.attempt = 0;
+    this.outdated = false;
     this.connect();
   }
 
@@ -226,7 +254,7 @@ export class RoomLink {
       card: moved ? null : (before?.card ?? null),
       key: before?.key ?? null,
       roomId: copy.room_id,
-      ...(kept ? { link: before?.link } : { link: copy.version }),
+      ...(kept ? { link: before?.link, until: before?.until } : { link: copy.version }),
       room: kept ?? copy.room,
       roomAt: kept ? before?.roomAt : copy.at,
       joined: Date.now(),
@@ -235,6 +263,7 @@ export class RoomLink {
     void navigator.storage?.persist?.().catch(() => false);
     this.drop();
     this.attempt = 0;
+    this.outdated = false;
     this.connect();
     return kept && !sameGames(kept, copy.room) ? 'older' : 'opened';
   }
@@ -354,6 +383,16 @@ export class RoomLink {
     if (this.status === 'connected') this.say({ t: 'call-off' });
   }
 
+  /** Somebody here has read the director's message from `at`. Kept until Director knows. */
+  async read(at: number): Promise<void> {
+    const { member } = this;
+    if (!member?.room || member.read?.includes(at)) return;
+    const read = [...(member.read ?? []), at];
+    await this.remember({ ...member, read, room: withRead(member.room, read) });
+    this.publish();
+    if (this.status === 'connected') this.say({ t: 'seen', at });
+  }
+
   private sayCall() {
     const call = this.member?.call;
     if (!call || call.known || this.status !== 'connected' || !this.member?.room?.calls) return;
@@ -420,6 +459,7 @@ export class RoomLink {
     pipe?.close();
   }
   private stop(status: LinkStatus) {
+    this.outdated = false;
     this.drop();
     this.set(status);
   }
@@ -477,7 +517,7 @@ export class RoomLink {
     const { card } = member;
     if (!card) return this.set('link');
     this.trying = true;
-    this.set(this.attempt === 0 ? 'connecting' : 'offline');
+    if (!this.outdated) this.set(this.attempt === 0 ? 'connecting' : 'offline');
     // The room's state may arrive from the mailbox meanwhile, which leaves the card as it was.
     const same = () => this.member?.card === card;
     this.open(card, this.route, (left, renew) => {
@@ -506,9 +546,10 @@ export class RoomLink {
 
   private later() {
     if (this.closed || !this.member) return;
-    this.set('offline');
+    this.set(this.outdated ? 'director-old' : 'offline');
     // The mailbox works, so go straight back to waiting in it.
-    const wait = this.renew ? 1000 : WAITS[Math.min(this.attempt, WAITS.length - 1)];
+    const soon = this.renew ? 1000 : WAITS[Math.min(this.attempt, WAITS.length - 1)];
+    const wait = this.outdated ? OUTDATED_MS : soon;
     this.attempt += 1;
     // Spread out, so forty rooms do not all return at the same moment.
     this.retry = setTimeout(() => this.connect(), wait * (0.7 + Math.random() * 0.6));
@@ -542,6 +583,7 @@ export class RoomLink {
     return {
       t: 'hello',
       v: VERSION,
+      oldest: OLDEST,
       device: member.device,
       name: deviceName(),
       room: card.room,
@@ -560,10 +602,11 @@ export class RoomLink {
   private async whileAway(asked: Membership, left: Left | null) {
     if (!asked.card || this.member?.card !== asked.card || this.pipe) return null;
     this.route = 'mailbox';
+    this.outdated = false;
     // It is known now, so do not leave the page saying it is connecting.
     this.status = 'offline';
     if (left) {
-      await this.use(left.room, left.at);
+      await this.use(left.room, left.at, Math.max(0, Date.now() - left.at));
     }
     this.publish();
     const member = this.member;
@@ -594,10 +637,37 @@ export class RoomLink {
   }
 
   /** Take a room's state, unless this device has seen a newer one. */
-  private async use(room: RoomState, at: number) {
+  private async use(room: RoomState, at: number, ago = 0) {
     const member = this.member;
     if (member && (!member.room || at >= (member.roomAt ?? 0)))
-      await this.remember({ ...member, room, roomAt: at, link: undefined });
+      await this.remember({ ...member, ...this.told(room, member, at, ago), roomAt: at, link: undefined });
+  }
+
+  /**
+   * What Director says about this room, and what was read here that it does not know about yet. It wrote this
+   * `at` a time by its own clock, `ago` this long if it has been waiting in the mailbox.
+   */
+  private told(
+    room: RoomState,
+    member: Membership,
+    at: number,
+    ago = 0,
+  ): Pick<Membership, 'room' | 'read' | 'until'> {
+    const unknown = (room.messages ?? []).filter((m) => !m.seen).map((m) => m.at);
+    const read = member.read?.filter((at) => unknown.includes(at));
+    // How long each had left is worked out on Director's clock, so this device's does not have to agree.
+    const until = room.messages?.length
+      ? Object.fromEntries(
+          room.messages.map((m) => [
+            m.at,
+            member.until?.[m.at] ?? Date.now() + MESSAGE_MS - Math.max(0, at - m.at) - ago,
+          ]),
+        )
+      : undefined;
+    return { read: read?.length ? read : undefined, until, room: inDate(withRead(room, read), until) };
+  }
+  private sayRead() {
+    this.member?.read?.forEach((at) => this.say({ t: 'seen', at }));
   }
 
   /** Director said what it knows about this room's call. */
@@ -630,19 +700,27 @@ export class RoomLink {
     switch (m.t) {
       case 'welcome': {
         this.attempt = 0;
+        this.outdated = false;
         const card = { ...member.card, certificate: m.certificate, host: m.host };
         if (m.addresses.length) card.addresses = m.addresses;
-        await this.remember({ ...member, key: m.key, card, room: m.room, roomAt: m.at, link: undefined });
+        const told = this.told(m.room, member, m.at);
+        await this.remember({ ...member, key: m.key, card, ...told, roomAt: m.at, link: undefined });
         for (const h of m.logs) await this.resume(h.log, h.seq, h.hash);
         await this.settleCall();
         this.set('connected');
         this.sayCall();
+        this.sayRead();
         void this.pump();
         return;
       }
       case 'wait':
+        this.outdated = false;
         return this.set('waiting');
       case 'no':
+        if (m.why === 'version' && m.v !== undefined && m.v < VERSION) {
+          this.outdated = true;
+          return this.lost();
+        }
         if (m.why !== 'version' && member.link !== undefined) {
           // The director removed this device, and then someone gave it a link. The games in that still count.
           await this.remember({ ...member, card: null });
@@ -665,6 +743,7 @@ export class RoomLink {
           await this.remember({ ...member, card: { ...member.card, host: m.host } });
         }
         await this.use(m.room, m.at);
+        this.sayRead();
         await this.settleCall();
         this.publish();
         return;
@@ -724,7 +803,18 @@ export class RoomLink {
     return this.pumping;
   }
 
+  /** Take down messages whose time has run out while the page was open, or since it was last open. */
+  private expire() {
+    const member = this.member;
+    if (!member?.room) return;
+    const room = inDate(member.room, member.until);
+    if (room === member.room) return;
+    void this.remember({ ...member, room }).catch(() => {});
+    this.publish();
+  }
+
   private tick() {
+    this.expire();
     if (!this.pipe) return;
     const now = Date.now();
     const slow = this.pipe.route === 'mailbox';

@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use qb_engine::view::Live;
-use qb_engine::{Game, Job, HoldReason, RoomId, Rules, Tournament};
+use qb_engine::{Game, Job, HoldReason, Protest, RoomId, Rules, Tournament};
 use qb_link::routes::mailbox::MailboxStatus;
-use qb_link::proto::{RoomCalling, RoomGame, RoomGameState, RoomRules, RoomState, RoomTeam, SendTo};
+use qb_link::proto::{RoomCalling, RoomGame, RoomMessage, RoomProtest, RoomGameState, RoomRules, RoomState, RoomTeam, SendTo};
 use serde::{Deserialize, Serialize};
 
 use crate::live::LiveView;
@@ -127,7 +127,20 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
         calls: true,
         call: live.calls.iter().find(|c| c.room == room).map(|c| RoomCalling { reason: c.reason.clone(), at: c.at, coming: c.coming }),
         send: (*send != SendTo::default()).then(|| send.clone()),
+        messages: live
+            .messages
+            .iter()
+            .filter(|m| m.room.is_none_or(|r| r == room))
+            .map(|m| RoomMessage { at: m.at, text: m.text.clone(), seen: m.seen.contains(&room) })
+            .collect(),
     }
+}
+
+/// What a room says its protests are about, fit to store and show.
+pub fn engine_protests(sent: Vec<RoomProtest>) -> Vec<Protest> {
+    let clip = crate::core::clip;
+    let fit = |p: RoomProtest| Protest { question: p.question, team: p.team.filter(|t| *t < 2), about: clip(&p.about, 40), text: clip(&p.text, 500) };
+    sent.into_iter().take(20).map(fit).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

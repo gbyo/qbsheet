@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import DirectorRoom, { type DirectorRoomProps } from '../src/director-link/DirectorRoom';
 import { carriedGame } from '../src/director-link/carryOn';
 import { directorDefinition } from '../src/director-link/directorGame';
+import { messageAlerts } from '../src/director-link/RoomMessages';
 import { newsAbout, roomGames } from '../src/director-link/roomGames';
 import type { IStoredGameRecord } from '../src/game/GameStore';
 import type { ScoreEvent } from '../src/scoring/ScoreEvents';
@@ -175,13 +176,35 @@ describe('which game is next', () => {
 describe('the room screen', () => {
   it.each<[LinkStatus, RegExp, string]>([
     ['refused', /can no longer use this room/, 'Scan code'],
-    ['version', /different versions/, 'Reload'],
+    ['version', /page is out of date/, 'Reload'],
     ['elsewhere', /open in another tab/, 'Use this tab'],
     ['none', /not in a room/, 'Scan code'],
   ])('offers the way on when the connection is %s', (status, text, action) => {
     show({ status });
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(button(action)).toBeEnabled();
+  });
+  it('says who has to update when that is the director', () => {
+    show({ status: 'director-old' });
+    expect(screen.getByText(/older version of QBSheet.*Tell the director. You can keep/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+  it('shows what the director said until somebody has read it', () => {
+    const read = vi.fn(async () => {});
+    const messages = [
+      { at: 1, text: 'Lunch is at 12:30.', seen: true },
+      { at: 2, text: 'Skip tossup 14.', seen: false },
+    ];
+    const state = { ...room, games: [at(1)], messages };
+    show({}, {}, { read }, false, {
+      state: { status: 'connected', room: state, unsent: 0, call: null, version: null, durable: true },
+    });
+    expect(screen.queryByText('Lunch is at 12:30.')).toBeNull();
+    expect(screen.getByText('Skip tossup 14.')).toBeInTheDocument();
+    fireEvent.click(button('OK'));
+    expect(read).toHaveBeenCalledWith(2);
+    const alerts = messageAlerts(state, () => {});
+    expect(alerts.map((a) => a.body)).toEqual(['Skip tossup 14.']);
   });
   it('does not say to keep scoring before the room has ever been reached', () => {
     show({ status: 'offline', room: null });

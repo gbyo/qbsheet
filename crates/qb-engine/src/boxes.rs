@@ -80,7 +80,8 @@ fn counts(of: &Value, key: &str) -> BTreeMap<i32, u32> {
         let value = c.pointer("/answer/value").or_else(|| c.pointer("/answer_type/value")).and_then(Value::as_f64);
         let n = number(c, "number").max(0) as u32;
         if let Some(v) = value.filter(|_| n > 0) {
-            *out.entry(v as i32).or_default() += n;
+            let had: &mut u32 = out.entry(v as i32).or_default();
+            *had = had.saturating_add(n);
         }
     }
     out
@@ -119,6 +120,41 @@ fn question(of: &Value) -> Question {
             .collect(),
         bonus: of.get("bonus_points").and_then(Value::as_f64).map(|v| v as i32),
     }
+}
+
+/// Whether the numbers in a box score are ones a game could have. Adding up others can overflow.
+pub fn believable(qbj: &Value) -> bool {
+    let at = |of: &Value, key: &str, most: f64| of.get(key).and_then(Value::as_f64).is_none_or(|n| n.abs() <= most);
+    let few = |of: &Value, key: &str, most: usize| list(of, key).len() <= most;
+    // Adds to `sum`, so that a value listed many times is held to the same limit.
+    let answers = |of: &Value, key: &str, sum: &mut f64| {
+        list(of, key).iter().all(|c| {
+            let n = c.get("number").and_then(Value::as_f64).unwrap_or(0.0);
+            *sum += n;
+            (0.0..=1000.0).contains(&n)
+                && *sum <= 1000.0
+                && ["answer", "answer_type"].iter().all(|k| c.get(k).is_none_or(|a| at(a, "value", 1000.0)))
+        })
+    };
+    let team = |t: &Value| {
+        let (mut all, mut overtime) = (0.0, 0.0);
+        ["bonuses_heard", "bonus_points", "bonus_bounceback_points", "lightning_points"].iter().all(|k| at(t, k, 5000.0))
+            && few(t, "match_players", 100)
+            && list(t, "match_players").iter().all(|p| at(p, "tossups_heard", 1000.0) && answers(p, "answer_counts", &mut all))
+            && few(t, "_parts", 100)
+            && list(t, "_parts").iter().all(|p| at(p, "points", 5000.0))
+            && t.get("YfData").is_none_or(|y| answers(y, "overTimeBuzzes", &mut overtime))
+    };
+    at(qbj, "tossups_read", 1000.0)
+        && at(qbj, "overtime_tossups_read", 1000.0)
+        && list(qbj, "match_teams").iter().all(team)
+        && few(qbj, "match_questions", 1000)
+        && list(qbj, "match_questions").iter().all(|q| {
+            at(q, "question_number", 1000.0)
+                && at(q, "bonus_points", 5000.0)
+                && few(q, "buzzes", 100)
+                && list(q, "buzzes").iter().all(|b| b.get("result").is_none_or(|r| at(r, "value", 1000.0)))
+        })
 }
 
 impl GameResult {

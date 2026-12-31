@@ -43,6 +43,18 @@ function written(value: unknown): string {
     .replace(/[Z+/]/g, (c) => escaped[c]);
 }
 
+it('refuses a link that would open anything but a web page', () => {
+  const copy = readRoomLink(link);
+  if (typeof copy === 'string') throw new Error(copy);
+  const sending = (send: unknown) => readRoomLink(written({ ...copy, room: { ...copy.room, send } }));
+  const form = (to: string) => ({ form: { to, always: true, paste: true, upload: false } });
+  expect(sending(form('https://forms.example/1'))).toMatchObject({ v: 1 });
+  for (const to of ['javascript:alert(1)', 'data:text/html,x', 'http://forms.example/1']) {
+    expect(sending(form(to)), to).toBe('damaged');
+    expect(sending({ folder: { to, always: true } }), to).toBe('damaged');
+  }
+});
+
 it('refuses a whole link whose room would break the page', () => {
   const copy = readRoomLink(link);
   if (typeof copy === 'string') throw new Error(copy);

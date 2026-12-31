@@ -126,7 +126,7 @@ function isRosterTeam(value: unknown): boolean {
   );
 }
 
-function isScorekeeperFormat(value: unknown): boolean {
+export function isScorekeeperFormat(value: unknown): value is IScorekeeperFormat {
   if (!isObject(value)) return false;
   const regulation = value.regulation;
   const bonus = value.bonus;

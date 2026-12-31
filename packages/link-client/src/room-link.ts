@@ -4,6 +4,7 @@ import type {
   RoomCopy,
   RoomGame,
   RoomCalling,
+  RoomMessage,
   RoomPart,
   RoomRules,
   RoomState,
@@ -67,6 +68,8 @@ const shape = <T>(fields: Record<keyof Required<T>, Check>): Check => {
     all.every(([k, check]) => check((x as Record<string, unknown>)[k]));
 };
 
+/** A link that is opened must lead to a web page. A `javascript:` one would run here, with this site's data. */
+export const isWebLink = (x: unknown): boolean => typeof x === 'string' && x.startsWith('https://');
 const team = shape<RoomTeam>({ id: num, name: text, players: list(text) });
 const part: Check = (x) =>
   (x as { kind?: unknown } | null)?.kind === 'tossups'
@@ -126,9 +129,16 @@ const game = shape<RoomGame>({
 });
 const way = shape<SendWay>({ to: text, always: flag });
 const fill = shape<FormFill>({ result: text, room: maybe(text), round: maybe(text) });
-const form = shape<SendForm>({ to: text, always: flag, fill: maybe(fill) });
-const send = shape<SendTo>({ form: maybe(form), email: maybe(way), folder: maybe(way), note: maybe(text) });
+const form = shape<SendForm>({ to: isWebLink, always: flag, fill: maybe(fill) });
+const folder = shape<SendWay>({ to: isWebLink, always: flag });
+const send = shape<SendTo>({
+  form: maybe(form),
+  email: maybe(way),
+  folder: maybe(folder),
+  note: maybe(text),
+});
 const calling = shape<RoomCalling>({ reason: text, at: num, coming: flag });
+const message = shape<RoomMessage>({ at: num, text, seen: flag });
 const room = shape<RoomState>({
   tournament: text,
   room: text,
@@ -137,5 +147,6 @@ const room = shape<RoomState>({
   send: maybe(send),
   calls: maybe(flag),
   call: maybe(calling),
+  messages: maybe(list(message)),
 });
 const isCopy = shape<RoomCopy>({ v: num, tournament: text, room_id: num, version: num, at: num, room });

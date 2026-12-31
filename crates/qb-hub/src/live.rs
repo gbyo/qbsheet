@@ -80,16 +80,35 @@ impl Saved {
 #[derive(Debug, Clone, Default)]
 pub struct Feed {
     pub to: Option<Saved>,
-    pub public: Arc<Tournament>,
+    pub public: Arc<Public>,
     /// Pages to take down, whether Live is on or off.
     pub replaced: Vec<Saved>,
     /// The page of a Live that is turned off. It stays here until it is turned on again.
     pub hide: Option<Saved>,
 }
 
+/// Everything a public page is made from.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Public {
+    facts: Tournament,
+    /// Worked out from the whole tournament: the order can turn on rules and box scores that stay private.
+    standings: Vec<Value>,
+}
+
+pub fn public(t: &Tournament) -> Public {
+    let facts = facts(t);
+    let standings = tables(t, &|round| shown(&facts, round));
+    Public { facts, standings }
+}
+
+/// Rounds appear once the director starts them.
+fn shown(t: &Tournament, round: u32) -> bool {
+    t.started.contains(&round) || t.games.iter().any(|g| g.round == round && t.results.contains_key(&g.id))
+}
+
 /// A copy with only what a public page may use. It is built from named parts, so something added to a
 /// tournament later stays private until someone decides otherwise.
-pub fn public(t: &Tournament) -> Tournament {
+fn facts(t: &Tournament) -> Tournament {
     let team = |x: &Team| Team { id: x.id, name: x.name.clone(), school: x.school.clone(), players: vec![], dropped: x.dropped, tags: vec![] };
     let result = |r: &GameResult| GameResult { points: r.points, outcome: r.outcome, source: Source::Director, tossups: None, qbj: None };
     Tournament {
@@ -215,7 +234,7 @@ async fn manage(to: &Saved, method: &str, action: &str, body: String) -> Option<
     ask(method, &url, &[("authorization", &bearer), ("content-type", "application/json")], body).await
 }
 
-async fn publish(to: &Saved, t: &Tournament, revision: &mut u64) -> LiveStatus {
+async fn publish(to: &Saved, t: &Public, revision: &mut u64) -> LiveStatus {
     for _ in 0..2 {
         let body = snapshot(t, &to.publication, *revision + 1).to_string();
         let Some((code, answer)) = manage(to, "PUT", "/snapshot", body).await else { return LiveStatus::Behind };
@@ -258,11 +277,11 @@ pub async fn claim(origin: &str, token: &str) -> Result<Saved, String> {
     }
 }
 
-/// The page's contents, as docs/QBLIVE.md describes them. Rounds appear once the director starts them.
-fn snapshot(t: &Tournament, publication: &str, revision: u64) -> Value {
-    let shown = |round: u32| t.started.contains(&round) || t.games.iter().any(|g| g.round == round && t.results.contains_key(&g.id));
+/// The page's contents, as docs/QBLIVE.md describes them.
+fn snapshot(public: &Public, publication: &str, revision: u64) -> Value {
+    let t = &public.facts;
     let games: Vec<(&Game, [TeamId; 2])> =
-        t.games.iter().filter(|g| shown(g.round)).filter_map(|g| Some((g, t.sides(g)?))).collect();
+        t.games.iter().filter(|g| shown(t, g.round)).filter_map(|g| Some((g, t.sides(g)?))).collect();
     let status = if games.is_empty() {
         "upcoming"
     } else if t.games.iter().all(|g| t.is_settled(g)) {
@@ -310,7 +329,7 @@ fn snapshot(t: &Tournament, publication: &str, revision: u64) -> Value {
         "tournament": { "id": publication, "name": t.name, "date": null, "venue": null, "organizer": null, "timeZone": "UTC", "status": status },
         "teams": t.teams.iter().map(|x| json!({ "id": format!("team-{}", x.id), "name": x.name, "organization": x.school, "seed": null })).collect::<Vec<_>>(),
         "rooms": t.rooms.iter().map(|r| json!({ "id": format!("room-{}", r.id), "name": r.name, "building": null, "directions": null })).collect::<Vec<_>>(),
-        "schedule": schedule, "results": results, "standings": tables(t, &shown),
+        "schedule": schedule, "results": results, "standings": public.standings,
         "timeline": [], "liveGames": [], "statistics": [], "announcements": [],
     })
 }
@@ -380,8 +399,8 @@ mod tests {
         go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
         let t = go(Command::StartRound { round: 1 });
         let game = t.games[0].id;
-        let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, sheet: None, force: false });
-        let scores = snapshot(&t, "p", 1)["results"][0]["scores"].clone();
+        let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, sheet: None, settles: false, force: false });
+        let scores = snapshot(&public(&t), "p", 1)["results"][0]["scores"].clone();
         assert_eq!((&scores[0]["score"], &scores[1]["score"]), (&json!(0), &json!(1)));
     }
 
@@ -408,6 +427,28 @@ mod tests {
             assert!(request.starts_with("POST /qblive/v1/manage/tournaments/p/unpublish"), "{request}");
         }
         drop(feed);
+    }
+
+    #[test]
+    fn standings_follow_rules_the_page_is_not_given() {
+        let mut h = History::default();
+        let mut go = |command: Command| {
+            let record = h.prepare(&command, Actor::Director, 0).unwrap().unwrap();
+            h.commit(record);
+            h.state().clone()
+        };
+        go(Command::AddTeams { text: "A\nB\nC\nD".into(), force: false });
+        go(Command::SetRoomCount { count: 2 });
+        go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+        go(Command::SetTieOrder { order: vec![TieStep::PointsAllowed] });
+        let t = go(Command::StartRound { round: 1 });
+        // Both winners have one win. The one that scored less gave up less.
+        let [first, second] = [t.games[0].id, t.games[1].id];
+        go(Command::EnterResult { game: first, points: [400, 300], outcome: Outcome::Played, sheet: None, settles: false, force: false });
+        let t = go(Command::EnterResult { game: second, points: [200, 10], outcome: Outcome::Played, sheet: None, settles: false, force: false });
+        let page = snapshot(&public(&t), "p", 1);
+        let top = &page["standings"][0]["rows"][0]["teamId"];
+        assert_eq!(top, &json!(format!("team-{}", t.sides(&t.games[1]).unwrap()[0])));
     }
 
     #[test]

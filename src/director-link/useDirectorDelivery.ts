@@ -9,7 +9,7 @@ import type { GameStore, IStoredGameRecord } from '../game/GameStore';
 import { isActive } from '../game/GameStore';
 import deriveGame from '../scoring/deriveGame';
 import { directorGameOf } from './directorGame';
-import { GameWriter } from './GameWriter';
+import { GameWriter, openProtests } from './GameWriter';
 import type { Room } from './useRoomLink';
 
 function points(qbj: object): [number, number] | null {
@@ -45,10 +45,8 @@ export function useDirectorDelivery(
             if (!score) continue;
             if (JSON.stringify(last?.qbj) !== JSON.stringify(qbj)) {
               const { scorekeeperFormat } = record.package;
-              const protest = deriveGame(scorekeeperFormat, record.setup, record.events).protests.some(
-                (p) => p.status === 'open',
-              );
-              await new GameWriter(link, mine.game, scorekeeperFormat).final(qbj, score, protest);
+              const protests = openProtests(deriveGame(scorekeeperFormat, record.setup, record.events));
+              await new GameWriter(link, mine.game, scorekeeperFormat).final(qbj, score, protests);
             }
             checked.current.add(version);
           } catch {

@@ -54,7 +54,7 @@
   color: var(--room-text);
   font-size: 1rem;
 }
-.director-room-status:is(.refused, .version) {
+.director-room-status:is(.refused, .version, .director-old) {
   border-color: var(--room-warning-border);
   background: var(--room-warning-bg);
   color: var(--room-warning);

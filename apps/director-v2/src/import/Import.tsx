@@ -272,6 +272,11 @@ function ImportSheet({
                   <h3>{l.title}</h3>
                   {l.score && <p>{l.score}</p>}
                   <p className="why">{l.ask?.question ?? l.text}</p>
+                  {l.ask?.details.map((d, i) => (
+                    <p key={i} className="why">
+                      {d}
+                    </p>
+                  ))}
                   {l.as === 'choose' && <Which line={l} onPick={(pick) => void choose(l, pick)} />}
                 </div>
                 {l.ask && (

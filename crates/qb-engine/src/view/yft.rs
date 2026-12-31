@@ -261,6 +261,14 @@ fn round_robins(t: &Tournament, s: &Stage, group: usize) -> usize {
     if games % once == 0 { games / once } else { 0 }
 }
 
+/// The later stages in which this game counts again.
+pub(super) fn carried<'a>(t: &'a Tournament, g: &'a Game, sides: [TeamId; 2]) -> impl Iterator<Item = &'a Stage> {
+    t.stages
+        .iter()
+        .filter(move |s| s.rounds.0 > g.round && !g.tiebreaker)
+        .filter(move |s| (0..s.groups.len()).any(|n| keeps(s, n) && sides.iter().all(|x| s.groups[n].has(*x))))
+}
+
 /// Earlier games between these teams count again.
 fn keeps(s: &Stage, group: usize) -> bool {
     s.ledger == Ledger::CarryOver && !s.groups[group].fresh
@@ -283,13 +291,7 @@ fn game(t: &Tournament, g: &Game, sheet: Option<&boxes::GameBox>, people: &BTree
             Value::Object(side)
         })
         .collect();
-    let carried: Vec<Value> = t
-        .stages
-        .iter()
-        .filter(|s| s.rounds.0 > g.round && !g.tiebreaker)
-        .filter(|s| (0..s.groups.len()).any(|n| keeps(s, n) && sides.iter().all(|x| s.groups[n].has(*x))))
-        .map(|s| point(phase_id(s.id)))
-        .collect();
+    let carried: Vec<Value> = carried(t, g, sides).map(|s| point(phase_id(s.id))).collect();
     let mut out = json!({
         "YfData": { "otherValidation": [] },
         "tiebreaker": g.tiebreaker,

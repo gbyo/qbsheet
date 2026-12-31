@@ -63,34 +63,9 @@ const api = async (route, body) => {
 };
 
 const running = [];
-/** Starts the app, and waits for its page unless another one is already open. */
-async function launch(more = '', expectPage = true, env = {}) {
-  const app = spawn(program, [], {
-    env: {
-      ...process.env,
-      HOME: home,
-      QBSHEET_DIR: dir,
-      QBSHEET_HUB_ARGS: `--mailbox none --link-port ${PORT + 1} ${more}`,
-      ...env,
-    },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  running.push(app);
-  let said = '';
-  app.stdout.on('data', (d) => (said += d));
-  if (expectPage) await until('the page is open', () => said.includes('The page is open'));
-  return app;
-}
-const kill = async (app) => {
-  app.kill('SIGKILL');
-  await until('the window is gone', () => app.exitCode !== null || app.signalCode !== null);
-};
-
-let browser;
-let failed = false;
-try {
-  // What a page can do in this window.
-  const heard = new Promise((ok) => {
+/** What a stand-in page sends back, once something has opened it. */
+const hear = () =>
+  new Promise((ok) => {
     const site = createServer((request, response) => {
       let body = '';
       request.on('data', (d) => (body += d));
@@ -104,6 +79,35 @@ try {
     });
     site.listen(PORT + 9, '127.0.0.1');
   });
+
+/** Starts the app, and waits for `opened` unless another one is already open. */
+async function launch(more = '', opened = 'The page is open.', env = {}) {
+  const app = spawn(program, [], {
+    env: {
+      ...process.env,
+      HOME: home,
+      QBSHEET_DIR: dir,
+      QBSHEET_HUB_ARGS: `--mailbox none --link-port ${PORT + 1} ${more}`,
+      ...env,
+    },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  running.push(app);
+  let said = '';
+  app.stdout.on('data', (d) => (said += d));
+  if (opened) await until(opened, () => said.includes(opened));
+  return app;
+}
+const kill = async (app) => {
+  app.kill('SIGKILL');
+  await until('the window is gone', () => app.exitCode !== null || app.signalCode !== null);
+};
+
+let browser;
+let failed = false;
+try {
+  // What a page can do in this window.
+  const heard = hear();
   const stand = path.join(home, 'page');
   mkdirSync(stand);
   writeFileSync(
@@ -177,6 +181,14 @@ try {
     });
   say('a room connected to the installed app');
 
+  // With no internet at the venue, rooms open Scorer from this computer.
+  const held = `http://127.0.0.1:${PORT + 1}/scorer/`;
+  const page = await (await fetch(held)).text();
+  const [, script] = /<script[^>]+src="([^"]+)"/.exec(page) ?? [];
+  assert.ok(script, 'the installed app has no copy of Scorer');
+  assert.equal((await fetch(new URL(script, held))).status, 200);
+  say('the installed app holds a copy of Scorer');
+
   // The hub dies. The app starts it again with the same tournament at the same address.
   process.kill(pid, 'SIGKILL');
   await until('another hub', () => card() && card().pid !== pid);
@@ -195,18 +207,37 @@ try {
   say('the window was killed, and a new one found the hub still running');
 
   // Opened twice.
-  const twice = await launch('', false);
+  const twice = await launch('', null);
   await until('the second one leaves', () => twice.exitCode !== null);
   assert.ok(alive(app.pid) && card().pid === kept);
   say('opening it twice kept one window');
 
   if (process.platform === 'win32') {
+    await browser.close();
+    browser = undefined;
     await kill(app);
-    // Where there is no WebView2, Director opens in the browser.
+    await api('quit', {});
+    await until('the hub is gone', () => !card());
+    // Where there is no WebView2, Director opens in the browser. A stand-in page says whether one really did.
     const none = path.join(home, 'no-webview');
     mkdirSync(none);
-    app = await launch('', true, { WEBVIEW2_BROWSER_EXECUTABLE_FOLDER: none });
-    assert.ok(card().pid === kept && app.exitCode === null);
+    const other = path.join(home, 'browser-page');
+    mkdirSync(other);
+    writeFileSync(
+      path.join(other, 'index.html'),
+      `<!doctype html><title>stand-in</title><script type="module">
+        fetch('http://127.0.0.1:${PORT + 9}/', { method: 'POST', mode: 'no-cors', body: JSON.stringify({
+          token: location.hash.startsWith('#token='),
+        }) });
+      </script>`,
+    );
+    const reached = hear();
+    app = await launch(`--ui ${other}`, 'The page is open in the browser.', {
+      WEBVIEW2_BROWSER_EXECUTABLE_FOLDER: none,
+    });
+    const got = await Promise.race([reached, wait(60_000)]);
+    assert.ok(got?.token, 'no browser reached the page');
+    assert.ok(app.exitCode === null);
     say('without WebView2 it opened in the browser');
   }
 } catch (e) {

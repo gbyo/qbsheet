@@ -39,6 +39,8 @@ export interface IScorerAlert {
    * throttled snapshot out of date.
    */
   offerDownload?: boolean;
+  /** It goes only by its own action, because someone else is waiting to hear about that. */
+  mustAnswer?: boolean;
 }
 
 /** Where this game currently exists, as facts rather than as reassurance. */

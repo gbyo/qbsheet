@@ -12,6 +12,8 @@ import { roomLinks, say, shot, startHub } from './support.mjs';
 import { cutOff, serveScorer, startWorker, stopWorker } from './workers.mjs';
 
 const [HOSTED, SITE, OWN, LIVE, PROXY] = [48950, 48951, 48952, 48954, 48955];
+/** Below the ports computers hand out on their own, so that nothing is already on it when Director moves. */
+const MOVED = 28940;
 const HUB = ['--mailbox', `ws://127.0.0.1:${HOSTED}`, '--scorer-url', `http://localhost:${SITE}/`];
 const SIZE = { width: 1080, height: 810 };
 const button = (page, name) => page.getByRole('button', { name });
@@ -206,10 +208,10 @@ try {
   await button(director, `Start round ${round}`).click();
   const { teams } = await begin(local);
   await firstTossup(local, teams[0], 10);
-  killHub();
+  await killHub();
   await wait(300);
   t = Date.now();
-  await startHub('Two Services', [...HUB, '--link-port', String(PORT + 40)]);
+  await startHub('Two Services', [...HUB, '--link-port', String(MOVED)]);
   await finish(local);
   await director.waitForFunction(() => document.querySelectorAll('.game.final').length >= 1, null, {
     timeout: 40_000,

@@ -419,6 +419,33 @@ pub struct Held {
     /// The room left a protest open.
     #[serde(default)]
     pub protest: bool,
+    /// What each one is about, if the room said.
+    #[serde(default)]
+    pub protests: Vec<Protest>,
+}
+
+/// A protest nobody has settled.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct Protest {
+    pub question: u32,
+    /// Which of the game's two teams protested.
+    pub team: Option<u8>,
+    /// The kind of thing, such as "Tossup answer".
+    pub about: String,
+    pub text: String,
+}
+
+/// What a room left open. One that does not say what its protest is about still has one.
+pub fn open_protests(protest: bool, protests: &[Protest]) -> Vec<Protest> {
+    if protest && protests.is_empty() { vec![Protest::default()] } else { protests.to_vec() }
+}
+/// The same with the game's teams the other way round.
+pub fn flip_protests(mut protests: Vec<Protest>) -> Vec<Protest> {
+    for p in &mut protests {
+        p.team = p.team.map(|i| 1 - i.min(1));
+    }
+    protests
 }
 
 /// What a room had in front of it when it opened a game's scoresheet. Later changes do not reach that game.
@@ -438,6 +465,8 @@ pub struct Stray {
     /// As they were when it arrived, in case a team is deleted.
     pub names: [String; 2],
     pub protest: bool,
+    #[serde(default)]
+    pub protests: Vec<Protest>,
     pub result: GameResult,
 }
 
@@ -669,6 +698,13 @@ pub struct Tournament {
     pub started: Vec<u32>,
     pub results: BTreeMap<GameId, GameResult>,
     pub held: Vec<Held>,
+    /// Protests still open in games that are counted, by the log of the scoresheet that raised them. Only that
+    /// scoresheet or the director can end one, whichever scoresheet's score counts.
+    #[serde(default)]
+    pub protests: BTreeMap<GameId, BTreeMap<String, Vec<Protest>>>,
+    /// Protests the director has ruled on. A scoresheet that sends one again does not reopen it.
+    #[serde(default)]
+    pub settled: BTreeMap<GameId, Vec<Protest>>,
     pub ties: Vec<TieDecision>,
     /// In the order they were made.
     #[serde(default)]
@@ -726,6 +762,8 @@ impl Default for Tournament {
             started: vec![],
             results: BTreeMap::new(),
             held: vec![],
+            protests: BTreeMap::new(),
+            settled: BTreeMap::new(),
             ties: vec![],
             swaps: vec![],
             arranged: false,
