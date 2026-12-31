@@ -33,6 +33,8 @@
  * shape, a roster size, or a substitution model, because `IScorekeeperFormat` assumes none of them and
  * a tournament whose format the copy quietly excluded is a tournament that reads this page and leaves.
  */
+import directorImage from '../assets/about-director-run.webp';
+import liveImage from '../assets/about-live-tv.webp';
 import productImage from '../assets/about-qbsheet-practice.webp';
 import { ActionLinks, PageFooter, PageHeader, githubUrl, pageUrl, qbjDocsUrl } from './PageChrome';
 
@@ -40,7 +42,8 @@ const slug = '' as const;
 
 /** Relative, because this page does not know what directory the deployment put it in. */
 const selfHostUrl = pageUrl(slug, 'self-host');
-const qbliveUrl = pageUrl(slug, 'qblive');
+const directorUrl = pageUrl(slug, 'director');
+const livePageUrl = pageUrl(slug, 'qblive');
 
 /**
  * The three stages of a game, in the order the scorekeeper meets them.
@@ -64,7 +67,7 @@ const stages = [
     name: 'Score',
     idea: 'Score the game.',
     detail:
-      'The scorekeeper gets a scoresheet built around the game they started, with the setup in place before scoring begins.',
+      'Tap the points next to the player who buzzed, or use the keyboard. QBSheet adds up the score and keeps player stats. Any earlier question can be corrected.',
   },
   {
     number: '03',
@@ -79,19 +82,19 @@ const stages = [
 const assurances = [
   {
     title: 'No internet required',
-    body: 'Scoring happens on the device. Once a game is open, losing the network does not stop the room, and a reload restores from local state rather than from a server.',
+    body: 'Once a game is open, scoring keeps working without a connection. Reloading the page brings the game back.',
   },
   {
     title: 'Less setup at the table',
-    body: 'QBSheet asks only for what the assignment left out. A document that named the teams, the players and the rules leaves nothing for the room to re-enter.',
+    body: 'If the game file already has the teams, players and rules, the scorekeeper does not enter them again.',
   },
   {
-    title: 'Your format, not ours',
-    body: 'Configure scoring and lineup rules around the tournament instead of forcing the tournament around the scoresheet. QBSheet never infers a format from the name of a rule set.',
+    title: 'Any scoring rules',
+    body: 'Set the tossup values, bonuses, number of players, substitutions and overtime your tournament uses.',
   },
   {
-    title: 'Recovery built in',
-    body: 'Every accepted question is written to the device as it is scored, and a finished game stays there, downloadable as QBJ, for days after it was handed over.',
+    title: 'Saved after every question',
+    body: 'Each question is saved on the device as it is scored. Finished games stay there for days and can be downloaded again.',
   },
 ];
 
@@ -127,9 +130,7 @@ function WorkflowSection() {
   return (
     <section className="about-section about-flow" aria-labelledby="scoring-heading">
       <div className="about-section-heading about-flow-heading about-reveal">
-        <p className="about-kicker">From start to finish</p>
-        <h2 id="scoring-heading">Built around how you actually score</h2>
-        <p>From the first setup to the final result, QBSheet fits the way you already score.</p>
+        <h2 id="scoring-heading">Scoring a game</h2>
       </div>
       <WorkflowStages />
     </section>
@@ -152,7 +153,7 @@ function AssuranceSection() {
     <div className="about-band">
       <section className="about-section about-assurances" aria-labelledby="tournament-day-heading">
         <div className="about-section-heading about-reveal">
-          <h2 id="tournament-day-heading">Made for tournament day</h2>
+          <h2 id="tournament-day-heading">At a tournament</h2>
         </div>
         <div className="about-assurance-grid about-reveal">
           {assurances.map((assurance) => (
@@ -168,48 +169,41 @@ function AssuranceSection() {
 }
 
 /**
- * The other two products, introduced once and briefly.
+ * The two programs beside the scoresheet, each with its picture and a link to its own page.
  *
- * # Why this page mentions them at all
- *
- * Because the reader who has got this far is often the person who would need all three: a director
- * evaluating a scoresheet for sixteen rooms is also the person who has to run those sixteen rooms and
- * put standings somewhere the parents can see them.
- *
- * # Why it is not longer than this
- *
- * This page markets the scorer. The job here is one line each, so it reuses the definition list exactly
- * as the open-by-design section below it does, and it does not take the tint: there is one band on this
- * page and it belongs to tournament day.
+ * The reader who has got this far is often the person who would need all three: somebody choosing a
+ * scoresheet for sixteen rooms also has to run those rooms and put the standings where people can see
+ * them. This page is still about the scoresheet, so it says one thing about each and links to the rest.
  */
 function FamilySection() {
   return (
-    <section className="about-section about-family" aria-labelledby="family-heading">
-      <div className="about-section-heading about-section-heading-narrow">
-        <p className="about-kicker">One system</p>
-        <h2 id="family-heading">Three parts of a tournament day.</h2>
-        <p>
-          QBSheet is the scoresheet. Two other pieces sit either side of it, and each is optional until you
-          want it.
-        </p>
+    <section className="about-section about-screens about-family" aria-labelledby="family-heading">
+      <div className="about-section-heading about-flow-heading about-reveal">
+        <h2 id="family-heading">Running the whole tournament?</h2>
+        <p>The scoresheet works by itself. These two work with it, and they are also free.</p>
       </div>
-      <dl className="about-definition-list">
-        <div>
-          <dt>QBSheet</dt>
-          <dd>Score each game, in a browser, connected or not. You are reading its page.</dd>
-        </div>
-        <div>
-          <dt>Director</dt>
-          <dd>Run the tournament from the desktop application on the tournament-control computer.</dd>
-        </div>
-        <div>
-          <dt>QBLive</dt>
-          <dd>
-            Let everyone follow along, from what tournament control chooses to publish.{' '}
-            <a href={qbliveUrl}>About QBLive</a>.
-          </dd>
-        </div>
-      </dl>
+      <div className="about-products">
+        <article>
+          <a href={directorUrl} tabIndex={-1} aria-hidden="true">
+            <img src={directorImage} width="2000" height="1250" alt="" loading="lazy" decoding="async" />
+          </a>
+          <h3>QBSheet Director</h3>
+          <p>
+            Makes the schedule, collects scores from the rooms and keeps the stats. For Mac, Windows and
+            Linux. <a href={directorUrl}>About Director</a>
+          </p>
+        </article>
+        <article>
+          <a href={livePageUrl} tabIndex={-1} aria-hidden="true">
+            <img src={liveImage} width="2200" height="1240" alt="" loading="lazy" decoding="async" />
+          </a>
+          <h3>QBSheet Live</h3>
+          <p>
+            A public page with scores, standings and stats, for phones and TVs.{' '}
+            <a href={livePageUrl}>About QBSheet Live</a>
+          </p>
+        </article>
+      </div>
     </section>
   );
 }
@@ -223,8 +217,8 @@ export default function About() {
         <section className="about-hero" aria-labelledby="about-title">
           <h1 id="about-title">The simpler way to keep score.</h1>
           <p className="about-hero-copy">
-            QBSheet keeps quiz bowl scoring fast, flexible, and out of your way, whether you’re connected or
-            offline.
+            QBSheet is a free quiz bowl scoresheet that runs in a browser. It works offline, and it can use
+            your tournament’s own scoring rules.
           </p>
           <ActionLinks slug={slug} />
         </section>
@@ -249,19 +243,14 @@ export default function About() {
 
         <section className="about-section about-open" aria-labelledby="open-heading">
           <div className="about-section-heading about-section-heading-narrow">
-            <p className="about-kicker">OPEN BY DESIGN</p>
-            <h2 id="open-heading">Your games aren&apos;t locked into QBSheet.</h2>
-            <p>
-              QBSheet uses open formats, so tournament data can move between the scoresheet and compatible
-              tournament software.
-            </p>
+            <h2 id="open-heading">Open files and open source</h2>
+            <p>You can move games between QBSheet and other quiz bowl software.</p>
           </div>
           <dl className="about-definition-list">
             <div>
               <dt>QBJ</dt>
               <dd>
-                Portable files for assignments, games, and results.{' '}
-                <a href={qbjDocsUrl}>Read the QBJ documentation</a>.
+                The file format for games and results. <a href={qbjDocsUrl}>Read the QBJ documentation</a>.
               </dd>
             </div>
             <div>
@@ -281,7 +270,7 @@ export default function About() {
 
         <section className="about-final" aria-labelledby="ready-heading">
           <h2 id="ready-heading">Ready to score?</h2>
-          <p>Open QBSheet and start with the game in front of you.</p>
+          <p>Create a game, open a game file, or join your tournament.</p>
           <ActionLinks slug={slug} />
         </section>
       </main>

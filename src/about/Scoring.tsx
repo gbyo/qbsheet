@@ -25,7 +25,9 @@
  * every accepted event is `GameStore`, which is explicit that it happens in the same turn as the
  * click. Guided practice is `PracticeScreen`, and the drill is `KeyboardDrill`.
  */
-import { ActionLinks, PageFooter, PageHeader, scorerUrl } from './PageChrome';
+import roomImage from '../assets/about-scorer-room.webp';
+import { ActionLinks, PageFooter, PageHeader, pageUrl, scorerUrl } from './PageChrome';
+import { Shot } from './Pictures';
 
 const slug = 'scoring' as const;
 
@@ -41,9 +43,8 @@ const stages = [
   {
     number: '02',
     name: 'Resolve the tossup',
-    idea: 'Another team answers, or the question goes dead.',
-    detail:
-      'QBSheet tracks which actions remain valid for the question and does not accept a combination the rules do not allow.',
+    idea: 'The other team answers, or nobody does.',
+    detail: 'Only the answers the rules still allow can be entered.',
   },
   {
     number: '03',
@@ -58,19 +59,19 @@ const stages = [
 const recoveries = [
   {
     title: 'Undo and redo',
-    body: 'Ctrl/⌘ + Z steps back through accepted operations, and Ctrl/⌘ + Shift + Z steps forward again. Undo applies to the last operation rather than to the game as a whole.',
+    body: 'Ctrl/⌘ + Z steps back through accepted operations, and Ctrl/⌘ + Shift + Z steps forward again. ',
   },
   {
     title: 'Correcting an earlier question',
-    body: 'Any question in the round can be reopened and edited at any point: which players answered, what the answers were worth, and the bonus. The scoresheet recalculates from the correction, and the correction is recorded rather than replacing the original silently.',
+    body: 'Open any earlier question to change who answered, what it was worth or the bonus. The score updates, and the change is recorded.',
   },
   {
     title: 'Lineup changes',
-    body: 'Lineup changes during a game are recorded as part of the scoresheet. When substitutions are permitted is set by the tournament’s room procedure, and QBSheet enforces the procedure the tournament configured rather than a default of its own.',
+    body: 'Substitutions are recorded on the scoresheet. The tournament sets when they are allowed.',
   },
   {
-    title: 'Local recovery',
-    body: 'Each accepted question is written to the device as it is scored, in the same operation rather than afterwards. Reopening QBSheet after a closed tab, a reload, or a lost connection restores the game.',
+    title: 'Closed tabs and lost connections',
+    body: 'Each question is saved on the device as it is scored. Open QBSheet again to get the game back.',
   },
 ];
 
@@ -129,11 +130,22 @@ export default function Scoring() {
         <section className="about-hero" aria-labelledby="scoring-title">
           <h1 id="scoring-title">Scoring with QBSheet</h1>
           <p className="about-hero-copy">
-            A scorekeeper records who answered each question and what the answer was worth. QBSheet derives
-            the score, writes the game to the device as it is scored, and produces the result file at the end.
+            For each question, enter who answered and what it was worth. QBSheet adds up the score, saves the
+            game on the device and makes the result file at the end.
           </p>
           <ActionLinks slug={slug} primary={{ href: scorerUrl(slug), label: 'Open the practice game' }} />
         </section>
+
+        <Shot
+          picture={{
+            src: roomImage,
+            width: 2000,
+            height: 1390,
+            alt: 'The QBSheet scoresheet at tossup 17 of 20, with a button for each player’s answer and the latest questions beside it',
+          }}
+          caption="Tossup 17 of a made-up game, in a room connected to QBSheet Director."
+          first
+        />
 
         <LoopSection />
 
@@ -193,6 +205,43 @@ export default function Scoring() {
           </div>
         </section>
 
+        <section className="about-section about-room" aria-labelledby="room-heading">
+          <div className="about-section-heading about-section-heading-narrow">
+            <p className="about-kicker">At a tournament</p>
+            <h2 id="room-heading">In a tournament room</h2>
+            <p>
+              For a tournament run with <a href={pageUrl(slug, 'director')}>QBSheet Director</a>.
+            </p>
+          </div>
+          <dl className="about-definition-list">
+            <div>
+              <dt>Joining</dt>
+              <dd>
+                Scan the room’s desk card, or go to <code>qbsheet.com/join</code> and type its code. The
+                room’s games, teams, players and rules are already filled in.
+              </dd>
+            </div>
+            <div>
+              <dt>During a game</dt>
+              <dd>
+                The score goes to the director as the game is scored. A lost connection does not stop scoring,
+                and the game catches up when it returns.
+              </dd>
+            </div>
+            <div>
+              <dt>Help</dt>
+              <dd>
+                Press <strong>Get the director</strong>, choose what is wrong, and see when somebody is on the
+                way.
+              </dd>
+            </div>
+            <div>
+              <dt>Changing devices</dt>
+              <dd>If a device stops working, another one can carry on with the same game.</dd>
+            </div>
+          </dl>
+        </section>
+
         <section className="about-section about-finish" aria-labelledby="finish-heading">
           <div className="about-section-heading about-section-heading-narrow">
             <p className="about-kicker">End of the game</p>
@@ -202,7 +251,8 @@ export default function Scoring() {
             <p>
               QBSheet shows the completed scoresheet for review before the game is submitted. In a connected
               room the result is sent to tournament control and the delivery state is reported to the
-              scorekeeper. Otherwise the result is downloaded as a QBJ file and handed over.
+              scorekeeper. Without a connection, the result can be sent as a file, copied, or shown as a code
+              for the director to scan.
             </p>
             <p>The game remains on the device after it has been handed over and can be downloaded again.</p>
           </div>

@@ -31,9 +31,7 @@ describe('the self-hosting page', () => {
   test('gives the build as three ordered steps', () => {
     const { container } = render(<SelfHost />);
 
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Three steps, and then the same three steps again' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Building and updating' })).toBeInTheDocument();
 
     // The numerals are decoration beside the name, so the heading a screen reader reaches is the step.
     for (const name of ['Build', 'Serve', 'Update']) {
@@ -59,7 +57,7 @@ describe('the self-hosting page', () => {
     const { container } = render(<SelfHost />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'What you don’t have to run' })).toBeInTheDocument();
-    for (const title of ['No routing rules', 'No database', 'No accounts', 'Nothing of ours in the loop']) {
+    for (const title of ['No routing rules', 'No database', 'No accounts', 'No connection to our servers']) {
       expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
     }
 
@@ -69,13 +67,13 @@ describe('the self-hosting page', () => {
     expect(bands[0]?.querySelector('.about-assurance-grid')).not.toBeNull();
 
     // Why there are no rewrite rules to write, which is the claim a host operator will check first.
-    expect(screen.getByText(/Every screen lives at one URL, so nothing needs routing/)).toBeInTheDocument();
+    expect(screen.getByText(/The scoresheet is one page at one address/)).toBeInTheDocument();
   });
 
   test('lists the kinds of host it runs on as a definition list', () => {
     render(<SelfHost />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Somewhere to put it' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Where to host it' })).toBeInTheDocument();
     for (const term of ['GitHub Pages', 'Cloudflare Pages', 'Your own server', 'A venue laptop']) {
       expect(screen.getByText(term, { selector: 'dt' })).toBeInTheDocument();
     }
@@ -98,14 +96,14 @@ describe('the self-hosting page', () => {
   test('states the AGPL network clause and limits it to modified copies', () => {
     const { container } = render(<SelfHost />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Yours to change' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'License' })).toBeInTheDocument();
 
     const license = container.querySelector('.about-license');
     const words = license?.textContent ?? '';
     // Both halves. The obligation, and the fact that it does not attach to an unmodified build.
     expect(words).toContain('let other people use your changed version over a network');
     expect(words).toContain('offer them the source');
-    expect(words).toContain('Hosting an unmodified build doesn’t involve that step');
+    expect(words).toContain('You do not have to do this for an unmodified copy');
 
     // The license text is what governs, so the page has to reach it. The link is the licence name
     // itself rather than a sentence about the page's own authority.
@@ -149,8 +147,8 @@ describe('the self-hosting page', () => {
   test('closes on the call to action and assumes no quiz bowl format', () => {
     const { container } = render(<SelfHost />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Ready to host it?' })).toBeInTheDocument();
-    expect(screen.getByText(/four commands/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Build steps' })).toBeInTheDocument();
+    expect(screen.getByText(/list every command/)).toBeInTheDocument();
 
     // Same editorial floor as the product page: nothing here may narrow QBSheet to one format.
     const words = (container.textContent ?? '').toLowerCase();

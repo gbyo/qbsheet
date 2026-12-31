@@ -28,7 +28,10 @@
 import BrandLogo from '../BrandLogo';
 
 export const githubUrl = 'https://github.com/gbyo/qbsheet';
-export const qbliveUrl = 'https://live.qbsheet.com/';
+export const liveUrl = 'https://live.qbsheet.com/';
+export const statusUrl = 'https://status.qbsheet.com/';
+/** Every installer is on this page. The names of the files change with each version, so no file is linked. */
+export const releasesUrl = `${githubUrl}/releases`;
 export const qbjDocsUrl = `${githubUrl}/blob/main/docs/QBJ_ASSIGNMENT_PROFILE.md`;
 export const qbliveDocsUrl = `${githubUrl}/blob/main/docs/QBLIVE.md`;
 export const licenseUrl = `${githubUrl}/blob/main/LICENSE`;
@@ -42,7 +45,7 @@ export const buildStepsUrl = `${githubUrl}#deployment`;
  * below it. `wiki` names the section as a whole, whose articles each sit a directory below that; see
  * `depthOf`.
  */
-export type PageSlug = '' | 'scoring' | 'qblive' | 'self-host' | 'faq' | 'privacy' | 'wiki';
+export type PageSlug = '' | 'scoring' | 'director' | 'qblive' | 'self-host' | 'faq' | 'privacy' | 'wiki';
 
 /**
  * How many directories below `about/` a document sits.
@@ -104,14 +107,17 @@ interface INavPage {
 /**
  * The products this navigation names, which is not the same list as the pages the footer names.
  *
- * `Scorer` is the application itself, one directory above `about/`. QBLive is a *page*, because the
- * application is not served from this website: whoever is publishing a tournament serves it from
- * `live.qbsheet.com`.
+ * `Scorer` is the application itself, one directory above `about/`. Director and QBSheet Live are *pages*,
+ * because neither application is served from this website: Director is installed on a computer, and
+ * `live.qbsheet.com` serves Live.
  *
- * It is not also in the footer. The footer is this site's writing: the overview, scoring,
+ * They are not also in the footer. The footer is this site's writing: the overview, scoring,
  * self-hosting, the questions, the wiki, the privacy notice.
  */
-const productPages: { slug: PageSlug; label: string }[] = [{ slug: 'qblive', label: 'QBLive' }];
+const productPages: { slug: PageSlug; label: string }[] = [
+  { slug: 'director', label: 'Director' },
+  { slug: 'qblive', label: 'Live' },
+];
 
 const primaryPages: INavPage[] = [
   { slug: '', label: 'About' },
@@ -218,10 +224,11 @@ export function PageFooter({ slug, nested = false }: { slug: PageSlug; nested?: 
             {page.label}
           </a>
         ))}
-        {/* Both of these leave the site, and a marked link in the header beside an unmarked one in
+        {/* All of these leave the site, and a marked link in the header beside an unmarked one in
             the footer reads as an oversight rather than as a distinction. */}
         <ExternalLink href={documentationUrl}>Documentation</ExternalLink>
         <ExternalLink href={githubUrl}>GitHub</ExternalLink>
+        <ExternalLink href={statusUrl}>Status</ExternalLink>
       </nav>
     </footer>
   );
@@ -231,8 +238,8 @@ export function PageFooter({ slug, nested = false }: { slug: PageSlug; nested?: 
  * An action a page closes on: a button-shaped link, and whether it leaves the site.
  *
  * Named as a type because there are now three shapes of page rather than one. The scorer pages act
- * into the scorer; the self-hosting page acts into the build steps; and the QBLive page acts on
- * software this website does not serve at all, so both of its actions leave.
+ * into the scorer; the self-hosting page acts into the build steps; and the two product pages act on
+ * software this website does not serve at all, so their actions leave.
  */
 export interface IActionLink {
   href: string;
@@ -261,8 +268,8 @@ function ActionLink({ link, primary }: { link: IActionLink; primary: boolean }) 
  * self-hosting page sends a reader to the build steps, and the scorer pages send them into the
  * scorer.
  *
- * `secondary` exists for the QBLive page, and for nothing else so far. That page is not about the
- * scorer, so it states both of its actions, and the default — the scorer, then the repository — is
+ * `secondary` exists for the product pages. They are not about the scorer, so each states both of its
+ * actions, and the default — the scorer, then the repository — is
  * untouched.
  */
 export function ActionLinks({

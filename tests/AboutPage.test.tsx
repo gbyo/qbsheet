@@ -26,7 +26,7 @@ describe('the product page', () => {
       screen.getByRole('heading', { level: 1, name: 'The simpler way to keep score.' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/QBSheet keeps quiz bowl scoring fast, flexible, and out of your way/),
+      screen.getByText(/QBSheet is a free quiz bowl scoresheet that runs in a browser/),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('img', {
@@ -39,9 +39,7 @@ describe('the product page', () => {
   test('explains the tournament workflow as three ordered stages', () => {
     render(<About />);
 
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Built around how you actually score' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Scoring a game' })).toBeInTheDocument();
 
     // The stage numerals are decoration next to the name, so the heading a screen reader reaches is the
     // stage itself. A numeral that stopped being `aria-hidden` would fail this by name.
@@ -85,12 +83,12 @@ describe('the product page', () => {
   test('answers the four things a director asks in a section of their own', () => {
     const { container } = render(<About />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Made for tournament day' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'At a tournament' })).toBeInTheDocument();
     for (const title of [
       'No internet required',
       'Less setup at the table',
-      'Your format, not ours',
-      'Recovery built in',
+      'Any scoring rules',
+      'Saved after every question',
     ]) {
       expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
     }
@@ -104,42 +102,36 @@ describe('the product page', () => {
   test('introduces the other two products without taking the page over', () => {
     const { container } = render(<About />);
 
-    expect(screen.getByText('One system')).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Three parts of a tournament day.' }),
+      screen.getByRole('heading', { level: 2, name: 'Running the whole tournament?' }),
     ).toBeInTheDocument();
-    for (const term of ['QBSheet', 'Director', 'QBLive']) {
-      expect(screen.getByText(term, { selector: 'dt' })).toBeInTheDocument();
+    for (const name of ['QBSheet Director', 'QBSheet Live']) {
+      expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
     }
-    // Relative, because the page it goes to is a directory below this one.
-    expect(screen.getByRole('link', { name: 'About QBLive' })).toHaveAttribute('href', './qblive/');
-    expect(screen.queryByRole('link', { name: 'About Director' })).toBeNull();
+    // Relative, because the pages they go to are directories below this one.
+    expect(screen.getByRole('link', { name: 'About QBSheet Live' })).toHaveAttribute('href', './qblive/');
+    expect(screen.getByRole('link', { name: 'About Director' })).toHaveAttribute('href', './director/');
 
-    // A supporting section, not a second hero: no tint of its own, no actions, and one line each.
+    // A supporting section, not a second hero: no tint of its own and no actions.
     const family = container.querySelector('.about-family');
     expect(family).not.toBeNull();
     expect(family?.closest('.about-band')).toBeNull();
     expect(family?.querySelector('.about-actions')).toBeNull();
-    expect(family?.querySelectorAll('.about-definition-list > div')).toHaveLength(3);
+    expect(family?.querySelectorAll('article')).toHaveLength(2);
   });
 
-  test('explains the open-by-design promise and keeps its documentation links', () => {
+  test('says the files and the source are open, and links to both', () => {
     render(<About />);
 
-    expect(screen.getByText('OPEN BY DESIGN')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Open files and open source' })).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 2, name: "Your games aren't locked into QBSheet." }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'QBSheet uses open formats, so tournament data can move between the scoresheet and compatible tournament software.',
-      ),
+      screen.getByText('You can move games between QBSheet and other quiz bowl software.'),
     ).toBeInTheDocument();
     // Still a definition list, which is the presentation this section is kept for.
     for (const term of ['QBJ', 'Open source', 'Self-hosting']) {
       expect(screen.getByText(term, { selector: 'dt' })).toBeInTheDocument();
     }
-    expect(screen.getByText(/Portable files for assignments, games, and results\./)).toBeInTheDocument();
+    expect(screen.getByText(/The file format for games and results\./)).toBeInTheDocument();
     expect(screen.getByText(/QBSheet is licensed under the GNU AGPL\./)).toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: 'Read the QBJ documentation' })).toHaveAttribute(

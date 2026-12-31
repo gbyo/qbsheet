@@ -1,50 +1,35 @@
 /**
- * What the QBLive page must say, and the claims it must not drift into.
+ * What the QBSheet Live page must say.
  *
- * # Why the copy is worth a test
+ * Live puts school tournaments in front of anybody with a link. Three of its rules protect people: a game is
+ * not shown before its round, the director can hide players' names, and no start time is ever estimated. Those
+ * are the claims a marketing page would soften first, so they are checked here.
  *
- * QBLive publishes school tournaments to anybody with a link, and three of the protocol's rules
- * exist because getting them wrong hurts somebody: nothing publishes ahead of its round, player
- * names are off until a director turns them on, and no start time is ever estimated. A marketing
- * page is exactly where those get softened into something friendlier, so they are asserted by name
- * rather than left to review.
- *
- * The other risk is the product model. QBLive shows a tournament; Director runs it. A page that
- * implies QBLive holds a schedule or accepts a result has described a different, worse system.
- *
- * # And the structural one, as on every page here
- *
- * `aboutPrerenderPlugin` renders this to static HTML at build time, so it has to render completely
- * with no state, no effect and no browser.
+ * `aboutPrerenderPlugin` renders this to static HTML, so it also has to render completely with no state, no
+ * effect and no browser.
  */
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import QbLive from '../src/about/QbLive';
 
-describe('the QBLive page', () => {
-  test('introduces QBLive as the public, read-only view', () => {
+describe('the QBSheet Live page', () => {
+  test('introduces Live, and shows it on a TV', () => {
     render(<QbLive />);
 
-    // The hero kicker specifically: the word is also the header entry, a term in the product-model
-    // list, and the closing action.
-    expect(screen.getByText('QBLive', { selector: '.about-hero .about-kicker' })).toBeInTheDocument();
+    expect(screen.getByText('QBSheet Live', { selector: '.about-hero .about-kicker' })).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Follow the tournament as it happens.' }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/the public view of a quiz bowl tournament.*and it is read-only/s),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /QBSheet Live on a TV on a school wall/ })).toBeInTheDocument();
   });
 
-  test('sends the reader to the real application, which is somebody else’s origin', () => {
+  test('opens the application in a new tab, and says so', () => {
     render(<QbLive />);
 
-    const open = screen.getAllByRole('link', { name: /^Open QBLive/ });
+    const open = screen.getAllByRole('link', { name: /^Open QBSheet Live/ });
     expect(open).toHaveLength(2);
     for (const link of open) {
       expect(link).toHaveAttribute('href', 'https://live.qbsheet.com/');
-      // It leaves this site, so it is marked as leaving it: new tab, no opener, and the behaviour
-      // announced in words for anybody who cannot see the arrow.
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
@@ -52,93 +37,53 @@ describe('the QBLive page', () => {
     }
   });
 
-  test('states the product model without giving QBLive any control', () => {
-    const { container } = render(<QbLive />);
-
-    expect(screen.getByRole('heading', { level: 2, name: 'Where QBLive fits' })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /Director runs the tournament\. QBSheet scores the games\. QBLive lets everyone follow along\./,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/It is a reader, not a participant in running the event\./)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Everything QBLive shows was published from tournament control\./),
-    ).toBeInTheDocument();
-
-    // Relative links to the sibling pages, one directory across.
-    expect(screen.getByRole('link', { name: 'What scoring a game involves' })).toHaveAttribute(
-      'href',
-      '../scoring/',
-    );
-    expect(container.textContent).not.toContain('QBLive runs');
-  });
-
-  test('lists the five screens the application actually has', () => {
+  test('shows the tabs the application has, and what a TV shows', () => {
     render(<QbLive />);
 
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Five screens, one tournament' }),
-    ).toBeInTheDocument();
-    for (const term of ['Home', 'Schedule', 'Standings', 'Stats', 'Updates']) {
-      expect(screen.getByText(term, { selector: 'dt' })).toBeInTheDocument();
+    const phones = screen.getByRole('group', { name: 'QBSheet Live on a phone' });
+    for (const tab of ['Home', 'Schedule', 'Standings', 'Stats']) {
+      expect(within(phones).getByText(tab, { selector: 'strong' })).toBeInTheDocument();
+    }
+    for (const name of ['Standings', 'Top players', 'Results']) {
+      expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
     }
   });
 
-  test('keeps every protocol promise that protects a participant', () => {
+  test('keeps the promises that protect a participant', () => {
     render(<QbLive />);
 
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Public, and careful about it' }),
-    ).toBeInTheDocument();
     for (const title of [
-      'Read-only, and unauthenticated',
-      'Nothing publishes ahead of its round, unless the director chooses',
-      'Player names are a separate decision',
-      'No invented times',
+      'Games appear when their round starts',
+      'Player names can be hidden',
+      'Viewers cannot change anything',
+      'No estimated times',
     ]) {
       expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
     }
-
-    // The three sentences that would be the easiest to soften, and the most harmful to soften.
     expect(
-      screen.getByText(
-        /A game becomes public when its round starts, or earlier if the director turns that on\./,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/published unless the tournament turns them off/)).toBeInTheDocument();
-    expect(screen.getByText(/no estimated, projected, or inferred time/)).toBeInTheDocument();
+      screen.getByText(/shown unless the director turns them off\. Grades are never sent/),
+    ).toBeVisible();
+    expect(screen.getByText(/A round without one shows no time/)).toBeInTheDocument();
   });
 
-  test('is honest about where a tournament’s data lives and how it is reached', () => {
+  test('says who runs the service, and that a tournament needs its own link', () => {
     render(<QbLive />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Opening a tournament' })).toBeInTheDocument();
-    // Opening the client with no tournament link shows no tournament, so the page says where the
-    // link comes from rather than implying the front door is a tournament.
-    expect(screen.getByText(/A tournament is reached through the link it published/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/from a server this project runs, or from the tournament's own copy/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/This project runs the service/)).toBeInTheDocument();
+    expect(screen.getByText(/Open the link or scan the code from the tournament/)).toBeInTheDocument();
   });
 
   test('resolves the chrome from one directory below the product page', () => {
     const { container } = render(<QbLive />);
 
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../');
-
     const nav = container.querySelector('.about-nav') as HTMLElement;
-    expect(within(nav).getAllByRole('link')).toHaveLength(3);
+    expect(within(nav).getAllByRole('link')).toHaveLength(4);
     expect(within(nav).getByRole('link', { name: 'Scorer' })).toHaveAttribute('href', '../../');
-    const self = within(nav).getByRole('link', { name: 'QBLive' });
+    expect(within(nav).getByRole('link', { name: 'Director' })).toHaveAttribute('href', '../director/');
+    const self = within(nav).getByRole('link', { name: 'Live' });
     expect(self).toHaveAttribute('href', './');
     expect(self).toHaveAttribute('aria-current', 'page');
-    // The header entry is a page on this site now. The external application is reached from the
-    // hero and the closing action, where the mark and the new tab say what it is.
     expect(self).not.toHaveAttribute('target');
-
-    const footer = container.querySelector('.about-footer nav') as HTMLElement;
-    expect(within(footer).getByRole('link', { name: 'About' })).toHaveAttribute('href', '../');
-    expect(within(footer).queryByRole('link', { name: 'QBLive' })).toBeNull();
   });
 });

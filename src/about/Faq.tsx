@@ -116,8 +116,8 @@ const groups: IGroup[] = [
         answer: (
           <>
             Scoring rules belong to the game, so a game configured with different rules is scored by those
-            rules. Room procedure — where the round breaks, whether a clock is shown, when lineups may change
-            — is configured separately, because it varies by room and event rather than by rule set.
+            rules. When the round breaks, whether a clock is shown and when lineups may change are set
+            separately.
           </>
         ),
       },
@@ -125,8 +125,8 @@ const groups: IGroup[] = [
         question: 'How are protests recorded?',
         answer: (
           <>
-            A room can mark a question as under protest and continue scoring. A connected room can also call
-            the director.
+            A room can mark a question as under protest and continue scoring. In a connected room the director
+            sees who protested, which question and why.
           </>
         ),
       },
@@ -136,6 +136,59 @@ const groups: IGroup[] = [
           <>
             Yes, at any point in the round. The scoresheet recalculates from the correction.{' '}
             <a href={pageUrl(slug, 'scoring')}>What scoring a game involves</a>.
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    id: 'tournaments',
+    kicker: 'Tournaments',
+    heading: 'Running a tournament',
+    questions: [
+      {
+        question: 'Can QBSheet run a whole tournament?',
+        answer: (
+          <>
+            Yes. The scoresheet scores one room, and QBSheet Director runs the tournament: teams, schedule,
+            rooms, results and stats. <a href={pageUrl(slug, 'director')}>About Director</a>.
+          </>
+        ),
+      },
+      {
+        question: 'What does Director run on?',
+        answer: (
+          <>
+            One Mac, Windows or Linux computer. Rooms only need a browser. Somebody the director chooses can
+            also run rounds from a phone.
+          </>
+        ),
+      },
+      {
+        question: 'Can it use our YellowFruit or SQBS file?',
+        answer: (
+          <>
+            Director imports teams from YellowFruit, SQBS, QBJ and CSV files, and opens a YellowFruit
+            tournament that is already under way. It exports SQBS, QBJ and YellowFruit files.
+          </>
+        ),
+      },
+      {
+        question: 'What if the venue has no internet?',
+        answer: (
+          <>
+            Rooms can connect over the venue’s Wi-Fi. If they cannot connect at all, a result can be sent as a
+            file, scanned as a code or typed in.
+          </>
+        ),
+      },
+      {
+        question: 'How do parents and teams follow along?',
+        answer: (
+          <>
+            The director turns on QBSheet Live and shares its link. It shows scores during games, the
+            schedule, standings and stats, on a phone or a TV.{' '}
+            <a href={pageUrl(slug, 'qblive')}>About QBSheet Live</a>.
           </>
         ),
       },
@@ -196,8 +249,8 @@ const groups: IGroup[] = [
         question: 'What does QBSheet cost?',
         answer: (
           <>
-            Nothing. QBSheet is free software under the GNU AGPL, version 3 or later. There is no paid tier
-            and no per-room charge. <a href={licenseUrl}>Read the license</a>.
+            Nothing. The scoresheet, Director and QBSheet Live are free software under the GNU AGPL, version 3
+            or later. There is no paid tier and no per-room charge. <a href={licenseUrl}>Read the license</a>.
           </>
         ),
       },
@@ -217,15 +270,6 @@ const groups: IGroup[] = [
             On the issue tracker. During a tournament the room continues scoring from local state and the
             result remains downloadable, so a report can wait until afterwards.{' '}
             <a href={githubUrl}>The repository</a>.
-          </>
-        ),
-      },
-      {
-        question: 'Does QBSheet replace tournament-control software?',
-        answer: (
-          <>
-            No. QBSheet scores one room. The schedule, the room assignments, and the statistics belong to
-            tournament software, such as QBSheet Director.
           </>
         ),
       },
@@ -268,7 +312,8 @@ export default function Faq() {
         <section className="about-hero" aria-labelledby="faq-title">
           <h1 id="faq-title">Frequently asked questions</h1>
           <p className="about-hero-copy">
-            Answers about devices and browsers, formats and scoring, files and storage, and licensing.
+            Answers about devices and browsers, formats and scoring, running a tournament, files and storage,
+            and licensing.
           </p>
           <ActionLinks slug={slug} />
         </section>

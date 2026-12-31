@@ -92,7 +92,7 @@ test('the product page resolves from three directories deep', async ({ page }) =
   // An article is the deepest document on the site, so it is where a product link written against
   // the wrong depth fails first: `../../` from here, not `../` and not the deployment root.
   const nav = page.getByRole('navigation', { name: 'Primary navigation' });
-  await nav.getByRole('link', { name: 'QBLive' }).click();
+  await nav.getByRole('link', { name: 'Live' }).click();
   await expect(page).toHaveURL(/\/about\/qblive\/$/);
   await expect(
     page.getByRole('heading', { level: 1, name: 'Follow the tournament as it happens.' }),

@@ -36,13 +36,14 @@ describe('the questions page', () => {
     expect(headings).toEqual([
       'Devices and browsers',
       'Formats and scoring',
+      'Running a tournament',
       'Files and storage',
       'Licensing and support',
     ]);
 
     // Each question is a term in a definition list rather than a heading, so the heading outline is
-    // the four groups rather than sixteen questions.
-    expect(container.querySelectorAll('.about-faq-list > div')).toHaveLength(16);
+    // the five groups rather than twenty questions.
+    expect(container.querySelectorAll('.about-faq-list > div')).toHaveLength(20);
   });
 
   test('answers the device questions within what is knowable', () => {
@@ -83,11 +84,20 @@ describe('the questions page', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Licensing and support' })).toBeInTheDocument();
     const said = words(container);
-    expect(said).toContain('Nothing. QBSheet is free software under the GNU AGPL, version 3 or later');
+    expect(said).toContain(
+      'Nothing. The scoresheet, Director and QBSheet Live are free software under the GNU AGPL, version 3 or later',
+    );
     expect(said).toContain('no per-room charge');
-    // And it does not claim to be the tournament software, which this page is the last chance to
-    // prevent a reader assuming.
-    expect(said).toContain('No. QBSheet scores one room');
+  });
+
+  test('says which program runs a tournament, and sends the reader to it', () => {
+    const { container } = render(<Faq />);
+
+    const said = words(container);
+    expect(said).toContain('The scoresheet scores one room, and QBSheet Director runs the tournament');
+    expect(said).toContain('One Mac, Windows or Linux computer');
+    expect(screen.getByRole('link', { name: 'About Director' })).toHaveAttribute('href', '../director/');
+    expect(screen.getByRole('link', { name: 'About QBSheet Live' })).toHaveAttribute('href', '../qblive/');
   });
 
   test('links out from two directories deep', () => {

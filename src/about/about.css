@@ -185,8 +185,9 @@ a:focus-visible {
   text-decoration: none;
 }
 
-.about-nav a:first-child {
+.about-nav a[aria-current='page'] {
   color: var(--about-text);
+  font-weight: 600;
 }
 
 @media (hover: hover) {
@@ -1299,4 +1300,221 @@ a:focus-visible {
   border: 1px solid currentcolor;
   border-radius: 3px;
   font-size: 0.875rem;
+}
+
+/*
+ * Pictures of the programs.
+ *
+ * The pictures are of light windows, so in the dark appearance the border is what separates one from the
+ * page. A feature puts a picture beside its words, and features follow each other without a rule between
+ * them, because the picture already ends one and starts the next.
+ */
+.about-shot {
+  min-width: 0;
+  margin: 0;
+}
+
+.about-product-visual.about-shot {
+  margin: 0 auto 48px;
+}
+
+.about-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--about-border-strong);
+  border-radius: 8px;
+}
+
+.about-shot figcaption {
+  margin-top: 8px;
+  color: var(--about-muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.about-feature {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 64px;
+  padding: 56px 0;
+  border-top: 0;
+}
+
+.about-feature + .about-band {
+  margin-top: 48px;
+}
+
+.about-section-heading > .about-feature-body {
+  margin: 16px 0 0;
+  color: var(--about-muted);
+}
+
+.about-points {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about-points li {
+  position: relative;
+  padding-left: 18px;
+  font-size: 0.9375rem;
+}
+
+.about-points li + li {
+  margin-top: 8px;
+}
+
+.about-points li::before {
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--about-accent);
+  content: '';
+}
+
+.about-phones {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+  gap: 28px;
+}
+
+.about-phones figure {
+  width: min(260px, 100%);
+  min-width: 0;
+  margin: 0;
+  flex: 0 1 260px;
+}
+
+.about-phones img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 7px solid #26282c;
+  border-radius: 30px;
+}
+
+.about-phones figcaption {
+  margin-top: 14px;
+  color: var(--about-muted);
+  font-size: 0.9375rem;
+}
+
+.about-phones strong {
+  display: block;
+  color: var(--about-text);
+  font-weight: 600;
+}
+
+/* Several pictures of one thing, in a row. */
+.about-screens {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px;
+  border-top: 0;
+}
+
+.about-screen-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The two programs beside the scoresheet, each a link to its page. */
+.about-products {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40px;
+}
+
+.about-products h3 {
+  margin: 20px 0 0;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.about-products p {
+  margin: 8px 0 0;
+  color: var(--about-muted);
+  font-size: 1rem;
+}
+
+.about-products img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--about-border-strong);
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: top;
+}
+
+@media (max-width: 820px) {
+  .about-feature {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding: 40px 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .about-product-visual.about-shot {
+    margin-bottom: 24px;
+  }
+
+  .about-screen-row,
+  .about-products {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .about-phones {
+    justify-content: flex-start;
+    gap: 16px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+  }
+
+  .about-phones figure {
+    width: 230px;
+    flex: none;
+    scroll-snap-align: start;
+  }
+}
+
+.about-screen-row h3 {
+  margin: 16px 0 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.about-screen-row p,
+.about-aside {
+  margin: 4px 0 0;
+  color: var(--about-muted);
+  font-size: 1rem;
+}
+
+/* No single word on a line of its own, where the browser can do that. */
+.about-hero h1,
+.about-hero .about-hero-copy,
+.about-section-heading h2,
+.about-final h2,
+.about-final p {
+  text-wrap: balance;
+}
+
+.about-page p,
+.about-page dd,
+.about-page li {
+  text-wrap: pretty;
 }

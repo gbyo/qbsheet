@@ -333,6 +333,9 @@ export default function WelcomeScreen(
 
       <footer className="welcome-footer">
         <a href="about/">About QBSheet</a>
+        <a href="https://status.qbsheet.com/" target="_blank" rel="noopener noreferrer">
+          Status<span className="visually-hidden"> (opens in a new tab)</span>
+        </a>
       </footer>
 
       {onOperatorNameChange && settingsView !== null && (

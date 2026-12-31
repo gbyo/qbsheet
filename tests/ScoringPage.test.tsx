@@ -30,8 +30,8 @@ describe('the scoring page', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Scoring with QBSheet' })).toBeInTheDocument();
     const hero = words(container.querySelector('.about-hero'));
-    expect(hero).toContain('records who answered each question and what the answer was worth');
-    expect(hero).toContain('derives the score, writes the game to the device as it is scored');
+    expect(hero).toContain('enter who answered and what it was worth');
+    expect(hero).toContain('adds up the score, saves the game on the device');
   });
 
   test('documents the per-question sequence as three steps', () => {
@@ -58,7 +58,7 @@ describe('the scoring page', () => {
       'Undo and redo',
       'Correcting an earlier question',
       'Lineup changes',
-      'Local recovery',
+      'Closed tabs and lost connections',
     ]) {
       expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
     }
@@ -68,12 +68,10 @@ describe('the scoring page', () => {
     const said = words(bands[0] ?? null);
     // A correction is recorded rather than an overwrite, and the journal write is synchronous. Both
     // are properties of the implementation.
-    expect(said).toContain('the correction is recorded rather than replacing the original silently');
-    expect(said).toContain(
-      'written to the device as it is scored, in the same operation rather than afterwards',
-    );
+    expect(said).toContain('The score updates, and the change is recorded');
+    expect(said).toContain('saved on the device as it is scored');
     // When substitutions are permitted belongs to the tournament, never to QBSheet.
-    expect(said).toContain('When substitutions are permitted is set by the tournament’s room procedure');
+    expect(said).toContain('The tournament sets when they are allowed');
   });
 
   test('documents the keyboard without naming a single ruling', () => {
@@ -112,8 +110,17 @@ describe('the scoring page', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Finishing a game' })).toBeInTheDocument();
     const finish = words(container.querySelector('.about-finish'));
     expect(finish).toContain('shows the completed scoresheet for review before the game is submitted');
-    expect(finish).toContain('the result is downloaded as a QBJ file');
+    expect(finish).toContain('the result can be sent as a file, copied, or shown as a code');
     expect(finish).toContain('remains on the device after it has been handed over');
+  });
+
+  test('says how a room joins a tournament and gets help', () => {
+    const { container } = render(<Scoring />);
+
+    const room = words(container.querySelector('.about-room'));
+    expect(room).toContain('Scan the room’s desk card, or go to qbsheet.com/join');
+    expect(room).toContain('Get the director');
+    expect(screen.getByRole('link', { name: 'QBSheet Director' })).toHaveAttribute('href', '../director/');
   });
 
   test('links out from two directories deep', () => {
