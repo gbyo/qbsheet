@@ -74,7 +74,12 @@ fn idle(t: &Tournament, stage: &Stage, group: usize, round: u32) -> Vec<(usize, 
 /// Every place a late team could take now, the best first in each division.
 pub fn spots(t: &Tournament) -> Vec<LateSpot> {
     let of = |d: Option<DivisionId>| spots_in(&t.field(d), d.and_then(|d| t.division(d)).map(|d| d.name.as_str()));
-    t.fields().into_iter().flat_map(of).collect()
+    let mut all: Vec<LateSpot> = t.fields().into_iter().flat_map(of).collect();
+    if !t.divisions.is_empty() {
+        // A division where somebody has a bye comes before one where nobody has.
+        all.sort_by_key(|s| s.plays.is_empty());
+    }
+    all
 }
 
 fn spots_in(t: &Tournament, division: Option<&str>) -> Vec<LateSpot> {

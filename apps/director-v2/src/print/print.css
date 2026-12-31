@@ -94,6 +94,9 @@
   .paper-table .packet {
     width: 45mm;
   }
+  .paper-table .division {
+    width: 30mm;
+  }
   .paper-table span,
   .paper-table small {
     display: block;
@@ -111,6 +114,9 @@
   .schedule-paper {
     table-layout: fixed;
     font-size: 9pt;
+  }
+  .schedule-paper.divided .round {
+    width: 32mm;
   }
   .schedule-paper th,
   .schedule-paper td {

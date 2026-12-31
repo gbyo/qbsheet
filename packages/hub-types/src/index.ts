@@ -347,7 +347,7 @@ export type StaffBuzzers = { id: number, name: string, room: number | null, };
 export type StaffGame = { id: number, round: number, room_name: string, teams: [string, string], };
 export type StaffAsk = { device: string, name: string, room_name: string, number: string | null, };
 export type DutyRound = { round: number, stage: string, done: boolean, rooms: Array<DutyRoom>, };
-export type DutyRoom = { room: number, names: [string, string], moderator: number | null, scorekeeper: number | null, };
+export type DutyRoom = { room: number, division: DivisionName | null, names: [string, string], moderator: number | null, scorekeeper: number | null, };
 export type Clash = { round: number, room: number, room_name: string, text: string, 
 /**
  * Trade rooms with somebody for that round.
@@ -689,9 +689,13 @@ current: number | null,
  */
 round: RoundView | null, 
 /**
- * The one thing to do next, or `None` when that is simply to wait.
+ * The one thing to do next, or `None` when that is simply to wait. A decision is only here when a round waits for it.
  */
 next: NextStep | null, 
+/**
+ * Every tie and bracket to settle now, the first division's first.
+ */
+decisions: Array<Decision>, 
 /**
  * Problems outside the round on screen.
  */
@@ -773,9 +777,13 @@ export type RoundView = { round: number, stage: string, packet: string | null, s
 /**
  * Rooms with no game this round, so one can be moved there.
  */
-free_rooms: Array<Room>, byes: Array<string>, };
+free_rooms: Array<Room>, byes: Array<string>, 
+/**
+ * Each division that plays this round. None when there is one field.
+ */
+parts: Array<RoundPart>, };
 export type GameState = "undecided" | "waiting" | "playing" | "no-contact" | "needs-you" | "again" | "final" | "off";
-export type RunGame = { id: number, room: number | null, room_name: string, group: string, names: [string, string], state: GameState, points: [number, number] | null, winner: number | null, forfeit: boolean, 
+export type RunGame = { id: number, division: DivisionName | null, room: number | null, room_name: string, group: string, names: [string, string], state: GameState, points: [number, number] | null, winner: number | null, forfeit: boolean, 
 /**
  * Tossups finished so far.
  */
@@ -1012,6 +1020,10 @@ calls?: boolean, call?: RoomCalling,
 messages?: Array<RoomMessage>, };
 export type RoomGameState = "later" | "ready" | "accepted" | "checking" | "again" | "off";
 export type RoomGame = { id: number, round: number, 
+/**
+ * "JV", when there are divisions. One room can have another next round.
+ */
+division?: string, 
 /**
  * Which questions to read, if the director has said.
  */
@@ -1349,6 +1361,7 @@ export type RoundPart = { division: DivisionName, stage: string,
  * Empty when nobody has said which packet it uses.
  */
 packet: string, byes: Array<string>, };
+export type Decision = { division: DivisionName | null, step: NextStep, };
 export type Awards = { 
 /**
  * How many places get one.

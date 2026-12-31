@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import type { NextStep, RoundView, RunView } from '@qbsheet/hub-types';
+import { useId, useRef, useState } from 'react';
+import type { Decision as Deciding, NextStep, RoundView, RunView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useImport } from '../import/Import';
 import { useGo } from '../Answers';
@@ -111,13 +111,25 @@ function nextUp(start: StartRound, round: RoundView, byHand: ByHand) {
 }
 
 /** A tie or a bracket only the director can settle before the day can go on. */
-export function Decision({ step }: { step: NextStep }) {
-  if (step.kind === 'settle-tie') return <Tie key={step.teams.map((t) => t.team).join()} step={step} />;
-  if (step.kind === 'confirm-brackets') return <Brackets key={step.stage} step={step} />;
+export function Decision({ step, division, waiting }: Deciding & { waiting: boolean }) {
+  const of = division?.name ?? '';
+  if (step.kind === 'settle-tie')
+    return <Tie key={step.teams.map((t) => t.team).join()} step={step} of={of} waiting={waiting} />;
+  if (step.kind === 'confirm-brackets') return <Brackets key={step.stage} step={step} of={of} />;
   return null;
 }
 
-function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
+function Tie({
+  step,
+  of,
+  waiting,
+}: {
+  step: Extract<NextStep, { kind: 'settle-tie' }>;
+  of: string;
+  /** The next round waits for it. If not, starting that is the main thing to do. */
+  waiting: boolean;
+}) {
+  const title = useId();
   const { go } = useGo();
   /** Until the director moves a team, this keeps up with the screen. */
   const since = useRef<number>(null);
@@ -130,13 +142,13 @@ function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
     setTeams(order);
   };
   const add = (
-    <Button variant={step.play ? 'primary' : undefined} onPress={() => setAdding(true)}>
+    <Button variant={waiting && step.play ? 'primary' : undefined} onPress={() => setAdding(true)}>
       <Icon name="add" /> Add a tiebreaker game
     </Button>
   );
   const use = (
     <Button
-      variant={step.play ? undefined : 'primary'}
+      variant={waiting && !step.play ? 'primary' : undefined}
       onPress={() =>
         void go(
           { do: 'break-tie', stage: step.stage, group: step.group, order: teams.map((t) => t.team) },
@@ -148,10 +160,13 @@ function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
     </Button>
   );
   return (
-    <section className="decide" aria-labelledby="tie-title">
+    <section className="decide" aria-labelledby={title}>
       <header>
         <div>
-          <h2 id="tie-title">Break a tie in {step.group_name}</h2>
+          <h2 id={title}>
+            Break a tie in {step.group_name}
+            {of && ` for ${of}`}
+          </h2>
           <p>
             {step.why}{' '}
             {step.play
@@ -200,7 +215,8 @@ function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
   );
 }
 
-function Brackets({ step }: { step: Extract<NextStep, { kind: 'confirm-brackets' }> }) {
+function Brackets({ step, of }: { step: Extract<NextStep, { kind: 'confirm-brackets' }>; of: string }) {
+  const title = useId();
   const { go } = useGo();
   const all = step.groups.flatMap((g) => g.seats);
   /** The director's own order. Until there is one, a corrected score can still change the brackets here. */
@@ -215,13 +231,13 @@ function Brackets({ step }: { step: Extract<NextStep, { kind: 'confirm-brackets'
     );
   };
   return (
-    <section className="decide" aria-labelledby="brackets-title">
+    <section className="decide" aria-labelledby={title}>
       <header>
         <div>
-          <h2 id="brackets-title">Check the brackets</h2>
+          <h2 id={title}>Check the {of && `${of} `}brackets</h2>
           <p>
-            These come from the standings, and the next round uses them. To change a place, choose another
-            team and the two trade places.
+            These come from the standings, and round {step.first_round} uses them. To change a place, choose
+            another team and the two trade places.
           </p>
           {step.protested.length > 0 && (
             <p className="warn">

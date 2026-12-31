@@ -411,9 +411,14 @@ fn a_shorter_division_ends_first() {
     let Some(NextStep::SettleTie { teams, play: true, .. }) = day.next("JV") else { panic!("{:?}", day.next("JV")) };
     assert_eq!(teams.len(), 3);
     assert!(matches!(day.next("Varsity"), Some(NextStep::StartRound { round: 4, .. })), "nobody waits for JV");
+    let whole = |day: &Day| view::run(day.t(), &Live::default(), None);
+    let asked: Vec<_> = whole(&day).decisions.into_iter().map(|d| d.division.unwrap().name).collect();
+    assert_eq!(asked, ["JV"], "the tie is asked about now, not after Varsity's last round");
+    assert!(matches!(whole(&day).next, Some(NextStep::StartRound { round: 4, .. })), "and does not stop round 4");
     day.go(Command::StartRound { round: 4 });
     day.settle("JV");
     assert_eq!(day.next("JV"), None);
+    assert!(whole(&day).decisions.is_empty() && !whole(&day).finished, "all is finished when Varsity is");
     assert!(view::reports(&day.t().field(Some(day.id("JV")))).finished);
     assert!(!view::reports(&day.t().field(Some(day.id("Varsity")))).finished);
     // A game JV adds now is in a room of its own, in a round it has or the one after its last.
@@ -431,8 +436,8 @@ fn a_late_team_joins_its_division() {
     day.play_round(1);
     let spots = qb_engine::late::spots(day.t());
     let titles: Vec<&str> = spots.iter().map(|s| s.title.as_str()).collect();
-    assert_eq!(titles, ["Join Varsity", "Join JV"]);
-    day.go(Command::JoinLate { name: "Late JV".into(), players: vec![], place: spots[1].place.clone() });
+    assert_eq!(titles, ["Join JV", "Join Varsity"], "JV has a bye to give");
+    day.go(Command::JoinLate { name: "Late JV".into(), players: vec![], place: spots[0].place.clone() });
     let late = day.t().teams.last().unwrap().clone();
     assert_eq!(late.division, Some(day.id("JV")));
     let hers = day.t().games.iter().filter(|g| day.t().sides(g).is_some_and(|s| s.contains(&late.id))).count();
@@ -533,6 +538,39 @@ fn setup_says_what_each_division_has() {
     assert_eq!(first.byes, jv.byes, "only JV has an odd number");
     assert!(first.games.iter().all(|g| g.division.as_ref().unwrap().name == if g.names[0].starts_with("JV") { "JV" } else { "Varsity" }));
     assert_eq!(schedule[6].parts.len(), 1, "JV is finished by round 7");
+}
+
+/// Both divisions reach their brackets at once. Each is asked about, and the round waits for both.
+#[test]
+fn every_division_is_asked_and_the_round_waits_for_them() {
+    let mut day = Day::with(&[("Varsity", 8), ("JV", 8)], 8);
+    let playoffs = Shape::Pools { pools: 2, per_tier: 2 };
+    day.plan("Varsity", playoffs.clone());
+    day.plan("JV", playoffs);
+    let run = |day: &Day| view::run(day.t(), &Live::default(), None);
+    let first = day.t().stages.iter().map(|s| s.rounds.0).filter(|r| *r > 1).min().expect("a second stage");
+    for round in 1..first {
+        day.go(Command::StartRound { round });
+        for g in day.t().games.clone().into_iter().filter(|g| g.round == round) {
+            let [a, b] = day.t().sides(&g).unwrap();
+            // Whoever was added first wins by more, so nobody is level.
+            day.score(g.id, if a < b { [300 - a as i32, 100] } else { [100, 300 - b as i32] });
+        }
+    }
+    let view = run(&day);
+    let names: Vec<_> = view.decisions.iter().map(|d| d.division.as_ref().unwrap().name.as_str()).collect();
+    assert_eq!(names, ["Varsity", "JV"]);
+    assert!(!matches!(view.next, Some(NextStep::StartRound { .. })), "neither has its brackets");
+    day.settle("JV");
+    let view = run(&day);
+    assert_eq!(view.decisions.len(), 1);
+    assert!(!matches!(view.next, Some(NextStep::StartRound { .. })), "Varsity still needs its own");
+    day.settle("Varsity");
+    let view = run(&day);
+    assert!(view.decisions.is_empty() && matches!(view.next, Some(NextStep::StartRound { round, .. }) if round == first));
+    let round = view.round.unwrap();
+    assert_eq!(round.parts.len(), 2);
+    assert!(round.games.iter().all(|g| g.division.is_some()));
 }
 
 /// Copying every result is the price of a field, and every screen pays it on every change.

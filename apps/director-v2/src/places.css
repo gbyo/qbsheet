@@ -87,6 +87,10 @@
   gap: 10px;
   max-width: 560px;
 }
+.round-part {
+  display: grid;
+  gap: 8px;
+}
 .add-to {
   display: flex;
   flex-wrap: wrap;

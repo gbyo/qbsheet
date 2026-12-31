@@ -1,4 +1,4 @@
-import type { RunGame, Way } from '@qbsheet/hub-types';
+import type { RoundView, RunGame, Way } from '@qbsheet/hub-types';
 import { Icon, type IconName } from '../ui/Icon';
 import { useNow } from '../ui/useNow';
 import { ago, count, list, points } from '../ui/words';
@@ -17,20 +17,30 @@ const ICONS: Record<RunGame['state'], IconName> = {
 /** The rooms that do not keep score with QBSheet, so nothing arrives from them by itself. */
 export type ByHand = ReadonlyMap<number, Way>;
 
-/** One line per room, always in room order so each stays where you last saw it. */
-export function Games({
-  games,
-  byHand,
-  byes,
-  started,
-  onOpen,
-}: {
+/** The games of a round, under the name of each division when there are some. */
+export function Games({ round, ...rest }: { round: RoundView } & Omit<RowsProps, 'games' | 'byes'>) {
+  if (!round.parts.length) return <Rows games={round.games} byes={round.byes} {...rest} />;
+  return round.parts.map((p) => (
+    <section key={p.division.id} className="round-part" aria-label={p.division.name}>
+      <h2>
+        {p.division.name}{' '}
+        <small>{[!round.stage && p.stage, !round.packet && p.packet].filter(Boolean).join(', ')}</small>
+      </h2>
+      <Rows games={round.games.filter((g) => g.division?.id === p.division.id)} byes={p.byes} {...rest} />
+    </section>
+  ));
+}
+
+interface RowsProps {
   games: RunGame[];
   byHand: ByHand;
   byes: string[];
   started: boolean;
   onOpen: (id: number) => void;
-}) {
+}
+
+/** One line per room, always in room order so each stays where you last saw it. */
+function Rows({ games, byHand, byes, started, onOpen }: RowsProps) {
   const now = useNow();
   const mixed = new Set(games.map((g) => g.group)).size > 1;
   return (

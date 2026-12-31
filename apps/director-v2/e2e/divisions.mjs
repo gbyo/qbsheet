@@ -5,7 +5,8 @@
  * Build and run as for day.mjs.
  */
 import assert from 'node:assert/strict';
-import { end, open, PORT, problems, say, shot, startHub } from './support.mjs';
+import { begin, end, finish, firstTossup, open, PORT, problems } from './support.mjs';
+import { roomBrowser, roomLinks, say, shot, startHub } from './support.mjs';
 
 const pages = {};
 let director;
@@ -19,6 +20,40 @@ const step = (name) =>
 const SCHOOLS = ['Adams', 'Baker', 'Clark', 'Dixon', 'Ellis', 'Flynn', 'Grant', 'Hayes'];
 const VARSITY = SCHOOLS;
 const JV = SCHOOLS.slice(0, 6).map((s) => `${s} JV`);
+
+const headers = { authorization: 'Bearer test', 'content-type': 'application/json' };
+let sent = 0;
+/** What a screen would do, without the clicks, for the parts of the day that are the same as any other. */
+async function send(command) {
+  const body = JSON.stringify({ id: `${++sent}`.padStart(32, '0'), command, seen: null });
+  const answer = await fetch(`http://127.0.0.1:${PORT}/api/commands`, { method: 'POST', headers, body });
+  assert.ok(answer.ok, `${command.do}: ${await answer.text()}`);
+}
+async function look(screen, round = null) {
+  const watch = new WebSocket(`ws://127.0.0.1:${PORT}/api/watch?token=test`);
+  const view = await new Promise((ok) => {
+    watch.onopen = () => watch.send(JSON.stringify({ screen, round }));
+    watch.onmessage = (e) => ok(JSON.parse(e.data).view);
+  });
+  watch.close();
+  return view;
+}
+/** In the playoffs these win against teams above them, which leaves two JV teams level for the title. */
+const UPSETS = ['Dixon JV, Baker JV', 'Baker JV, Adams JV'];
+const ORDER = [...VARSITY, ...JV, 'Zimmer JV'];
+/** Every game of the round that nobody has scored. The team listed first is the better one. */
+async function playRest(round) {
+  const { games } = (await look('run', round)).round;
+  for (const g of games.filter((g) => g.state !== 'final')) {
+    const [a, b] = g.names;
+    const upset = round > 3 && UPSETS.includes(`${a}, ${b}`);
+    const other = round > 3 && UPSETS.includes(`${b}, ${a}`);
+    const first = upset || (!other && ORDER.indexOf(a) < ORDER.indexOf(b));
+    const points = first ? [300, 200] : [200, 300];
+    const rest = { outcome: 'played', sheet: null, settles: false, force: true };
+    await send({ do: 'enter-result', game: g.id, points, ...rest });
+  }
+}
 
 let failed = false;
 try {
@@ -62,6 +97,10 @@ try {
   // Each has a format of its own, and nothing goes on until both do.
   await button('Next: Format').click();
   await shot(director, 'format-varsity');
+  await button('Change scoring').click();
+  await director.getByLabel('Tossups', { exact: true }).fill('2');
+  await sheet().getByRole('button', { name: 'Save', exact: true }).click();
+  await sheet().waitFor({ state: 'hidden' });
   await button('Build a format').click();
   await sheet().getByRole('textbox', { name: 'Pools' }).fill('2');
   await sheet().getByRole('textbox', { name: 'Pools' }).press('Enter');
@@ -136,6 +175,128 @@ try {
     await shot(director, `sheet-${name}`);
     await sheet().getByRole('button', { name: 'Close' }).click();
     await step('Schedule').click();
+  }
+  await director.emulateMedia({ colorScheme: 'light' });
+
+  // Room 5 has JV in round 1 and Varsity in round 2.
+  const cell = (round, room) =>
+    director.getByRole('row', { name: new RegExp(`^${round} `) }).locator(`[data-room="${room}"]`);
+  await cell(2, 'Room 5').getByRole('button').click();
+  await sheet().getByLabel(/^Room/).selectOption({ label: 'Room 1' });
+  await sheet().getByRole('button', { name: 'Save' }).click();
+  await sheet().waitFor({ state: 'hidden' });
+  await cell(2, 'Room 5').getByText('Varsity').waitFor();
+  await cell(2, 'Room 1').getByText('JV', { exact: true }).waitFor();
+  await director.emulateMedia({ media: 'print' });
+  await shot(director, 'paper-schedule');
+  await director.emulateMedia({ media: 'screen' });
+  await button('Next: Rooms').click();
+  await director.locator('.room-code svg').waitFor();
+  const links = await roomLinks();
+  await director.emulateMedia({ media: 'print' });
+  await shot(director, 'paper-desk-cards');
+  await director.emulateMedia({ media: 'screen' });
+  await send({ do: 'set-tie-order', order: ['play-off', 'points-per-game'] });
+  await button('Next: Run the day').click();
+  await button('Start round 1').click();
+  await director.getByRole('region', { name: 'JV' }).getByText('Novice 1').waitFor();
+  await shot(director, 'run-round-1');
+
+  const room = (pages.room = await open('room', { width: 1080, height: 810 }, roomBrowser));
+  await room.goto(links[4]);
+  await room.getByText('Connected', { exact: true }).waitFor({ timeout: 40_000 });
+  await room.getByRole('heading', { name: 'Round 1, JV' }).waitFor();
+  await room.getByText('Packet: Novice 1').waitFor();
+  await shot(room, 'scorer-jv');
+  const { teams } = await begin(room);
+  await shot(room, 'scorer-game');
+  await firstTossup(room, teams[0], 20);
+  await finish(room);
+  await director.locator('.game', { hasText: 'Final' }).first().waitFor();
+  await playRest(1);
+  await button('Start round 2').click();
+  await room.getByRole('button', { name: /^Go to round 2/ }).click();
+  await room.getByRole('heading', { name: 'Round 2, Varsity' }).waitFor();
+  await room.getByText('Packet: Packet 2').waitFor();
+  await shot(room, 'scorer-varsity');
+  say('one room scored JV, and was then given a Varsity game and its packet');
+
+  // A JV team turns up late and takes a bye in a JV pool.
+  await director.getByRole('button', { name: 'Setup', exact: true }).click();
+  await step(/^Teams/).click();
+  await button('Add a late team').click();
+  await sheet().getByRole('textbox', { name: 'Team' }).fill('Zimmer JV');
+  // JV has byes and Varsity has none, so JV comes first.
+  assert.ok(
+    await sheet()
+      .getByLabel(/^Join Pool . in JV/)
+      .first()
+      .isChecked(),
+  );
+  await sheet()
+    .getByText(/^Plays in rounds? /)
+    .waitFor();
+  await shot(director, 'late-team');
+  await sheet().getByRole('button', { name: 'Add team' }).click();
+  await sheet().waitFor({ state: 'hidden' });
+  await director.getByRole('heading', { name: 'JV 7 teams' }).waitFor();
+  await director.getByRole('button', { name: 'Run', exact: true }).click();
+  await playRest(2);
+  await button('Start round 3').click();
+  await playRest(3);
+  say('a late team joined JV');
+
+  // Both reach their brackets at once, and round 4 waits for both.
+  const varsityBrackets = director.getByRole('region', { name: 'Check the Varsity brackets' });
+  const jvBrackets = director.getByRole('region', { name: 'Check the JV brackets' });
+  await varsityBrackets.waitFor();
+  await jvBrackets.waitFor();
+  assert.equal(await button(/^Start round/).count(), 0);
+  await shot(director, 'both-brackets');
+  await jvBrackets.getByRole('button', { name: 'Use these brackets' }).click();
+  await jvBrackets.waitFor({ state: 'hidden' });
+  assert.equal(await button(/^Start round/).count(), 0, 'Varsity still has none');
+  await varsityBrackets.getByRole('button', { name: 'Use these brackets' }).click();
+  await button('Start round 4').click();
+  await playRest(4);
+  await button('Start round 5').click();
+  await playRest(5);
+  say('each had its own brackets, and one did not hide the other’s');
+
+  // JV is over, with two teams level. Varsity does not wait for that.
+  const tie = director.getByRole('region', { name: /^Break a tie in .* for JV$/ });
+  await tie.waitFor();
+  await button('Start round 6').waitFor();
+  assert.equal(await tie.getByRole('listitem').count(), 2);
+  await shot(director, 'jv-tie');
+  await button('Start round 6').click();
+  await tie.getByRole('button', { name: 'Use this order' }).click();
+  await tie.waitFor({ state: 'hidden' });
+  assert.equal(
+    await director.getByRole('region', { name: 'JV', exact: true }).count(),
+    0,
+    'JV has no round 6',
+  );
+  await playRest(6);
+  await button('Use these brackets').click();
+  await button('Start round 7').click();
+  await shot(director, 'run-final');
+  await playRest(7);
+  await director.getByRole('heading', { name: 'All games are finished' }).waitFor();
+  await shot(director, 'run-over');
+  say('JV’s title was settled while Varsity played on');
+
+  for (const [name, size] of [
+    ['phone', { width: 390, height: 844 }],
+    ['dark', { width: 1366, height: 768 }],
+  ]) {
+    await director.setViewportSize(size);
+    if (name === 'dark') await director.emulateMedia({ colorScheme: 'dark' });
+    await director
+      .getByRole('button', { name: /^(Round )?4/ })
+      .first()
+      .click();
+    await shot(director, `run-${name}`);
   }
   await director.emulateMedia({ colorScheme: 'light' });
 } catch (e) {

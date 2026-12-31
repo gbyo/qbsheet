@@ -56,6 +56,12 @@ pub struct DivisionName {
     pub name: String,
 }
 
+impl From<&Division> for DivisionName {
+    fn from(d: &Division) -> Self {
+        DivisionName { id: d.id, name: d.name.clone() }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct Player {

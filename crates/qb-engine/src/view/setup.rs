@@ -234,7 +234,7 @@ pub(super) fn parts(fields: &[(Option<&Division>, Cow<'_, Tournament>)], round: 
         .filter_map(|(d, t)| {
             let (d, first) = (d.as_ref()?, t.games.iter().find(|g| g.round == round)?);
             Some(RoundPart {
-                division: DivisionName { id: d.id, name: d.name.clone() },
+                division: DivisionName::from(*d),
                 stage: t.stage(first.stage).map_or(String::new(), |s| s.name.clone()),
                 packet: t.packet(round).unwrap_or_default().into(),
                 byes: field_byes(t, round),
@@ -270,7 +270,7 @@ pub fn schedule(t: &Tournament) -> Vec<ScheduleRound> {
                     .iter()
                     .map(|g| ScheduleGame {
                         id: g.id,
-                        division: t.division_of(g).and_then(|d| t.division(d)).map(|d| DivisionName { id: d.id, name: d.name.clone() }),
+                        division: t.division_of(g).and_then(|d| t.division(d)).map(DivisionName::from),
                         stage: g.stage,
                         room: g.room,
                         room_name: g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),

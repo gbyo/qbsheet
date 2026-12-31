@@ -4,6 +4,7 @@ import type { ScheduleGame, ScheduleRound, SetupView } from '@qbsheet/hub-types'
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { useView } from '../hub';
+import { packetOf } from '../setup/rounds';
 import { Sheet } from '../ui/Sheet';
 
 export function PacketSheet({ id, onClose }: { id: number; onClose: () => void }) {
@@ -26,9 +27,12 @@ function Reads({
   onClose: () => void;
 }) {
   const { go } = useGo(true);
-  const named = (s: ScheduleRound) => s.packet || `Packet ${s.round}`;
+  /** What its own division reads in a round. */
+  const named = (s: ScheduleRound) => packetOf(s, { division: game.division }) || `Packet ${s.round}`;
   const usual = named(round);
-  const rounds = view.schedule.map((s) => ({ name: named(s), about: `${named(s)}, for round ${s.round}` }));
+  const rounds = view.schedule
+    .filter((s) => !game.division || s.parts.some((p) => p.division.id === game.division?.id))
+    .map((s) => ({ name: named(s), about: `${named(s)}, for round ${s.round}` }));
   const spares = view.spare_packets.map((name) => ({ name, about: `${name}, a backup` }));
   const all = [...spares, ...rounds.filter((r) => r.name !== usual)];
   const [packet, setPacket] = useState(game.reading?.packet ?? '');

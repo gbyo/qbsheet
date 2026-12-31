@@ -138,6 +138,14 @@ describe('a room that came from a link', () => {
 });
 
 describe('which game is next', () => {
+  it('says which division each game is in, since a room can have another one next round', () => {
+    show({ games: [at(1, { division: 'JV' }), at(2, { division: 'Varsity' })] });
+    expect(screen.getByRole('heading', { name: 'Round 1, JV' })).toBeTruthy();
+    expect(screen.getByText('Round 2, Varsity')).toBeTruthy();
+    expect(
+      directorDefinition(TOURNAMENT, room, at(1, { division: 'JV' }), [['Ada'], ['Bo']])?.round.name,
+    ).toBe('Round 1, JV');
+  });
   it('does not let a game the director called off stand in the way', () => {
     const games = [at(1, { state: 'off' }), at(2)];
     const { now, done } = roomGames(games, [recordOf(games[0])], TOURNAMENT, null);

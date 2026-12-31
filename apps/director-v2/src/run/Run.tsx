@@ -89,12 +89,13 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
         }}
       />
       {view.before && <Before {...view.before} onDesk={onDesk} />}
-      {view.next && <Decision step={view.next} />}
+      {view.decisions.map((d) => (
+        <Decision key={d.division?.id} {...d} waiting={view.next?.kind !== 'start-round'} />
+      ))}
       {now && (
         <Games
-          games={now.games}
+          round={now}
           byHand={byHand}
-          byes={now.byes}
           started={now.state === 'playing' || now.state === 'done'}
           onOpen={setOpen}
         />

@@ -108,6 +108,7 @@ pub fn state(t: &Tournament, live: &Live, send: &SendTo, room: RoomId) -> RoomSt
                 Some(RoomGame {
                     id: g.id,
                     round: g.round,
+                    division: t.division_name(g).map(str::to_string),
                     packet: t
                         .packet_for(g)
                         .filter(|_| !g.tiebreaker || t.read.get(&g.id).is_some_and(|r| r.packet.is_some()))

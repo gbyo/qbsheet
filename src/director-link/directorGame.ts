@@ -186,4 +186,12 @@ export const clockTime = (minutes: number) =>
 
 /** What people call this game's round. */
 export const roundName = (game: RoomGame) =>
-  game.tiebreaker ? `Tiebreaker after round ${game.round}` : `Round ${game.round}`;
+  withDivision(game, game.tiebreaker ? `Tiebreaker after round ${game.round}` : `Round ${game.round}`);
+
+/** The same in a list, where there is less room. */
+export const shortRoundName = (game: RoomGame) =>
+  withDivision(game, game.tiebreaker ? 'Tiebreaker' : `Round ${game.round}`);
+
+/** "Round 4, JV". A room can have another division next round. */
+const withDivision = (game: RoomGame, round: string) =>
+  game.division ? `${round}, ${game.division}` : round;
