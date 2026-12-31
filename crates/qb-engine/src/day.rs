@@ -157,7 +157,7 @@ pub fn build(day: &NewDay, teams: &[TeamId], next: &mut impl FnMut() -> u32) -> 
             if let Some(points) = g.points {
                 let result =
                     GameResult { points, outcome: g.outcome, source: Source::File, tossups: None, qbj: g.qbj.clone() };
-                results.push((game.id, result));
+                results.push((game.id, crate::decide::bounded(result)));
             }
             games.push(game);
         }

@@ -23,7 +23,6 @@ import userEvent from '@testing-library/user-event';
 import { IScorekeeperFormat } from '../src/scoring/ScorekeeperFormat';
 import scoringRulesToScorekeeperFormat, { CommonRuleSets, ScoringRules } from './rules';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 import { loadGame } from '../src/scorer/GameSession';
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
 import {
@@ -106,7 +105,6 @@ function renderScorer(gameKey: string) {
       rightTeam={rightTeam}
       tournamentName="Ninety Six Invitational"
       roundName="Round 4"
-      connection={RoomConnectionState.Connected}
       onDownload={() => undefined}
       onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
     />,

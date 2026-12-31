@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import RecentGames from '../src/app/RecentGames';
 import { manualGameRetentionMs, IStoredGameRecord } from '../src/game/GameStore';
@@ -31,106 +31,26 @@ function localTime(iso: string): string {
 }
 
 describe('Recent Games operational ledger', () => {
-  test('keeps server, QBJ, handoff, and replay attempt facts distinct', () => {
+  test('keeps delivery, QBJ and handoff facts distinct', () => {
     render(
       <RecentGames
         records={[
           record({
             id: 'match:sm-4471#2',
             attempt: 2,
-            serverDeliveryLedger: {
-              attemptCount: 2,
-              acceptedAt: '2026-08-11T14:42:00.000Z',
-              acceptedAsDuplicate: true,
-              matchId: 'sm-4471',
-              fingerprint: 'opaque-fingerprint',
-              outcome: 'accepted',
-            },
             qbjDownloadedAt: '2026-08-11T14:43:00.000Z',
             handoffAcknowledgedAt: '2026-08-11T14:44:00.000Z',
           }),
-          record({
-            id: 'match:sm-4471',
-            serverDelivery: 'sent',
-            serverDeliveryLedger: undefined,
-            qbjDownloadedAt: undefined,
-            handoffAcknowledgedAt: undefined,
-          }),
+          record({ serverDelivery: 'none', connected: false }),
         ]}
         onOpen={vi.fn()}
-        canRetry={() => false}
       />,
     );
 
     expect(screen.getAllByText('Details')).toHaveLength(2);
-    expect(
-      screen.getByText(`Already received · ${localTime('2026-08-11T14:42:00.000Z')}`),
-    ).toBeInTheDocument();
-    expect(screen.getByText('2 attempts · Match sm-4471')).toBeInTheDocument();
     expect(screen.getByText(`Downloaded · ${localTime('2026-08-11T14:43:00.000Z')}`)).toBeInTheDocument();
     expect(screen.getByText(`Confirmed · ${localTime('2026-08-11T14:44:00.000Z')}`)).toBeInTheDocument();
-    expect(screen.getAllByText('Accepted')).toHaveLength(1);
-    expect(screen.queryByText('opaque-fingerprint')).toBeNull();
-  });
-
-  test('offers an explicit retry only when the private capability says it is useful', async () => {
-    const onRetry = vi.fn(async () => undefined);
-    render(
-      <RecentGames
-        records={[
-          record({
-            serverDelivery: 'pending',
-            serverDeliveryLedger: {
-              attemptCount: 1,
-              lastAttemptedAt: '2026-08-11T14:42:00.000Z',
-              retryable: true,
-              outcome: 'pending',
-            },
-          }),
-          record({ id: 'match:other', serverDelivery: 'rejected' }),
-        ]}
-        onOpen={vi.fn()}
-        onRetry={onRetry}
-        canRetry={(candidate) => candidate.id === 'match:sm-4471'}
-      />,
-    );
-
-    expect(
-      screen.getByText(`Not delivered yet · Last tried ${localTime('2026-08-11T14:42:00.000Z')}`),
-    ).toBeInTheDocument();
-    const retry = screen.getByRole('button', { name: 'Retry sending result' });
-    await act(async () => {
-      fireEvent.click(retry);
-    });
-    await waitFor(() =>
-      expect(onRetry).toHaveBeenCalledWith(expect.objectContaining({ id: 'match:sm-4471' })),
-    );
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-  });
-
-  test('shows a retry failure and leaves the action available', async () => {
-    const onRetry = vi.fn(async () => {
-      throw new Error('network unavailable');
-    });
-    render(
-      <RecentGames
-        records={[record({ serverDelivery: 'pending' })]}
-        onRetry={onRetry}
-        canRetry={() => true}
-      />,
-    );
-
-    const retry = screen.getByRole('button', { name: 'Retry sending result' });
-    await act(async () => {
-      fireEvent.click(retry);
-    });
-
-    expect(
-      await screen.findByRole('alert', {
-        name: '',
-      }),
-    ).toHaveTextContent('That result could not be retried. Check the connection and try again.');
-    expect(retry).toBeEnabled();
+    expect(screen.getAllByText('Received')).toHaveLength(1);
   });
 
   describe('Recent Games retention deadline', () => {
@@ -189,13 +109,7 @@ describe('Recent Games operational ledger', () => {
 
   test('offers the file again as a quiet named button on every row, without the word again', () => {
     const onDownload = vi.fn(() => true);
-    render(
-      <RecentGames
-        records={[record(), record({ id: 'match:other' })]}
-        onDownload={onDownload}
-        canRetry={() => false}
-      />,
-    );
+    render(<RecentGames records={[record(), record({ id: 'match:other' })]} onDownload={onDownload} />);
 
     const downloads = screen.getAllByRole('button', { name: 'Download game file' });
     expect(downloads).toHaveLength(2);

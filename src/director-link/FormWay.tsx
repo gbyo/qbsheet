@@ -1,6 +1,7 @@
 /** Putting a result into the director's form: open it already filled in, or copy the result and paste it. */
 import { useState } from 'react';
 import type { SendForm } from '@qbsheet/hub-types';
+import { isWebLink } from '@qbsheet/link-client';
 import type { IFileSent } from '../game/GameStore';
 import { downloadFile } from '../integrations/file/QbjDownload';
 import { filledForm } from './formLink';
@@ -28,8 +29,12 @@ export default function FormWay(props: {
     onSent(how);
     if (!to) return;
     // Some browsers refuse this after the copy. The link that appears here does the same.
-    const page = window.open(to, '_blank');
-    if (page) page.opener = null;
+    try {
+      const page = isWebLink(to) ? window.open(to, '_blank') : null;
+      if (page) page.opener = null;
+    } catch {
+      // The browser refuses an address it cannot read. The result is copied all the same.
+    }
   };
   const copy = async (to?: string) => {
     if (file?.copy && (await copyText(file.copy))) finish('copied', to);
@@ -69,10 +74,12 @@ export default function FormWay(props: {
         problem={problem}
         links={
           <>
-            <a href={ready || form.to} target="_blank" rel="noopener noreferrer">
-              <ControlIcon name="next" />
-              Open the form
-            </a>
+            {isWebLink(form.to) && (
+              <a href={ready || form.to} target="_blank" rel="noopener noreferrer">
+                <ControlIcon name="next" />
+                Open the form
+              </a>
+            )}
             <button type="button" disabled={!file} onClick={() => void copy()}>
               <ControlIcon name="copy" />
               {ready ? 'It opened empty? Copy the result' : 'Copy it again'}

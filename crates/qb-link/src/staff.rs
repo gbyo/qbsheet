@@ -1,4 +1,4 @@
-//! What a device that signed in with the staff code hears and says. See docs/director-v2/SPEC.md, section 6.14.
+//! What a device that signed in with the staff code hears and says. See docs/director-v2/SPEC.md, section 6.15.
 
 use serde::{Deserialize, Serialize};
 

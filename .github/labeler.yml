@@ -19,10 +19,6 @@
   - changed-files:
       - any-glob-to-any-file: "src/qbj/**"
 
-"area: qbtcp":
-  - changed-files:
-      - any-glob-to-any-file: "src/qbtcp/**"
-
 "area: persistence":
   - changed-files:
       - any-glob-to-any-file: "src/persistence/**"
@@ -47,7 +43,10 @@
 
 "area: director":
   - changed-files:
-      - any-glob-to-any-file: "src/director/**"
+      - any-glob-to-any-file:
+          - "apps/director-v2/**"
+          - "crates/qb-*/**"
+          - "src/director-link/**"
 
 "area: recovery":
   - changed-files:

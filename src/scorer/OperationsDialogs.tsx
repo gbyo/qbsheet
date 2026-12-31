@@ -1,13 +1,7 @@
 import { turnPoints, turnProblem } from '../scoring/GamePlan';
 import { showPoints, signedPoints } from '../scoring/signedPoints';
 import { useMemo, useState } from 'react';
-import {
-  ControlRequestState,
-  HelpClearResult,
-  HelpRequestCategory,
-  HelpRequestResult,
-  helpRequestCategoryLabels,
-} from '../app/HelpRequests';
+import { IssueCategory, issueCategoryLabels } from './IssueCategories';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IDerivedGame, IDerivedTeam } from '../scoring/deriveGame';
 import { otherTeam, ScoreEvent } from '../scoring/ScoreEvents';
@@ -28,10 +22,10 @@ import { DisplaySideMapping, identityDisplaySideMapping } from './DisplaySideMap
  *
  * A protest is not an issue that gets reported and closed — it has a team, a subject, and a decision
  * that may still be pending when the result is submitted, so it lives in the Protests dialog and
- * arrives at tournament control as a structured thing rather than a flagged note. Leaving it here as
- * well would give a scorekeeper two places to record one and control two things to reconcile.
+ * arrives with the result as a structured thing rather than a flagged note. Leaving it here as well
+ * would give a scorekeeper two places to record one and the director two things to reconcile.
  */
-const issueCategories: HelpRequestCategory[] = [
+const issueCategories: IssueCategory[] = [
   'question-packet',
   'roster-change',
   'equipment-technical',
@@ -40,7 +34,7 @@ const issueCategories: HelpRequestCategory[] = [
   'other',
 ];
 
-const issueIcons: Partial<Record<HelpRequestCategory, ControlIconName>> = {
+const issueIcons: Partial<Record<IssueCategory, ControlIconName>> = {
   'question-packet': 'file',
   'roster-change': 'players',
   'equipment-technical': 'device',
@@ -48,125 +42,14 @@ const issueIcons: Partial<Record<HelpRequestCategory, ControlIconName>> = {
   'scoring-problem': 'adjust',
 };
 
-export function formatControlRequestTime(value: string, source: 'server' | 'device'): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime()))
-    return source === 'device' ? 'requested on this device' : 'requested time unavailable';
-  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return source === 'device' ? `${time} · time from this device` : time;
-}
-
-export function ControlRequestControl(props: {
-  controlRequest: ControlRequestState;
-  checkboxId: string;
-  checkboxLabel: string;
-  unsupportedMessageNoun: string;
-  disabled: boolean;
-  requestControl: boolean;
-  setRequestControl: (value: boolean) => void;
-  onRetryControl?: () => Promise<HelpRequestResult | null>;
-  onCancelControl?: () => Promise<HelpClearResult | null>;
-}) {
-  const {
-    controlRequest,
-    checkboxId,
-    checkboxLabel,
-    unsupportedMessageNoun,
-    disabled,
-    requestControl,
-    setRequestControl,
-    onRetryControl,
-    onCancelControl,
-  } = props;
-  if (controlRequest.kind === 'elsewhere') return null;
-
-  return (
-    <div className="scorer-checkbox">
-      {controlRequest.kind === 'idle' || controlRequest.kind === 'unavailable' ? (
-        <label htmlFor={checkboxId}>
-          <input
-            id={checkboxId}
-            type="checkbox"
-            checked={requestControl}
-            disabled={disabled}
-            onChange={(e) => setRequestControl(e.target.checked)}
-          />
-          {checkboxLabel}
-        </label>
-      ) : controlRequest.kind === 'sending' ? (
-        <span>Tournament control request is being sent…</span>
-      ) : controlRequest.kind === 'outstanding' ? (
-        <span>
-          Tournament control has already been requested.
-          <br />
-          {helpRequestCategoryLabels[controlRequest.request.category]} ·{' '}
-          {formatControlRequestTime(controlRequest.requestedAt, controlRequest.requestedAtSource)}
-          {onCancelControl && controlRequest.request.id && controlRequest.canCancel !== false && (
-            <>
-              <br />
-              <button type="button" className="scorer-text-action" onClick={() => void onCancelControl()}>
-                Cancel request for control
-              </button>
-            </>
-          )}
-        </span>
-      ) : controlRequest.kind === 'failed' ? (
-        <span>
-          Tournament control was not reached.
-          {onRetryControl && controlRequest.retryable && (
-            <>
-              <br />
-              <button type="button" className="scorer-text-action" onClick={() => void onRetryControl()}>
-                Try request again
-              </button>
-            </>
-          )}
-        </span>
-      ) : controlRequest.kind === 'refused' ? (
-        <span>
-          Tournament control refused this request.
-          {onRetryControl && controlRequest.retryable && (
-            <>
-              <br />
-              <button type="button" className="scorer-text-action" onClick={() => void onRetryControl()}>
-                Try request again
-              </button>
-            </>
-          )}
-        </span>
-      ) : (
-        <span>
-          This tournament connection does not support remote control requests; the {unsupportedMessageNoun}{' '}
-          will still be saved on the scoresheet.
-        </span>
-      )}
-    </div>
-  );
-}
-
 export function IssueDialog(props: {
   questionNumber: number;
-  controlRequest: ControlRequestState;
-  onRetryControl?: () => Promise<HelpRequestResult | null>;
-  onCancelControl?: () => Promise<HelpClearResult | null>;
-  initialCategory?: HelpRequestCategory;
-  onReport: (
-    category: HelpRequestCategory,
-    details: string,
-    requestControl: boolean,
-  ) => Promise<HelpRequestResult | undefined>;
+  initialCategory?: IssueCategory;
+  onReport: (category: IssueCategory, details: string) => void;
   onClose: () => void;
 }) {
-  const {
-    questionNumber,
-    controlRequest,
-    onRetryControl,
-    onCancelControl,
-    initialCategory = 'question-packet',
-    onReport,
-    onClose,
-  } = props;
-  const [category, setCategory] = useState<HelpRequestCategory>(initialCategory);
+  const { questionNumber, initialCategory = 'question-packet', onReport, onClose } = props;
+  const [category, setCategory] = useState<IssueCategory>(initialCategory);
   /**
    * Whether the category chooser is on screen.
    *
@@ -181,29 +64,11 @@ export function IssueDialog(props: {
    */
   const [changingType, setChangingType] = useState(false);
   const [details, setDetails] = useState('');
-  const [requestControl, setRequestControl] = useState(
-    controlRequest.kind === 'idle' || controlRequest.kind === 'unavailable',
-  );
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState('');
-  let submitLabel = 'Save issue';
-  if (sending) submitLabel = 'Saving…';
-  else if (requestControl) submitLabel = 'Save and request control';
 
-  const submit = async () => {
+  const submit = () => {
     if (!details.trim()) return;
-    setSending(true);
-    setError('');
-    try {
-      await onReport(category, details.trim(), requestControl);
-      onClose();
-    } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : 'The issue could not be sent to tournament control.',
-      );
-    } finally {
-      setSending(false);
-    }
+    onReport(category, details.trim());
+    onClose();
   };
 
   return (
@@ -219,11 +84,11 @@ export function IssueDialog(props: {
             <select
               id="scorer-issue-category"
               value={category}
-              onChange={(e) => setCategory(e.target.value as HelpRequestCategory)}
+              onChange={(e) => setCategory(e.target.value as IssueCategory)}
             >
               {issueCategories.map((value) => (
                 <option key={value} value={value}>
-                  {helpRequestCategoryLabels[value]}
+                  {issueCategoryLabels[value]}
                 </option>
               ))}
             </select>
@@ -232,11 +97,11 @@ export function IssueDialog(props: {
           /*
             What is being reported, stated rather than asked. The escape hatch stays — a category
             chosen by a thumb on the wrong row of the Flag list has to be correctable, and nothing
-            typed below is lost when it is used, because the details and the control request are
-            their own state and changing the category does not touch either.
+            typed below is lost when it is used, because the details are their own state and changing
+            the category does not touch them.
           */
           <p className="scorer-issue-type">
-            <span className="scorer-issue-type-name">{helpRequestCategoryLabels[category]}</span>
+            <span className="scorer-issue-type-name">{issueCategoryLabels[category]}</span>
             <button type="button" className="scorer-text-action" onClick={() => setChangingType(true)}>
               Change type
             </button>
@@ -258,25 +123,8 @@ export function IssueDialog(props: {
             onChange={(e) => setDetails(e.target.value)}
           />
         </label>
-        <ControlRequestControl
-          controlRequest={controlRequest}
-          checkboxId="scorer-request-control"
-          checkboxLabel="Ask tournament control to come"
-          unsupportedMessageNoun="issue"
-          disabled={sending}
-          requestControl={requestControl}
-          setRequestControl={setRequestControl}
-          onRetryControl={onRetryControl}
-          onCancelControl={onCancelControl}
-        />
-        {error && <p className="scorer-problem">{error}</p>}
-        <button
-          type="button"
-          className="scorer-choice"
-          disabled={sending || !details.trim()}
-          onClick={submit}
-        >
-          {submitLabel}
+        <button type="button" className="scorer-choice" disabled={!details.trim()} onClick={submit}>
+          Save issue
         </button>
       </div>
     </ScorerDialog>
@@ -287,7 +135,7 @@ export function IssueDialog(props: {
 export function FlagDialog(props: {
   onGetDirector?: () => void;
   onProtest: () => void;
-  onIssue: (category: HelpRequestCategory) => void;
+  onIssue: (category: IssueCategory) => void;
   onClose: () => void;
 }) {
   const { onGetDirector, onProtest, onIssue, onClose } = props;
@@ -310,7 +158,7 @@ export function FlagDialog(props: {
         {issueCategories.map((category) => (
           <button key={category} type="button" className="scorer-choice" onClick={() => onIssue(category)}>
             <ControlIcon name={issueIcons[category] ?? 'message'} />
-            {helpRequestCategoryLabels[category]}
+            {issueCategoryLabels[category]}
           </button>
         ))}
       </div>

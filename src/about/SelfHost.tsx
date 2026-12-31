@@ -28,7 +28,7 @@
  * self-hosting in order to get offline scoring, which is the one failure this page must not cause.
  */
 import type { ReactNode } from 'react';
-import { ActionLinks, PageFooter, PageHeader, buildStepsUrl, licenseUrl, qbtcpDocsUrl } from './PageChrome';
+import { ActionLinks, PageFooter, PageHeader, buildStepsUrl, licenseUrl } from './PageChrome';
 
 const slug = 'self-host' as const;
 
@@ -47,8 +47,8 @@ const steps: { number: string; name: string; idea: string; detail: ReactNode }[]
     detail: (
       <>
         QBSheet needs Node.js 24.15 or later. Run <code>npm ci</code> to install dependencies, then{' '}
-        <code>npm run build</code>. The finished site lands in <code>dist/</code>. Neither the build nor the
-        site it produces contacts anything we run.
+        <code>npm run build</code>. The finished site lands in <code>dist/</code>. The build contacts nothing
+        we run.
       </>
     ),
   },
@@ -93,7 +93,7 @@ const absences = [
   },
   {
     title: 'Nothing of ours in the loop',
-    body: 'Your copy doesn’t talk to any server we run. If rooms connect to tournament control, they connect to your tournament server over QBTCP, and QBSheet is only the scoresheet.',
+    body: 'Scoring on your copy doesn’t talk to any server we run. A room that joins a tournament can use the backup connection this project runs, if the local network fails.',
   },
 ];
 
@@ -220,11 +220,7 @@ export default function SelfHost() {
               scorer still loads and still scores, but nothing is cached, so the next device that starts cold
               needs the network again.
             </p>
-            <p>
-              If offline scoring is why you’re hosting this, put a certificate in front of it. Rooms that
-              connect to tournament control need one anyway, because <a href={qbtcpDocsUrl}>QBTCP</a> is a
-              connection your tournament server owns rather than anything QBSheet hosts.
-            </p>
+            <p>If offline scoring is why you’re hosting this, put a certificate in front of it.</p>
           </div>
         </section>
 

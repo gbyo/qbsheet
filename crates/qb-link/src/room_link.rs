@@ -42,8 +42,9 @@ pub fn for_link(mut room: RoomState) -> RoomState {
         // Staff change rooms during the day, and that must not make every link out of date.
         (g.moderator, g.scorekeeper) = (None, None);
     }
-    // Nobody can answer a call from a device that only has a link.
+    // Nobody can answer a call from a device that only has a link, and a message would be old by then.
     (room.calls, room.call) = (false, None);
+    room.messages.clear();
     room
 }
 
@@ -150,6 +151,7 @@ mod tests {
             send: None,
             calls: false,
             call: None,
+            messages: vec![],
         }
     }
 

@@ -32,11 +32,16 @@ const files = {
     ].join('\r\n'),
   ),
 };
-const pages = path.join(here, 'dist');
-for (const entry of readdirSync(pages, { recursive: true, withFileTypes: true })) {
-  if (!entry.isFile()) continue;
-  const file = path.join(entry.parentPath, entry.name);
-  files[`ui/${path.relative(pages, file).replaceAll(path.sep, '/')}`] = readFileSync(file);
+// Director's own pages, and Scorer for rooms at a venue with no internet. The same as the installer holds.
+for (const [name, pages] of [
+  ['ui', path.join(here, 'dist')],
+  ['scorer', path.join(here, '../../dist')],
+]) {
+  for (const entry of readdirSync(pages, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = path.join(entry.parentPath, entry.name);
+    files[`${name}/${path.relative(pages, file).replaceAll(path.sep, '/')}`] = readFileSync(file);
+  }
 }
 const folder = path.join(here, 'zip');
 mkdirSync(folder, { recursive: true });

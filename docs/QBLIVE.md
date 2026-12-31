@@ -3,14 +3,13 @@
 **Status:** normative for QBLive v1.
 **Namespace:** `/qblive/v1/`
 **Hosting-neutral contract:** [`QBLIVE_SERVER_CONTRACT.md`](QBLIVE_SERVER_CONTRACT.md).
-**Implementations:** `apps/qblive-backend-cloudflare` (Cloudflare Worker + Durable Object), the shared Rust rules in `crates/qblive-server`, Director's local-only server (`apps/director/src-tauri/src/live_server.rs`).
+**Implementations:** `apps/qblive-backend-cloudflare` (Cloudflare Worker + Durable Object).
 **Machine-readable schema:** [`packages/qblive-protocol/schemas/qblive-v1.schema.json`](../packages/qblive-protocol/schemas/qblive-v1.schema.json)
 **Fixtures:** [`packages/qblive-protocol/fixtures/`](../packages/qblive-protocol/fixtures/)
 
 QBLive is the public, read-mostly protocol a quiz bowl tournament uses to publish itself. It is
-deliberately separate from [QBTCP](QBTCP.md), which is private operational infrastructure between
-Director and the scoring devices in rooms. QBTCP is how a tournament is _run_; QBLive is how a
-tournament is _shown_.
+deliberately separate from [QBLink](director-v2/SPEC.md), the private link between Director and the
+scoring devices in rooms. QBLink is how a tournament is _run_; QBLive is how a tournament is _shown_.
 
 QBLive is vendor-neutral. Nothing in this document requires Cloudflare, Apple, or qbsheet.com. A
 static file host serving two JSON documents is a conforming QBLive server.
@@ -21,13 +20,13 @@ static file host serving two JSON documents is a conforming QBLive server.
 
 > **QBSheet Director runs the tournament. QBSheet Live publishes the tournament.**
 
-QBSheet Live is never required for scoring, QBTCP, scheduling, result acceptance, advancement,
+QBSheet Live is never required for scoring, scheduling, result acceptance, advancement,
 statistics, recovery, or persistence. If the internet, the Live backend, the App Clip bootstrap
 site, and QBSheet's push infrastructure all disappear mid-tournament, the tournament continues
 normally and Live catches up afterwards. Everything below is designed backwards from that.
 
-The concrete mechanism is the [durable outbox](#8-the-durable-outbox): Director's local write always
-succeeds first, and publication is a separate, retryable, later thing.
+The concrete mechanism is [publishing](#8-publishing): Director's local write always succeeds first,
+and publication is a separate, retryable, later thing.
 
 ---
 
@@ -36,7 +35,7 @@ succeeds first, and publication is a separate, retryable, later thing.
 ```
 PRIVATE / AUTHORITATIVE                    PUBLIC / OPTIONAL
 
-  Scorers ──QBTCP──▶ Director                  Tournament's QBLive backend
+  Scorers ──QBLink─▶ Director                  Tournament's QBLive backend
                         │                       (the TD's own account)
               canonical state                            │
               SQLite, scheduling,             ┌───────────┴───────────┐
@@ -211,28 +210,14 @@ by software, and a tournament that has not committed to a time has said so by no
 
 ---
 
-## 8. The durable outbox
+## 8. Publishing
 
-Director MUST NOT write synchronously to Live infrastructure from a scoring or result mutation.
+Director MUST NOT write synchronously to Live infrastructure from a scoring or result mutation. It
+saves the tournament first. Publishing happens later, on a thread of its own, from the newest saved
+state, and is retried until it arrives.
 
-```
-local tournament state changes
-        ↓
-save authoritative state locally           ─┐
-derive public projection                    │  one SQLite transaction
-if the projection changed:                  │
-    append the update to the local outbox  ─┘
-        ↓
-local operation reports success
-        ↓
-background worker publishes, later, with retries
-```
-
-The three writes commit atomically. The failure this prevents is specific and bad: Director accepts
-a result, the accept is durable, and the knowledge that the result _needs publishing_ is lost.
-
-Internet availability never affects a local mutation. See
-[`apps/director/src-tauri/src/live.rs`](../apps/director/src-tauri/src/live.rs).
+A snapshot can always be derived again from the saved tournament, so an outage or a restart loses
+nothing and there is nothing to queue. See [`crates/qb-hub/src/live.rs`](../crates/qb-hub/src/live.rs).
 
 ---
 
@@ -256,7 +241,7 @@ combinations** of publication settings.
 
 ### 9.1 Never published
 
-QBTCP pairing codes · QBTCP room tokens · QBTCP session tokens · management credentials · device
+room codes · room tokens · session tokens · management credentials · device
 IDs · client IPs · backend publisher credentials · raw result submissions · result fingerprints ·
 rejected submissions · recovery state · SQLite internals · database paths · backup paths · internal
 audit history · staff private information · equipment inventory · packet security information ·
@@ -448,17 +433,10 @@ best-effort; QBSheet Live never implies every score tick reaches a Lock Screen.
 
 ---
 
-## 14. Local-only mode
+## 14. Serving on a local network
 
-Director can serve QBLive itself over the LAN with no internet:
-
-```
-http://192.168.1.20:8790/live/<publicationId>
-```
-
-Spectator routes are completely separate from QBTCP's private management routes. The official App
-Clip cannot be invoked offline — the association lookup needs the internet — so local mode uses the
-responsive web client, and Director says so rather than printing a QR that will not work.
+A server MAY serve QBLive over a local network with no internet. The official App Clip cannot be
+invoked there, because the association lookup needs the internet, so spectators use the web client.
 
 ---
 

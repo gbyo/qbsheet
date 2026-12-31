@@ -55,6 +55,10 @@ export interface Membership {
   acts?: Act[];
   /** The name typed on this device, until Director has it. */
   who?: string;
+  /** When the director's messages read here were sent, until Director knows they were read. */
+  read?: number[];
+  /** When each of the director's messages stops being shown, by this device's clock. */
+  until?: Record<number, number>;
   joined: number;
 }
 

@@ -89,9 +89,8 @@ const groups: IGroup[] = [
         question: 'Do rooms have to stay online?',
         answer: (
           <>
-            No. Once a game is open, scoring does not require a network connection. Connected rooms send
-            progress and results while the server is reachable and continue scoring when it is not.{' '}
-            <a href={pageUrl(slug, 'tournaments')}>How connected rooms work</a>.
+            No. Once a game is open, scoring does not require a network connection. A reload restores the game
+            from the device, and a connected room sends what it has when the connection returns.
           </>
         ),
       },
@@ -126,9 +125,8 @@ const groups: IGroup[] = [
         question: 'How are protests recorded?',
         answer: (
           <>
-            A room can mark a question as under protest and continue scoring. A connected room can also send a
-            help request to tournament control, for a protest to adjudicate, an absent player, or equipment
-            trouble.
+            A room can mark a question as under protest and continue scoring. A connected room can also call
+            the director.
           </>
         ),
       },
@@ -227,7 +225,7 @@ const groups: IGroup[] = [
         answer: (
           <>
             No. QBSheet scores one room. The schedule, the room assignments, and the statistics belong to
-            tournament-control software, which QBSheet connects to over an open protocol.
+            tournament software, such as QBSheet Director.
           </>
         ),
       },

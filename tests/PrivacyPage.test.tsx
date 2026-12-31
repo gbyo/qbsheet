@@ -73,9 +73,7 @@ describe('the privacy page', () => {
     expect(said).toContain(
       "Clearing the browser's data for the site removes the local copy from that browser",
     );
-    expect(said).toContain(
-      'Connected tournament servers may retain data they have received under their operators’ policies',
-    );
+    expect(said).toContain("The tournament's computer keeps what rooms sent to it");
   });
 
   test('discloses what a connected room sends and who receives it', () => {
@@ -87,17 +85,17 @@ describe('the privacy page', () => {
 
     const connected = words(container.querySelector('.about-connected'));
     // The disclosure. A page listing only absences would be incomplete here.
-    expect(connected).toContain("The scorekeeper's name");
-    expect(connected).toContain('an opaque per-device identifier');
-    // The recipient, which is the reader's own server.
-    expect(connected).toContain('That server is not run by this project');
+    expect(connected).toContain('what kind of device and browser it is');
+    expect(connected).toContain('a random identifier for the device');
+    // The recipient, which is the tournament's own computer.
+    expect(connected).toContain('That computer is not run by this project');
     // The mailbox, which this project does run: what it holds, what it can see, and when it is erased.
     expect(connected).toContain('This project runs that mailbox');
     expect(connected).toContain('The mailbox does see network addresses');
     expect(connected).toContain('30 days after Director last used it');
     expect(connected).toContain('A room that is not connected transmits none of this');
-    // The rule that makes an exported scoresheet safe to send on.
-    expect(connected).toContain('are not written into QBJ documents, log lines, or error messages');
+    // A game file from a joined room is not only the scoresheet, and the page says what else is in it.
+    expect(connected).toContain("the device's identifier, and a signature");
   });
 
   test('does not overreach about the web server that serves the site', () => {

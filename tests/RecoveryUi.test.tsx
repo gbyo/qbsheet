@@ -23,8 +23,6 @@ function defaultSettingsProps(overrides: Partial<React.ComponentProps<typeof Set
   return {
     operatorName: '',
     onOperatorNameChange: () => undefined,
-    connection: null,
-    onForgetPairing: () => undefined,
     onResetDevicePreferences: () => undefined,
     onReadiness: () => undefined,
     onClose: () => undefined,

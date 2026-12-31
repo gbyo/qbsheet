@@ -39,7 +39,7 @@ export function Games({
         <li key={g.id}>
           <button
             type="button"
-            className={`game ${g.state}${g.behind ? ' behind' : ''}`}
+            className={`game ${g.state}${g.behind ? ' behind' : ''}${g.protested ? ' protested' : ''}`}
             onClick={() => onOpen(g.id)}
             disabled={g.state === 'undecided'}
           >
@@ -57,7 +57,7 @@ export function Games({
               ))}
             </span>
             <span className="game-state">
-              <Icon name={ICONS[g.state]} />
+              <Icon name={g.protested && g.state === 'final' ? 'flag' : ICONS[g.state]} />
               <span>
                 {status(g, byHand)}
                 <small>{detail(g, now, started)}</small>
@@ -103,6 +103,7 @@ function status(g: RunGame, byHand: ByHand) {
     case 'again':
       return 'Needs a new score';
     case 'final':
+      if (g.protested) return 'Protest open';
       return g.forfeit ? 'Forfeit' : 'Final';
     case 'off':
       return 'Not played';
@@ -111,6 +112,7 @@ function status(g: RunGame, byHand: ByHand) {
 
 function detail(g: RunGame, now: number, started: boolean) {
   if (g.state === 'no-contact') return g.last_heard ? `${ago(g.last_heard, now)} ago` : '';
+  if (g.state === 'final' && g.protested) return 'Counted for now';
   if (g.state === 'final' && g.typed) return 'Typed by you';
   if (g.state === 'waiting' && g.device) return started ? 'Has not started' : 'Connected';
   if (g.state === 'playing' && g.behind) return `${count(g.behind, 'tossup')} behind the other rooms`;

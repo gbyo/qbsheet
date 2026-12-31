@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RoomConnectionState } from '../app/ConnectionState';
 import ScorerHost from '../scorer/ScorerHost';
 import { clearGame } from '../scorer/GameSession';
 import { ScoreEvent } from '../scoring/ScoreEvents';
@@ -399,22 +398,12 @@ export default function PracticeScreen({
         roundName="Guided game"
         roomName="Practice room"
         operatorName={operatorName}
-        connection={RoomConnectionState.Connected}
-        /*
-         * The header says Practice, not Connected. There is no tournament control behind a practice
-         * game, so "Connected" was a claim about a server nobody asked — and the one word the
-         * scoring screen spends on status is better spent saying which kind of game this is. It also
-         * replaces the strip that used to sit above the scorer saying the same thing at length: the
-         * title already reads QBSheet Practice, and a banner repeating it cost a line of a 768px
-         * screen on every question.
-         */
         statusLabel="Practice"
         onSubmit={finish}
         onDownload={() => undefined}
         onEventsChanged={observe}
         onLeave={onHome}
         alerts={[]}
-        recovery={{ automaticDelivery: false, tournamentControl: false }}
       />
       {coach}
     </div>

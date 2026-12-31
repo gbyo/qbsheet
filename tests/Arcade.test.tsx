@@ -8,8 +8,7 @@
  * # What is actually being checked
  *
  * The scoresheet's Game menu opens the arcade, and the homepage and device Settings do not: neither
- * a front page nor a preferences screen is a feature launcher. The other door, the waiting room's
- * promotional banner, is covered with the rest of that screen in `ConnectedRoomStatus.test.tsx`.
+ * a front page nor a preferences screen is a feature launcher.
  * And then the part that matters more than any of the rest of this feature: a scorekeeper's keys. Space
  * records an unanswered tossup in QBSheet. QBBird flaps on Space. The test below plays a real game
  * on a real scoresheet, opens the arcade, presses Space at it, and asserts that the scoresheet did
@@ -19,12 +18,10 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ScorerHost from '../src/scorer/ScorerHost';
 import type { IScorerSubmitResult } from '../src/scorer/Scorer';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 import { IScorekeeperFormat } from '../src/scoring/ScorekeeperFormat';
 import scoringRulesToScorekeeperFormat, { CommonRuleSets, ScoringRules } from './rules';
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
 import { openApp } from './appHarness';
-import { arcadePromoDismissedStorageKey } from '../src/app/ArcadePromo';
 import { stubArcadeCanvas } from './arcadeCanvas';
 
 const leftTeam = { name: 'Ninety Six', players: [{ name: 'Sarah Mitchell' }, { name: 'James Robinson' }] };
@@ -52,7 +49,6 @@ function renderScorer() {
       tournamentName="Ninety Six Invitational"
       roundName="Round 4"
       roomName="Room 204"
-      connection={RoomConnectionState.Connected}
       onDownload={() => undefined}
       onEventsChanged={(events) => recorded.push(events as ScoreEvent[])}
       onSubmit={vi
@@ -147,15 +143,6 @@ describe('the Game menu entry', () => {
 
     expect(screen.queryByLabelText(/QBBird play area/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Snake/ })).toBeNull();
-  });
-
-  test('a dismissed banner takes nothing away from the scoresheet’s own entry', async () => {
-    window.localStorage.setItem(arcadePromoDismissedStorageKey, '1');
-    renderScorer();
-    chooseFromGameMenu('Take a break…');
-
-    const dialog = await arcadePicker();
-    expect(within(dialog).getByRole('button', { name: /QBBird/ })).toBeInTheDocument();
   });
 });
 

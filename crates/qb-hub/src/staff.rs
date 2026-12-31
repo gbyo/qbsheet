@@ -1,5 +1,5 @@
 //! Devices that signed in with the staff code: who holds each one, what it shows and what it may do.
-//! See docs/director-v2/SPEC.md, section 6.14.
+//! See docs/director-v2/SPEC.md, section 6.15.
 
 use std::collections::BTreeMap;
 
@@ -161,7 +161,7 @@ impl Core {
                     self.devices.retain(|d| d.id != id);
                     for t in self.talking.values_mut().filter(|t| t.device.as_ref() == Some(&id)) {
                         (t.device, t.allowed) = (None, false);
-                        say(&t.conn, &FromDirector::No { why: Refused::NotAllowed });
+                        say(&t.conn, &FromDirector::No { why: Refused::NotAllowed, v: None });
                     }
                 }
                 return Ok(());

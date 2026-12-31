@@ -1,4 +1,7 @@
-/** What the installed app holds: the Director pages, and qbsheet-hub for the computer it is built for. */
+/**
+ * What the installed app holds: the Director pages, Scorer for rooms at a venue with no internet, and
+ * qbsheet-hub for the computer it is built for.
+ */
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -13,7 +16,9 @@ const triple =
   /host: (\S+)/.exec(execFileSync('rustc', ['-vV'], { encoding: 'utf8' }))[1];
 const exe = triple.includes('windows') ? '.exe' : '';
 
-run(process.execPath, [path.resolve(here, '../../node_modules/vite/bin/vite.js'), 'build'], here);
+const vite = path.resolve(here, '../../node_modules/vite/bin/vite.js');
+run(process.execPath, [vite, 'build'], here);
+run(process.execPath, [vite, 'build'], path.resolve(here, '../..'));
 
 function hub(target) {
   const args = ['build', '--locked', '-p', 'qb-hub', '--target', target, ...(debug ? [] : ['--release'])];

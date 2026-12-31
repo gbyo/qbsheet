@@ -16,7 +16,6 @@ on:
       - 'packages/tournament-formats/**'
       - 'packages/ui/**'
       - 'src/**'
-      - '!src/director/**'
       - 'package-lock.json'
       - '.github/workflows/director-v2.yml'
   pull_request:
@@ -129,8 +128,6 @@ jobs:
       - name: Build the installer
         working-directory: apps/director-v2
         run: npx tauri build --bundles ${{ matrix.bundles }} ${{ env.MODE == 'debug' && '--debug' || '' }}
-      - name: Build Scorer
-        run: npx vite build
       - name: Install it and use it
         run: |
           bundle="apps/director-v2/src-tauri/target/$MODE/bundle"

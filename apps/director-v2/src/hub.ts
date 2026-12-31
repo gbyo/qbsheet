@@ -5,6 +5,7 @@ import type {
   Connect,
   DeskPage,
   FormCheck,
+  FoundPlace,
   Home,
   Imported,
   ImportFile,
@@ -12,6 +13,7 @@ import type {
   ReportView,
   RoomsView,
   RunView,
+  SecondPlace,
   SendTo,
   SetupView,
   SheetView,
@@ -105,6 +107,13 @@ export const hub = {
   answerCall: (room: number, coming: boolean) => request('/calls', { room, coming }),
   /** What staff devices may do, which may let others in, or a new staff code. */
   staff: (change: StaffChange) => request('/staff', change),
+  /** Tell one room something, or every room if `room` is null. */
+  tell: (text: string, room: number | null) => request('/messages', { text, room }),
+  takeBack: (at: number) => request('/messages/take-back', { at }),
+  /** Drives and online folders where backups could also go. */
+  places: () => request('/places') as Promise<FoundPlace[]>,
+  /** Also keep backups there, or only on this computer if `path` is null. */
+  keepCopies: (path: string | null) => request('/places', { path }),
   /** Rules the director saved, on this computer, for any tournament. */
   templates: () => request('/templates') as Promise<Template[]>,
   /** Save one under a name, or delete the one with that name. Answers with them all. */
@@ -120,6 +129,8 @@ export interface Shown<V> {
   undo: string | null;
   /** When this computer last backed the tournament up. Milliseconds since 1970. */
   copied: number | null;
+  /** The other place backups go. */
+  second: SecondPlace | null;
   /** The hub has stopped answering, so what is shown may be old. */
   stale: boolean;
 }
@@ -130,6 +141,7 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
     view: null,
     undo: null,
     copied: null,
+    second: null,
     stale: false,
   });
   const socket = useRef<WebSocket | null>(null);
@@ -152,7 +164,7 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
       ws.onopen = () => ws.send(watch.current);
       ws.onmessage = (e: MessageEvent<string>) => {
         const frame = JSON.parse(e.data) as Omit<Shown<Views[S]>, 'stale'>;
-        if (!over) setShown({ view: frame.view, undo: frame.undo, copied: frame.copied, stale: false });
+        if (!over) setShown({ ...frame, stale: false });
       };
       ws.onclose = () => {
         if (over) return;

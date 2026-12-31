@@ -2,15 +2,13 @@
  * Pressing the button.
  *
  * `Diagnostics.test.ts` proves the bundle is right and safe. This proves the readiness screen is actually
- * wired to it — that the checks it renders are the checks that reach the file, and that a device holding a
- * live room token produces a file without it. Both halves have been wrong before in other software: a
- * diagnostics export that reports defaults instead of the screen's real findings is worse than none,
+ * wired to it — that the checks it renders are the checks that reach the file. It has been wrong before in
+ * other software: a diagnostics export that reports defaults instead of the screen's real findings is worse than none,
  * because somebody then debugs the wrong device.
  */
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import DeviceReadiness from '../src/app/DeviceReadiness';
-import { connectionTimeline } from '../src/app/ConnectionTimeline';
 import { errorLog } from '../src/app/ErrorLog';
 
 /**
@@ -64,14 +62,12 @@ function captureDownloads(): { files: { name: string; contents: string }[]; rest
 let downloads: ReturnType<typeof captureDownloads>;
 
 beforeEach(() => {
-  connectionTimeline.clear();
   errorLog.clear();
   downloads = captureDownloads();
 });
 
 afterEach(() => {
   downloads.restore();
-  connectionTimeline.clear();
   errorLog.clear();
 });
 
@@ -98,11 +94,11 @@ describe('the readiness screen', () => {
     expect(screen.getByText(/^Build /)).toBeInTheDocument();
   });
 
-  test('offers the download, and says what is in it and what is not', async () => {
+  test('offers the download, and says what is in it', async () => {
     await openReadiness();
 
     expect(screen.getByRole('button', { name: 'Download diagnostics' })).toBeInTheDocument();
-    expect(screen.getByText(/no pairing code, no room or session token/i)).toBeInTheDocument();
+    expect(screen.getByText(/nothing typed into a message box/i)).toBeInTheDocument();
   });
 
   test('shows the other results and a warning when an individual probe rejects', async () => {
@@ -141,63 +137,20 @@ describe('the file it produces', () => {
     expect(bundle.persistence.recordStoreDurable).toBe(false);
   });
 
-  test('carries the connection history', async () => {
-    connectionTimeline.record('offline');
-    connectionTimeline.record('connected');
-    connectionTimeline.record('session-reopened');
-    await openReadiness();
+  test('carries the games on the device', async () => {
+    await openReadiness({ games: { saved: 7, unfinished: 1, unreadable: [] } });
 
     const bundle = JSON.parse(await pressDownload());
 
-    expect(bundle.connectionTimeline.join('\n')).toContain('session reopened');
-    expect(bundle.connectionEntries).toHaveLength(3);
-  });
-
-  test('carries the room name and the games on the device', async () => {
-    await openReadiness({
-      roomName: 'Room 204',
-      games: { saved: 7, unfinished: 1, unreadable: [] },
-    });
-
-    const bundle = JSON.parse(await pressDownload());
-
-    expect(bundle.roomName).toBe('Room 204');
     expect(bundle.games).toEqual({ saved: 7, unfinished: 1, unreadable: [] });
   });
 
-  test('does not carry the credentials this device is holding', async () => {
-    const roomToken = 'rt_7Kq2Xb9Mn4Pl6Vz8Wc3Ha5Jd';
-    const sessionToken = 'st_3Rf8Nq1Zx6Cv4Bh9Km2Ld7Ty';
-    await openReadiness({
-      roomName: 'Room 204',
-      rememberedServer: 'http://192.168.1.24:8787',
-      liveSecrets: [roomToken, sessionToken],
-    });
-
-    const text = await pressDownload();
-
-    expect(text).not.toContain(roomToken);
-    expect(text).not.toContain(sessionToken);
-    // And the file was produced rather than refused, which is the other half: a check that always fires
-    // would be indistinguishable from a broken button.
-    expect(JSON.parse(text)).toHaveProperty('diagnosticsVersion', 1);
-  });
-
-  test('carries the server address, because a room pointed at the wrong one is a real fault', async () => {
-    await openReadiness({ rememberedServer: 'http://192.168.1.24:8787' });
-
-    const bundle = JSON.parse(await pressDownload());
-
-    expect(bundle.server.address).toBe('http://192.168.1.24:8787');
-  });
-
-  test('is named for the build and the minute, not for the room', async () => {
-    await openReadiness({ roomName: 'Room 204' });
+  test('is named for the build and the minute', async () => {
+    await openReadiness();
     await pressDownload();
 
     const name = downloads.files[downloads.files.length - 1].name;
     expect(name).toMatch(/^qbsheet-diagnostics-.+\.json$/);
-    expect(name).not.toContain('204');
   });
 
   test('the screen confirms the save by name', async () => {

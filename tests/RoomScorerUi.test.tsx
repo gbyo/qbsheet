@@ -22,14 +22,6 @@ import type { IScorerSubmitResult } from '../src/scorer/Scorer';
 import { saveGame } from '../src/scorer/GameSession';
 import { resetKeyboardPreference, saveKeyboardEnabled } from '../src/scorer/keyboardPreference';
 import { IRoomProcedure } from '../src/scoring/RoomProcedure';
-import { ITeamRoster } from '../src/game/Roster';
-import { RoomConnectionState } from '../src/app/ConnectionState';
-import {
-  ControlRequestState,
-  HelpClearResult,
-  HelpRequestCategory,
-  HelpRequestResult,
-} from '../src/app/HelpRequests';
 
 const leftTeam = {
   name: 'Ninety Six',
@@ -49,21 +41,8 @@ function formatFor(mutate: (rules: ScoringRules) => void = () => {}): IScorekeep
 
 let gameCounter = 0;
 
-interface IRosterSyncTestOptions {
-  authoritativeLeftTeam?: ITeamRoster;
-  authoritativeRightTeam?: ITeamRoster;
-  onSyncRosterPlayer?: (
-    teamName: string,
-    playerName: string,
-  ) => Promise<{ ok: boolean; error?: string; rejected?: boolean }>;
-}
-
-interface IControlRequestTestOptions {
-  controlRequest?: ControlRequestState;
-  onRetryControlRequest?: () => Promise<HelpRequestResult | null>;
-  onCancelControlRequest?: () => Promise<HelpClearResult | null>;
+interface IRenderOptions {
   onEventsChanged?: (events: unknown[]) => void;
-  connection?: RoomConnectionState;
 }
 
 /*
@@ -76,11 +55,9 @@ type SubmitMock = Mock<(qbj: object) => Promise<IScorerSubmitResult>>;
 function renderScorer(
   format: IScorekeeperFormat,
   onSubmit?: SubmitMock,
-  onRequestControl?: (category: HelpRequestCategory, message: string) => Promise<HelpRequestResult>,
   procedure?: IRoomProcedure,
   packetName?: string,
-  rosterOptions: IRosterSyncTestOptions = {},
-  controlOptions: IControlRequestTestOptions = {},
+  options: IRenderOptions = {},
   recovered = false,
   gameKeyOverride?: string,
 ) {
@@ -101,7 +78,7 @@ function renderScorer(
       window.localStorage,
     );
   }
-  const scorer = (connection: RoomConnectionState) => (
+  const view = render(
     <ScorerHost
       gameKey={gameKey}
       format={format}
@@ -112,25 +89,12 @@ function renderScorer(
       roomName="Room 204"
       packetName={packetName}
       procedure={procedure}
-      connection={connection}
       onDownload={() => undefined}
       onSubmit={submit}
-      onRequestControl={onRequestControl}
-      controlRequest={controlOptions.controlRequest}
-      onRetryControlRequest={controlOptions.onRetryControlRequest}
-      onCancelControlRequest={controlOptions.onCancelControlRequest}
-      onEventsChanged={(events) => controlOptions.onEventsChanged?.(events)}
-      authoritativeLeftTeam={rosterOptions.authoritativeLeftTeam}
-      authoritativeRightTeam={rosterOptions.authoritativeRightTeam}
-      onSyncRosterPlayer={rosterOptions.onSyncRosterPlayer}
-    />
+      onEventsChanged={(events) => options.onEventsChanged?.(events)}
+    />,
   );
-  const view = render(scorer(controlOptions.connection ?? RoomConnectionState.Connected));
-  return {
-    onSubmit: submit,
-    unmount: view.unmount,
-    rerenderConnection: (connection: RoomConnectionState) => view.rerender(scorer(connection)),
-  };
+  return { onSubmit: submit, unmount: view.unmount };
 }
 
 /**
@@ -346,10 +310,10 @@ describe('what the header says', () => {
     expect(screen.getByText(/Round 4/).textContent).not.toMatch(/Round Round/);
   });
 
-  test('it shows the connection state and how far the game has got', () => {
+  test('it shows where the game is kept and how far it has got', () => {
     renderScorer(formatFor());
 
-    expect(screen.getByText('Connected')).toBeTruthy();
+    expect(screen.getByText('On this device')).toBeTruthy();
     expect(screen.getByText('Tossup 1 of 20')).toBeTruthy();
   });
 
@@ -580,17 +544,9 @@ describe('a bounceback bonus', () => {
 
   test('three part outcomes record one ordinary bonus event with the parts on it', () => {
     const events: unknown[][] = [];
-    renderScorer(
-      bounceFormat(),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {
-        onEventsChanged: (written) => events.push(written),
-      },
-    );
+    renderScorer(bounceFormat(), undefined, undefined, undefined, {
+      onEventsChanged: (written) => events.push(written),
+    });
     fireEvent.click(buttonsFor('Sarah Mitchell')[1]);
 
     pressPart(1, 'controlled');
@@ -1079,7 +1035,7 @@ describe('scoring motion state', () => {
   });
 
   test('clock motion tokens follow start and stop, while the clock state changes immediately', () => {
-    renderScorer(formatFor(), undefined, undefined, {
+    renderScorer(formatFor(), undefined, {
       version: 1,
       halves: true,
       halfLengthMinutes: 10,
@@ -1098,7 +1054,7 @@ describe('scoring motion state', () => {
 
   test('an expired clock presents Reset without a play icon', async () => {
     vi.useFakeTimers();
-    renderScorer(formatFor(), undefined, undefined, {
+    renderScorer(formatFor(), undefined, {
       version: 1,
       halves: true,
       halfLengthMinutes: 1,
@@ -1110,29 +1066,6 @@ describe('scoring motion state', () => {
 
     const reset = screen.getByRole('button', { name: 'Reset' });
     expect(reset.querySelector('.scorer-clock-icons')).toBeNull();
-  });
-
-  test('connection recovery is absent on an initially connected mount and retriggers on each real recovery', () => {
-    const view = renderScorer(formatFor());
-    const connection = () => screen.getByRole('button', { name: /Show connection detail/ });
-
-    expect(connection()).not.toHaveClass('is-recovered');
-    view.rerenderConnection(RoomConnectionState.Offline);
-    expect(connection()).not.toHaveClass('is-recovered');
-    view.rerenderConnection(RoomConnectionState.Connected);
-    const firstToken = connection().getAttribute('data-recovery-token');
-    expect(connection()).toHaveClass('is-recovered');
-    expect(firstToken).toBeTruthy();
-
-    view.rerenderConnection(RoomConnectionState.Offline);
-    view.rerenderConnection(RoomConnectionState.Connected);
-    const secondToken = connection().getAttribute('data-recovery-token');
-    expect(secondToken).not.toBe(firstToken);
-
-    view.rerenderConnection(RoomConnectionState.Degraded);
-    view.rerenderConnection(RoomConnectionState.Connected);
-    expect(connection()).toHaveClass('is-recovered');
-    expect(connection().getAttribute('data-recovery-token')).not.toBe(secondToken);
   });
 });
 
@@ -1347,19 +1280,11 @@ describe('the game menu', () => {
 
   test('Swap team sides is quiet, discoverable, and maps a displayed-left buzz canonically', () => {
     let latestEvents: unknown[] = [];
-    renderScorer(
-      formatFor(),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {
-        onEventsChanged: (events) => {
-          latestEvents = events;
-        },
+    renderScorer(formatFor(), undefined, undefined, undefined, {
+      onEventsChanged: (events) => {
+        latestEvents = events;
       },
-    );
+    });
 
     const panelNames = () =>
       Array.from(document.querySelectorAll('.scorer-team-name')).map((team) => team.textContent);
@@ -1395,22 +1320,12 @@ describe('the game menu', () => {
 
   test('the swapped orientation survives remounting the same game', () => {
     const gameKey = 'display-side-reload';
-    const first = renderScorer(
-      formatFor(),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {},
-      false,
-      gameKey,
-    );
+    const first = renderScorer(formatFor(), undefined, undefined, undefined, {}, false, gameKey);
 
     swapSides();
     first.unmount();
 
-    renderScorer(formatFor(), undefined, undefined, undefined, undefined, {}, {}, false, gameKey);
+    renderScorer(formatFor(), undefined, undefined, undefined, {}, false, gameKey);
     expect(
       Array.from(document.querySelectorAll('.scorer-team-name')).map((team) => team.textContent),
     ).toEqual(['Greenwood', 'Ninety Six']);
@@ -1425,8 +1340,6 @@ describe('the game menu', () => {
       undefined,
       undefined,
       undefined,
-      undefined,
-      {},
       {
         onEventsChanged: (events) => {
           latestEvents = events;
@@ -1544,7 +1457,7 @@ describe('the game menu', () => {
     expect(screen.getByText('Changes apply starting Tossup 2.')).toBeTruthy();
   });
 
-  test('a local roster addition is marked local when no authoritative roster is available', () => {
+  test('a roster addition is marked as saved in this game', () => {
     renderScorer(formatFor());
     pressControl('Players');
 
@@ -1554,61 +1467,11 @@ describe('the game menu', () => {
     expect(screen.getByText('Saved in this game')).toBeTruthy();
   });
 
-  test('a failed roster sync is retried by its timer without another React dependency changing', async () => {
-    vi.useFakeTimers();
-    const sync = vi.fn().mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: true });
-    renderScorer(formatFor(), undefined, undefined, undefined, undefined, {
-      authoritativeLeftTeam: leftTeam,
-      authoritativeRightTeam: rightTeam,
-      onSyncRosterPlayer: sync,
-    });
-    pressControl('Players');
-
-    addMissingPlayer('Ninety Six lineup', 'Taylor Brooks');
-
-    expect(sync).toHaveBeenCalledTimes(1);
-    await act(() => vi.advanceTimersByTimeAsync(9_999));
-    expect(sync).toHaveBeenCalledTimes(1);
-    await act(() => vi.advanceTimersByTimeAsync(1));
-    expect(sync).toHaveBeenCalledTimes(2);
-    expect(sync).toHaveBeenLastCalledWith('Ninety Six', 'Taylor Brooks');
-  });
-
-  test('a player can be added during a game and the roster change is sent to control', async () => {
-    const requestControl = vi.fn().mockResolvedValue({
-      kind: 'accepted',
-      request: { category: 'roster-change', message: 'Please add Taylor Brooks.' },
-    } satisfies HelpRequestResult);
-    renderScorer(formatFor(), undefined, requestControl);
-    pressControl('Players');
-
-    addMissingPlayer('Ninety Six lineup', 'Taylor Brooks');
-
-    await vi.waitFor(() =>
-      expect(requestControl).toHaveBeenCalledWith('roster-change', expect.stringContaining('Taylor Brooks')),
-    );
-  });
-
-  test('a failed roster help request is reported after the local roster add', async () => {
-    const requestControl = vi.fn().mockResolvedValue({
-      kind: 'unreachable',
-      error: 'Tournament control did not answer.',
-    } satisfies HelpRequestResult);
-    renderScorer(formatFor(), undefined, requestControl);
-    pressControl('Players');
-
-    addMissingPlayer('Ninety Six lineup', 'Taylor Brooks');
-
-    await vi.waitFor(() => expect(screen.getByText(/Added Taylor Brooks .*not reached/)).toBeTruthy());
-    expect(requestControl).toHaveBeenCalledWith('roster-change', expect.stringContaining('Taylor Brooks'));
-  });
-
   test('a restricted substitution window adds a player to the bench without changing the lineup', () => {
     renderScorer(
       formatFor((rules) => {
         rules.maximumPlayersPerTeam = 3;
       }),
-      undefined,
       undefined,
       { version: 2, halves: false, timeoutsPerTeam: 0, substitutionPolicy: 'breaks-timeouts-overtime' },
     );
@@ -1778,179 +1641,14 @@ describe('the game menu', () => {
     expect(screen.getByText(/Question 1 was cleared/)).toBeTruthy();
   });
 
-  test('an operational issue is saved and can request tournament control', async () => {
-    const requestControl = vi.fn().mockResolvedValue({
-      kind: 'accepted',
-      request: { category: 'protest', message: 'The ruling was disputed.' },
-    } satisfies HelpRequestResult);
-    renderScorer(formatFor(), undefined, requestControl);
-    openIssue();
-    fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: 'The buzzers cut out.' } });
-    fireEvent.click(screen.getByText('Save and request control'));
-
-    await vi.waitFor(() =>
-      expect(requestControl).toHaveBeenCalledWith('question-packet', 'The buzzers cut out.'),
-    );
-  });
-
-  test('a failed control request never prevents the local issue from being saved', async () => {
-    const requestControl = vi.fn().mockResolvedValue({
-      kind: 'unreachable',
-      error: 'Tournament control did not answer.',
-    } satisfies HelpRequestResult);
+  test('an operational issue is saved on the scoresheet', async () => {
     let latestEvents: unknown[] = [];
-    renderScorer(
-      formatFor(),
-      undefined,
-      requestControl,
-      undefined,
-      undefined,
-      {},
-      {
-        onEventsChanged: (events) => {
-          latestEvents = events;
-        },
+    renderScorer(formatFor(), undefined, undefined, undefined, {
+      onEventsChanged: (events) => {
+        latestEvents = events;
       },
-    );
+    });
     openIssue();
-    fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: 'The room lost Wi-Fi.' } });
-    fireEvent.click(screen.getByText('Save and request control'));
-
-    await vi.waitFor(() =>
-      expect(screen.getByText('Issue saved, but tournament control was not reached.')).toBeTruthy(),
-    );
-    await vi.waitFor(() =>
-      expect(latestEvents).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            type: 'note',
-            text: 'Problem with a question: The room lost Wi-Fi.',
-            flagged: true,
-          }),
-        ]),
-      ),
-    );
-    expect(requestControl).toHaveBeenCalledTimes(1);
-  });
-
-  test('a second issue is saved while one room summons is outstanding, without another request', async () => {
-    const requestControl = vi.fn();
-    const outstanding: ControlRequestState = {
-      kind: 'outstanding',
-      request: { id: 'help-1', category: 'question-packet', message: 'The buzzers cut out.' },
-      requestedAt: '2026-08-11T14:42:00.000Z',
-      requestedAtSource: 'server',
-    };
-    let latestEvents: unknown[] = [];
-    renderScorer(
-      formatFor(),
-      undefined,
-      requestControl,
-      undefined,
-      undefined,
-      {},
-      {
-        controlRequest: outstanding,
-        onEventsChanged: (events) => {
-          latestEvents = events;
-        },
-      },
-    );
-
-    openIssue();
-    expect(screen.getByRole('dialog', { name: 'Report a problem' })).toHaveTextContent(
-      'Tournament control has already been requested.',
-    );
-    expect(screen.queryByLabelText('Ask tournament control to come')).toBeNull();
-    fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: 'A second issue.' } });
-    fireEvent.click(screen.getByText('Save issue'));
-    await vi.waitFor(() =>
-      expect(latestEvents).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ type: 'note', text: 'Problem with a question: A second issue.' }),
-        ]),
-      ),
-    );
-    expect(requestControl).not.toHaveBeenCalled();
-  });
-
-  test('the outstanding room summons is shared by ordinary issues and protests', () => {
-    const requestControl = vi.fn();
-    const outstanding: ControlRequestState = {
-      kind: 'outstanding',
-      request: { id: 'help-2', category: 'protest', message: 'A ruling needs a director.' },
-      requestedAt: '2026-08-11T14:42:00.000Z',
-      requestedAtSource: 'server',
-    };
-    renderScorer(
-      formatFor(),
-      undefined,
-      requestControl,
-      undefined,
-      undefined,
-      {},
-      { controlRequest: outstanding },
-    );
-
-    openProtests();
-    expect(screen.getByRole('dialog', { name: 'Protests' })).toHaveTextContent(
-      'Tournament control has already been requested.',
-    );
-    expect(screen.queryByLabelText('Ask tournament control to come')).toBeNull();
-  });
-
-  test('a failed summons offers a retry without asking for the issue again', async () => {
-    const retry = vi.fn().mockResolvedValue({
-      kind: 'accepted',
-      request: { id: 'help-3', category: 'question-packet', message: 'The buzzers cut out.' },
-    } satisfies HelpRequestResult);
-    const failed: ControlRequestState = {
-      kind: 'failed',
-      category: 'question-packet',
-      message: 'The buzzers cut out.',
-      error: 'Could not reach tournament control.',
-      retryable: true,
-    };
-    renderScorer(
-      formatFor(),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {
-        controlRequest: failed,
-        onRetryControlRequest: retry,
-      },
-    );
-    openIssue();
-    expect(screen.getAllByText('Tournament control was not reached.').length).toBeGreaterThan(0);
-    fireEvent.click(
-      within(screen.getByRole('dialog', { name: 'Report a problem' })).getByRole('button', {
-        name: 'Try request again',
-      }),
-    );
-    await vi.waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
-  });
-
-  test('a file-scored issue is saved without offering remote controls', async () => {
-    let latestEvents: unknown[] = [];
-    renderScorer(
-      formatFor(),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {
-        onEventsChanged: (events) => {
-          latestEvents = events;
-        },
-      },
-    );
-    openIssue();
-    expect(screen.queryByLabelText('Ask tournament control to come')).toBeNull();
-    expect(screen.getByText(/remote control requests/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('What happened?'), {
       target: { value: 'The packet is damaged.' },
     });
@@ -1961,30 +1659,6 @@ describe('the game menu', () => {
         expect.arrayContaining([
           expect.objectContaining({ type: 'note', text: 'Problem with a question: The packet is damaged.' }),
         ]),
-      ),
-    );
-  });
-
-  /*
-   * Protests moved out of the Issue dialog and into their own, because a protest is not an issue
-   * that gets reported and closed: it has a team, a subject, and a decision that may still be
-   * pending when the result is submitted. Asking for a director is still one checkbox away.
-   */
-  test('a protest can also ask tournament control to come', async () => {
-    const requestControl = vi.fn().mockResolvedValue({
-      kind: 'accepted',
-      request: { category: 'protest', message: 'The ruling was disputed.' },
-    } satisfies HelpRequestResult);
-    renderScorer(formatFor(), undefined, requestControl);
-    openProtests();
-    fireEvent.change(screen.getByLabelText('Details'), { target: { value: 'The ruling was disputed.' } });
-    fireEvent.click(screen.getByLabelText('Ask tournament control to come'));
-    fireEvent.click(screen.getByText('Record protest and keep playing'));
-
-    await vi.waitFor(() =>
-      expect(requestControl).toHaveBeenCalledWith(
-        'protest',
-        expect.stringContaining('The ruling was disputed.'),
       ),
     );
   });
@@ -2075,7 +1749,6 @@ describe('recovering a game', () => {
           rightTeam={rightTeam}
           tournamentName="Ninety Six Invitational"
           roundName="Round 4"
-          connection={RoomConnectionState.Connected}
           onDownload={() => undefined}
           onSubmit={submit}
         />,
@@ -2110,7 +1783,6 @@ describe('recovering a game', () => {
         rightTeam={rightTeam}
         tournamentName="Ninety Six Invitational"
         roundName="Round 4"
-        connection={RoomConnectionState.Connected}
         onDownload={() => undefined}
         onSubmit={vi.fn()}
         durableSetup={durableSetup}
@@ -2155,7 +1827,6 @@ describe('recovering a game', () => {
         rightTeam={rightTeam}
         tournamentName="Ninety Six Invitational"
         roundName="Round 4"
-        connection={RoomConnectionState.Connected}
         onDownload={() => undefined}
         onSubmit={vi.fn()}
         durableSetup={setup}
@@ -2229,7 +1900,7 @@ describe('halves and timeouts, when the tournament asked for them', () => {
   });
 
   test('the break stops the game for a score check, and continuing resumes it', () => {
-    renderScorer(formatFor(), undefined, undefined, procedure);
+    renderScorer(formatFor(), undefined, procedure);
     fireEvent.click(screen.getByRole('button', { name: 'No buzz' }));
     pressControl('End first half');
 
@@ -2240,7 +1911,7 @@ describe('halves and timeouts, when the tournament asked for them', () => {
   });
 
   test('a timeout is recorded against one team and shown on its panel', () => {
-    renderScorer(formatFor(), undefined, undefined, procedure);
+    renderScorer(formatFor(), undefined, procedure);
     pressControl('Timeout');
     fireEvent.click(within(screen.getByLabelText('Timeout')).getByText('Ninety Six'));
 
@@ -2249,19 +1920,11 @@ describe('halves and timeouts, when the tournament asked for them', () => {
 
   test('a swapped timeout choice is displayed first but records the canonical right team', () => {
     let latestEvents: unknown[] = [];
-    renderScorer(
-      formatFor(),
-      undefined,
-      undefined,
-      procedure,
-      undefined,
-      {},
-      {
-        onEventsChanged: (events) => {
-          latestEvents = events;
-        },
+    renderScorer(formatFor(), undefined, procedure, undefined, {
+      onEventsChanged: (events) => {
+        latestEvents = events;
       },
-    );
+    });
 
     swapSides();
     pressControl('Timeout');
@@ -2423,7 +2086,7 @@ describe('a protest is a thing with a state', () => {
 
 describe('the header identifies the packet when the tournament named one', () => {
   test('it says which packet, and nothing about what is in it', () => {
-    renderScorer(formatFor(), undefined, undefined, undefined, 'Packet 4');
+    renderScorer(formatFor(), undefined, undefined, 'Packet 4');
 
     expect(screen.getByText(/Round 4/).textContent).toContain('Packet 4');
   });
@@ -2571,28 +2234,32 @@ describe('the issue category carries forward from Flag', () => {
   });
 
   test('it is the category the issue is saved under', async () => {
-    const requestControl = vi.fn().mockResolvedValue({ kind: 'accepted', request: {} } as HelpRequestResult);
-    renderScorer(formatFor(), undefined, requestControl);
+    let latestEvents: unknown[] = [];
+    renderScorer(formatFor(), undefined, undefined, undefined, {
+      onEventsChanged: (events) => {
+        latestEvents = events;
+      },
+    });
     openIssue('Equipment problem');
     fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: 'The buzzers cut out.' } });
-    fireEvent.click(screen.getByText('Save and request control'));
+    fireEvent.click(screen.getByText('Save issue'));
 
     await vi.waitFor(() =>
-      expect(requestControl).toHaveBeenCalledWith('equipment-technical', 'The buzzers cut out.'),
+      expect(latestEvents).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ text: 'Equipment problem: The buzzers cut out.' }),
+        ]),
+      ),
     );
   });
 
   test('Change type reveals the chooser without losing anything already entered', () => {
-    renderScorer(formatFor(), undefined, vi.fn());
+    renderScorer(formatFor());
     openIssue('Equipment problem');
     const dialog = screen.getByRole('dialog', { name: 'Report a problem' });
     fireEvent.change(within(dialog).getByLabelText('What happened?'), {
       target: { value: 'Half a sentence so far' },
     });
-    const control = within(dialog).getByLabelText('Ask tournament control to come') as HTMLInputElement;
-    fireEvent.click(control);
-    const controlBefore = control.checked;
-
     fireEvent.click(within(dialog).getByRole('button', { name: 'Change type' }));
     fireEvent.change(within(dialog).getByLabelText('Issue'), { target: { value: 'rules-question' } });
 
@@ -2600,24 +2267,29 @@ describe('the issue category carries forward from Flag', () => {
     expect((within(dialog).getByLabelText('What happened?') as HTMLTextAreaElement).value).toBe(
       'Half a sentence so far',
     );
-    expect(
-      (within(dialog).getByLabelText('Ask tournament control to come') as HTMLInputElement).checked,
-    ).toBe(controlBefore);
   });
 
   test('a corrected category is the one that is used', async () => {
-    const requestControl = vi.fn().mockResolvedValue({ kind: 'accepted', request: {} } as HelpRequestResult);
-    renderScorer(formatFor(), undefined, requestControl);
+    let latestEvents: unknown[] = [];
+    renderScorer(formatFor(), undefined, undefined, undefined, {
+      onEventsChanged: (events) => {
+        latestEvents = events;
+      },
+    });
     openIssue('Equipment problem');
     fireEvent.click(screen.getByRole('button', { name: 'Change type' }));
     fireEvent.change(screen.getByLabelText('Issue'), { target: { value: 'rules-question' } });
     fireEvent.change(screen.getByLabelText('What happened?'), {
       target: { value: 'A ruling needs a director.' },
     });
-    fireEvent.click(screen.getByText('Save and request control'));
+    fireEvent.click(screen.getByText('Save issue'));
 
     await vi.waitFor(() =>
-      expect(requestControl).toHaveBeenCalledWith('rules-question', 'A ruling needs a director.'),
+      expect(latestEvents).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ text: 'Rules question: A ruling needs a director.' }),
+        ]),
+      ),
     );
   });
 });
@@ -2698,7 +2370,7 @@ describe('operation notices', () => {
   }
 
   test('the local recovery notice can be closed with its X', () => {
-    renderScorer(formatFor(), undefined, undefined, undefined, undefined, {}, {}, true);
+    renderScorer(formatFor(), undefined, undefined, undefined, {}, true);
 
     expect(screen.getByText('Your game was restored.')).toBeTruthy();
     const dismiss = screen.getByRole('button', { name: 'Dismiss recovery notice' });
@@ -2714,7 +2386,7 @@ describe('operation notices', () => {
   test('the local recovery notice dismisses itself after fifteen seconds', () => {
     vi.useFakeTimers();
     try {
-      renderScorer(formatFor(), undefined, undefined, undefined, undefined, {}, {}, true);
+      renderScorer(formatFor(), undefined, undefined, undefined, {}, true);
 
       act(() => {
         vi.advanceTimersByTime(recoveryNoticeMs - 1);
@@ -2834,104 +2506,5 @@ describe('operation notices', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  test('an outstanding room summons is not cleared by an acknowledgement expiring over it', () => {
-    vi.useFakeTimers();
-    try {
-      const outstanding: ControlRequestState = {
-        kind: 'outstanding',
-        request: { id: 'help-9', category: 'question-packet', message: 'The buzzers cut out.' },
-        requestedAt: '2026-08-11T14:42:00.000Z',
-        requestedAtSource: 'server',
-      };
-      renderScorer(
-        formatFor(),
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        {},
-        { controlRequest: outstanding },
-      );
-      pressControl('Players');
-      addMissingPlayer('Ninety Six lineup', 'Alex Brown');
-
-      act(() => {
-        vi.advanceTimersByTime(operationNoticeMs + 10);
-      });
-
-      expect(screen.queryByText('Added Alex Brown to the bench.')).toBeNull();
-      expect(screen.getByText(/Tournament control requested/)).toBeTruthy();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  /*
-   * The other side of the same split. With no `controlRequest` supplied there is no banner that owns
-   * the network fact, so this screen keeps it — and a message a scorekeeper has to act on is a
-   * warning that interrupts, not a receipt that waits its turn.
-   */
-  test('a control failure nothing else owns is a warning that interrupts', async () => {
-    const requestControl = vi.fn().mockResolvedValue({
-      kind: 'unreachable',
-      error: 'Tournament control did not answer.',
-    } satisfies HelpRequestResult);
-    vi.useFakeTimers();
-    try {
-      renderScorer(formatFor(), undefined, requestControl);
-      openIssue();
-      fireEvent.change(screen.getByLabelText('What happened?'), {
-        target: { value: 'The room lost Wi-Fi.' },
-      });
-      fireEvent.click(screen.getByText('Save and request control'));
-
-      await vi.waitFor(() => expect(document.querySelector('.scorer-banner.is-warning')).toBeTruthy());
-      const banner = document.querySelector('.scorer-banner.is-warning');
-      expect(banner?.getAttribute('role')).toBe('alert');
-      expect(banner?.textContent).toBe('Issue saved, but tournament control was not reached.');
-
-      // And it is a situation rather than an acknowledgement, so it does not clear itself.
-      act(() => {
-        vi.advanceTimersByTime(operationNoticeMs * 3);
-      });
-      expect(document.querySelector('.scorer-banner.is-warning')?.textContent).toBe(
-        'Issue saved, but tournament control was not reached.',
-      );
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  /*
-   * When the room models the control request, its banner is the persistent copy of a network
-   * failure. Two permanent lines about one problem, with two places to clear it, is how a room ends
-   * up ignoring both.
-   */
-  test('a control failure the room already owns is not copied into a second permanent warning', async () => {
-    const requestControl = vi.fn().mockResolvedValue({
-      kind: 'unreachable',
-      error: 'Tournament control did not answer.',
-    } satisfies HelpRequestResult);
-    renderScorer(
-      formatFor(),
-      undefined,
-      requestControl,
-      undefined,
-      undefined,
-      {},
-      {
-        controlRequest: { kind: 'unavailable' },
-      },
-    );
-    openIssue();
-    fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: 'The room lost Wi-Fi.' } });
-    fireEvent.click(screen.getByText('Save and request control'));
-
-    // The local fact, which is the half this screen is authoritative about and the half that is
-    // finished. The network fact belongs to `controlRequest`, which renders it with the retry.
-    await vi.waitFor(() => expect(screen.getByText('Issue saved on the scoresheet.')).toBeTruthy());
-    expect(screen.queryByText('Issue saved, but tournament control was not reached.')).toBeNull();
   });
 });

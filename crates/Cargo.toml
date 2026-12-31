@@ -1,8 +1,7 @@
-# Director V2. The other crates in this folder belong to V1 and QBSheet Live and keep their own lockfiles.
+# Director.
 [workspace]
 resolver = "2"
 members = ["qb-engine", "qb-store", "qb-link", "qb-hub"]
-exclude = ["qblive-server", "qbtcp-server", "tournament-store"]
 
 [workspace.package]
 edition = "2021"

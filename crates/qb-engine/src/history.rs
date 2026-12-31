@@ -178,6 +178,7 @@ fn label(t: &Tournament, command: &Command) -> String {
         Command::RecordBegun { game: id, .. } => format!("Room started {}", game(id)),
         Command::RecordPlayers { team: id, .. } => format!("Players for {}", team(id)),
         Command::SettleHeld { game: id, .. } | Command::RefuseHeld { game: id, .. } => format!("Decide {}", game(id)),
+        Command::SettleProtest { game: id } => format!("Settle the protest in {}", game(id)),
         Command::PlaceStray { game: Some(id), .. } => format!("Use a score for {}", game(id)),
         Command::PlaceStray { .. } => "Leave a score out".into(),
         Command::SkipNumbers => "Open a saved copy".into(),

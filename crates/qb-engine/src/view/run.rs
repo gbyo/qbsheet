@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use super::desk::{call_help, missing, Missing};
-use super::{ordinal, setup::byes, side_names, team_name, Live, LiveDevice};
+use super::{ordinal, setup::byes, side_names, team_name, Live, LiveDevice, LiveMessage};
 use crate::command::Command;
 use crate::desk::Job;
 use crate::model::*;
@@ -31,6 +32,10 @@ pub struct RunView {
     pub packets: Vec<PacketAsk>,
     /// Rooms that asked for the director, oldest first.
     pub calls: Vec<RoomCall>,
+    /// Games that are counted while a protest in them is still open.
+    pub protests: Vec<OpenProtest>,
+    /// What the director told rooms lately, newest first.
+    pub messages: Vec<RunMessage>,
     pub notices: Vec<String>,
     /// What the round on screen still lacks, or the next one once that is over.
     pub before: Option<BeforeRound>,
@@ -132,7 +137,36 @@ pub struct RunGame {
     pub moderator: Option<String>,
     /// Typed by the director rather than sent by the room.
     pub typed: bool,
+    /// It counts, but a protest in it is still open.
+    pub protested: bool,
     pub ask: Option<Ask>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct OpenProtest {
+    pub game: GameId,
+    pub round: u32,
+    pub room_name: String,
+    /// The score as it counts now, with the teams' names.
+    pub score: String,
+    /// What each protest is about.
+    pub details: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct RunMessage {
+    pub at: i64,
+    pub text: String,
+    /// The one room it went to, or `None` for every room.
+    pub to: Option<String>,
+    /// Rooms that have read it.
+    pub seen: u32,
+    /// Rooms with a device that have not.
+    pub waiting: Vec<String>,
+    /// Rooms it cannot reach, because no device has joined them.
+    pub without: Vec<String>,
 }
 
 /// A question only a person can settle, with every answer ready to send.
@@ -140,6 +174,8 @@ pub struct RunGame {
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct Ask {
     pub question: String,
+    /// What the person needs to know to answer it, a line each.
+    pub details: Vec<String>,
     pub choices: Vec<Choice>,
 }
 
@@ -167,7 +203,8 @@ pub enum NextStep {
         /// The director's order says to play this one off.
         play: bool,
     },
-    ConfirmBrackets { stage: StageId, name: String, first_round: u32, groups: Vec<BracketGroup> },
+    /// `protested` is the rounds that have a counted game with an open protest, which could change these.
+    ConfirmBrackets { stage: StageId, name: String, first_round: u32, groups: Vec<BracketGroup>, protested: Vec<u32> },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -305,7 +342,8 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
         }
     }
     let next = next_step(t, live);
-    let all_in = last > 0 && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty() && t.strays.is_empty();
+    let all_in =
+        last > 0 && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty() && t.strays.is_empty() && t.protests.is_empty();
     let finished = all_in && next.is_none();
     let after = if let Some(NextStep::StartRound { round, .. }) = &next { Some(*round) } else { None };
     let before = shown.filter(|r| !t.round_done(*r)).into_iter().chain(after).map(|round| BeforeRound { round, missing: missing(t, live, round) });
@@ -343,6 +381,8 @@ pub fn run(t: &Tournament, live: &Live, show: Option<u32>) -> RunView {
                 who: c.who.clone(),
             })
             .collect(),
+        protests: t.protests.keys().filter_map(|g| open_protest(t, *g)).collect(),
+        messages: live.messages.iter().rev().filter_map(|m| run_message(t, live, m)).collect(),
         notices: live.notices.clone(),
         finished,
     }
@@ -446,9 +486,71 @@ fn run_game(t: &Tournament, live: &Live, g: &Game) -> RunGame {
         device: connected,
         moderator: t.official(g, Job::Moderator).map(|p| p.name.clone()),
         typed: result.is_some_and(|r| r.source == Source::Director),
+        protested: t.protests.contains_key(&g.id),
         ask: (!held.is_empty()).then(|| ask(&held, result, &names)),
         names,
     }
+}
+
+fn open_protest(t: &Tournament, game: GameId) -> Option<OpenProtest> {
+    let (g, result) = (t.game(game)?, t.results.get(&game)?);
+    let names = side_names(t, g);
+    let [x, y] = result.points.map(|p| p.to_string().replace('-', "−"));
+    Some(OpenProtest {
+        game,
+        round: g.round,
+        room_name: g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone()),
+        score: match result.outcome {
+            Outcome::Played => format!("{} {x}, {} {y}", names[0], names[1]),
+            _ => sentence(&written(result, &names)),
+        },
+        details: about(&still_open(t.protests.get(&game)?), &names),
+    })
+}
+
+fn sentence(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map_or(String::new(), |c| c.to_uppercase().chain(letters).collect())
+}
+
+/// Two devices that sent the same protest raised it once.
+fn still_open(by_log: &BTreeMap<String, Vec<Protest>>) -> Vec<Protest> {
+    let mut all: Vec<Protest> = vec![];
+    for p in by_log.values().flatten() {
+        if !all.contains(p) {
+            all.push(p.clone());
+        }
+    }
+    all
+}
+
+/// A line for each protest: who, which question, and what they say.
+fn about(protests: &[Protest], names: &[String; 2]) -> Vec<String> {
+    protests
+        .iter()
+        .map(|p| {
+            let who = p.team.and_then(|i| names.get(usize::from(i)));
+            if who.is_none() && p.text.is_empty() {
+                return "The room did not say what the protest is about.".into();
+            }
+            let place = (p.question > 0).then(|| format!("question {}", p.question));
+            let kind = (!p.about.is_empty()).then(|| p.about.to_lowercase());
+            let what: Vec<String> = who.cloned().into_iter().chain(place).chain(kind).collect();
+            [sentence(&what.join(", ")), p.text.clone()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(": ")
+        })
+        .collect()
+}
+
+fn run_message(t: &Tournament, live: &Live, m: &LiveMessage) -> Option<RunMessage> {
+    let to = match m.room {
+        Some(r) => Some(t.room(r)?.name.clone()),
+        None => None,
+    };
+    let rooms = || t.rooms.iter().filter(|r| m.room.is_none_or(|x| x == r.id) && !m.seen.contains(&r.id));
+    let device = |r: &&Room| live.devices.iter().any(|d| d.room == r.id && !d.waiting);
+    let names = |has: bool| rooms().filter(|r| device(r) == has).map(|r| r.name.clone()).collect();
+    let seen = t.rooms.iter().filter(|r| m.seen.contains(&r.id)).count() as u32;
+    Some(RunMessage { at: m.at, text: m.text.clone(), to, seen, waiting: names(true), without: names(false) })
 }
 
 fn score(points: [i32; 2]) -> String {
@@ -506,8 +608,13 @@ fn one_ask(held: &Held, current: Option<&GameResult>, names: &[String; 2], no: C
         Source::Room { log } => Some(log.clone()),
         Source::Director | Source::File => None,
     };
-    let yes = Choice { label: accept, command: Command::SettleHeld { game: held.game, take: log } };
-    Ask { question, choices: vec![yes, Choice { label: keep, command: no }] }
+    let take = |settled| Command::SettleHeld { game: held.game, take: log.clone(), settled };
+    let mut choices = vec![Choice { label: accept, command: take(false) }, Choice { label: keep, command: no }];
+    if held.reason == HoldReason::Protest {
+        choices[0].label = "Count it for now".into();
+        choices.insert(1, Choice { label: format!("Settled, use {new}"), command: take(true) });
+    }
+    Ask { question, details: about(&open_protests(held.protest, &held.protests), names), choices }
 }
 
 /// The same question about one file, where turning it down leaves any other scores waiting.
@@ -532,10 +639,10 @@ fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask
             Source::Room { log } => Some(log.clone()),
             Source::Director | Source::File => None,
         };
-        Choice { label, command: Command::SettleHeld { game, take: log } }
+        Choice { label, command: Command::SettleHeld { game, take: log, settled: false } }
     };
     if let [one] = held {
-        return one_ask(one, current, names, Command::SettleHeld { game, take: None });
+        return one_ask(one, current, names, Command::SettleHeld { game, take: None, settled: false });
     }
     // Two scoresheets can have come to the same score. It is offered once, from the latest.
     let mut offered: Vec<&Held> = vec![];
@@ -547,7 +654,7 @@ fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask
     }
     let mut choices: Vec<Choice> = offered.iter().map(|h| take(h, format!("Use {}", written(&h.result)))).collect();
     let keep = current.map_or("Wait for a new score".into(), |r| format!("Keep {}", written(r)));
-    choices.push(Choice { label: keep, command: Command::SettleHeld { game, take: None } });
+    choices.push(Choice { label: keep, command: Command::SettleHeld { game, take: None, settled: false } });
     let protest = if held.iter().any(|h| h.protest) { " One has a protest that is not settled." } else { "" };
     let mut scores: Vec<String> = current.into_iter().map(written).collect();
     scores.extend(offered.iter().map(|h| written(&h.result)));
@@ -557,7 +664,8 @@ fn ask(held: &[&Held], current: Option<&GameResult>, names: &[String; 2]) -> Ask
     } else {
         format!("Different scores arrived: {} and {last}.{protest}", scores.join(", "))
     };
-    Ask { question, choices }
+    let details = held.iter().flat_map(|h| about(&open_protests(h.protest, &h.protests), names)).collect();
+    Ask { question, details, choices }
 }
 
 /// The question a game that fits nowhere puts to the director.
@@ -569,6 +677,7 @@ pub fn ask_stray(t: &Tournament, s: &Stray) -> Ask {
     let home = t.home_for(s).map(|(g, _)| Choice { label: format!("Use it for round {}", g.round), command: place(Some(g.id)) });
     Ask {
         question: format!("A room finished {a} {x}, {b} {y}, but that game is not on the schedule.{protest}"),
+        details: about(&open_protests(s.protest, &s.protests), &s.names),
         choices: home.into_iter().chain([Choice { label: "Leave it out".into(), command: place(None) }]).collect(),
     }
 }
@@ -593,7 +702,7 @@ fn ask_packet(t: &Tournament, c: &Clash) -> Option<PacketAsk> {
     let what = if g.tiebreaker { "tiebreaker".to_string() } else { format!("round {} game", g.round) };
     let question = format!("{who} The {what} between {} and {} needs another packet.", names[0], names[1]);
     let room_name = g.room.and_then(|r| t.room(r)).map_or(String::new(), |r| r.name.clone());
-    Some(PacketAsk { game: g.id, round: g.round, room_name, ask: Ask { question, choices } })
+    Some(PacketAsk { game: g.id, round: g.round, room_name, ask: Ask { question, details: vec![], choices } })
 }
 
 /// Teams still tied for first at the end, when the director wants that played off.
@@ -750,5 +859,9 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
             Some(BracketGroup { name: b.name.clone(), seats: seats.collect::<Option<Vec<_>>>()? })
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(NextStep::ConfirmBrackets { stage: stage.id, name: stage.name.clone(), first_round: stage.rounds.0, groups })
+    let earlier = |g: &&Game| g.round < stage.rounds.0 && t.protests.contains_key(&g.id);
+    let mut protested: Vec<u32> = t.games.iter().filter(earlier).map(|g| g.round).collect();
+    protested.sort_unstable();
+    protested.dedup();
+    Some(NextStep::ConfirmBrackets { stage: stage.id, name: stage.name.clone(), first_round: stage.rounds.0, groups, protested })
 }

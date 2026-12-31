@@ -38,7 +38,12 @@ export function NeedsYou({ view, onPacket }: { view: RunView; onPacket?: (game: 
           <Call key={`${c.room} ${c.at}`} {...c} onPacket={onPacket} />
         ))}
         {view.packets.map((p) => (
-          <Item key={`packet${p.game}`} where={`Round ${p.round}, ${p.room_name}`} text={p.ask.question}>
+          <Item
+            key={`packet${p.game}`}
+            where={`Round ${p.round}, ${p.room_name}`}
+            text={p.ask.question}
+            details={p.ask.details}
+          >
             {choices(p.ask)}
             {onPacket && <Button onPress={() => onPacket(p.game)}>Another packet</Button>}
           </Item>
@@ -46,13 +51,13 @@ export function NeedsYou({ view, onPacket }: { view: RunView; onPacket?: (game: 
         {asks.map(
           (g) =>
             g.ask && (
-              <Item key={g.id} where={g.room_name} text={g.ask.question}>
+              <Item key={g.id} where={g.room_name} text={g.ask.question} details={g.ask.details}>
                 {choices(g.ask)}
               </Item>
             ),
         )}
         {view.strays.map((s, i) => (
-          <Item key={`stray${i}`} where="Extra score" text={s.question}>
+          <Item key={`stray${i}`} where="Extra score" text={s.question} details={s.details}>
             {choices(s)}
           </Item>
         ))}
@@ -171,11 +176,17 @@ function Asking({ device, name, room_name, who, known, number }: Joining) {
   );
 }
 
-function Item({ where, text, children }: { where: string; text: ReactNode; children?: ReactNode }) {
+function Item(props: { where: string; text: ReactNode; details?: string[]; children?: ReactNode }) {
+  const { where, text, details = [], children } = props;
   return (
     <li>
       <strong>{where}</strong>
-      <p>{text}</p>
+      <p>
+        {text}
+        {details.map((d, i) => (
+          <small key={i}>{d}</small>
+        ))}
+      </p>
       <div className="actions">{children}</div>
     </li>
   );

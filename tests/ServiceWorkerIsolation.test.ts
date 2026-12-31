@@ -89,8 +89,6 @@ describe('the generated scorer service worker', () => {
     for (const page of [
       'about/index.html',
       'about/scoring/index.html',
-      'about/tournaments/index.html',
-      'about/director/index.html',
       'about/qblive/index.html',
       'about/self-host/index.html',
       'about/faq/index.html',

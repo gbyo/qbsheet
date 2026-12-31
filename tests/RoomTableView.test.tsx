@@ -28,7 +28,6 @@ import scoringRulesToScorekeeperFormat, { CommonRuleSets, ScoringRules } from '.
 import AnswerType from './AnswerType';
 import TableView from '../src/scorer/TableView';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 import { loadGame } from '../src/scorer/GameSession';
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
 import { loadSeating } from '../src/scorer/PlayerSeating';
@@ -464,7 +463,6 @@ function renderScorer(
       rightTeam={rightTeam}
       tournamentName="Ninety Six Invitational"
       roundName="Round 4"
-      connection={RoomConnectionState.Connected}
       onDownload={options.onDownload ?? (() => undefined)}
       onCorrectGame={options.onCorrectGame}
       onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}

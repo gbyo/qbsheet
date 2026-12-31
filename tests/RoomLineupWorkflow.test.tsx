@@ -20,7 +20,6 @@ import { IScorekeeperFormat } from '../src/scoring/ScorekeeperFormat';
 import scoringRulesToScorekeeperFormat from './rules';
 import { CommonRuleSets, ScoringRules } from './rules';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 import { IRoomProcedure, roomProcedureVersion } from '../src/scoring/RoomProcedure';
 import { substitutionSentence } from '../src/scorer/StartingLineupPrompt';
 import { loadGame } from '../src/scorer/GameSession';
@@ -44,10 +43,6 @@ let gameKey = '';
 function renderScorer(
   format: IScorekeeperFormat,
   procedure?: IRoomProcedure,
-  rosterOptions: {
-    authoritative?: boolean;
-    onSyncRosterPlayer?: (teamName: string, playerName: string) => Promise<{ ok: boolean }>;
-  } = {},
   requiredStarterCount?: Partial<Record<'left' | 'right', number>>,
   /** Overridden where a test needs a roster of a particular size against the format's seat count. */
   left: typeof leftTeam = leftTeam,
@@ -65,10 +60,6 @@ function renderScorer(
       roundName="Round 4"
       roomName="Room 204"
       procedure={procedure}
-      connection={RoomConnectionState.Connected}
-      authoritativeLeftTeam={rosterOptions.authoritative ? left : undefined}
-      authoritativeRightTeam={rosterOptions.authoritative ? rightTeam : undefined}
-      onSyncRosterPlayer={rosterOptions.onSyncRosterPlayer}
       onDownload={() => undefined}
       onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
     />,
@@ -218,7 +209,7 @@ describe('who is starting', () => {
   });
 
   test('a shorthanded lineup remains valid when the required starter count permits it', () => {
-    renderScorer(formatFor(2), undefined, {}, { left: 1 });
+    renderScorer(formatFor(2), undefined, { left: 1 });
     const prompt = screen.getByLabelText('Starting lineups');
     const team = within(prompt).getByLabelText('Ninety Six starters');
 
@@ -315,17 +306,6 @@ describe('who is starting', () => {
     expect(add.hasAttribute('disabled')).toBe(true);
     expect(within(team).getByText(/already on this roster/)).toBeTruthy();
     expect(savedEvents().some((event) => event.type === 'roster-add')).toBe(false);
-  });
-
-  test('a connected starting-lineup addition uses the ordinary authoritative roster sync', async () => {
-    const sync = vi.fn().mockResolvedValue({ ok: true });
-    renderScorer(formatFor(2), undefined, { authoritative: true, onSyncRosterPlayer: sync });
-    const team = screen.getByLabelText('Ninety Six starters');
-    fireEvent.click(within(team).getByText('+ Add player'));
-    fireEvent.change(within(team).getByLabelText('Player name'), { target: { value: 'Alex Brown' } });
-    fireEvent.click(within(team).getByText('Add'));
-
-    await vi.waitFor(() => expect(sync).toHaveBeenCalledWith('Ninety Six', 'Alex Brown'));
   });
 
   test('selection order is the persisted seat order without writing early score events', () => {

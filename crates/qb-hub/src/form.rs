@@ -41,15 +41,22 @@ pub async fn check(link: &str) -> FormCheck {
         // Another kind of form, which a result can still be pasted into.
         return FormCheck { to, ..FormCheck::default() };
     };
-    let mut at = first;
+    let mut at = first.clone();
     for _ in 0..MOST_STEPS {
         let Some(got) = page(&at).await else { break };
         match read(&at, &got) {
             Step::Go(next) => at = next,
-            Step::Done(found) => return FormCheck { to: if found.to.is_empty() { to } else { found.to }, ..found },
+            Step::Done(found) => return settle(found, first),
         }
     }
-    FormCheck { to, fill: None, trouble: Some(NO_ANSWER.into()) }
+    settle(FormCheck { trouble: Some(NO_ANSWER.into()), ..FormCheck::default() }, first)
+}
+
+/// When the page gave no link of its own, the one for filling in stands. A link for editing the form is never
+/// handed back, so it can still be saved and pasted into.
+fn settle(found: FormCheck, first: String) -> FormCheck {
+    let to = if found.to.is_empty() { first } else { found.to };
+    FormCheck { to, ..found }
 }
 
 /// Whether these can go in a link.
@@ -215,6 +222,15 @@ mod tests {
         let filled = "https://docs.google.com/forms/d/e/1a_-2/viewform?usp=pp_url&entry.1=x";
         assert_eq!(start(filled).as_deref(), Some("https://docs.google.com/forms/d/e/1a_-2/viewform"));
         assert!(start("https://forms.gle/abc").is_some());
+    }
+
+    #[test]
+    fn never_hands_back_an_editing_link() {
+        let first = start("https://docs.google.com/forms/d/1a_-2/edit").unwrap();
+        for page in [said(200, None, ""), said(302, Some("https://accounts.google.com/signin"), ""), said(500, None, "")] {
+            assert_eq!(settle(done(page), first.clone()).to, "https://docs.google.com/forms/d/1a_-2/viewform");
+        }
+        assert_eq!(settle(done(said(200, None, &html(FULL))), first).to, TO);
     }
 
     #[test]

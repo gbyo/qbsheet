@@ -8,11 +8,9 @@
  */
 import { showPoints } from '../scoring/signedPoints';
 import { useState } from 'react';
-import { ControlRequestState, HelpClearResult, HelpRequestResult } from '../app/HelpRequests';
 import { LeftOrRight } from '../scoring/types';
 import { IDerivedGame, IDerivedProtest } from '../scoring/deriveGame';
 import { ProtestStatus, ProtestSubject } from '../scoring/ScoreEvents';
-import { ControlRequestControl } from './OperationsDialogs';
 import ScorerDialog from './ScorerDialog';
 
 const protestSubjectLabels: Record<ProtestSubject, string> = {
@@ -43,36 +41,16 @@ export { protestSubjectLabels, protestStatusLabels };
 export function ProtestDialog(props: {
   game: IDerivedGame;
   questionNumber: number;
-  onRecord: (
-    team: LeftOrRight,
-    subject: ProtestSubject,
-    description: string,
-    requestControl: boolean,
-  ) => void | Promise<HelpRequestResult | undefined>;
+  onRecord: (team: LeftOrRight, subject: ProtestSubject, description: string) => void;
   onResolve: (protest: IDerivedProtest, status: ProtestStatus, resolution: string) => void;
   /** Open the scoresheet review at this question, which is where an upheld protest is acted on. */
   onEditQuestion: (questionNumber: number) => void;
-  controlRequest: ControlRequestState;
-  onRetryControl?: () => Promise<HelpRequestResult | null>;
-  onCancelControl?: () => Promise<HelpClearResult | null>;
   onClose: () => void;
 }) {
-  const {
-    game,
-    questionNumber,
-    onRecord,
-    onResolve,
-    onEditQuestion,
-    controlRequest,
-    onRetryControl,
-    onCancelControl,
-    onClose,
-  } = props;
+  const { game, questionNumber, onRecord, onResolve, onEditQuestion, onClose } = props;
   const [side, setSide] = useState<LeftOrRight>('left');
   const [subject, setSubject] = useState<ProtestSubject>('tossup-answer');
   const [description, setDescription] = useState('');
-  const [requestControl, setRequestControl] = useState(false);
-  const [recording, setRecording] = useState(false);
   const [resolving, setResolving] = useState<string | null>(null);
   const [resolution, setResolution] = useState('');
 
@@ -145,17 +123,11 @@ export function ProtestDialog(props: {
 
       <form
         className="scorer-note-form"
-        onSubmit={async (submitEvent) => {
+        onSubmit={(submitEvent) => {
           submitEvent.preventDefault();
-          if (description.trim() === '' || recording) return;
-          setRecording(true);
-          try {
-            await onRecord(side, subject, description.trim(), requestControl);
-            setDescription('');
-            setRequestControl(false);
-          } finally {
-            setRecording(false);
-          }
+          if (description.trim() === '') return;
+          onRecord(side, subject, description.trim());
+          setDescription('');
         }}
       >
         <h3 className="scorer-dialog-subhead">New protest on question {questionNumber}</h3>
@@ -194,23 +166,7 @@ export function ProtestDialog(props: {
             onChange={(e) => setDescription(e.target.value)}
           />
         </label>
-        {/*
-          Recording it and asking for somebody are separate decisions. Most protests are settled
-          between games; a few need a director now, and holding up a round waiting for one that
-          doesn't is the thing this is built to avoid.
-        */}
-        <ControlRequestControl
-          controlRequest={controlRequest}
-          checkboxId="scorer-protest-control"
-          checkboxLabel="Ask tournament control to come"
-          unsupportedMessageNoun="protest"
-          disabled={recording}
-          requestControl={requestControl}
-          setRequestControl={setRequestControl}
-          onRetryControl={onRetryControl}
-          onCancelControl={onCancelControl}
-        />
-        <button type="submit" className="scorer-choice" disabled={description.trim() === '' || recording}>
+        <button type="submit" className="scorer-choice" disabled={description.trim() === ''}>
           Record protest and keep playing
         </button>
       </form>

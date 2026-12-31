@@ -1,8 +1,8 @@
 /**
  * Opening a game, whatever it arrived as.
  *
- * One function, three inputs, one internal type out. The caller — a file picker, a drop zone, a
- * QBTCP response handler — does not learn which of the three it got unless it asks, and the scorer
+ * One function, three inputs, one internal type out. The caller — a file picker or a drop zone —
+ * does not learn which of the three it got unless it asks, and the scorer
  * never learns at all.
  *
  * # Order of attempts, and why it is not sniffing
@@ -82,13 +82,10 @@ export function openGameText(text: string, overrides: IGameDefinitionOverrides =
 /**
  * Read an already-parsed document as a game.
  *
- * The same function as `openGameText` with the JSON step removed, and it exists so that a response
- * body which the network layer has already parsed does not have to be turned back into a string in
- * order to be read. Splitting it this way is the only reason the QBTCP path can promise it uses the
- * file parser: a second entry point that re-implemented any of this would be the drift the whole
- * migration exists to avoid.
+ * The same function as `openGameText` with the JSON step removed, for JSON that has already been
+ * parsed: a second entry point that re-implemented any of this would drift from the file parser.
  *
- * @param value untrusted parsed JSON — from a file, from a drop, or from a QBTCP response body
+ * @param value untrusted parsed JSON
  */
 export function openGameValue(value: unknown, overrides: IGameDefinitionOverrides = {}): OpenGameResult {
   // A backup is deliberately checked before the ordinary package/QBJ readers. It has its own

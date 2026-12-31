@@ -35,38 +35,21 @@ import type {
   RecoveryActionResult,
 } from './DeviceReadiness';
 
-export interface ISettingsConnection {
-  /** Human-facing room label only. Never a room id. */
-  roomName: string;
-  /** Already passed through `safeAddress` by App. */
-  address?: string;
-}
-
 /**
  * Root Settings is a summary and a set of doors; every subview is one room behind one of them.
  *
  * `settings` is the overview. Everything else is reached from it, holds the controls and the
- * explanation for one topic, and returns to it. `forget` and `reset` are the two destructive
- * confirmations, and each belongs to the subview that offers it rather than to the root.
+ * explanation for one topic, and returns to it. `reset` is the destructive confirmation, and it
+ * belongs to the subview that offers it rather than to the root.
  */
 type SettingsView =
-  | 'settings'
-  | 'scorekeeper'
-  | 'appearance'
-  | 'shortcuts'
-  | 'connection'
-  | 'recovery'
-  | 'forget'
-  | 'advanced'
-  | 'reset';
+  'settings' | 'scorekeeper' | 'appearance' | 'shortcuts' | 'recovery' | 'advanced' | 'reset';
 
 function dialogTitle(view: SettingsView): string {
   if (view === 'scorekeeper') return 'Your name';
   if (view === 'appearance') return 'Appearance';
   if (view === 'shortcuts') return 'Keyboard shortcuts';
-  if (view === 'connection') return 'Tournament connection';
   if (view === 'recovery') return 'Recovery';
-  if (view === 'forget') return 'Forget tournament pairing?';
   if (view === 'advanced') return 'Advanced';
   if (view === 'reset') return 'Reset device preferences?';
   return 'Settings';
@@ -201,38 +184,19 @@ function ChoiceRow<T extends string>(props: {
 export default function SettingsDialog(props: {
   operatorName: string;
   onOperatorNameChange: (value: string) => void;
-  connection: ISettingsConnection | null;
-  /** Why this pairing cannot be removed while the current unfinished game depends on it. */
-  pairingProtection?: string;
-  onForgetPairing: () => void;
   onResetDevicePreferences: () => void;
   onReadiness: () => void;
-  /**
-   * Retained as an optional compatibility prop for callers compiled against older builds. General
-   * scoring navigation now lives on Welcome/ConnectedRoom, not in Settings.
-   */
-  onOtherScoring?: () => void;
-  /** Retained for the same compatibility reason; practice has its own quiet home entry. */
-  onPractice?: () => void;
-  /** Whether practice has a saved in-progress game; navigation is no longer rendered here. */
-  practiceInProgress?: boolean;
   /** Read-only recovery status plus explicit user-action callbacks from the recovery core. */
   recovery?: IRecoveryUi;
-  /** Begin a fresh pairing flow without silently clearing the current room. */
-  onChangeTournament?: () => void;
   onClose: () => void;
   initialView?: Extract<SettingsView, 'settings' | 'scorekeeper'>;
 }) {
   const {
     operatorName,
     onOperatorNameChange,
-    connection,
-    pairingProtection,
-    onForgetPairing,
     onResetDevicePreferences,
     onReadiness,
     recovery,
-    onChangeTournament,
     onClose,
     initialView = 'settings',
   } = props;
@@ -378,17 +342,6 @@ export default function SettingsDialog(props: {
                 />
               )}
             </SettingsSection>
-
-            {connection && (
-              <SettingsSection id="settings-tournament-heading" title="Tournament">
-                <SettingsNavigationRow
-                  icon="wifi"
-                  label="Tournament connection"
-                  value={connection.roomName}
-                  onClick={() => setView('connection')}
-                />
-              </SettingsSection>
-            )}
 
             <SettingsSection id="settings-data-heading" title="This device">
               <SettingsNavigationRow
@@ -712,88 +665,6 @@ export default function SettingsDialog(props: {
           </div>
         )}
 
-        {view === 'connection' && connection && (
-          <div className="settings-detail-view">
-            <dl className="settings-facts">
-              <div>
-                <dt>Room</dt>
-                <dd>{connection.roomName}</dd>
-              </div>
-              <div>
-                <dt>Tournament control</dt>
-                <dd className="settings-address">{connection.address ?? 'Address unavailable'}</dd>
-              </div>
-            </dl>
-            {onChangeTournament && (
-              <>
-                <button
-                  type="button"
-                  className="settings-inline-action"
-                  disabled={pairingProtection !== undefined}
-                  aria-describedby={pairingProtection ? 'settings-change-tournament-protection' : undefined}
-                  onClick={() => {
-                    onClose();
-                    onChangeTournament();
-                  }}
-                >
-                  Change tournament…
-                </button>
-                {pairingProtection && (
-                  <p id="settings-change-tournament-protection" className="shell-hint">
-                    {pairingProtection}
-                  </p>
-                )}
-              </>
-            )}
-            <button type="button" className="settings-inline-action" onClick={() => setView('forget')}>
-              Forget pairing…
-            </button>
-            <BackToSettings onClick={() => setView('settings')} />
-          </div>
-        )}
-
-        {view === 'forget' && connection && (
-          <div className="settings-detail-view">
-            <p>
-              Forget <strong>{connection.roomName}</strong> on this device?
-            </p>
-            <p>
-              This removes this device’s saved tournament-control pairing. Saved games are not deleted, and
-              the device can be paired again later.
-            </p>
-            {pairingProtection && (
-              <p className="shell-warning" role="alert">
-                {pairingProtection}
-              </p>
-            )}
-            <div className="shell-modal-actions">
-              <button
-                type="button"
-                className="shell-button is-destructive"
-                data-settings-view-autofocus={pairingProtection === undefined ? true : undefined}
-                disabled={pairingProtection !== undefined}
-                onClick={() => {
-                  onForgetPairing();
-                  // Root, not the connection view: the pairing this device had is gone, and the
-                  // subview that described it has nothing left to describe.
-                  setView('settings');
-                  setAcknowledgement('Tournament pairing forgotten.');
-                }}
-              >
-                Forget {connection.roomName}
-              </button>
-              <button
-                type="button"
-                className="shell-button"
-                data-settings-view-autofocus={pairingProtection !== undefined ? true : undefined}
-                onClick={() => setView('connection')}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
         {view === 'advanced' && (
           <div className="settings-detail-view">
             <p className="settings-detail-intro">
@@ -829,19 +700,12 @@ export default function SettingsDialog(props: {
             <p>Reset this device’s QBSheet preferences?</p>
             <p>
               This clears the scorekeeper name, first-run answer, keyboard-scoring choice, appearance and text
-              size, and tournament pairing. Saved games are not deleted.
+              size. Saved games are not deleted.
             </p>
-            {pairingProtection && (
-              <p className="shell-warning" role="alert">
-                {pairingProtection}
-              </p>
-            )}
             <div className="shell-modal-actions">
               <button
                 type="button"
                 className="shell-button is-destructive"
-                data-settings-view-autofocus={pairingProtection === undefined ? true : undefined}
-                disabled={pairingProtection !== undefined}
                 onClick={() => {
                   onResetDevicePreferences();
                   setView('settings');
@@ -853,7 +717,7 @@ export default function SettingsDialog(props: {
               <button
                 type="button"
                 className="shell-button"
-                data-settings-view-autofocus={pairingProtection !== undefined ? true : undefined}
+                data-settings-view-autofocus
                 onClick={() => setView('advanced')}
               >
                 Cancel

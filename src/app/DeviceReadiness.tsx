@@ -1,17 +1,14 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import QbtcpClient, { normalizeBaseUrl } from '../integrations/qbtcp/QbtcpClient';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { buildLabel } from '../pwa/BuildVersion';
 import { IWorkerBuild, serviceWorkerBuild } from '../pwa/AppUpdate';
 import { useAppUpdate } from '../pwa/useAppUpdate';
 import { IUnreadableRecord } from '../game/GameRecordUpgrade';
-import { DiagnosticsOutcome, IDiagnosticServer, downloadDiagnostics, safeAddress } from './Diagnostics';
-import { isSafariBrowser } from './browserCompatibility';
+import { DiagnosticsOutcome, downloadDiagnostics } from './Diagnostics';
 
 type CheckState = 'pass' | 'warn' | 'fail' | 'info';
-type CheckKind = 'required' | 'recommended' | 'connected';
+type CheckKind = 'required' | 'recommended';
 
 type ServiceWorkerState = 'unsupported' | 'missing' | 'registered' | 'controlled';
-type LocalNetworkPermissionState = PermissionState | 'unsupported';
 type DownloadState = 'untested' | 'waiting' | 'passed' | 'failed';
 
 /** The optional external layer is deliberately separate from the local protections below it. */
@@ -59,25 +56,6 @@ export interface IRecoveryUi {
   onRefreshRecoveryStatus?: () => void | Promise<void>;
   /** Lets the host enter a fuller, safe Recovery Mode without mounting the scorer. */
   onViewRecoveryStatus?: () => void;
-}
-
-type ServerTestState =
-  | { kind: 'untested' }
-  | { kind: 'testing' }
-  /** `protocol` is what this device would actually speak to that address, not what it hopes for. */
-  | { kind: 'passed'; message: string; protocol: string; canonical: boolean; server: IDiagnosticServer }
-  | { kind: 'failed'; message: string };
-
-/**
- * What a director needs to be told about the surface a Chromebook settled on.
- *
- * Worth a line of its own because the two are not equally good and the difference is invisible
- * everywhere else: a device on the fallback is scoring perfectly well today and will stop being
- * able to the day the tournament's server drops its deprecated aliases. Finding that out in a room
- * at 9am is the failure this sentence exists to prevent.
- */
-export function protocolLabel(client: { isQbtcp: boolean }): string {
-  return client.isQbtcp ? 'QBTCP v1' : 'Legacy API fallback';
 }
 
 interface IExternalBackupBrowser {
@@ -202,9 +180,7 @@ interface IReadinessSnapshot {
   persistentStorage: boolean | null;
   storageUsage?: number;
   storageQuota?: number;
-  localNetworkPermission: LocalNetworkPermissionState;
   online: boolean;
-  safari: boolean;
   probeFailures: string[];
 }
 
@@ -248,22 +224,6 @@ async function serviceWorkerState(): Promise<ServiceWorkerState> {
   }
 }
 
-async function localNetworkPermission(): Promise<LocalNetworkPermissionState> {
-  if (!navigator.permissions?.query) return 'unsupported';
-
-  // Chrome 145 split Local Network Access into `local-network` and `loopback-network`.
-  // Older Chrome exposed `local-network-access`; query both without assuming either exists.
-  for (const name of ['local-network', 'local-network-access'] as const) {
-    try {
-      const status = await navigator.permissions.query({ name: name as PermissionName });
-      return status.state;
-    } catch {
-      // Unknown permission names throw. Try the other spelling before calling it unsupported.
-    }
-  }
-  return 'unsupported';
-}
-
 function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`;
   const units = ['KB', 'MB', 'GB', 'TB'];
@@ -293,23 +253,13 @@ function persistenceStorage(): IOptionalPersistenceStorage | undefined {
 
 export default function DeviceReadiness(props: {
   durable: boolean;
-  rememberedServer?: string;
-  /** The paired room's name, for orientation in the diagnostics file. Never its id or token. */
-  roomName?: string;
   /** How many games are on this device, and what this build could not read. */
   games?: { saved: number; unfinished: number; unreadable: IUnreadableRecord[] };
-  /**
-   * The credentials this device currently holds.
-   *
-   * Passed in so the diagnostics export can prove none of them reached the file, rather than trusting
-   * that they did not. Nothing here is rendered, logged or written; see `findLeaks`.
-   */
-  liveSecrets?: readonly string[];
   /** Read-only recovery status plus explicit-user-action callbacks from the recovery core. */
   recovery?: IRecoveryUi;
   onBack: () => void;
 }) {
-  const { durable, rememberedServer = '', roomName, games, liveSecrets = [], recovery, onBack } = props;
+  const { durable, games, recovery, onBack } = props;
   const [snapshot, setSnapshot] = useState<IReadinessSnapshot | null>(null);
   const [checking, setChecking] = useState(false);
   const [requestingPersistence, setRequestingPersistence] = useState(false);
@@ -318,9 +268,6 @@ export default function DeviceReadiness(props: {
     kind: 'pass' | 'fail';
     text: string;
   } | null>(null);
-  const [serverAddress, setServerAddress] = useState(rememberedServer);
-  const [serverTest, setServerTest] = useState<ServerTestState>({ kind: 'untested' });
-  const serverTestSequence = useRef(0);
   const [downloadState, setDownloadState] = useState<DownloadState>('untested');
   const [workerBuild, setWorkerBuild] = useState<IWorkerBuild | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsOutcome | null>(null);
@@ -379,19 +326,16 @@ export default function DeviceReadiness(props: {
     }
 
     try {
-      const [workerResult, permissionResult, buildResult] = await Promise.allSettled([
+      const [workerResult, buildResult] = await Promise.allSettled([
         serviceWorkerState(),
-        localNetworkPermission(),
         // Asks the worker actually serving this page what it is. A page running new code off the network
         // while an old worker still owns the cache is a real state and this is the only way to see it.
         serviceWorkerBuild(),
       ]);
       const worker = workerResult.status === 'fulfilled' ? workerResult.value : 'missing';
-      const permission = permissionResult.status === 'fulfilled' ? permissionResult.value : 'unsupported';
       const reportedBuild = buildResult.status === 'fulfilled' ? buildResult.value : null;
       const probeFailures = [
         ...(workerResult.status === 'rejected' ? ['offline app status'] : []),
-        ...(permissionResult.status === 'rejected' ? ['local network permission'] : []),
         ...(buildResult.status === 'rejected' ? ['offline worker build'] : []),
       ];
       setWorkerBuild(reportedBuild);
@@ -407,9 +351,7 @@ export default function DeviceReadiness(props: {
         persistentStorage,
         storageUsage,
         storageQuota,
-        localNetworkPermission: permission,
         online: navigator.onLine,
-        safari: isSafariBrowser(),
         probeFailures,
       });
     } finally {
@@ -473,55 +415,6 @@ export default function DeviceReadiness(props: {
     }
   };
 
-  const testServer = async (event: FormEvent) => {
-    event.preventDefault();
-    const sequence = ++serverTestSequence.current;
-    const normalized = normalizeBaseUrl(serverAddress);
-    if (!normalized.ok) {
-      setServerTest({ kind: 'failed', message: normalized.error });
-      return;
-    }
-    if (isSafariBrowser()) {
-      setServerAddress(normalized.value);
-      setServerTest({
-        kind: 'failed',
-        message:
-          'Safari cannot use QBSheet connected scoring with the current plain-HTTP LAN Tournament Control server. Use Chrome or Edge on this device, or score from a game file instead.',
-      });
-      return;
-    }
-
-    setServerTest({ kind: 'testing' });
-    const client = new QbtcpClient(normalized.value);
-    try {
-      // The client discovers on its first call, exactly as it does for a live room, so the protocol
-      // this reports is the one a scorekeeper would actually get at this address.
-      const result = await client.verify();
-      await runChecks();
-      // A slower test for an old address must not overwrite the result for the address now on screen.
-      if (serverTestSequence.current !== sequence) return;
-      if (result.ok) {
-        setServerAddress(normalized.value);
-        setServerTest({
-          kind: 'passed',
-          message: `Tournament control answered at ${normalized.value}.`,
-          protocol: protocolLabel(client),
-          canonical: client.isQbtcp,
-          server: { ...client.describeProtocol(), address: safeAddress(normalized.value) },
-        });
-      } else {
-        setServerTest({ kind: 'failed', message: result.error });
-      }
-    } catch {
-      if (serverTestSequence.current === sequence) {
-        setServerTest({
-          kind: 'failed',
-          message: 'Tournament control could not be tested from this browser.',
-        });
-      }
-    }
-  };
-
   const startDownloadTest = () => {
     const blob = new Blob(['QBSheet download readiness test\n'], { type: 'text/plain' });
     const href = URL.createObjectURL(blob);
@@ -573,51 +466,6 @@ export default function DeviceReadiness(props: {
         kind: 'recommended',
       };
     })();
-
-    const permission = snapshot.localNetworkPermission;
-    const permissionCheck: IReadinessCheck = snapshot.safari
-      ? {
-          id: 'local-network',
-          title: 'Local network access',
-          detail:
-            'Safari cannot use QBSheet connected scoring with the current HTTPS-to-HTTP LAN Tournament Control connection. Use Chrome or Edge for connected scoring.',
-          state: 'fail',
-          kind: 'connected',
-        }
-      : permission === 'granted'
-        ? {
-            id: 'local-network',
-            title: 'Local network access',
-            detail: 'This browser has granted access to devices on the local network.',
-            state: 'pass',
-            kind: 'connected',
-          }
-        : permission === 'denied'
-          ? {
-              id: 'local-network',
-              title: 'Local network access',
-              detail:
-                'Local network access is denied. Connected scoring cannot reach a LAN tournament server until it is allowed.',
-              state: 'fail',
-              kind: 'connected',
-            }
-          : permission === 'prompt'
-            ? {
-                id: 'local-network',
-                title: 'Local network access',
-                detail:
-                  'Not granted yet. Testing tournament control below should trigger the browser permission prompt.',
-                state: 'info',
-                kind: 'connected',
-              }
-            : {
-                id: 'local-network',
-                title: 'Local network access',
-                detail:
-                  'This browser does not expose the Local Network Access permission state. Use the connection test below to verify it directly.',
-                state: 'info',
-                kind: 'connected',
-              };
 
     const downloadCheck: IReadinessCheck =
       downloadState === 'passed'
@@ -737,11 +585,10 @@ export default function DeviceReadiness(props: {
         title: 'Secure browser context',
         detail: snapshot.secureContext
           ? 'Browser security APIs are available to QBSheet.'
-          : 'This page is not in a secure context. Connected scoring and offline features may be restricted.',
-        state: snapshot.secureContext ? 'pass' : 'fail',
-        kind: 'connected',
+          : 'This page is not in a secure context. Offline features may be restricted.',
+        state: snapshot.secureContext ? 'pass' : 'warn',
+        kind: 'recommended',
       },
-      permissionCheck,
       {
         id: 'external-backup-support',
         title: 'External backup support',
@@ -783,7 +630,7 @@ export default function DeviceReadiness(props: {
           ? 'The browser currently reports a network connection.'
           : 'The browser reports that it is offline. File scoring can still work if the app is cached.',
         state: snapshot.online ? 'pass' : 'info',
-        kind: 'connected',
+        kind: 'recommended',
       },
     ];
   }, [durable, downloadState, snapshot]);
@@ -796,77 +643,54 @@ export default function DeviceReadiness(props: {
    * in exactly as rendered, so the file and the screen can never disagree.
    */
   const saveDiagnostics = () => {
-    const address = safeAddress(serverAddress);
     setDiagnostics(
-      downloadDiagnostics(
-        {
-          worker: workerBuild,
-          updateWaiting: update.available,
-          checks: checks.map((check) => ({
-            id: check.id,
-            title: check.title,
-            state: check.state,
-            kind: check.kind,
-            detail: check.detail,
-          })),
-          server:
-            serverTest.kind === 'passed'
-              ? serverTest.server
-              : { protocol: 'unknown', ...(address ? { address } : {}) },
-          ...(roomName ? { roomName } : {}),
-          persistence: {
-            recordStoreDurable: durable,
-            localStorageWorks: snapshot?.localStorage,
-            persistentStorage: snapshot?.persistentStorage ?? null,
-            ...(snapshot?.storageUsage !== undefined ? { storageUsage: snapshot.storageUsage } : {}),
-            ...(snapshot?.storageQuota !== undefined ? { storageQuota: snapshot.storageQuota } : {}),
-          },
-          ...(games ? { games } : {}),
+      downloadDiagnostics({
+        worker: workerBuild,
+        updateWaiting: update.available,
+        checks: checks.map((check) => ({
+          id: check.id,
+          title: check.title,
+          state: check.state,
+          kind: check.kind,
+          detail: check.detail,
+        })),
+        persistence: {
+          recordStoreDurable: durable,
+          localStorageWorks: snapshot?.localStorage,
+          persistentStorage: snapshot?.persistentStorage ?? null,
+          ...(snapshot?.storageUsage !== undefined ? { storageUsage: snapshot.storageUsage } : {}),
+          ...(snapshot?.storageQuota !== undefined ? { storageQuota: snapshot.storageQuota } : {}),
         },
-        liveSecrets,
-      ),
+        ...(games ? { games } : {}),
+      }),
     );
   };
 
   const requiredFailures = checks.filter(
     (check) => check.kind === 'required' && check.state === 'fail',
   ).length;
-  const connectedFailures = checks.filter(
-    (check) => check.kind === 'connected' && check.state === 'fail',
-  ).length;
-  const connectedIntent = serverAddress.trim() !== '' || serverTest.kind !== 'untested';
   const recommendations = checks.filter(
     (check) => check.kind === 'recommended' && check.state === 'warn',
   ).length;
   const requiredUntested = checks.some((check) => check.kind === 'required' && check.state === 'info');
-  const connectedBlocked = connectedIntent && connectedFailures > 0;
   const summaryHeadline =
     requiredFailures > 0
       ? 'Fix before scoring'
-      : connectedBlocked
-        ? 'Not ready for connected scoring'
-        : requiredUntested
-          ? 'One check still needs you'
-          : connectedFailures > 0
-            ? 'File scoring is ready'
-            : 'This device is ready';
+      : requiredUntested
+        ? 'One check still needs you'
+        : 'This device is ready';
   const summaryDetail =
     requiredFailures > 0
       ? `${requiredFailures} required ${requiredFailures === 1 ? 'check needs' : 'checks need'} attention.`
-      : connectedBlocked
-        ? `${connectedFailures} connected-scoring ${connectedFailures === 1 ? 'check needs' : 'checks need'} attention. File scoring can still be used.`
-        : requiredUntested
-          ? 'Run the backup download test below.'
-          : connectedFailures > 0
-            ? 'File scoring is ready. Connected scoring needs attention below.'
-            : recommendations > 0
-              ? `${recommendations} ${recommendations === 1 ? 'recommendation' : 'recommendations'} remain.`
-              : 'All device checks passed.';
+      : requiredUntested
+        ? 'Run the backup download test below.'
+        : recommendations > 0
+          ? `${recommendations} ${recommendations === 1 ? 'recommendation' : 'recommendations'} remain.`
+          : 'All device checks passed.';
 
   const sections: Array<{ kind: CheckKind; title: string }> = [
     { kind: 'required', title: 'Required for a safe game' },
     { kind: 'recommended', title: 'Recommended before the tournament' },
-    { kind: 'connected', title: 'Connected scoring' },
   ];
 
   return (
@@ -889,7 +713,7 @@ export default function DeviceReadiness(props: {
 
       {snapshot && (
         <section
-          className={`readiness-summary ${requiredFailures > 0 || connectedBlocked ? 'is-failed' : requiredUntested ? 'is-pending' : 'is-ready'}`}
+          className={`readiness-summary ${requiredFailures > 0 ? 'is-failed' : requiredUntested ? 'is-pending' : 'is-ready'}`}
           aria-live="polite"
         >
           <strong>{summaryHeadline}</strong>
@@ -1009,57 +833,10 @@ export default function DeviceReadiness(props: {
       )}
 
       <section className="shell-section">
-        <h2 className="shell-heading">Tournament control</h2>
-        <form className="connect-form readiness-server-test" onSubmit={(event) => void testServer(event)}>
-          <label className="shell-label" htmlFor="readiness-server-address">
-            Tournament control address
-          </label>
-          <input
-            id="readiness-server-address"
-            className="shell-input"
-            type="text"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="http://192.168.1.24:8787"
-            value={serverAddress}
-            onChange={(event) => {
-              serverTestSequence.current += 1;
-              setServerAddress(event.target.value);
-              setServerTest({ kind: 'untested' });
-            }}
-          />
-          <button type="submit" className="shell-button is-primary" disabled={serverTest.kind === 'testing'}>
-            {serverTest.kind === 'testing' ? 'Testing…' : 'Test connection'}
-          </button>
-        </form>
-        {serverTest.kind === 'passed' && (
-          <>
-            <p className="readiness-test-result is-pass" role="status">
-              ✓ {serverTest.message}
-            </p>
-            <p className="readiness-detail">
-              Protocol: {serverTest.protocol}.{' '}
-              {serverTest.canonical
-                ? 'This device is using the canonical protocol.'
-                : 'This server did not announce QBTCP, so this device is using the deprecated /api/v1 routes. Scoring works; ask whether tournament control can be updated.'}
-            </p>
-          </>
-        )}
-        {serverTest.kind === 'failed' && (
-          <p className="readiness-test-result is-fail" role="alert">
-            × {serverTest.message}
-          </p>
-        )}
-      </section>
-
-      <section className="shell-section">
         <h2 className="shell-heading">Diagnostics</h2>
         <p className="readiness-detail">
           Saves one file describing this device: the build it is running, the browser and screen, every check
-          above, what tournament control answered, storage health, recent connection activity and any recent
-          errors. It contains no pairing code, no room or session token, and nothing typed into a message box,
-          so it is safe to send to whoever is helping.
+          above, storage health and any recent errors. It contains nothing typed into a message box.
         </p>
         <button type="button" className="shell-button readiness-inline-action" onClick={saveDiagnostics}>
           Download diagnostics

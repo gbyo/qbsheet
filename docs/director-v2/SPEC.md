@@ -3,7 +3,7 @@
 Status, 2026-12-30: phases 0 to 3 and most of 4 and 5 are built. Section 9 says what is left, and most of that
 needs real devices, a signing certificate or a real tournament.
 
-Director V2 is a new program, not a refactor. V1 keeps working until V2 can run a real tournament.
+Director V2 is a new program, not a refactor. V1, the first Director, was deleted on 2026-12-30.
 
 ## 1. What must be true when this is done
 
@@ -34,8 +34,7 @@ complexity should be caused by the tournament, not by QBSheet.
 
 ### One consequence to know about
 
-QBTCP is also how Scorer talks to the current Director. Scorer **keeps its QBTCP client, frozen and in its
-own folder** (`src/integrations/qbtcp`), until V2 replaces that Director. Nothing in V2 uses it.
+QBTCP was also how Scorer talked to V1. It left with V1, so Scorer joins only V2 rooms and scores files.
 
 ## 3. Architecture
 
@@ -119,7 +118,16 @@ A tournament is one SQLite file, `Name.qbst`.
 - `snapshots` only make opening faster. They can be deleted at any time and rebuilt.
 - `synchronous=FULL`. Nothing is acknowledged to a room before it is on disk.
 - A backup copy is written as each round finishes, and `Latest.qbst` at most a minute after any change. Both
-  are on the same computer, so Run also offers **Save a copy** for a USB stick, and the first screen opens one.
+  are on the same computer, and the first screen opens one.
+- **A second place.** The director can choose a USB stick, a folder that iCloud, OneDrive, Google Drive or Dropbox
+  keeps online, or any other folder. Each round is copied there as it finishes, and `Latest.qbst` at most every five
+  minutes and when Director closes. The choice belongs to the computer (`backup-place.json`), so it is made once. The
+  place is tested before it is used. Each tournament has its own folder there, named for its file and a few
+  characters of its identity, so two files with the same name do not overwrite each other. Copying has its own thread (`crates/qb-hub/src/elsewhere.rs`), so a slow stick or
+  a drive that hangs never holds up a score. If the place goes away, Director does not make a folder where it was; it
+  says so on Run and tries again each minute. **Save a copy** is still there for one copy by hand.
+- An event this version does not know means the file came from a newer Director. It says to update, and not that the
+  file is damaged.
 
 V1 rewrites the whole tournament twice on every save. V2 appends one row.
 
@@ -145,8 +153,14 @@ what rooms are scoring, so opening one skips ahead, and any number a room mentio
 **Once a game has started**, a change that would make a new schedule asks first. A new room or more time does
 not touch the schedule. Each game keeps the rules it began with. After the first score, the format is fixed.
 
-**Overrides** (a moved team, a hand-set placement, a corrected score) are events with a reason and an
-author. The calculated value stays visible beside them.
+**Overrides** (a moved team, a hand-set placement, a corrected score) are events like any other, so each has a time
+and can be undone. Director does not ask for a reason.
+
+**Protests.** A score with an open protest waits for the director, with what each protest is about. The director can
+say it is settled, wait for a new score, or **count it for now**. A counted game keeps its open protest until the
+director says the score stands or changes it, or the room settles it and submits the game again. A score from another
+device or a file does not settle it. The day is not finished while one is open, and a stage that is about to be
+filled says which rounds have one.
 
 **Results** come from Scorer as a finished QBJ match. The engine does not re-score games from buzzes, so
 there is only one implementation of scoring rules. It does check that the totals add up.
@@ -359,7 +373,7 @@ Director has told it about. As a last resort, scan the code again: the game in p
 
 ```
 entry  = { logId, seq, prev, at, op }          hash = SHA-256(prev + entry)
-op     = begin(teams, rules, at) | add(event, after) | replace(event) | remove(eventId) | roster(team, players) | summary | final(qbj)
+op     = begin(teams, rules, at) | add(event, after) | replace(event) | remove(eventId) | roster(team, players) | summary | final(qbj, protests)
 ```
 
 - One log per game per device. `seq` starts at 1 and has no gaps.
@@ -398,8 +412,15 @@ Rules:
    of them deletes anything.
 4. Sending restarts on load, on reconnect, when the tab becomes visible, and on a timer with random
    delay, up to 15 seconds.
-5. Messages are at most 16 KB. Larger entries are split.
-6. If another device takes over, it copies the acknowledged log and starts its own, linked to the first.
+5. **Versions.** Scorer updates itself and an installed Director does not, so they often differ. Each side has a
+   version and the oldest version it can work with, `hello` carries both, and the two connect when the ranges meet.
+   A field or message that can be ignored needs no new version: both sides skip what they do not know. The oldest goes
+   up only when an older program would get a game wrong. When they cannot connect, `no` carries Director's version.
+   A Scorer that is too old says to reload. If Director is too old, Scorer says to tell the director, keeps scoring and
+   asks again every half minute, and Run names the rooms and says to update Director. Tests hold the first version's
+   messages word for word, so changing one by accident fails.
+6. Messages are at most 16 KB. Larger entries are split.
+7. If another device takes over, it copies the acknowledged log and starts its own, linked to the first.
 
 ### 6.6 Director → Scorer: the room state
 
@@ -407,7 +428,7 @@ Not a log. Director sends the room's whole current state with a revision number,
 device that was away for an hour needs one message.
 
 It contains: this game, **every later game already known for this room**, rosters, game format, packet
-names, decisions on results already sent, and messages.
+names, decisions on results already sent, and what the director has told this room (6.14).
 
 Sending later games in advance matters. In a round robin the room has its whole day, so it can start
 Round 6 even if the network died in Round 5. If the next game was not known, the scorekeeper starts it by
@@ -554,7 +575,7 @@ The threat is a bored student on the school Wi-Fi, not a government.
   same Wi-Fi could stand in for Director. The director still has to let the device in. It is only for
   when there is no internet.
 - All traffic is encrypted. V1 sends results in plain text.
-- A device can write only its own logs and read only its own room. A staff device (6.14) can do only what the hub
+- A device can write only its own logs and read only its own room. A staff device (6.15) can do only what the hub
   allows for the jobs the director shares, whatever its page says.
 - A name is never enough to get in. It only tells the director who is asking.
 - Connection attempts are rate-limited, and rejected before memory is spent on them.
@@ -701,7 +722,16 @@ is sent again after every reconnect until the room or the director ends it. The 
 Director does not lose it. Until Director has it, the room says so and to send someone. A device that only has a
 room link has no button, because nothing would hear it.
 
-### 6.14 The staff code
+### 6.14 Telling rooms something
+
+**Message rooms** on Run sends one line, up to 200 characters, to every room or to one. It is part of the room's
+state, so a room that was away gets it on reconnecting. Scorer shows it above the next game, or above the scoresheet
+during one, until somebody presses **OK**. That is `seen`, named by the time the message was sent, and is sent again
+after a reconnect until Director has it. Director shows which rooms have not read it, says before sending which
+rooms have no device, and can take a message back. A message goes away after three hours. It is kept in the
+tournament. Room links do not carry messages, because they would be old by the time they were opened.
+
+### 6.15 The staff code
 
 One code for the whole tournament. A desk card opens its room; the staff code opens a list of jobs. To the link
 it is one more place beside the rooms, numbered 0, so joining, sealing, the mailbox and coming back after a lost
@@ -777,7 +807,7 @@ Rosters, packets, staff and times can be added now, later or never. Nothing is r
   under it. Director can fill empty rooms, and trade moderators so that nobody reads for their own school where
   that can be avoided.
 - **Equipment** says which room each buzzer set is in, whose it is, and what is spare, broken or given back.
-- **Check-in and fees**, also on other devices with the staff code (6.14), ticks off teams and adds up each school's bill, with a discount for each buzzer set and
+- **Check-in and fees**, also on other devices with the staff code (6.15), ticks off teams and adds up each school's bill, with a discount for each buzzer set and
   staff member it brought. Director records what was paid. It never takes a payment.
 - **Checklist** starts with the usual jobs before, during and after a tournament, and can be changed.
 
@@ -799,6 +829,8 @@ the bottom.
   that team's phone number.
 - **Start Round 6** is one button. If Round 5 still has games, it says which rooms and what that affects. A
   result that arrives early does not take the button away while other rooms are waiting.
+- **Open protests** lists games that count while a protest in them waits, whatever round is on screen, with **Score
+  stands** and **Change score**. It is not red, because nothing has to be done yet.
 - "No contact" is grey, with the time last heard. The room is probably fine.
 - Typing a score by hand is always available on the row.
 
@@ -832,11 +864,11 @@ person who has run a tournament but never seen Director finishes setup without h
 | `packages/tournament-formats` (YFT, SQBS, QBJ, reports) | Kept. Called from the UI at first, ported only if needed                                                                                         |
 | `packages/ui`                                           | Kept                                                                                                                                             |
 | QBSheet Live                                            | Kept. Gets a new adapter from hub views                                                                                                          |
-| `src/director`, `apps/director`                         | Frozen now except for lost-data bugs. Deleted at the end of phase 4                                                                              |
-| `crates/qbtcp-server`                                   | Deleted with V1                                                                                                                                  |
-| `crates/tournament-store`                               | Not reused; only its own tests use it                                                                                                            |
+| `src/director`, `apps/director`                         | Deleted                                                                                                                                          |
+| `crates/qbtcp-server`                                   | Deleted                                                                                                                                          |
+| `crates/tournament-store`                               | Deleted                                                                                                                                          |
 | Scorer's scoring code                                   | Unchanged                                                                                                                                        |
-| Scorer's `useConnectedRuntime`, `ResultDelivery`        | Replaced by `link-client`; the old path stays for the current Director                                                                           |
+| Scorer's `useConnectedRuntime`, `ResultDelivery`        | Replaced by `link-client` and deleted                                                                                                            |
 | V1 tournament files                                     | Opened by an importer (`setup/readOld.ts`), with teams, games and box scores. The original is not changed. V1's raw `.json` backups are not read |
 
 ## 9. Build order
@@ -849,7 +881,7 @@ Each phase ends with something a person can use.
 | **1. One thin slice**        | Hub, QBLink, link client and a plain Run screen for one round robin   | Two real iPads, a Chromebook, a phone and a Windows Director finish a ten-team day with the Wi-Fi switched off twice |
 | **2. The normal Saturday**   | Setup, Run, Standings, printing, QR hand-in, wave 1 formats           | An outside director sets up ten teams in two minutes and runs a mock day                                             |
 | **3. Real brackets**         | Wave 2 formats, manual repair, V1 import, reports                     | Every wave 1–2 golden tournament matches exactly                                                                     |
-| **4. Replace V1**            | Signed installers for Mac and Windows, QBSheet Live, a full rehearsal | It runs a real tournament with V1 beside it. Then V1 is deleted                                                      |
+| **4. Replace V1**            | Signed installers for Mac and Windows, QBSheet Live, a full rehearsal | It runs a real tournament                                                                                            |
 | **5. Everything else**       | Waves 3 and 4                                                         | Per format                                                                                                           |
 
 Where each phase stands:
@@ -860,7 +892,7 @@ Where each phase stands:
 | 1     | All of it, plus the internet connection, joining with a code, results as codes, text or files, and room links | The ten-team day on real iPads, a Chromebook, a phone and Windows, and the mailbox put online |
 | 2     | All of it                                                                                                     | An outside director trying it                                                                 |
 | 3     | All of it, plus building a format, box scores, tiebreakers and saving `.yft`                                  | Real published tournaments to compare with (5.4)                                              |
-| 4     | Installers for Mac, Windows and Linux, and QBSheet Live                                                       | Signing certificates, updates, a rehearsal and a real tournament. V1 stays until then         |
+| 4     | Installers for Mac, Windows and Linux, and QBSheet Live                                                       | Signing certificates, updates, a rehearsal and a real tournament                              |
 | 5     | Wave 3, and the parts of wave 4 that are only scoring rules                                                   | Three-sided games and individual events                                                       |
 
 Phase 1 comes before the rich engine because the connection is the largest unknown. Its test list
@@ -881,7 +913,8 @@ managed Chromebook.
   `links.mjs` scores a game from a room link with everything else unreachable. `paper.mjs` types a paper
   scoresheet, `saturday.mjs` has a late team, a wrong packet, a wrong name and a game in parts, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats,
   `desk.mjs` runs the staff, equipment, check-in and checklist, `staff.mjs` signs phones in with the staff code and
-  with only a name, and `crash.mjs` kills the hub with 40 rooms connected.
+  with only a name, `told.mjs` leaves a protest open, messages rooms and loses the second backup place, and
+  `crash.mjs` kills the hub with 40 rooms connected.
 - **Installed app:** `app.mjs` drives the packaged program: it kills the hub, then the window, opens the app twice,
   and checks what the page may do. V1's allow list is missing 16 of its 47 native commands, and its browser-only
   tests could not notice.
@@ -894,5 +927,4 @@ managed Chromebook.
 
 1. Does route 1 work on a real iPad, in Firefox, and through Windows Firewall? Phase 1 answers this first.
    If WebRTC fails on real iPads, WebTransport becomes the main route there.
-2. When does the current Director retire? Scorer's QBTCP client goes with it.
-3. Should a second laptop be able to follow along as a live spare? Left out for now; backups cover it.
+2. Should a second laptop be able to follow along as a live spare? Left out for now; backups cover it.

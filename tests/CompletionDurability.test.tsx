@@ -11,8 +11,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import ScoringScreen from '../src/app/ScoringScreen';
 import { memoryGameStore } from '../src/game/GameStore';
 import { setupFromPackage } from '../src/app/App';
-import { ResultDeliveryService } from '../src/app/ResultDelivery';
-import { ResultDeliveryCapabilityStore } from '../src/app/ResultDeliveryCapability';
 import { validPackage } from './packages';
 import { pressControl, startLineups } from './appHarness';
 
@@ -38,13 +36,9 @@ describe('finishing while only the non-durable fallback is available', () => {
       <ScoringScreen
         record={record}
         store={store}
-        resultDelivery={new ResultDeliveryService(store, new ResultDeliveryCapabilityStore())}
-        connection={null}
         durable={false}
         onComplete={onComplete}
         onRecordChanged={vi.fn()}
-        onConnectionRepaired={vi.fn()}
-        onConnectionLost={vi.fn()}
         onLeave={vi.fn()}
       />,
     );

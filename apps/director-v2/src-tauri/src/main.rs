@@ -92,7 +92,8 @@ fn start(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         // Windows opens a program inside a zip by taking out only that one file.
         return Err("Some of its files are missing. If you downloaded a zip, choose Extract All first, then open Director from the new folder.".into());
     }
-    let program = Program { exe, ui: app.path().resource_dir()?.join("ui"), dir, log: logs.join("hub.log") };
+    let held = app.path().resource_dir()?;
+    let program = Program { exe, ui: held.join("ui"), scorer: held.join("scorer"), dir, log: logs.join("hub.log") };
     let (card, child) = program.find_or_start()?;
 
     #[cfg(target_os = "macos")]
@@ -107,7 +108,9 @@ fn start(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     } else {
         // An older Windows without WebView2, which only some people may install. The page works in any browser,
         // and the tray icon stands in for the window.
-        browse(app.handle(), &card.page().parse()?);
+        let page: Url = card.page().parse()?;
+        // With no window either, saying nothing would leave nothing to see.
+        app.opener().open_url(page.as_str(), None::<&str>).map_err(|e| format!("Your browser did not open. {e}"))?;
         tray.set_visible(true)?;
         println!("The page is open in the browser.");
     }

@@ -1,6 +1,6 @@
 /**
  * What the staff code opens: who you are, where you work, and the jobs the director shares. Everything here
- * works without a connection, except going into a room. See docs/director-v2/SPEC.md, section 6.14.
+ * works without a connection, except going into a room. See docs/director-v2/SPEC.md, section 6.15.
  */
 import { useState, type FormEvent } from 'react';
 import type { StaffState } from '@qbsheet/hub-types';
@@ -167,7 +167,7 @@ export default function StaffPage(props: {
           onType={onTypeCode}
           onDecoded={(text) =>
             parseScannedQbsheetCode(text).kind === 'room-card'
-              ? readScannedQbsheetCode(text, setScanning, ignore, ignore)
+              ? readScannedQbsheetCode(text, setScanning, ignore)
               : 'That is not a staff code or a room’s code. Ask the director for the staff code.'
           }
         />

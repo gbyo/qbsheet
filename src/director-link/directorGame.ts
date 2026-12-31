@@ -7,6 +7,7 @@ import {
   gamePackageVersion,
   type IGamePackage,
 } from '../game/GamePackage';
+import { isScorekeeperFormat } from '../game/GameRecordUpgrade';
 import { advancedFromBasic, newAdvancedAnswerType } from '../qbj/AdvancedScoringRules';
 import { advancedRulesInput, basicRulesInput, scoringRulesInputFormat } from '../qbj/ScoringRulesInput';
 import { isGamePlan, type GamePart } from '../scoring/GamePlan';
@@ -38,7 +39,7 @@ export function isSheetFor(value: IGamePackage, game: RoomGame): boolean {
   return saved !== null && value.scheduledMatchId === matchId(saved.tournament, game);
 }
 
-function format(rules: RoomRules): IScorekeeperFormat | null {
+export function formatOf(rules: RoomRules): IScorekeeperFormat | null {
   const made = plainFormat(rules);
   if (!made) return null;
   const parts = (rules.parts ?? []).map((p): GamePart =>
@@ -138,15 +139,20 @@ function plainFormat(rules: RoomRules): IScorekeeperFormat | null {
 /** A game keeps the rules it began with, even when another device carries it on after they change. */
 export const rulesOf = (room: RoomState, game: RoomGame): RoomRules => game.rules ?? room.rules;
 
-/** Null when this version of Scorer cannot run the tournament's rules. */
+/**
+ * Null when this version of Scorer cannot run the tournament's rules. `corrected` is what another device
+ * changed them to, when this one is carrying its game on.
+ */
 export function directorDefinition(
   tournament: string,
   room: RoomState,
   game: RoomGame,
   players: [string[], string[]],
+  corrected?: unknown,
 ): IGameDefinition | null {
   const rules = rulesOf(room, game);
-  const scorekeeperFormat = format(rules);
+  const scorekeeperFormat =
+    corrected === undefined ? formatOf(rules) : isScorekeeperFormat(corrected) ? corrected : null;
   if (!scorekeeperFormat) return null;
   const procedure = procedureOf(rules);
   const side = (i: 0 | 1) => ({ name: game.teams[i].name, players: players[i].map((name) => ({ name })) });

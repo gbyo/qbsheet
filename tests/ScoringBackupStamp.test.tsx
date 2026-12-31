@@ -5,7 +5,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import ScoringScreen from '../src/app/ScoringScreen';
-import type { ResultDeliveryService } from '../src/app/ResultDelivery';
 import { memoryGameStore, type IStoredGameRecord } from '../src/game/GameStore';
 import { validPackage } from './packages';
 import { downloadQbj } from '../src/integrations/file/QbjDownload';
@@ -43,13 +42,9 @@ describe('the in-game QBJ backup', () => {
       <ScoringScreen
         record={record}
         store={store}
-        resultDelivery={{} as unknown as ResultDeliveryService}
-        connection={null}
         durable
         onComplete={() => undefined}
         onRecordChanged={() => undefined}
-        onConnectionRepaired={() => undefined}
-        onConnectionLost={() => undefined}
         onLeave={() => undefined}
       />,
     );

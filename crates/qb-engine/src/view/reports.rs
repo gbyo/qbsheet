@@ -336,7 +336,8 @@ pub fn reports(t: &Tournament) -> ReportView {
         packets: packets(t, &counted, &values),
         bests: bests(t, &counted),
         typed: typed(&counted),
-        finished: !t.games.is_empty() && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty(),
+        // An open protest can still change a place.
+        finished: !t.games.is_empty() && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty() && t.protests.is_empty(),
         teams,
         swaps: t.swaps.clone(),
         rounds,

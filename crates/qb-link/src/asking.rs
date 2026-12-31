@@ -23,7 +23,9 @@ use sha2::{Digest, Sha256};
 use crate::join::Card;
 use crate::seal::{Purpose, Seal};
 
+/// As for [`crate::proto::VERSION`] and [`crate::proto::OLDEST`], for this exchange alone.
 pub const VERSION: u32 = 1;
+pub const OLDEST: u32 = 1;
 
 /// Letters and digits that are not easily taken for one another. Must match `CODE` in
 /// apps/mailbox/src/messages.ts.
@@ -46,7 +48,13 @@ pub fn new_code() -> String {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "kebab-case")]
 pub enum FromAsker {
-    Ask { v: u32, commit: String },
+    /// `oldest` is the oldest version of this exchange the device can follow.
+    Ask {
+        v: u32,
+        #[serde(default)]
+        oldest: Option<u32>,
+        commit: String,
+    },
     Show { key: String, nonce: String, name: String },
     Me { me: String },
 }
@@ -126,7 +134,9 @@ impl Asking {
     pub fn hear(&mut self, text: &str) -> Next {
         let said = serde_json::from_str(text);
         match (std::mem::replace(&mut self.step, Step::Over), said) {
-            (Step::New, Ok(FromAsker::Ask { v, .. })) if v != VERSION => Next::Say(ToAsker::No { why: NotIn::Version }),
+            (Step::New, Ok(FromAsker::Ask { v, oldest, .. })) if v < OLDEST || oldest.unwrap_or(v) > VERSION => {
+                Next::Say(ToAsker::No { why: NotIn::Version })
+            }
             (Step::New, Ok(FromAsker::Ask { commit, .. })) => self.answer(&commit).unwrap_or(Next::HangUp),
             (Step::Committed(c), Ok(FromAsker::Show { key, nonce, name })) => {
                 let (commit, mine, public, my_nonce) = *c;
@@ -210,7 +220,7 @@ impl Device {
     }
     pub fn ask(&self) -> String {
         let commit = URL_SAFE_NO_PAD.encode(digest(&[b"qbsheet join commit v1/", &self.public, &self.nonce]));
-        serde_json::to_string(&FromAsker::Ask { v: VERSION, commit }).unwrap()
+        serde_json::to_string(&FromAsker::Ask { v: VERSION, oldest: Some(OLDEST), commit }).unwrap()
     }
     pub fn show(self, code: &str, key: ToAsker) -> (String, Seal, String) {
         self.show_as(code, key, "iPad (Safari)")

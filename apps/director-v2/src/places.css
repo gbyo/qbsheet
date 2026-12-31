@@ -2032,6 +2032,60 @@ small.warn {
 .before li > span {
   flex: 1;
 }
+.protests .actions {
+  align-self: center;
+}
+.protests .icon {
+  align-self: start;
+  margin-top: 4px;
+}
+.game.protested .game-state .icon {
+  color: var(--qbs-warning-fg);
+}
+@media (width < 640px) {
+  .protests .actions {
+    order: 2;
+    padding-left: 28px;
+  }
+}
+.protests small {
+  display: block;
+}
+.warn {
+  color: var(--qbs-warning-fg);
+}
+.backup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.backup > p {
+  flex: 0 0 100%;
+  max-width: none;
+}
+.places {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.places .result-way-more {
+  margin-top: 0;
+}
+.sent {
+  margin-top: 24px;
+}
+.sent li {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 12px;
+}
+.sent .qbs-button {
+  flex: none;
+}
 .phone {
   display: flex;
   align-items: center;

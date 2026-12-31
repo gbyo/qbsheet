@@ -40,7 +40,7 @@ npm run deploy:hosted
 This uses `wrangler.hosted.jsonc`: `mailbox.qbsheet.com`, open to every Director, with limits on how fast
 one address can start mailboxes and try typed codes. It also keeps which mailbox each typed code belongs to,
 which only `qbsheet.com/join` asks (section 6.12 of the spec). `GET /v1/near` answers with the staff codes of
-Directors connected from the asker's own network, for somebody who has no code (section 6.14). Every tournament without its own copy shares it, and Cloudflare's free
+Directors connected from the asker's own network, for somebody who has no code (section 6.15). Every tournament without its own copy shares it, and Cloudflare's free
 allowance is for the whole account, so run it on Workers Paid.
 
 ## Build with another one

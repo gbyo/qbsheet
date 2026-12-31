@@ -5,6 +5,7 @@
 use qb_engine::{formats::Tier, plan::*, view::*, *};
 use qb_hub::{api::*, core::*, form::FormCheck, import::*, live::{LiveStatus, LiveView}, rooms::*};
 use qb_engine::late::{LatePlace, LateSpot};
+use qb_hub::elsewhere::{FoundPlace, PlaceKind, SecondPlace};
 use qb_hub::staff::{DeskPage, SignIn, StaffChange, StaffDevice};
 use qb_hub::templates::Template;
 use qb_link::staff::*;
@@ -27,10 +28,10 @@ fn typescript_types_are_up_to_date() {
         Part, RoomPart, RoomCalling, TieStep, Times, Reading, StandIn, LatePlace, LateSpot, PlayerGames, PacketAsk, RoomCall, ReportSection, Template,
         Person, Can, Presence, Thing, Kind, Condition, School, Fees, Task, When, DeskChange, Job, DeskView, DeskPage, SignIn, StaffDevice, StaffChange, StaffJobs, StaffAct, StaffState, StaffPerson, StaffDuty, StaffRoom, StaffSchool, StaffTeam, StaffRound, StaffCall, StaffBuzzers, StaffGame, StaffAsk, DutyRound, DutyRoom, Clash, SchoolLine, BillLine, ArrivalTeam, Missing, MissingKind, BeforeRound,
         NewDay, NewStage, NewGroup, NewGame, PlaceSwap, Scoresheet, SheetTeam, SheetPlayer, SheetView, OfferStage, Rules, RoomRules, Team, Room, Outcome, HoldReason, Command, Refusal, Style, Shape, Offer, SetupView, SetupTeam, ScheduleRound, ScheduleGame,
-        RunView, DayState, DayItem, RoundView, GameState, RunGame, Ask, Choice, NextStep, TiedTeam, BracketGroup, BracketSeat,
+        RunView, OpenProtest, Protest, RunMessage, DayState, DayItem, RoundView, GameState, RunGame, Ask, Choice, NextStep, TiedTeam, BracketGroup, BracketSeat,
         Elsewhere, Joining, RoomsView, OwnMailbox, Way, Connect, RoomCard, RoomCopyLink, RoomDevice, RoomCopy,
-        Screen, Watch, Home, Saved, Head, WireEntry, Op, FromScorer, Refused, FromDirector, RoomState, RoomGameState,
-        RoomGame, RoomTeam, Left, MailboxStatus, LiveStatus, LiveView,
+        Screen, Watch, Home, Saved, Head, WireEntry, Op, RoomProtest, FromScorer, Refused, FromDirector, RoomMessage, RoomState, RoomGameState,
+        RoomGame, RoomTeam, Left, MailboxStatus, LiveStatus, LiveView, PlaceKind, FoundPlace, SecondPlace,
         SendTo, SendForm, FormFill, FormCheck, SendWay, ImportFile, ImportChoice, ImportedAs, Imported,
         Player, Tag, Details, NewTeam, Tier, ReportView, TeamLine, ReportStage, ReportGroup, StandingRow,
         TeamReport, PlayerReport, GameReport, SideReport, PlayerGame, RoundReport, PacketReport, QuestionReport, BestList, BestRow,
