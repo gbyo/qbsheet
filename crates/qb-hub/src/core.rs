@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -296,6 +296,8 @@ pub struct Core {
     awake: Awake,
     /// How many devices are connected, for the window to ask about before it quits.
     pub connected: Arc<AtomicU32>,
+    /// Whether QBSheet Live is being updated, for the same question.
+    pub on_live: Arc<AtomicBool>,
     /// Every game each device has been told about. It keeps them after the game or the device moves.
     given: BTreeMap<String, BTreeSet<u32>>,
     /// Logs about games their device was never given.
@@ -390,6 +392,7 @@ impl Core {
             left_behind: HashSet::new(),
             awake: Awake::default(),
             connected: Arc::default(),
+            on_live: Arc::default(),
             given,
             outside,
         };
@@ -808,7 +811,9 @@ impl Core {
                 self.asks.tick(now());
                 let connected = self.talking.values().filter(|t| t.allowed).count() as u32;
                 self.connected.store(connected, Ordering::Relaxed);
-                self.awake.tick(connected > 0);
+                let live = self.updates_live();
+                self.on_live.store(live, Ordering::Relaxed);
+                self.awake.tick(connected > 0, live);
                 self.ticks += 1;
                 if self.ticks.is_multiple_of(5) {
                     self.reach.card.addresses = qb_link::address::local();
@@ -1559,6 +1564,13 @@ impl Core {
             });
         }
         self.post = Some(post);
+    }
+
+    /// Whether a page depends on this computer: it is on, takes this tournament, and still has results to come.
+    fn updates_live(&self) -> bool {
+        let Some(page) = &self.page else { return false };
+        let on = page.saved.as_ref().is_some_and(|s| s.on && !s.shows.is_over(self.history.state()));
+        on && self.hosting() && !matches!(page.status, LiveStatus::Refused | LiveStatus::Removed)
     }
 
     /// Never waits, and never fails. See [`live`].

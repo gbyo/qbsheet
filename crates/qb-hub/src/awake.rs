@@ -1,4 +1,5 @@
-//! Keeps this computer from going to sleep while rooms are connected. The screen may still turn off.
+//! Keeps this computer from going to sleep while rooms are connected or QBSheet Live is on. The screen may still
+//! turn off. Closing the lid of a laptop still puts it to sleep, and no program may stop that.
 
 use std::time::{Duration, Instant};
 
@@ -11,23 +12,29 @@ pub struct Awake {
     asked: bool,
     hold: Option<hold::Hold>,
     failed: bool,
+    /// No room has been here lately, so only QBSheet Live needs it.
+    only_live: bool,
 }
 
-const TROUBLE: &str = "This computer may go to sleep and cut off the rooms. Turn sleep off in its settings.";
+const ROOMS: &str = "This computer may go to sleep and cut off the rooms. Turn sleep off in its settings.";
+const LIVE: &str = "This computer may go to sleep and stop updating QBSheet Live. Turn sleep off in its settings.";
 
 impl Awake {
     /// What the director has to do themselves, if sleep cannot be held off.
     pub fn trouble(&self) -> Option<String> {
-        self.failed.then(|| TROUBLE.into())
+        let trouble = if self.only_live { LIVE } else { ROOMS };
+        self.failed.then(|| trouble.into())
     }
 
-    /// Called every second with whether a room is connected.
-    pub fn tick(&mut self, connected: bool) {
+    /// Called every second with whether a room is connected, and whether QBSheet Live is being updated.
+    pub fn tick(&mut self, connected: bool, live: bool) {
         let now = Instant::now();
         if connected {
             self.until = Some(now + AFTER);
         }
-        if self.until.is_some_and(|u| u > now) {
+        let rooms = self.until.is_some_and(|u| u > now);
+        self.only_live = live && !rooms;
+        if rooms || live {
             // Asked once. A computer that cannot do this is not asked again every second.
             if !self.asked {
                 self.hold = hold::Hold::start();
@@ -59,7 +66,7 @@ mod hold {
                 c
             } else {
                 let mut c = Command::new("systemd-inhibit");
-                c.args(["--what=sleep:idle", "--who=QBSheet Director", "--why=Rooms are keeping score", "--mode=block"]);
+                c.args(["--what=sleep:idle", "--who=QBSheet Director", "--why=A tournament is running", "--mode=block"]);
                 c.args(["tail", &format!("--pid={me}"), "-f", "/dev/null"]);
                 c
             };
@@ -113,14 +120,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_blocker_that_stops_is_reported_until_no_room_needs_it() {
+    fn a_blocker_that_stops_is_reported_until_nothing_needs_it() {
         let mut stopped = std::process::Command::new("false").spawn().unwrap();
         stopped.wait().unwrap();
         let mut awake = Awake { asked: true, hold: Some(hold::Hold(stopped)), ..Awake::default() };
-        awake.tick(true);
-        assert!(awake.trouble().is_some());
+        awake.tick(true, true);
+        assert_eq!(awake.trouble().as_deref(), Some(ROOMS));
         awake.until = None;
-        awake.tick(false);
+        awake.tick(false, true);
+        assert_eq!(awake.trouble().as_deref(), Some(LIVE));
+        awake.tick(false, false);
         assert_eq!(awake.trouble(), None);
     }
 }

@@ -80,14 +80,16 @@ Rules that keep this from becoming the old mess:
 ### 3.2 Hub and window are separate processes
 
 The app starts `qbsheet-hub` and starts it again if it stops, at the same address and with the same tournament
-open. Closing the window or quitting while rooms are connected asks whether to keep Director running. If it
+open. Closing the window or quitting while rooms are connected or QBSheet Live is on asks whether to keep Director running. If it
 does, a tray icon stays. The hub outlives a window that crashes: it writes its address, token and process to
 `.hub.json` in its folder, and the next window finds it there. Opening the app twice shows the first window.
 
-The computer is kept awake while a room is connected and for 30 minutes after. The hub can also run with no
+The computer is kept awake while a room is connected and for 30 minutes after, and while QBSheet Live is on and the
+results are not final. Closing a laptop's lid still puts it to sleep, which the Live screen says. The hub can also run with no
 window, for example on a spare laptop.
 
-One hub holds one tournament file, and a lock on it stops a second hub from opening it. A copy of the file on\nanother computer does not run the tournament until it is told to (section 6.16).
+One hub holds one tournament file, and a lock on it stops a second hub from opening it. A copy of the file on
+another computer does not run the tournament until it is told to (section 6.16).
 
 The app is called **QBSheet Director 2**, so it can be installed beside V1. To build it, run
 `npm run app:build --workspace=@qbsheet/director-v2`. It is not signed, and it does not update itself.

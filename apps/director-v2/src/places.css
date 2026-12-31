@@ -2253,6 +2253,19 @@ small.warn {
   align-items: end;
   gap: 16px;
 }
+.stay-on {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--qbs-radius);
+  background: var(--qbs-warning-bg);
+  color: var(--qbs-warning-fg);
+}
+.stay-on svg {
+  flex: none;
+  margin-top: 2px;
+}
 .live-actions {
   display: grid;
   justify-items: start;

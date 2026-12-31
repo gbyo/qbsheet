@@ -181,6 +181,13 @@ function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
     <Sheet title="QBSheet Live" onClose={onClose}>
       <div className="fields">
         <p>{old && status === 'on' ? OLD : LIVE[status]}</p>
+        {status !== 'off' && !over && (
+          <p className="stay-on">
+            <Icon name="alert" />
+            Keep the computer running Director on, with its lid open. Live stops updating if it sleeps or
+            shuts down.
+          </p>
+        )}
         <label>
           Link to share
           <span className="with-button">

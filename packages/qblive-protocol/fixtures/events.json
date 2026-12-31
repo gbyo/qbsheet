@@ -12,7 +12,10 @@
           {
             "gameId": "game-3",
             "roundId": "round-2",
-            "teamIds": ["team-a", "team-c"],
+            "teamIds": [
+              "team-a",
+              "team-c"
+            ],
             "roomId": "room-1"
           }
         ]

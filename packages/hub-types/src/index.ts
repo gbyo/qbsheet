@@ -900,7 +900,11 @@ open: string | null,
 /**
  * How many devices are connected to it.
  */
-connected: number, tournaments: Array<Saved>, };
+connected: number, 
+/**
+ * Whether it is updating QBSheet Live.
+ */
+live: boolean, tournaments: Array<Saved>, };
 export type Saved = { name: string, 
 /**
  * Milliseconds since 1970.

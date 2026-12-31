@@ -147,6 +147,8 @@ try {
   await service('live').getByRole('button', { name: 'Turn on' }).click();
   const first = await linkToShare();
   await status('live', 'on');
+  const stayOn = director.getByText('Keep the computer running Director on');
+  await stayOn.waitFor();
   await shot(director, 'services-live-hosted');
   const early = await publishes('the tournament', (now) => now.code === 200, PUBLIC, first.id);
   assert.equal(early.page.tournament.name, 'Two Services');
@@ -246,6 +248,7 @@ try {
   assert.ok(!(await events.text()).includes(name), 'the history names no player either');
   await director.getByLabel('The tournament is over').click();
   await publishes('final results', (now) => now.page.final === true);
+  await stayOn.waitFor({ state: 'detached' });
   await button(director, 'Close').click();
   say(
     'an announcement, stats, box scores and final results reached Live, and the names were gone again when asked',

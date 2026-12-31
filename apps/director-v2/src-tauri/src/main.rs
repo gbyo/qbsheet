@@ -215,11 +215,18 @@ fn leave(app: &AppHandle) {
             return;
         }
         let card = d.card.lock().unwrap().clone();
-        let devices = card.home().map_or(0, |h| h.connected);
-        let stay = devices > 0 && {
+        let (devices, live) = card.home().map_or((0, false), |h| (h.connected, h.live));
+        let mut why = vec![];
+        if devices > 0 {
             let who = if devices == 1 { "A scorekeeper is" } else { "Scorekeepers are" };
+            why.push(format!("{who} still connected. Their scores cannot arrive while Director is off."));
+        }
+        if live {
+            why.push("QBSheet Live stops updating while Director is off.".into());
+        }
+        let stay = !why.is_empty() && {
             app.dialog()
-                .message(format!("{who} still connected. Their scores cannot arrive while Director is off."))
+                .message(why.join(" "))
                 .title("Keep Director running?")
                 .buttons(MessageDialogButtons::OkCancelCustom("Keep running".into(), "Quit".into()))
                 .blocking_show()
