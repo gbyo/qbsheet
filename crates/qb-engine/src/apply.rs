@@ -143,13 +143,28 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             t.held.retain(|h| h.game != game);
             t.results.remove(&game);
             t.protests.remove(&game);
+            t.settled.remove(&game);
             t.placed.retain(|_, g| *g != game);
             t.again.insert(game);
         }
-        Event::ProtestsSet { game, protests } => {
+        Event::ProtestsSet { game, log, protests } => {
+            let by_log = t.protests.entry(game).or_default();
+            if protests.is_empty() {
+                by_log.remove(&log);
+            } else {
+                by_log.insert(log, protests);
+            }
+            if by_log.is_empty() {
+                t.protests.remove(&game);
+            }
+        }
+        Event::ProtestsSettled { game, protests } => {
             t.protests.remove(&game);
-            if !protests.is_empty() {
-                t.protests.insert(game, protests);
+            let ruled = t.settled.entry(game).or_default();
+            for p in protests {
+                if !ruled.contains(&p) {
+                    ruled.push(p);
+                }
             }
         }
         Event::ResultHeld { held } => {
@@ -231,6 +246,7 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             t.games.retain(|g| g.id != game);
             t.again.remove(&game);
             t.protests.remove(&game);
+            t.settled.remove(&game);
         }
         Event::RoundChanged { game, round, room } => {
             t.arranged = true;
@@ -301,6 +317,7 @@ fn forget_play(t: &mut Tournament) {
     t.results.clear();
     t.held.clear();
     t.protests.clear();
+    t.settled.clear();
     t.ties.clear();
     t.swaps.clear();
     t.arranged = false;

@@ -297,6 +297,35 @@ describe('RoomLink', () => {
     link.close();
   });
 
+  it('takes a message down after three hours, with or without Director', async () => {
+    const director = new FakeDirector();
+    // Sent two hours before Director said so, by Director's clock, which this device need not share.
+    director.messages = [{ at: -2 * 60 * 60 * 1000, text: 'Skip tossup 2.', seen: false }];
+    const name = fresh();
+    let link = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+    const shown = () => link.getState().room?.messages?.length;
+    await link.join(card);
+    await settle(link);
+    expect(shown()).toBe(1);
+    director.up = false;
+    director.pipes.at(-1)?.onClose();
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    try {
+      clock.mockReturnValue(now + 59 * 60 * 1000);
+      await wait(1100);
+      expect(shown()).toBe(1);
+      clock.mockReturnValue(now + 61 * 60 * 1000);
+      await vi.waitFor(() => expect(shown()).toBe(0), { timeout: 3000 });
+      link.close();
+      link = await RoomLink.start({ outbox: await Outbox.open(name), open: director.open });
+      expect(shown(), 'a reload does not bring it back').toBe(0);
+      link.close();
+    } finally {
+      clock.mockRestore();
+    }
+  }, 15_000);
+
   it('still works when the browser will not save anything', async () => {
     const director = new FakeDirector();
     const real = globalThis.indexedDB;

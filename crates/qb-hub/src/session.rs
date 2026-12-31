@@ -137,7 +137,7 @@ impl Session {
         // A tournament opens whether or not this works.
         if let Ok(copier) = Copier::start(move |c| drop(to_core.send(Msg::Copied(c)))) {
             let place = path.parent().and_then(elsewhere::read);
-            owner = owner.with_second(copier, stem.into_owned(), place);
+            owner = owner.with_second(copier, elsewhere::folder(&stem, &name), place);
         }
         if let Some(url) = options.mailbox_url.clone() {
             let hosted = mailbox::Slots { place: mailbox::Place { url, secret: None }, ..Default::default() };

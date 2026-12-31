@@ -195,8 +195,10 @@ pub enum Event {
     ResultSet { game: GameId, result: GameResult },
     ResultCleared { game: GameId },
     ResultHeld { held: Held },
-    /// The protests still open in a counted game. Empty once they are settled.
-    ProtestsSet { game: GameId, protests: Vec<Protest> },
+    /// The protests one scoresheet has open in a counted game. Empty once its room withdraws them.
+    ProtestsSet { game: GameId, log: String, protests: Vec<Protest> },
+    /// The director ruled on these. None of the game's protests stays open, and these do not open again.
+    ProtestsSettled { game: GameId, protests: Vec<Protest> },
     HeldDropped { game: GameId },
     /// One waiting score is turned down. Any others go on waiting.
     HeldRefused { game: GameId, log: String },

@@ -5,7 +5,7 @@
  * Build and run as for day.mjs.
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { begin, end, finish, firstTossup, open, PORT, problems } from './support.mjs';
@@ -17,7 +17,12 @@ const dropbox = path.join(home, 'Dropbox');
 mkdirSync(dropbox);
 process.env.HOME = process.env.USERPROFILE = home;
 const TOURNAMENT = 'Winter Classic';
-const copies = path.join(dropbox, 'QBSheet backups', TOURNAMENT);
+const backups = path.join(dropbox, 'QBSheet backups');
+// The tournament's folder there is named for it, followed by a few characters of its identity.
+const copies = () => {
+  const names = existsSync(backups) ? readdirSync(backups) : [];
+  return path.join(backups, names.find((name) => name.startsWith(`${TOURNAMENT} `)) ?? TOURNAMENT);
+};
 
 const TEAMS = ['Greenwood A', 'Riverton', 'Lakeside B', 'Dixie'];
 const DESKTOP = { width: 1366, height: 768 };
@@ -86,7 +91,7 @@ try {
   await dialog().getByRole('button', { name: 'Save', exact: true }).click();
   await closed();
   await director.getByText(/and to Dropbox at/).waitFor();
-  assert(existsSync(path.join(copies, 'Latest.qbst')));
+  assert(existsSync(path.join(copies(), 'Latest.qbst')));
   await shot(director, 'told-backup');
   say('backups go to a second place');
 
@@ -159,7 +164,9 @@ try {
   await firstTossup(two, other.teams[1], 0);
   await button(two, 'No buzz').click();
   await finish(two);
-  await until('round 1 reached the second place', () => existsSync(path.join(copies, 'After round 1.qbst')));
+  await until('round 1 reached the second place', () =>
+    existsSync(path.join(copies(), 'After round 1.qbst')),
+  );
   say('a protested game counts, and its round was backed up twice');
 
   // The folder goes away, as when a USB stick is pulled out, and comes back.

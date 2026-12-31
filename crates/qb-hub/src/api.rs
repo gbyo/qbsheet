@@ -1,7 +1,7 @@
 //! The local API the Director window uses. Loopback only, and every request carries a token.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -458,14 +458,45 @@ async fn take_back(State(hub): State<Arc<Hub>>, Json(Told { at }): Json<Told>) -
     answer(hub.ask(|reply| Msg::TakeBack { at, reply }).await)
 }
 
-/// A drive that does not answer must not hold up the window.
-async fn off_to_the_side<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    tokio::time::timeout(Duration::from_secs(10), tokio::task::spawn_blocking(work)).await.ok()?.ok()
+/// How long a drive has to answer.
+const ANSWER: Duration = Duration::from_secs(10);
+/// How many may be left waiting on drives that never do, for listing them and for choosing one.
+const STUCK: usize = 3;
+static LOOKING: AtomicUsize = AtomicUsize::new(0);
+static CHOOSING: AtomicUsize = AtomicUsize::new(0);
+
+/// A drive that does not answer must not hold up the window, or keep Director from quitting. A thread that is
+/// stuck on one cannot be stopped, so it is not one of the runtime's, which waits for its own as it shuts down.
+async fn off_to_the_side<T: Send + 'static>(
+    busy: &'static AtomicUsize,
+    longest: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    struct Turn(&'static AtomicUsize);
+    impl Drop for Turn {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+    let before = busy.fetch_add(1, Ordering::SeqCst);
+    let turn = Turn(busy);
+    if before >= STUCK {
+        return None;
+    }
+    let (answer, answered) = oneshot::channel();
+    let look = move || {
+        let found = work();
+        drop(turn);
+        let _ = answer.send(found);
+    };
+    std::thread::Builder::new().name("drives".into()).spawn(look).ok()?;
+    tokio::time::timeout(longest, answered).await.ok()?.ok()
 }
 
 async fn places(State(hub): State<Arc<Hub>>) -> Json<Vec<FoundPlace>> {
     let chosen = elsewhere::read(&hub.dir);
-    Json(off_to_the_side(move || elsewhere::places(chosen.as_ref())).await.unwrap_or_default())
+    let look = move || elsewhere::places(chosen.as_ref());
+    Json(off_to_the_side(&LOOKING, ANSWER, look).await.unwrap_or_default())
 }
 
 #[derive(Deserialize)]
@@ -477,7 +508,7 @@ struct KeepCopies {
 async fn keep_copies(State(hub): State<Arc<Hub>>, Json(KeepCopies { path }): Json<KeepCopies>) -> Response {
     let dir = hub.dir.clone();
     let place = match path {
-        Some(path) => match off_to_the_side(move || elsewhere::check(&path, &dir)).await {
+        Some(path) => match off_to_the_side(&CHOOSING, ANSWER, move || elsewhere::check(&path, &dir)).await {
             Some(Ok(place)) => Some(place),
             Some(Err(why)) => return answer(Err(Refusal::new(why))),
             None => return answer(Err(Refusal::new("That place did not answer. Check that it is connected."))),
@@ -610,4 +641,27 @@ async fn watching(hub: Arc<Hub>, mut socket: WebSocket) {
         }
     }
     let _ = core.send(Msg::Unwatch { watcher });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_drive_that_never_answers_does_not_keep_director_open() {
+        static BUSY: AtomicUsize = AtomicUsize::new(0);
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let soon = Duration::from_millis(20);
+        let mut drives = vec![];
+        for _ in 0..STUCK {
+            let (drive, silent) = std::sync::mpsc::channel::<()>();
+            drives.push(drive);
+            assert_eq!(runtime.block_on(off_to_the_side(&BUSY, soon, move || silent.recv().is_ok())), None);
+        }
+        // No more are left waiting, however often the dialog asks.
+        assert_eq!(runtime.block_on(off_to_the_side(&BUSY, soon, || 1)), None);
+        // This returns at once, with every one of them still stuck.
+        drop(runtime);
+        assert_eq!(BUSY.load(Ordering::SeqCst), STUCK);
+    }
 }

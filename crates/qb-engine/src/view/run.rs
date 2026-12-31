@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use super::desk::{call_help, missing, Missing};
 use super::{ordinal, setup::byes, side_names, team_name, Live, LiveDevice, LiveMessage};
@@ -500,13 +501,24 @@ fn open_protest(t: &Tournament, game: GameId) -> Option<OpenProtest> {
             Outcome::Played => format!("{} {x}, {} {y}", names[0], names[1]),
             _ => sentence(&written(result, &names)),
         },
-        details: about(t.protests.get(&game)?, &names),
+        details: about(&still_open(t.protests.get(&game)?), &names),
     })
 }
 
 fn sentence(text: &str) -> String {
     let mut letters = text.chars();
     letters.next().map_or(String::new(), |c| c.to_uppercase().chain(letters).collect())
+}
+
+/// Two devices that sent the same protest raised it once.
+fn still_open(by_log: &BTreeMap<String, Vec<Protest>>) -> Vec<Protest> {
+    let mut all: Vec<Protest> = vec![];
+    for p in by_log.values().flatten() {
+        if !all.contains(p) {
+            all.push(p.clone());
+        }
+    }
+    all
 }
 
 /// A line for each protest: who, which question, and what they say.

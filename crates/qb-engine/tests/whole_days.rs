@@ -1449,6 +1449,60 @@ fn another_devices_score_does_not_settle_a_protest() {
     day.room_final(g, "other", [190, 200]);
     press(&mut day, g, "Use 190");
     assert_eq!((day.t().results[&g].points, open(&day).len()), ([190, 200], 1));
+    // Nor does that device correcting its own score later.
+    day.room_final(g, "other", [185, 200]);
+    assert_eq!((day.t().results[&g].points, open(&day).len()), ([185, 200], 1));
+}
+
+#[test]
+fn a_settled_protest_does_not_come_back_with_its_scoresheet() {
+    // Settled after counting for now, and settled as the score arrived.
+    for label in ["Count it for now", "Settled, use"] {
+        let (mut day, g, p) = protested();
+        sent(&mut day, g, [210, 200], vec![p.clone()]);
+        press(&mut day, g, label);
+        if !open(&day).is_empty() {
+            day.go(Command::SettleProtest { game: g });
+        }
+        // The room presses "Fix a mistake": once changing nothing, once changing something else.
+        for points in [[210, 200], [215, 200]] {
+            sent(&mut day, g, points, vec![p.clone()]);
+            assert!(open(&day).is_empty() && day.t().held.is_empty(), "{label}");
+            assert_eq!(day.t().results[&g].points, points);
+        }
+        // A protest nobody has ruled on still reaches the director.
+        let other = Protest { question: 3, ..p.clone() };
+        sent(&mut day, g, [220, 200], vec![p, other]);
+        assert_eq!(day.t().held.len(), 1);
+        assert_eq!(day.t().held[0].protests.len(), 1);
+    }
+}
+
+#[test]
+fn places_are_not_final_while_a_protest_is_open() {
+    let (mut day, g, p) = protested();
+    sent(&mut day, g, [210, 200], vec![p]);
+    press(&mut day, g, "Count it for now");
+    for _ in 0..100 {
+        match view::run(day.t(), &Live::default(), None).next {
+            Some(NextStep::StartRound { round, .. }) => {
+                day.go(Command::StartRound { round });
+                let games: Vec<GameId> = day.t().games.iter().filter(|x| x.round == round).map(|x| x.id).collect();
+                for x in games {
+                    day.room_final(x, &format!("log{x}"), [300 - x as i32, x as i32]);
+                }
+            }
+            _ => break,
+        }
+    }
+    for x in day.t().games.iter().map(|x| x.id).collect::<Vec<_>>() {
+        if !day.t().results.contains_key(&x) {
+            day.room_final(x, &format!("log{x}"), [300 - x as i32, x as i32]);
+        }
+    }
+    assert!(!view::reports(day.t()).finished);
+    day.go(Command::SettleProtest { game: g });
+    assert!(view::reports(day.t()).finished);
 }
 
 #[test]

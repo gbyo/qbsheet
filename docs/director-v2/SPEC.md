@@ -115,7 +115,8 @@ A tournament is one SQLite file, `Name.qbst`.
 - **A second place.** The director can choose a USB stick, a folder that iCloud, OneDrive, Google Drive or Dropbox
   keeps online, or any other folder. Each round is copied there as it finishes, and `Latest.qbst` at most every five
   minutes and when Director closes. The choice belongs to the computer (`backup-place.json`), so it is made once. The
-  place is tested before it is used. Copying has its own thread (`crates/qb-hub/src/elsewhere.rs`), so a slow stick or
+  place is tested before it is used. Each tournament has its own folder there, named for its file and a few
+  characters of its identity, so two files with the same name do not overwrite each other. Copying has its own thread (`crates/qb-hub/src/elsewhere.rs`), so a slow stick or
   a drive that hangs never holds up a score. If the place goes away, Director does not make a folder where it was; it
   says so on Run and tries again each minute. **Save a copy** is still there for one copy by hand.
 - An event this version does not know means the file came from a newer Director. It says to update, and not that the

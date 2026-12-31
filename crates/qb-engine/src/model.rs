@@ -698,9 +698,13 @@ pub struct Tournament {
     pub started: Vec<u32>,
     pub results: BTreeMap<GameId, GameResult>,
     pub held: Vec<Held>,
-    /// Protests still open in games that are counted.
+    /// Protests still open in games that are counted, by the log of the scoresheet that raised them. Only that
+    /// scoresheet or the director can end one, whichever scoresheet's score counts.
     #[serde(default)]
-    pub protests: BTreeMap<GameId, Vec<Protest>>,
+    pub protests: BTreeMap<GameId, BTreeMap<String, Vec<Protest>>>,
+    /// Protests the director has ruled on. A scoresheet that sends one again does not reopen it.
+    #[serde(default)]
+    pub settled: BTreeMap<GameId, Vec<Protest>>,
     pub ties: Vec<TieDecision>,
     /// In the order they were made.
     #[serde(default)]
@@ -759,6 +763,7 @@ impl Default for Tournament {
             results: BTreeMap::new(),
             held: vec![],
             protests: BTreeMap::new(),
+            settled: BTreeMap::new(),
             ties: vec![],
             swaps: vec![],
             arranged: false,

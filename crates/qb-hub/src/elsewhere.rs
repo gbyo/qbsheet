@@ -55,6 +55,13 @@ pub struct SecondPlace {
     pub trouble: Option<String>,
 }
 
+/// One tournament's folder there. Two computers can each have a `Regionals.qbst` and share an online folder,
+/// so the name carries something of the tournament's own, which is the same on every copy of its file.
+pub fn folder(stem: &str, tournament: &[u8; 16]) -> String {
+    let [a, b, c, ..] = *tournament;
+    format!("{stem} {a:02x}{b:02x}{c:02x}")
+}
+
 pub fn read(dir: &Path) -> Option<Place> {
     serde_json::from_slice(&std::fs::read(dir.join(FILE)).ok()?).ok()
 }
@@ -289,6 +296,12 @@ mod tests {
         let there = stick.join(FOLDER).join("Day");
         assert_eq!(std::fs::read_to_string(there.join("Latest.qbst")).unwrap(), "two");
         assert_eq!(std::fs::read_dir(there).unwrap().count(), 1, "nothing half made is left");
+    }
+
+    #[test]
+    fn two_tournaments_with_one_name_keep_their_copies_apart() {
+        assert_eq!(folder("Regionals", &[0x0a; 16]), "Regionals 0a0a0a");
+        assert_ne!(folder("Regionals", &[1; 16]), folder("Regionals", &[2; 16]));
     }
 
     #[test]

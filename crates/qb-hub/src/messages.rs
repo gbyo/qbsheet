@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 const FRESH_MS: i64 = 3 * 60 * 60 * 1000;
 /// Enough to read from across a table, and to fit above a scoresheet on a phone.
 pub const LONGEST: usize = 200;
-const MOST: usize = 20;
 
 /// Kept in the tournament file, so closing Director loses none.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -20,8 +19,6 @@ impl Messages {
         // The time is also its name.
         let at = self.0.last().map_or(now, |m| now.max(m.at + 1));
         self.0.push(LiveMessage { at, text: text.into(), room, seen: Default::default() });
-        let extra = self.0.len().saturating_sub(MOST);
-        self.0.drain(..extra);
     }
 
     /// Whether that message was there to take back.
@@ -70,6 +67,16 @@ mod tests {
         assert!(m.take_back(1001) && !m.take_back(1001));
         assert_eq!(m.fresh(1000 + FRESH_MS - 1).len(), 1);
         assert!(m.fresh(1000 + FRESH_MS).is_empty());
+    }
+
+    #[test]
+    fn a_room_that_is_away_misses_nothing_while_others_are_told_more() {
+        let mut m = Messages::default();
+        m.send("Room 1, come to the library.", Some(1), 1000);
+        for n in 0..100 {
+            m.send("Lunch is at 12:30.", Some(2), 2000 + n);
+        }
+        assert_eq!(m.fresh(3000).first().map(|x| x.room), Some(Some(1)));
     }
 
     #[test]
