@@ -12,3 +12,6 @@ test-results/
 **/.build/
 **/.wrangler/
 dist-internet/
+
+# The hosted Live service keeps its secrets here.
+/deploy/live/.env
