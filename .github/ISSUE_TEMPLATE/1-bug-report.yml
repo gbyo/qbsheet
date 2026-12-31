@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Do not paste room access tokens, session tokens, or pairing codes into this issue.** It is public.
+        **Do not paste room links, room codes, or desk cards into this issue.** It is public.
         Scrub rosters and team names too if the tournament data is not already public.
 
         If this is a security vulnerability, close this form and follow
@@ -18,7 +18,7 @@ body:
       options:
         - label: I searched existing issues and this is not a duplicate.
           required: true
-        - label: I have removed any tokens, pairing codes, or private tournament data from this report.
+        - label: I have removed any room links, room codes, or private tournament data from this report.
           required: true
 
   - type: dropdown
@@ -29,7 +29,7 @@ body:
         - Opening a QBJ or game file
         - Scoring a game (buzzes, bonuses, lineups, clock)
         - Scoring math or the QBJ that gets written
-        - Connected to tournament control (QBTCP)
+        - A Director tournament room
         - Recovery, offline persistence, or a reload losing work
         - Practice mode
         - PWA install, service worker, or static hosting
@@ -43,7 +43,7 @@ body:
       label: How was the game being scored?
       options:
         - File-only — opened a QBJ, no server
-        - Connected — paired to tournament control
+        - Tournament room — joined to Director
         - Practice mode
         - Not applicable
     validations:

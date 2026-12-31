@@ -16,7 +16,6 @@ on:
       - 'packages/tournament-formats/**'
       - 'packages/ui/**'
       - 'src/**'
-      - '!src/director/**'
       - 'package-lock.json'
       - '.github/workflows/director-v2.yml'
   pull_request:

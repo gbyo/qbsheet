@@ -5,8 +5,7 @@ the same things. This lists what works now and what still has to be proved.
 
 YellowFruit is a reference for behavior only. It is licensed under the AGPL, so none of its code, text or
 design goes into QBSheet. The formulas are defined in
-[YELLOWFRUIT_STATS_PARITY.md](../YELLOWFRUIT_STATS_PARITY.md). The older
-[YELLOWFRUIT_PARITY.md](../YELLOWFRUIT_PARITY.md) describes the first Director, not this one.
+[YELLOWFRUIT_STATS_PARITY.md](../YELLOWFRUIT_STATS_PARITY.md).
 
 ## What works now
 

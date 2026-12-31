@@ -49,13 +49,6 @@ const emptyState: LiveWebState = {
   error: null,
 };
 
-declare global {
-  interface Window {
-    /** Injected only by Director's embedded, offline local-network server. */
-    __QBSHEET_LIVE_LOCAL__?: { publicationId: string; backendOrigin: string };
-  }
-}
-
 /**
  * Resolve the bootstrap from the address bar, falling back to the last tournament this device saw
  * only for a bare visit (no tournament bootstrap attempt). A URL that clearly tries to name a
@@ -68,8 +61,6 @@ declare global {
 function resolveBootstrap(
   href: string,
 ): { publicationId: string; backendOrigin: string } | { error: string } {
-  const local = window.__QBSHEET_LIVE_LOCAL__;
-  if (local?.publicationId && local.backendOrigin) return local;
   let hasBootstrapAttempt = false;
   try {
     hasBootstrapAttempt = hasBootstrapAttemptInUrl(href);
