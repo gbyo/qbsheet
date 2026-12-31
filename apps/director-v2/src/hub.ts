@@ -7,6 +7,7 @@ import type {
   FormCheck,
   FoundPlace,
   Home,
+  HostView,
   Imported,
   ImportFile,
   Refusal,
@@ -76,6 +77,12 @@ export const hub = {
   copy: async () => (await ask('/copy')).blob(),
   openCopy: (file: File) => request(`/copy?name=${encodeURIComponent(file.name)}`, file),
   undo: () => request('/undo', {}),
+  /** Run the open tournament on this computer from now on. */
+  runHere: () => request('/host/run', {}),
+  /** Ask the computer that is running it, and wait for the answer. */
+  askToRun: () => request('/host/ask', {}),
+  /** Answer a computer that asked. */
+  handOver: (yes: boolean) => request('/host/answer', { yes }),
   /** The whole tournament, for another program. */
   file: (kind: 'qbj' | 'yft') => request(`/export/${kind}`),
   /** One game's scoresheet, to type into. */
@@ -131,6 +138,8 @@ export interface Shown<V> {
   copied: number | null;
   /** The other place backups go. */
   second: SecondPlace | null;
+  /** Which computer is running the tournament. */
+  host: HostView | null;
   /** The hub has stopped answering, so what is shown may be old. */
   stale: boolean;
 }
@@ -142,6 +151,7 @@ export function useView<S extends keyof Views>(screen: S, round: number | null =
     undo: null,
     copied: null,
     second: null,
+    host: null,
     stale: false,
   });
   const socket = useRef<WebSocket | null>(null);

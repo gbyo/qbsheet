@@ -143,6 +143,7 @@ impl Core {
     }
 
     pub(crate) fn change_staffing(&mut self, change: StaffChange) -> Answer {
+        self.running()?;
         let mut next = self.staffing.clone();
         match change {
             StaffChange::Jobs { jobs } => next.jobs = jobs,

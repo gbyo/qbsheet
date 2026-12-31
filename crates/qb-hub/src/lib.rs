@@ -9,6 +9,7 @@ mod awake;
 pub mod core;
 pub mod elsewhere;
 pub mod form;
+pub mod host;
 pub mod import;
 pub mod lan;
 mod links;

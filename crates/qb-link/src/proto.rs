@@ -113,6 +113,10 @@ pub enum FromScorer {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "types", ts(optional))]
         who: Option<String>,
+        /// The newest host this device has heard from. See [`FromDirector::Welcome`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "types", ts(optional))]
+        term: Option<u64>,
     },
     Push { log: String, game: u32, entries: Vec<WireEntry> },
     /// The device that was scoring this game is gone, and this one carries on. Ask for what it recorded.
@@ -143,6 +147,8 @@ pub enum Refused {
     NotAllowed,
     /// This Scorer is too old or too new.
     Version,
+    /// Another computer runs the tournament now. The device keeps looking for it.
+    Moved,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -151,7 +157,8 @@ pub enum Refused {
 pub enum FromDirector {
     /// `key` replaces the card's secret from now on. `addresses` and `certificate` are how to find
     /// Director next time, which may differ from the card. `at` is as for [`Left`]. `host` is the
-    /// director's own copy of the mailbox, to try before the one QBSheet hosts.
+    /// director's own copy of the mailbox, to try before the one QBSheet hosts. `term` goes up each time
+    /// another computer takes the tournament over, so a device ignores one that says less than it has heard.
     Welcome {
         key: String,
         logs: Vec<Head>,
@@ -162,6 +169,9 @@ pub enum FromDirector {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "types", ts(optional))]
         host: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "types", ts(optional))]
+        term: Option<u64>,
     },
     /// This room already has a device, so the director is being asked.
     Wait,
@@ -182,6 +192,9 @@ pub enum FromDirector {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "types", ts(optional))]
         host: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "types", ts(optional))]
+        term: Option<u64>,
     },
     /// The bodies of the log Director last heard from for a game, in order. Empty if there is none.
     Copy { game: u32, entries: Vec<String> },
@@ -208,6 +221,10 @@ pub struct Left {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "types", ts(optional))]
     pub staff: Option<StaffState>,
+    /// As in [`FromDirector::Welcome`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "types", ts(optional))]
+    pub term: Option<u64>,
 }
 
 /// Everything a room needs, including its later games, so it can carry on alone.

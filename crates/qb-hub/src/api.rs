@@ -22,6 +22,7 @@ use tokio::sync::{oneshot, Mutex, Notify};
 use crate::core::{Answer, Msg, Own, Watch};
 use crate::elsewhere::{self, FoundPlace};
 use crate::form::{self, FormCheck};
+use crate::host;
 use crate::import::{ImportFile, Imported};
 use crate::live;
 use crate::rooms::{Connect, Way};
@@ -106,6 +107,9 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/close", post(close))
         .route("/commands", post(command))
         .route("/undo", post(undo))
+        .route("/host/run", post(run_here))
+        .route("/host/ask", post(ask_to_take_over))
+        .route("/host/answer", post(answer_heir))
         .route("/export/{kind}", get(export))
         .route("/sheet/{game}", get(sheet))
         .route("/format", post(try_format))
@@ -319,6 +323,34 @@ async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command }): Json<
 
 async fn undo(State(hub): State<Arc<Hub>>) -> Response {
     answer(hub.ask(|reply| Msg::Undo { reply }).await)
+}
+
+async fn run_here(State(hub): State<Arc<Hub>>) -> Response {
+    answer(hub.ask(|reply| Msg::RunHere { after: 0, reply }).await)
+}
+
+/// Ask the computer that runs the tournament to hand it over, and wait for what its director says.
+async fn ask_to_take_over(State(hub): State<Arc<Hub>>) -> Response {
+    let open = hub.open_now().await;
+    let Some(core) = &open else { return answer(Err(Refusal::new("No tournament is open."))) };
+    let (reply, how) = oneshot::channel();
+    let _ = core.send(Msg::HowToAsk { reply });
+    let Ok(Some(knock)) = how.await else {
+        return answer(Err(Refusal::new("This Director was started without internet connections. Press Run it here.")));
+    };
+    match host::ask(knock).await {
+        Ok(after) => answer(Hub::ask_that(open, |reply| Msg::RunHere { after, reply }).await),
+        Err(why) => answer(Err(Refusal::new(why))),
+    }
+}
+
+#[derive(Deserialize)]
+struct Answered {
+    yes: bool,
+}
+
+async fn answer_heir(State(hub): State<Arc<Hub>>, Json(Answered { yes }): Json<Answered>) -> Response {
+    answer(hub.ask(|reply| Msg::AnswerHeir { yes, reply }).await)
 }
 
 async fn export(State(hub): State<Arc<Hub>>, extract::Path(kind): extract::Path<crate::core::Export>) -> Response {

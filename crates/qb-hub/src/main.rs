@@ -1,5 +1,5 @@
 //! `qbsheet-hub [--dir FOLDER] [--file NAME] [--ui FOLDER] [--scorer FOLDER] [--scorer-url URL]
-//!               [--port N] [--link-port N] [--token TEXT] [--mailbox URL|none]`
+//!               [--port N] [--link-port N] [--token TEXT] [--mailbox URL|none] [--computer FILE]`
 //!
 //! Prints one line of JSON with its address once it is ready.
 
@@ -37,6 +37,7 @@ async fn start() -> Result<(), String> {
             Some("none") => None,
             url => Some(url.unwrap_or(qb_link::routes::mailbox::URL).into()),
         },
+        computer: qb_hub::host::this_computer(args.get("computer").map(PathBuf::from)),
     };
     let hub = Hub::new(dir.clone(), token.clone(), options);
     if let Some(name) = args.get("file") {

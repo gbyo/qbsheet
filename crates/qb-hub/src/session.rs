@@ -16,6 +16,7 @@ use tokio::task::JoinHandle;
 
 use crate::core::{Core, Msg, Reach};
 use crate::elsewhere::{self, Copier};
+use crate::host::Computer;
 use crate::live::{self, Feed};
 use crate::{lan, now, random};
 
@@ -47,6 +48,8 @@ pub struct Options {
     pub scorer_dir: Option<PathBuf>,
     /// The internet mailbox service. `None` never uses the internet, whatever the tournament says.
     pub mailbox_url: Option<String>,
+    /// This computer. `None` runs every tournament it opens.
+    pub computer: Option<Computer>,
 }
 
 pub struct Session {
@@ -56,7 +59,6 @@ pub struct Session {
     pub connected: Arc<AtomicU32>,
     tasks: Tasks,
     thread: Option<std::thread::JoinHandle<()>>,
-    _name: Option<Named>,
 }
 
 impl Session {
@@ -133,6 +135,11 @@ impl Session {
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
         let backups = path.parent().map(|p| p.join("Backups").join(stem.as_ref()));
         let mut owner = Core::new(store, reach, backups).map_err(|e| e.to_string())?;
+        if let Some(computer) = options.computer.clone() {
+            owner = owner.with_computer(computer);
+        }
+        let (dns_name, dns_port) = (uuid(&name), ports.rtc);
+        owner = owner.with_announce(Box::new(move || Named::announce(&dns_name, dns_port)));
         let to_core = core.clone();
         // A tournament opens whether or not this works.
         if let Ok(copier) = Copier::start(move |c| drop(to_core.send(Msg::Copied(c)))) {
@@ -145,7 +152,8 @@ impl Session {
             owner = owner.with_mailbox([leave, leave_own]).map_err(|e| e.to_string())?;
             for (own, slots) in [(false, slots), (true, own_slots)] {
                 let to_core = core.clone();
-                let post = mailbox::Mailbox { token: token.clone(), ids: ids.clone(), events: events.clone(), slots };
+                let takeover = owner.takeover_seal();
+                let post = mailbox::Mailbox { token: token.clone(), ids: ids.clone(), events: events.clone(), slots, takeover };
                 tasks.0.push(tokio::spawn(post.serve(move |status| {
                     let _ = to_core.send(Msg::Mailbox { own, status });
                 })));
@@ -162,7 +170,7 @@ impl Session {
         }
         let connected = owner.connected.clone();
         let thread = std::thread::Builder::new().name("tournament".into()).spawn(move || owner.run(inbox)).map_err(|e| e.to_string())?;
-        Ok(Session { path: path.into(), core, connected, tasks, thread: Some(thread), _name: Named::announce(&uuid(&name), ports.rtc) })
+        Ok(Session { path: path.into(), core, connected, tasks, thread: Some(thread) })
     }
 
     /// Finish what is being saved, then let go of the file and the ports.

@@ -934,9 +934,13 @@ key: string | null, logs: Array<Head>,
 /**
  * Who is holding it, as they typed it, for the director to see.
  */
-who?: string, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "act", id: string, act: StaffAct, } | { "t": "go", room: number, } | { "t": "seen", at: number, } | { "t": "ping" } | { "t": "unknown" };
-export type Refused = "not-allowed" | "version";
-export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, } | { "t": "wait" } | { "t": "no", why: Refused, v?: number, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "staff", staff: StaffState, at: number, } | { "t": "did", id: string, problem: string | null, } | { "t": "card", card: string, } | { "t": "pong" };
+who?: string, 
+/**
+ * The newest host this device has heard from. See [`FromDirector::Welcome`].
+ */
+term?: number, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "act", id: string, act: StaffAct, } | { "t": "go", room: number, } | { "t": "seen", at: number, } | { "t": "ping" } | { "t": "unknown" };
+export type Refused = "not-allowed" | "version" | "moved";
+export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, term?: number, } | { "t": "wait" } | { "t": "no", why: Refused, v?: number, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, term?: number, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "staff", staff: StaffState, at: number, } | { "t": "did", id: string, problem: string | null, } | { "t": "card", card: string, } | { "t": "pong" };
 export type RoomMessage = { 
 /**
  * When it was sent, in milliseconds since 1970. No two have the same.
@@ -990,7 +994,11 @@ export type Left = { at: number, room: RoomState,
 /**
  * For staff devices. It names nobody in particular.
  */
-staff?: StaffState, };
+staff?: StaffState, 
+/**
+ * As in [`FromDirector::Welcome`].
+ */
+term?: number, };
 export type MailboxStatus = "off" | "connecting" | "on" | "unreachable" | "elsewhere";
 export type LiveStatus = "off" | "connecting" | "on" | "behind" | "over-limit" | "refused";
 export type LiveView = { status: LiveStatus, 
@@ -1017,6 +1025,24 @@ at: number | null,
  * What went wrong the last time.
  */
 trouble: string | null, };
+export type HostView = { 
+/**
+ * This computer runs the tournament.
+ */
+here: boolean, 
+/**
+ * The computer that last ran it, when this one does not and that is known.
+ */
+last: string | null, 
+/**
+ * Another computer that is asking to take over.
+ */
+asking: HeirView | null, };
+export type HeirView = { name: string, 
+/**
+ * The director's changes that its copy does not have.
+ */
+behind: number, };
 export type SendTo = { form: SendForm | null, email: SendWay | null, 
 /**
  * A shared folder.

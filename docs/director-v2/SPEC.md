@@ -87,7 +87,7 @@ does, a tray icon stays. The hub outlives a window that crashes: it writes its a
 The computer is kept awake while a room is connected and for 30 minutes after. The hub can also run with no
 window, for example on a spare laptop.
 
-One hub holds one tournament file. A lock file stops a second hub from opening it.
+One hub holds one tournament file, and a lock on it stops a second hub from opening it. A copy of the file on\nanother computer does not run the tournament until it is told to (section 6.16).
 
 The app is called **QBSheet Director 2**, so it can be installed beside V1. To build it, run
 `npm run app:build --workspace=@qbsheet/director-v2`. It is not signed, and it does not update itself.
@@ -768,6 +768,23 @@ an id and is stored once. A device keeps what it has done until Director confirm
 Contacts' phone numbers and what each school owes stay on Director's computer until the director shares them.
 Undo on Director passes over what staff did, as it does for results. A new staff code signs everyone out; rooms being
 scored carry on.
+
+### 6.16 One computer runs a tournament
+
+A tournament's file can be on several computers: a backup opened on a spare laptop, say. Only one runs it,
+which means rooms talk to it. The file says which computer that is and holds a number, the time it took over.
+
+- **Opening a copy elsewhere takes nothing over.** It shows the tournament and refuses changes, with two
+  buttons. **Ask that computer** sends a request through the mailbox, and its director presses Hand over or
+  Not now. **Run it here** takes over without asking, for a laptop that is lost or switched off.
+- **The higher number wins.** Rooms send the highest they have heard and ignore a computer with a lower one.
+  The mailbox turns it away. A computer that hears of a higher number from the mailbox, or from a device it
+  let in, stands down: it stops answering rooms, publishing QBSheet Live and writing to the second backup
+  place.
+- **What it does not do.** It moves no data: hand over a copy made just before, or the director's latest
+  changes stay behind, and Director warns when that is so. With no internet, an old laptop carries on with
+  rooms that never heard from the new one. The request guards against accidents, not against somebody who has
+  the file, who has all its keys.
 
 ## 7. The app
 

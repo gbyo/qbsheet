@@ -2,6 +2,7 @@
  * The mailbox: how Director and its rooms reach each other when the local network will not let them.
  *
  *   GET /v1/<mailbox>/director     WebSocket, `Authorization: Bearer <token>`
+ *   GET /v1/<mailbox>/heir         The same, for another computer asking to take the tournament over
  *   GET /v1/<mailbox>/<slot>       WebSocket, for a device in a room
  *   GET /v1/join/<code>            WebSocket, for somebody who typed the code on a desk card
  *   GET /v1/near                   the staff codes of Directors on the asker's own network
@@ -69,14 +70,16 @@ async function near(request: Request, env: Cloudflare.Env): Promise<Response> {
   return Response.json(await env.NEAR.get(env.NEAR.idFromName(network)).codes(), { headers });
 }
 
-const enter = (env: Cloudflare.Env, id: string, who: string, network = '') =>
+const enter = (env: Cloudflare.Env, id: string, who: string, network = '', term = 0) =>
   env.MAILBOX.get(env.MAILBOX.idFromName(id)).fetch(
-    new Request(`https://mailbox/${who}?of=${id}&network=${network}`, { headers: { upgrade: 'websocket' } }),
+    new Request(`https://mailbox/${who}?of=${id}&network=${network}&term=${term}`, {
+      headers: { upgrade: 'websocket' },
+    }),
   );
 
 export default {
   async fetch(request: Request, env: Cloudflare.Env): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     if (pathname === '/') return new Response('QBSheet mailbox\n');
     if (pathname === '/check')
       return (await welcome(request, env)) ? new Response('QBSheet mailbox\n') : no(403, 'Wrong secret');
@@ -86,7 +89,7 @@ export default {
     if (request.headers.get('upgrade') !== 'websocket') return no(426, 'This address is for WebSockets');
     if (id === 'join') return join(request, env, who ?? '');
 
-    if (who === 'director') {
+    if (who === 'director' || who === 'heir') {
       if (env.DIRECTORS && !(await env.DIRECTORS.limit(caller(request))).success)
         return no(429, 'Too many connections');
       if (!(await welcome(request, env))) return no(403, 'Wrong secret');
@@ -97,6 +100,7 @@ export default {
     }
     // The token has done its work, so it goes no further.
     const network = who === 'director' && env.NEAR ? await networkOf(caller(request).key) : '';
-    return enter(env, id, who, network);
+    const term = Number(searchParams.get('term'));
+    return enter(env, id, who, network, Number.isSafeInteger(term) && term > 0 ? term : 0);
   },
 } satisfies ExportedHandler<Cloudflare.Env>;

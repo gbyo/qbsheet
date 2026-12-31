@@ -34,6 +34,8 @@ export interface StaffPlace {
 }
 
 export interface Membership {
+  /** The highest number heard from a computer running the tournament. A lower one is ignored. */
+  term?: number;
   identity: string;
   device: string;
   /** Null on a device that only opened a room link, which does not lead to Director. */

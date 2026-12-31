@@ -31,6 +31,12 @@ const QUIET: Duration = Duration::from_secs(25);
 const WAITS: [u64; 5] = [1, 2, 5, 10, 15];
 /// The mailbox's close code for a newer Director with the same tournament.
 const REPLACED: u16 = 4001;
+/// Its close code when another computer has taken the tournament over. The reason is that computer's number.
+const MOVED: u16 = 4012;
+/// Its close code to somebody asking for a tournament that nobody is directing.
+const DIRECTOR_AWAY: u16 = 4010;
+/// How long the director of the other computer has to answer.
+const ANSWER_WITHIN: Duration = Duration::from_secs(120);
 /// An idle device checks in only once a minute here, because the service may count every message. It says at
 /// once when one hangs up, so this is only for a connection that died without a word.
 const DEVICE_QUIET: i64 = 150_000;
@@ -66,6 +72,10 @@ pub struct Slots {
     pub turn: u32,
     /// Goes up when the director lets a device in or removes one, so what could not be saved is tried again.
     pub decided: u32,
+    /// This computer's number. The mailbox turns away one that is lower than another's.
+    pub term: u64,
+    /// Another computer runs the tournament, so stay away from the mailbox and leave what is in it.
+    pub standby: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,6 +121,7 @@ enum Hear {
     X { c: String },
     Kept { id: u64, slot: String, d: String },
     Forgotten,
+    Heir { c: String },
     #[serde(other)]
     Unknown,
 }
@@ -120,6 +131,10 @@ type Line = WebSocketStream<MaybeTlsStream<TcpStream>>;
 enum End {
     Lost,
     Replaced,
+    /// Another computer has taken the tournament over, with this number if it said.
+    Moved(Option<u64>),
+    /// This computer let go of the tournament.
+    Stood,
     /// It was turned off, and the mailbox says it is empty.
     Erased,
     /// Director is closing this tournament.
@@ -131,6 +146,8 @@ pub struct Mailbox {
     pub ids: Arc<AtomicU64>,
     pub events: UnboundedSender<Incoming>,
     pub slots: watch::Receiver<Slots>,
+    /// What another computer's request to take over is sealed with.
+    pub takeover: Seal,
 }
 
 impl Mailbox {
@@ -146,13 +163,22 @@ impl Mailbox {
             if self.events.is_closed() || self.slots.has_changed().is_err() {
                 return;
             }
-            let (on, place, turn) = {
+            let (on, place, turn, term, standby) = {
                 let s = self.slots.borrow();
-                (s.rooms.is_some(), s.place.clone(), s.turn)
+                (s.rooms.is_some(), s.place.clone(), s.turn, s.term, s.standby)
             };
+            // Whatever is in the mailbox now belongs to the computer that runs the tournament.
+            if standby {
+                status(MailboxStatus::Off);
+                failures = 0;
+                if self.slots.changed().await.is_err() {
+                    return;
+                }
+                continue;
+            }
             if let Some(old) = used.take_if(|u| !on || *u != place) {
                 // On its own, so that a copy that is down cannot hold up the one that is wanted now.
-                let task = erasing.spawn(erase(old.clone(), self.token.clone()));
+                let task = erasing.spawn(erase(old.clone(), self.token.clone(), term));
                 erasers.insert(old, task);
                 failures = 0;
             }
@@ -170,7 +196,7 @@ impl Mailbox {
             if failures == 0 {
                 status(MailboxStatus::Connecting);
             }
-            if let Some(line) = dial(&place, &self.token).await {
+            if let Some(line) = dial(&place, &self.token, term).await {
                 used = Some(place.clone());
                 failures = 0;
                 match self.talk(line, &place, &status).await {
@@ -182,6 +208,19 @@ impl Mailbox {
                         if self.slots.wait_for(|s| s.turn != turn).await.is_err() {
                             return;
                         }
+                    }
+                    End::Moved(newer) => {
+                        status(MailboxStatus::Elsewhere);
+                        used = None;
+                        let _ = self.events.send(Incoming::Moved { term: newer.unwrap_or(term + 1) });
+                        if self.slots.wait_for(|s| s.standby || s.turn != turn).await.is_err() {
+                            return;
+                        }
+                        continue;
+                    }
+                    End::Stood => {
+                        used = None;
+                        continue;
                     }
                     End::Erased => used = None,
                     End::Lost => {}
@@ -233,6 +272,9 @@ impl Mailbox {
                     let text = match got {
                         Some(Ok(Message::Text(text))) => text,
                         Some(Ok(Message::Close(Some(why)))) if u16::from(why.code) == REPLACED => break End::Replaced,
+                        Some(Ok(Message::Close(Some(why)))) if u16::from(why.code) == MOVED => {
+                            break End::Moved(why.reason.parse().ok());
+                        }
                         Some(Ok(Message::Close(_)) | Err(_)) | None => break End::Lost,
                         Some(Ok(_)) => continue,
                     };
@@ -254,6 +296,12 @@ impl Mailbox {
                             open.insert(c, (id, None));
                             let conn = Conn { id, quiet: DEVICE_QUIET, out: orders_in.clone() };
                             let _ = self.events.send(Incoming::Asked(conn, code));
+                        }
+                        Hear::Heir { c } => {
+                            let id = self.ids.fetch_add(1, Ordering::Relaxed);
+                            names.insert(id, c.clone());
+                            open.insert(c, (id, Some(self.takeover.clone())));
+                            let _ = self.events.send(Incoming::Heir(Conn { id, quiet: DEVICE_QUIET, out: orders_in.clone() }));
                         }
                         Hear::Codes { codes, taken } => {
                             let _ = self.events.send(Incoming::Codes { codes, taken });
@@ -307,10 +355,19 @@ impl Mailbox {
                     if changed.is_err() {
                         break End::Over;
                     }
-                    let (now, now_codes, now_near, now_decided) = {
+                    let (now, now_codes, now_near, now_decided, standby) = {
                         let s = self.slots.borrow_and_update();
-                        (s.rooms.clone().filter(|_| s.place == *place), s.codes.clone(), s.near.clone(), s.decided)
+                        (s.rooms.clone().filter(|_| s.place == *place), s.codes.clone(), s.near.clone(), s.decided, s.standby)
                     };
+                    if standby {
+                        // The other computer is told yes before this one hangs up.
+                        while let Ok((id, text)) = orders.try_recv() {
+                            if let Some(text) = relay(&open, &names, id, text) {
+                                let _ = out.send(Message::text(text)).await;
+                            }
+                        }
+                        break End::Stood;
+                    }
                     let Some(now) = now else {
                         // Devices are first told where to look from now on.
                         while let Ok((id, text)) = orders.try_recv() {
@@ -402,9 +459,13 @@ fn relay(open: &HashMap<String, (u64, Option<Seal>)>, names: &HashMap<u64, Strin
     })
 }
 
-async fn dial(place: &Place, token: &str) -> Option<Line> {
+async fn dial(place: &Place, token: &str, term: u64) -> Option<Line> {
+    enter(place, token, &format!("director?term={term}")).await
+}
+
+async fn enter(place: &Place, token: &str, who: &str) -> Option<Line> {
     let id = hex(&mailbox_id(token));
-    let mut request = format!("{}/v1/{id}/director", place.url.trim_end_matches('/')).into_client_request().ok()?;
+    let mut request = format!("{}/v1/{id}/{who}", place.url.trim_end_matches('/')).into_client_request().ok()?;
     request.headers_mut().insert("authorization", format!("Bearer {token}").parse().ok()?);
     if let Some(secret) = &place.secret {
         request.headers_mut().insert("x-setup-secret", secret.parse().ok()?);
@@ -414,9 +475,9 @@ async fn dial(place: &Place, token: &str) -> Option<Line> {
 }
 
 /// Erase a mailbox that is not used any more, however long it takes to reach.
-async fn erase(place: Place, token: String) {
+async fn erase(place: Place, token: String, term: u64) {
     for wait in WAITS.iter().chain(std::iter::repeat(&60)) {
-        if let Some(line) = dial(&place, &token).await {
+        if let Some(line) = dial(&place, &token, term).await {
             let (mut out, mut heard) = line.split();
             if forget(&mut out, &mut heard).await {
                 return;
@@ -442,6 +503,10 @@ async fn forget(out: &mut SplitSink<Line, Message>, heard: &mut SplitStream<Line
     let answered = async {
         out.send(Message::text(json(&Say::Forget))).await.ok()?;
         while let Some(Ok(m)) = heard.next().await {
+            // Another computer has the tournament now, so there is nothing of ours left.
+            if matches!(&m, Message::Close(Some(why)) if u16::from(why.code) == MOVED) {
+                return Some(());
+            }
             if m.to_text().is_ok_and(|t| matches!(serde_json::from_str(t), Ok(Hear::Forgotten))) {
                 return Some(());
             }
@@ -479,7 +544,8 @@ mod tests {
     async fn deleted(answers: &[&str]) -> bool {
         let (events, mut heard) = unbounded_channel();
         let (_keep, slots) = watch::channel(Slots::default());
-        let mailbox = Mailbox { token: "t".into(), ids: Arc::new(AtomicU64::new(1)), events, slots };
+        let takeover = Seal::new(&[0; 16]);
+        let mailbox = Mailbox { token: "t".into(), ids: Arc::new(AtomicU64::new(1)), events, slots, takeover };
         let (done, mut finished) = unbounded_channel();
         let texts = vec![r#"{"t":"hello","device":"d"}"#.into(), r#"{"t":"push"}"#.into()];
         mailbox.unpack(Parcel { id: 1, slot: "s".into(), texts }, done);
@@ -497,4 +563,44 @@ mod tests {
         assert!(!deleted(&[r#"{"t":"welcome"}"#]).await, "nothing was saved");
         assert!(deleted(&[r#"{"t":"welcome"}"#, r#"{"t":"ack"}"#]).await);
     }
+}
+
+/// Why the computer that runs a tournament could not be asked for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoAnswer {
+    /// The mailbox could not be reached.
+    Unreachable,
+    /// Nobody is directing the tournament there.
+    Away,
+    /// It was asked, and nobody answered.
+    Silent,
+}
+
+/// Ask the computer that runs this tournament, through the mailbox, and give back what it says.
+pub async fn ask_takeover(place: &Place, token: &str, seal: &Seal, ask: &str) -> Result<String, NoAnswer> {
+    let line = enter(place, token, "heir").await.ok_or(NoAnswer::Unreachable)?;
+    let (mut out, mut heard) = line.split();
+    let answered = async {
+        let mut ping = tokio::time::interval(PING);
+        loop {
+            tokio::select! {
+                got = heard.next() => match got {
+                    Some(Ok(Message::Text(text))) => {
+                        let text: &str = &text;
+                        if text == "h" {
+                            let sealed = format!("m{}", seal.close(Purpose::ToDirector, ask));
+                            out.send(Message::text(sealed)).await.map_err(|_| NoAnswer::Unreachable)?;
+                        } else if let Some(said) = text.strip_prefix('m') {
+                            return seal.open(Purpose::ToRoom, said).ok_or(NoAnswer::Silent);
+                        }
+                    }
+                    Some(Ok(Message::Close(Some(why)))) if u16::from(why.code) == DIRECTOR_AWAY => return Err(NoAnswer::Away),
+                    Some(Ok(Message::Close(_)) | Err(_)) | None => return Err(NoAnswer::Silent),
+                    Some(Ok(_)) => {}
+                },
+                _ = ping.tick() => out.send(Message::text("ping")).await.map_err(|_| NoAnswer::Unreachable)?,
+            }
+        }
+    };
+    tokio::time::timeout(ANSWER_WITHIN, answered).await.unwrap_or(Err(NoAnswer::Silent))
 }

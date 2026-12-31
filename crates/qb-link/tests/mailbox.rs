@@ -61,7 +61,7 @@ impl Director {
     fn set(&self, states: Option<&[(u8, &str)]>, turn: u32) {
         let slot = |(secret, state): &(u8, &str)| Slot { seal: Seal::new(&[*secret; 16]), state: Some(Arc::from(*state)) };
         let place = self.place.clone();
-        self.slots.send_replace(Slots { rooms: states.map(|s| s.iter().map(slot).collect()), place, turn, codes: vec![], near: None, decided: 0 });
+        self.slots.send_replace(Slots { rooms: states.map(|s| s.iter().map(slot).collect()), place, turn, codes: vec![], near: None, decided: 0, term: 0, standby: false });
     }
     fn latest(&self) -> MailboxStatus {
         *self.status.lock().unwrap().last().unwrap()
@@ -78,7 +78,7 @@ async fn start() -> (Service, Director) {
     let (slots, places) = watch::channel(Slots::default());
     let (events_in, events) = unbounded_channel();
     let status = Arc::new(Mutex::new(vec![]));
-    let mailbox = Mailbox { token: "ab".repeat(32), ids: Arc::new(AtomicU64::new(1)), events: events_in, slots: places };
+    let mailbox = Mailbox { token: "ab".repeat(32), ids: Arc::new(AtomicU64::new(1)), events: events_in, slots: places, takeover: Seal::new(&[9; 16]) };
     let log = status.clone();
     tokio::spawn(mailbox.serve(move |s| log.lock().unwrap().push(s)));
     (service, Director { place, slots, events, status })
@@ -229,4 +229,18 @@ async fn passes_on_somebody_who_typed_a_code() {
     conn.close();
     assert_eq!(line.hear().await, json!({ "t": "x", "c": "y" }));
     assert!(matches!(director.next().await, Incoming::Closed(id) if id == conn.id));
+}
+
+#[tokio::test]
+async fn stands_down_when_another_computer_takes_over() {
+    let (service, mut director) = start().await;
+    director.set(Some(&[(1, "one")]), 0);
+    let mut line = service.accept().await;
+    line.hear().await;
+    line.0.close(Some(CloseFrame { code: CloseCode::from(4012), reason: "77".into() })).await.unwrap();
+    assert!(matches!(director.next().await, Incoming::Moved { term: 77 }));
+    // What is in the mailbox belongs to the other computer now, so nothing is erased.
+    director.slots.send_modify(|s| s.standby = true);
+    assert!(service.left_alone().await);
+    assert_eq!(director.latest(), MailboxStatus::Off);
 }

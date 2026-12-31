@@ -2,7 +2,7 @@ import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { mailboxId } from '../src/index';
 import { networkOf } from '../src/near';
-import { BUSY, DIRECTOR_AWAY, NO_SUCH_CODE, TOO_MUCH } from '../src/messages';
+import { BUSY, DIRECTOR_AWAY, MOVED, NO_SUCH_CODE, REPLACED, TOO_MUCH } from '../src/messages';
 import type { FromDirector, ToDirector } from '../src/messages';
 
 const ROOM = 'a'.repeat(32);
@@ -425,5 +425,51 @@ describe('finding a tournament on the same network', () => {
     expect(await same('2001:db8:1::5', '2001:db8:1:0:9::')).toBe(true);
     expect(await same('2001:db8:1:2::1', '2001:db8:1:3::1')).toBe(false);
     expect(await same('203.0.113.7', '203.0.113.8')).toBe(false);
+  });
+});
+
+describe('which computer runs the tournament', () => {
+  const host = async (token: string, term: number) =>
+    must(dial(`/v1/${await mailboxId(token)}/director?term=${term}`, token));
+  const heir = async (token: string) => dial(`/v1/${await mailboxId(token)}/heir`, token);
+
+  it('gives it to a newer number, and never back to an older one', async () => {
+    const token = newToken();
+    const first = await host(token, 5);
+    const second = await host(token, 9);
+    await first.gone();
+    expect(first.closed).toBe(MOVED);
+    const back = await host(token, 5);
+    await back.gone();
+    expect(back.closed).toBe(MOVED);
+    await settle();
+    expect(second.closed).toBeNull();
+  });
+  it('lets the same computer come back', async () => {
+    const token = newToken();
+    const first = await host(token, 5);
+    await host(token, 5);
+    await first.gone();
+    expect(first.closed).toBe(REPLACED);
+  });
+  it('carries a request to take over, and the answer', async () => {
+    const token = newToken();
+    const director = await host(token, 5);
+    director.say({ t: 'rooms', all: true, rooms: [{ slot: ROOM, state: 'state1' }] });
+    await settle();
+    const asker = await must(heir(token));
+    expect(await asker.next()).toBe('h');
+    const { c } = (await director.nextFrom()) as { t: 'heir'; c: string };
+    asker.say('msealed');
+    expect(await director.nextFrom()).toEqual({ t: 'm', c, d: 'sealed' });
+    director.say({ t: 'm', c, d: 'answer' });
+    expect(await asker.next()).toBe('manswer');
+  });
+  it('says when nobody is there to ask, and wants the token', async () => {
+    const token = newToken();
+    const asker = await must(heir(token));
+    await asker.gone();
+    expect(asker.closed).toBe(DIRECTOR_AWAY);
+    expect(await dial(`/v1/${await mailboxId(token)}/heir`, newToken())).toBe(403);
   });
 });

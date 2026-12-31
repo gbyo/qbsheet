@@ -1,6 +1,6 @@
 /** One tournament's mailbox. It moves sealed text and knows nothing about what is inside. */
 import { DurableObject } from 'cloudflare:workers';
-import { BUSY, CODE, DIRECTOR_AWAY, NOT_YOURS, REPLACED, TOO_MUCH } from './messages';
+import { BUSY, CODE, DIRECTOR_AWAY, MOVED, NOT_YOURS, REPLACED, TOO_MUCH } from './messages';
 import type { FromDirector, ToDirector } from './messages';
 
 /** A long game with its box score is about 60 KB, and one parcel may hold a few. */
@@ -13,6 +13,7 @@ const MAX_CODES = 200;
 /** People waiting for the director to say yes: for one code, and in all. Director itself allows rooms fewer. */
 const MAX_ASKING_CODE = 10;
 const MAX_ASKING = 30;
+const MAX_HEIRS = 3;
 /** Nothing that somebody who typed a code has to say is longer. */
 const MAX_ASK = 2048;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
@@ -41,10 +42,20 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     const who = pathname.slice(1);
     const [client, server] = Object.values(new WebSocketPair());
     if (who === 'director') {
-      // The newest wins: a restarted Director, or the backup opened on another laptop.
+      const term = Number(searchParams.get('term') ?? 0);
+      const held = (await this.ctx.storage.get<number>('term')) ?? 0;
+      // Another computer has taken the tournament over. This one does not get it back by returning.
+      if (term < held) {
+        server.accept();
+        server.close(MOVED, String(held));
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      // Otherwise the newest wins: a restarted Director, or the computer that just took over.
       const before = this.director();
-      if (before) this.dismiss(before, REPLACED, 'Open somewhere else');
+      if (before && term > held) this.dismiss(before, MOVED, String(term));
+      else if (before) this.dismiss(before, REPLACED, 'Open somewhere else');
       this.prepare();
+      await this.ctx.storage.put('term', term);
       await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
       this.ctx.acceptWebSocket(server, ['director']);
       const of = searchParams.get('of') ?? '';
@@ -56,6 +67,8 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
         ready: false,
         network,
       } satisfies Who);
+    } else if (who === 'heir') {
+      this.heir(server);
     } else if (CODE.test(who)) {
       this.ask(server, who);
     } else {
@@ -167,6 +180,24 @@ export class Mailbox extends DurableObject<Cloudflare.Env> {
     this.ctx.acceptWebSocket(ws, ['asker', code, me.c]);
     ws.serializeAttachment(me);
     tell(director, { t: 'ask', c: me.c, code });
+  }
+
+  /**
+   * Put another computer through to the Director. It is heard like somebody who typed a code, so it can say
+   * one short thing and hear the answer.
+   */
+  private heir(ws: WebSocket) {
+    const director = this.present();
+    const full = this.ctx.getWebSockets('heir').length >= MAX_HEIRS;
+    if (!director || full) {
+      ws.accept();
+      return ws.close(director ? BUSY : DIRECTOR_AWAY, 'Not now');
+    }
+    const me: Who = { is: 'asker', c: crypto.randomUUID() };
+    this.ctx.acceptWebSocket(ws, ['asker', 'heir', me.c]);
+    ws.serializeAttachment(me);
+    ws.send('h');
+    tell(director, { t: 'heir', c: me.c });
   }
 
   private code = (code: string) => {

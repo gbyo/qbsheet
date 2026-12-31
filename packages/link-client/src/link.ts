@@ -61,7 +61,7 @@ export interface LinkState {
 
 export interface LinkOptions {
   outbox?: Outbox;
-  open?: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>;
+  open?: (card: Card, first: RouteName, away: WhileAway, direct: boolean) => Promise<Pipe>;
   /** Open a connection that does not go through the internet. */
   direct?: (card: Card, signal: AbortSignal) => Promise<Pipe>;
 }
@@ -184,6 +184,8 @@ export class RoomLink {
   private renew: (() => void) | null = null;
   /** Director was too old for this page the last time it answered. */
   private outdated = false;
+  /** The next connection goes only through the mailbox. See {@link passOver}. */
+  private skipDirect = false;
   private trying = false;
   private closed = false;
   /** Looking for a direct connection, when to look next, and how often it has. */
@@ -212,7 +214,7 @@ export class RoomLink {
 
   private constructor(
     private outbox: Outbox,
-    private open: (card: Card, first: RouteName, away: WhileAway) => Promise<Pipe>,
+    private open: (card: Card, first: RouteName, away: WhileAway, direct: boolean) => Promise<Pipe>,
     private direct: (card: Card, signal: AbortSignal) => Promise<Pipe>,
   ) {
     this.snapshot = {
@@ -232,7 +234,7 @@ export class RoomLink {
   static async start(options: LinkOptions = {}): Promise<RoomLink> {
     const link = new RoomLink(
       options.outbox ?? (await Outbox.open()),
-      options.open ?? openAny,
+      options.open ?? ((card, first, away, direct) => openAny(card, first, away, undefined, direct)),
       options.direct ?? openWebRtc,
     );
     link.member = link.outbox.membership();
@@ -285,6 +287,7 @@ export class RoomLink {
       roomAt: moved ? 0 : (before.roomAt ?? 0),
       ...(staff ? { staff } : {}),
       ...(before?.acts ? { acts: before.acts } : {}),
+      ...(before?.term ? { term: before.term } : {}),
       ...(who ? { who } : {}),
       joined: Date.now(),
     };
@@ -318,6 +321,7 @@ export class RoomLink {
       room: kept ?? copy.room,
       roomAt: kept ? before?.roomAt : copy.at,
       ...(before?.staff ? { staff: before.staff, acts: before.acts } : {}),
+      ...(before?.term ? { term: before.term } : {}),
       ...calls(before, copy.room_id),
       joined: Date.now(),
     };
@@ -643,10 +647,13 @@ export class RoomLink {
     if (!this.outdated) this.set(this.attempt === 0 ? 'connecting' : 'offline');
     // The room's state may arrive from the mailbox meanwhile, which leaves the card as it was.
     const same = () => this.member?.card === card;
-    this.open(card, this.route, (left, renew) => {
+    const direct = !this.skipDirect;
+    this.skipDirect = false;
+    const away: WhileAway = (left, renew) => {
       this.renew = renew;
       return this.whileAway(member, left);
-    })
+    };
+    this.open(card, this.route, away, direct)
       .then(
         (pipe) => {
           this.trying = false;
@@ -715,6 +722,7 @@ export class RoomLink {
       key: member.key,
       // Every log, not only unsent ones: Director may have come back from an older copy of its file.
       logs: this.outbox.logsOf(member.identity).map((l) => ({ log: l.id, seq: l.seq, hash: l.hash })),
+      ...(member.term ? { term: member.term } : {}),
       ...(member.who ? { who: member.who } : {}),
     };
   }
@@ -730,7 +738,7 @@ export class RoomLink {
     this.outdated = false;
     // It is known now, so do not leave the page saying it is connecting.
     this.status = 'offline';
-    if (left) {
+    if (left && this.current(left.term)) {
       await this.use(left.room, left.at, Math.max(0, Date.now() - left.at));
       // That one is the same for everybody, so keep what is only about this device.
       const mine = this.member?.staff?.state;
@@ -765,6 +773,31 @@ export class RoomLink {
     if (new TextEncoder().encode(JSON.stringify(texts)).length > PARCEL_BYTES)
       texts = await parcel((log) => log.acked);
     return { from: member.device, texts };
+  }
+
+  /**
+   * Whether something with this number is from the computer that runs the tournament, as far as this device
+   * has heard. Another computer that takes it over has a higher one, and its own clock.
+   */
+  private current(term = 0): boolean {
+    const member = this.member;
+    if (!member || term < (member.term ?? 0)) return false;
+    if (term > (member.term ?? 0)) {
+      const staff = member.staff ? { staff: { ...member.staff, at: 0 } } : {};
+      // Known at once, and saved as soon as it can be.
+      void this.remember({ ...member, term, roomAt: 0, ...staff }).catch(() => {});
+    }
+    return true;
+  }
+
+  /**
+   * This computer does not run the tournament any more. Keep looking for the one that does, through the
+   * mailbox next time, because this one may well answer a direct connection first again.
+   */
+  private passOver() {
+    this.skipDirect = true;
+    this.seekAt = Date.now() + DIRECT_WAITS[DIRECT_WAITS.length - 1];
+    this.lost();
   }
 
   /** Take a room's state, unless this device has seen a newer one. */
@@ -832,6 +865,8 @@ export class RoomLink {
   }
 
   private async hear(m: FromDirector) {
+    if (m.t === 'no' && m.why === 'moved') return this.passOver();
+    if ((m.t === 'welcome' || m.t === 'room') && !this.current(m.term)) return this.passOver();
     const member = this.member;
     if (!member?.card) return;
     switch (m.t) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Home as HomeView } from '@qbsheet/hub-types';
 import { useGo } from './Answers';
 import { Home } from './home/Home';
+import { Host } from './Host';
 import { Importing } from './import/Import';
 import { hub, useView } from './hub';
 import { Run } from './run/Run';
@@ -105,6 +106,7 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
             <span>{undo ? `Undo: ${undo[0].toLowerCase()}${undo.slice(1)}` : 'Undo'}</span>
           </button>
         </header>
+        {day.host && <Host host={day.host} />}
         {day.stale && (
           <p className="stale" role="alert">
             Director stopped answering. Trying again…

@@ -9,6 +9,7 @@ use std::time::Duration;
 use qb_engine::history::{Actor, Recorded};
 use qb_engine::view::{self, Live, LiveCall, LiveDevice, LiveGame};
 use qb_engine::{Command, History, HoldReason, Refusal, RoomId};
+use qb_link::address::Named;
 use qb_link::join::Card;
 use qb_link::proto::{fits, FromDirector, FromScorer, Head, Left, Op, Refused, RoomRules, RoomState, SendTo, WireEntry, VERSION};
 use qb_link::room_link::{self, RoomCopy};
@@ -25,6 +26,7 @@ use tokio::sync::{oneshot, watch};
 use crate::asks::{Asks, Codes, LetIn};
 use crate::awake::Awake;
 use crate::elsewhere::{self, Copied, Copier, Job, SecondPlace};
+use crate::host::{self, Computer, HeirView, Host, HostView, Knock};
 use crate::import::{ImportFile, Imported};
 use crate::links::Links;
 use crate::live::{self, Feed, LiveStatus, LiveView};
@@ -123,6 +125,12 @@ pub enum Msg {
     Copy { reply: oneshot::Sender<Result<Vec<u8>, String>> },
     /// This tournament was just opened from such a file.
     Restored { reply: oneshot::Sender<Answer> },
+    /// Run the tournament on this computer from now on. `after` is the number of the one handing it over.
+    RunHere { after: u64, reply: oneshot::Sender<Answer> },
+    /// What it takes to ask the computer that runs it. `None` if this one cannot use the internet.
+    HowToAsk { reply: oneshot::Sender<Option<Knock>> },
+    /// The director's answer to a computer that asked to take over.
+    AnswerHeir { yes: bool, reply: oneshot::Sender<Answer> },
     Tick,
     Stop,
 }
@@ -206,6 +214,16 @@ struct Second {
     trouble: Option<String>,
 }
 
+/// Another computer that is waiting for an answer.
+struct Heir {
+    conn: Conn,
+    name: String,
+    behind: u32,
+}
+
+/// What a tournament answers to on the network, while this computer runs it.
+type Announce = Box<dyn Fn() -> Option<Named> + Send>;
+
 /// What became of entries a device offered.
 #[derive(Clone, Copy)]
 pub(crate) enum By {
@@ -273,6 +291,14 @@ pub struct Core {
     given: BTreeMap<String, BTreeSet<u32>>,
     /// Logs about games their device was never given.
     outside: BTreeSet<String>,
+    /// This computer. Without it, whoever has the file runs the tournament.
+    computer: Option<Computer>,
+    host: Host,
+    /// Connections from computers that may ask to take over.
+    heirs: HashMap<u64, Conn>,
+    heir: Option<Heir>,
+    announce: Option<Announce>,
+    named: Option<Named>,
 }
 
 impl Core {
@@ -314,7 +340,14 @@ impl Core {
         let calls = store.fact("calls")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let messages = store.fact("messages")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let devices = store.devices()?;
+        let host = store.fact("host")?.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let mut core = Core {
+            computer: None,
+            host,
+            heirs: HashMap::new(),
+            heir: None,
+            announce: None,
+            named: None,
             store,
             history,
             devices,
@@ -375,6 +408,131 @@ impl Core {
         let room = self.devices.iter().find(|d| d.id == device).map(|d| d.room);
         self.given.get(device).is_some_and(|games| games.contains(&game))
             || room.is_some_and(|r| self.history.state().game(game).is_some_and(|g| g.room == Some(r)))
+    }
+
+    /// Say which computer this is. A new tournament is its own, and one last run elsewhere waits to be asked for.
+    pub fn with_computer(mut self, computer: Computer) -> Core {
+        if self.host.computer.is_empty() {
+            self.host = Host::claim(Some(&computer), self.host.term);
+            if let Err(e) = self.store.set_fact("host", &serde_json::to_vec(&self.host).unwrap_or_default()) {
+                self.note(e.to_string());
+            }
+        }
+        self.computer = Some(computer);
+        self
+    }
+
+    /// Answer to the tournament's name on the network whenever this computer runs it.
+    pub fn with_announce(mut self, announce: Announce) -> Core {
+        self.named = self.hosting().then(&announce).flatten();
+        self.announce = Some(announce);
+        self
+    }
+
+    /// Whether rooms talk to this computer.
+    fn hosting(&self) -> bool {
+        self.host.is_here(self.computer.as_ref())
+    }
+
+    pub(crate) fn running(&self) -> Answer {
+        if self.hosting() {
+            Ok(())
+        } else {
+            Err(Refusal::new("This computer is not running the tournament. Press Run it here first."))
+        }
+    }
+
+    fn keep_host(&mut self, host: Host) -> Answer {
+        self.store.set_fact("host", &serde_json::to_vec(&host).unwrap_or_default()).map_err(broken)?;
+        self.host = host;
+        self.changed = true;
+        Ok(())
+    }
+
+    /// Another computer, with this newer number, runs the tournament.
+    fn moved(&mut self, term: u64) {
+        if term <= self.host.term.max(self.host.seen) {
+            return;
+        }
+        let was = self.hosting();
+        if let Err(no) = self.keep_host(Host { seen: term, ..self.host.clone() }) {
+            // Stand down anyway, because two computers running it is the worse outcome.
+            self.note(no.message);
+            self.host.seen = term;
+        }
+        if was {
+            for t in self.talking.values_mut() {
+                say(&t.conn, &FromDirector::No { why: Refused::Moved, v: None });
+                (t.device, t.allowed, t.told) = (None, false, None);
+            }
+            self.asks.end_all();
+            (self.heir, self.named) = (None, None);
+        }
+    }
+
+    fn take_over(&mut self, after: u64) -> Answer {
+        let newest = after.max(self.host.term).max(self.host.seen);
+        self.keep_host(Host::claim(self.computer.as_ref(), newest))?;
+        self.named = self.announce.as_ref().and_then(|a| a());
+        self.tried_at = 0;
+        if let Some(post) = &mut self.post {
+            post.turn += 1;
+            post.left.clear();
+        }
+        if let Some(s) = &mut self.second {
+            s.due = s.place.is_some();
+        }
+        Ok(())
+    }
+
+    /// What a request to take over is sealed with. Only a computer with this file can make it.
+    pub fn takeover_seal(&self) -> Seal {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        h.update(&self.secret);
+        h.update("takeover");
+        Seal::new(&h.finalize()[..16].try_into().expect("a digest is longer than 16 bytes"))
+    }
+
+    fn how_to_ask(&self) -> Option<Knock> {
+        let post = self.post.as_ref()?;
+        let token = String::from_utf8(self.store.fact("mailbox-token").ok()??).ok()?;
+        let own = post.own.as_ref().map(Own::place);
+        let places = own.into_iter().chain([slots_place(&post.slots[0])]).collect();
+        let changed = self.history.records().iter().rev().find(|r| r.actor == Actor::Director).map_or(0, |r| r.at);
+        let name = self.computer.as_ref().map(|c| c.name.clone()).unwrap_or_default();
+        let ask = serde_json::to_string(&host::Ask { name, changed }).ok()?;
+        Some(Knock { places, token, seal: self.takeover_seal(), ask })
+    }
+
+    fn hear_heir(&mut self, id: u64, text: &str) {
+        let Some(conn) = self.heirs.get(&id).cloned() else { return };
+        let Ok(asked) = serde_json::from_str::<host::Ask>(text) else { return conn.close() };
+        if !self.hosting() {
+            return conn.close();
+        }
+        let mine = self.history.records().iter().filter(|r| r.actor == Actor::Director && r.at > asked.changed);
+        let behind = mine.count() as u32;
+        self.heir = Some(Heir { conn, name: clip(&asked.name, 40), behind });
+    }
+
+    fn answer_heir(&mut self, yes: bool) -> Answer {
+        let Some(heir) = self.heir.take() else { return Err(Refusal::new("That computer stopped asking.")) };
+        heir.conn.send(serde_json::to_string(&host::Said { yes, term: self.host.term }).unwrap_or_default());
+        if yes {
+            self.moved(self.host.term.saturating_add(1));
+        }
+        Ok(())
+    }
+
+    fn host_view(&self) -> HostView {
+        let here = self.hosting();
+        let elsewhere = self.computer.as_ref().is_some_and(|c| c.id != self.host.computer);
+        HostView {
+            here,
+            last: (!here && elsewhere && self.host.seen <= self.host.term).then(|| self.host.name.clone()),
+            asking: self.heir.as_ref().map(|h| HeirView { name: h.name.clone(), behind: h.behind }),
+        }
     }
 
     /// Keep each room's state in the internet mailbox. On unless the director turned it off. `slots` are
@@ -439,16 +597,24 @@ impl Core {
             Msg::Link(Incoming::Open(conn)) => {
                 self.talking.insert(conn.id, Talking { conn, device: None, allowed: false, heard: now(), told: None, told_staff: None });
             }
+            Msg::Link(Incoming::Asked(conn, _)) if !self.hosting() => conn.close(),
             Msg::Link(Incoming::Asked(conn, code)) => {
                 let on = self.post.as_ref().is_some_and(|p| p.on);
                 let room = self.codes.room(&code).filter(|r| on && self.is_place(*r));
                 self.asks.open(conn, code, room, now());
             }
             Msg::Link(Incoming::Codes { codes, taken }) => self.settle_codes(&codes, &taken),
+            Msg::Link(Incoming::Moved { term }) => self.moved(term),
+            Msg::Link(Incoming::Heir(conn)) => {
+                self.heirs.insert(conn.id, conn);
+            }
             Msg::Link(Incoming::Closed(id)) => {
                 self.talking.remove(&id);
                 self.asks.close(id);
+                self.heirs.remove(&id);
+                self.heir.take_if(|h| h.conn.id == id);
             }
+            Msg::Link(Incoming::Text(id, text)) if self.heirs.contains_key(&id) => self.hear_heir(id, &text),
             Msg::Link(Incoming::Text(id, text)) => match self.asks.hear(id, &text, now()) {
                 None => self.hear(id, &text),
                 Some(Some(new)) => {
@@ -462,7 +628,7 @@ impl Core {
                 let _ = reply.send(self.act(&id, &command));
             }
             Msg::Undo { reply } => {
-                let done = self.history.prepare_undo(now()).and_then(|r| self.save(r, None));
+                let done = self.running().and_then(|()| self.history.prepare_undo(now())).and_then(|r| self.save(r, None));
                 let _ = reply.send(done);
             }
             Msg::Export { kind, reply } => {
@@ -488,8 +654,9 @@ impl Core {
                 self.watching.remove(&watcher);
             }
             Msg::TypedRooms { reply } => {
-                let rooms = &self.history.state().rooms;
-                let rooms = rooms.iter().map(|r| (r.name.clone(), r.id)).chain([("Check-in and other jobs".to_string(), STAFF)]);
+                let rooms = self.history.state().rooms.iter().filter(|_| self.hosting());
+                let staff = self.hosting().then(|| ("Check-in and other jobs".to_string(), STAFF));
+                let rooms = rooms.map(|r| (r.name.clone(), r.id)).chain(staff);
                 let _ = reply.send(rooms.map(|(name, id)| (name, self.card(id, "typed").encode())).collect());
             }
             Msg::UseMailbox { on, reply } => {
@@ -597,6 +764,15 @@ impl Core {
                 };
                 let _ = reply.send(done);
             }
+            Msg::RunHere { after, reply } => {
+                let _ = reply.send(self.take_over(after));
+            }
+            Msg::HowToAsk { reply } => {
+                let _ = reply.send(self.how_to_ask());
+            }
+            Msg::AnswerHeir { yes, reply } => {
+                let _ = reply.send(self.answer_heir(yes));
+            }
             Msg::Tick => {
                 let late: Vec<u64> =
                     self.talking.iter().filter(|(_, t)| now() - t.heard > t.conn.quiet).map(|(id, _)| *id).collect();
@@ -621,6 +797,7 @@ impl Core {
     // ---- The director ----
 
     fn act(&mut self, id: &str, command: &Command) -> Answer {
+        self.running()?;
         if self.store.has_command(id).map_err(broken)? {
             return Ok(());
         }
@@ -768,6 +945,7 @@ impl Core {
     // ---- Rooms ----
 
     fn hear(&mut self, id: u64, text: &str) {
+        let here = self.hosting();
         let Some(t) = self.talking.get_mut(&id) else { return };
         t.heard = now();
         if let Some(d) = &t.device {
@@ -775,13 +953,24 @@ impl Core {
         }
         match serde_json::from_str(text) {
             Ok(FromScorer::Ping) => say(&t.conn, &FromDirector::Pong),
-            Ok(FromScorer::Hello { v, oldest, device, name, room, secret, key, logs, who }) => {
+            Ok(FromScorer::Hello { v, oldest, device, name, room, secret, key, logs, who, term }) => {
                 if !fits(v, oldest) {
                     say(&t.conn, &FromDirector::No { why: Refused::Version, v: Some(VERSION) });
                     // Only a device that belongs here is worth telling the director about.
                     let ours = self.devices.iter().any(|d| d.id == device && key.as_deref() == Some(&d.key));
                     if ours || self.has_card(room, secret.as_deref()) {
                         self.misfits.insert(room, (now(), v > VERSION));
+                    }
+                    return;
+                }
+                // Above this, a number is nonsense: a browser cannot count that far.
+                let newer = term.filter(|t| *t > self.host.term && *t < 1 << 52);
+                if newer.is_some() || !here {
+                    say(&t.conn, &FromDirector::No { why: Refused::Moved, v: None });
+                    // Only a device that was let in is believed.
+                    let ours = self.devices.iter().any(|d| d.id == device && key.as_deref() == Some(&d.key));
+                    if let Some(newer) = newer.filter(|_| ours) {
+                        self.moved(newer);
                     }
                     return;
                 }
@@ -1000,6 +1189,7 @@ impl Core {
             room: room.clone(),
             at: now(),
             host: self.own_host(),
+            term: self.term(),
         };
         let own = self.own_host();
         if let Some(t) = self.talking.get_mut(&id) {
@@ -1202,11 +1392,12 @@ impl Core {
         let live = self.live();
         let own = self.own_host();
         self.tell_staff(&live);
+        let term = self.term();
         for t in self.talking.values_mut().filter(|t| t.allowed) {
             let Some(d) = self.devices.iter().find(|d| Some(&d.id) == t.device.as_ref()) else { continue };
             let news = (rooms::state(self.history.state(), &live, &self.send, d.room), own.clone());
             if t.told.as_ref() != Some(&news) {
-                say(&t.conn, &FromDirector::Room { room: news.0.clone(), at: now(), host: own.clone() });
+                say(&t.conn, &FromDirector::Room { room: news.0.clone(), at: now(), host: own.clone(), term });
                 t.told = Some(news);
             }
         }
@@ -1231,6 +1422,11 @@ impl Core {
                 t.told_staff = Some(news);
             }
         }
+    }
+
+    /// This computer's number, as rooms are told it.
+    fn term(&self) -> Option<u64> {
+        (self.host.term > 0).then_some(self.host.term)
     }
 
     /// See whether what the links say has changed. Only looks at rooms somebody has a link for, or could copy
@@ -1285,6 +1481,7 @@ impl Core {
             let _ = self.store.set_fact("codes", &serde_json::to_vec(&self.codes).unwrap_or_default());
         }
         let codes = self.codes.list(ids().take(MAX_CODES));
+        let (term, standby) = (self.host.term, !self.hosting());
         if post.on {
             let (t, live) = (self.history.state(), self.live());
             let before = std::mem::take(&mut post.left);
@@ -1292,7 +1489,7 @@ impl Core {
                 let state = (rooms::state(t, &live, &self.send, room), (room == STAFF).then(|| self.staff_state()));
                 let kept = before.get(&room).filter(|(s, _)| *s == state).cloned();
                 let left = kept.unwrap_or_else(|| {
-                    let text = serde_json::to_string(&Left { at: now(), room: state.0.clone(), staff: state.1.clone() }).unwrap_or_default();
+                    let text = serde_json::to_string(&Left { at: now(), room: state.0.clone(), staff: state.1.clone(), term: self.term() }).unwrap_or_default();
                     let slot = |kind, state| Slot { seal: Seal::new(&self.room_secret(room, kind)), state };
                     // A typed address hands out its card before the director has let the device in.
                     (state, [slot("card", Some(Arc::from(text))), slot("typed", None)])
@@ -1318,10 +1515,12 @@ impl Core {
                     (None, None) => true,
                     _ => false,
                 };
-                if unchanged && was.codes == codes && was.near == near && was.turn == post.turn && was.decided == post.decided {
+                let same_host = was.term == term && was.standby == standby;
+                if unchanged && same_host && was.codes == codes && was.near == near && was.turn == post.turn && was.decided == post.decided {
                     return false;
                 }
-                *was = Slots { rooms, codes, near, place: place.unwrap_or_else(|| was.place.clone()), turn: post.turn, decided: post.decided };
+                let place = place.unwrap_or_else(|| was.place.clone());
+                *was = Slots { rooms, codes, near, place, turn: post.turn, decided: post.decided, term, standby };
                 true
             });
         }
@@ -1331,9 +1530,11 @@ impl Core {
     /// Never waits, and never fails. See [`live`].
     fn feed_live(&mut self) {
         let Some(page) = &self.page else { return };
-        let to = page.saved.clone().filter(|s| s.on);
-        let replaced = page.saved.as_ref().map(|s| s.replaced.clone()).unwrap_or_default();
-        let hide = page.saved.clone().filter(|s| !s.on);
+        // Only the computer that runs the tournament publishes it, or two would take turns.
+        let saved = page.saved.as_ref().filter(|_| self.hosting());
+        let to = saved.filter(|s| s.on).cloned();
+        let replaced = saved.map(|s| s.replaced.clone()).unwrap_or_default();
+        let hide = saved.filter(|s| !s.on).cloned();
         let same = |was: &Feed| was.replaced == replaced && was.hide == hide;
         if to.is_none() && page.feed.borrow().to.is_none() && same(&page.feed.borrow()) {
             return;
@@ -1370,6 +1571,7 @@ impl Core {
         let second = self.second.as_ref().and_then(|s| {
             Some(SecondPlace { name: s.place.as_ref()?.name.clone(), at: s.copied_at, trouble: s.trouble.clone() })
         });
+        let host = self.host_view();
         let t = self.history.state();
         let mut made: Vec<(Watch, String)> = vec![];
         for w in self.watching.values() {
@@ -1383,7 +1585,7 @@ impl Core {
                 Screen::Reports => serde_json::to_value(view::reports(t)),
                 Screen::Rooms => serde_json::to_value(self.rooms_view(&live)),
             };
-            let frame = serde_json::json!({ "screen": w.watch.screen, "undo": undo, "copied": copied, "second": second, "view": view.unwrap_or_default() });
+            let frame = serde_json::json!({ "screen": w.watch.screen, "undo": undo, "copied": copied, "second": second, "host": host, "view": view.unwrap_or_default() });
             made.push((w.watch.clone(), frame.to_string()));
         }
         for w in self.watching.values_mut() {
@@ -1507,7 +1709,7 @@ impl Core {
 
     /// Send the latest copy to the second place when it is due. After trouble it is tried again each minute.
     fn copy_elsewhere(&mut self, closing: bool) {
-        let Some(dir) = self.backups.clone() else { return };
+        let Some(dir) = self.backups.clone().filter(|_| self.hosting()) else { return };
         let Some(s) = &mut self.second else { return };
         let wait = if s.trouble.is_some() { BACK_UP_MS } else { ELSEWHERE_MS };
         if self.copied_at == 0 || !s.due || !closing && now() - s.tried_at < wait {
@@ -1519,7 +1721,8 @@ impl Core {
     }
 
     fn send_elsewhere(&self, from: PathBuf, at: i64) {
-        let Some(s) = &self.second else { return };
+        // The second place may be shared with the computer that runs the tournament.
+        let Some(s) = self.second.as_ref().filter(|_| self.hosting()) else { return };
         if let Some(to) = s.place.clone() {
             s.copier.copy(Job { from, to, folder: s.folder.clone(), at });
         }

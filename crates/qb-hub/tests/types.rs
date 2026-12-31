@@ -7,6 +7,7 @@ use qb_hub::{api::*, core::*, form::FormCheck, import::*, live::{LiveStatus, Liv
 use qb_engine::late::{LatePlace, LateSpot};
 use qb_hub::elsewhere::{FoundPlace, PlaceKind, SecondPlace};
 use qb_hub::staff::{DeskPage, SignIn, StaffChange, StaffDevice};
+use qb_hub::host::{HeirView, HostView};
 use qb_hub::templates::Template;
 use qb_link::staff::*;
 use qb_engine::desk::*;
@@ -31,7 +32,7 @@ fn typescript_types_are_up_to_date() {
         RunView, OpenProtest, Protest, RunMessage, DayState, DayItem, RoundView, GameState, RunGame, Ask, Choice, NextStep, TiedTeam, BracketGroup, BracketSeat,
         Elsewhere, Joining, RoomsView, OwnMailbox, Way, Connect, RoomCard, RoomCopyLink, RoomDevice, RoomCopy,
         Screen, Watch, Home, Saved, Head, WireEntry, Op, RoomProtest, FromScorer, Refused, FromDirector, RoomMessage, RoomState, RoomGameState,
-        RoomGame, RoomTeam, Left, MailboxStatus, LiveStatus, LiveView, PlaceKind, FoundPlace, SecondPlace,
+        RoomGame, RoomTeam, Left, MailboxStatus, LiveStatus, LiveView, PlaceKind, FoundPlace, SecondPlace, HostView, HeirView,
         SendTo, SendForm, FormFill, FormCheck, SendWay, ImportFile, ImportChoice, ImportedAs, Imported,
         Player, Tag, Details, NewTeam, Tier, ReportView, TeamLine, ReportStage, ReportGroup, StandingRow,
         TeamReport, PlayerReport, GameReport, SideReport, PlayerGame, RoundReport, PacketReport, QuestionReport, BestList, BestRow,

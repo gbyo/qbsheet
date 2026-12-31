@@ -43,12 +43,16 @@ export type ToDirector =
   | { t: 'm'; c: string; d: string }
   | { t: 'x'; c: string }
   | { t: 'kept'; id: number; slot: string; d: string }
-  | { t: 'forgotten' };
+  | { t: 'forgotten' }
+  /** Another computer with this tournament is asking to take it over. */
+  | { t: 'heir'; c: string };
 
 /** Close codes. */
 export const REPLACED = 4001;
 export const NOT_YOURS = 4003;
 export const TOO_MUCH = 4009;
+/** For a Director whose tournament another computer has taken over. The reason is that computer's number. */
+export const MOVED = 4012;
 /** For somebody who typed a code. */
 export const NO_SUCH_CODE = 4004;
 export const DIRECTOR_AWAY = 4010;
