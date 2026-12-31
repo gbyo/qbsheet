@@ -19,6 +19,8 @@ declare namespace Cloudflare {
     QBLIVE_SETUP_TOKEN?: string;
     /** `yes` on the copy QBSheet runs for everyone: any Director may start a page, within limits. */
     HOSTED?: string;
+    /** Only on the hosted copy. */
+    QBLIVE_DIRECTORY?: DurableObjectNamespace<import('./directory').QbliveDirectory>;
     /** Lets whoever runs this copy take a page down. Absent means nobody can. */
     OWNER_TOKEN?: string;
   }

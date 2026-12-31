@@ -8,6 +8,8 @@
  * where the SQLite and the WebSockets are.
  */
 
+import { directory, QbliveDirectory } from './directory';
+import { publicationIdFor } from './ids';
 import { Limiter } from './limiter';
 import {
   HttpError,
@@ -20,7 +22,7 @@ import {
 } from './publication';
 import { RELEASE } from './release';
 
-export { QblivePublication };
+export { QbliveDirectory, QblivePublication };
 
 /**
  * A publication id, validated before it becomes a Durable Object name.
@@ -34,8 +36,6 @@ const publicationIdPattern = /^[0-9bcdfghjkmnpqrstvwxyz]{20}$/;
 const HOUR = 60 * 60 * 1000;
 /** For each network address, on the hosted copy. A school with several tournaments shares one. */
 const claims = new Limiter(30, HOUR);
-/** Asking for an id that does not exist still makes an empty database for it, so guessing is limited. */
-const misses = new Limiter(60, 10 * 60 * 1000);
 const ownerTries = new Limiter(10, HOUR);
 
 /** The hosted copy is only reachable through Cloudflare, which sets this. */
@@ -75,15 +75,13 @@ export default {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return new HttpError(405, 'not-found', 'QBLive public routes are read-only.').toResponse();
       }
-      if (hosted && misses.full(caller(request))) return tooMany().toResponse();
-      const answer = await stub(env, publicationId).fetch(
+      if (!(await known(env, publicationId))) return noSuchPage();
+      return stub(env, publicationId).fetch(
         new Request(`https://publication/${action}${url.search}`, {
           method: 'GET',
           headers: request.headers,
         }),
       );
-      if (hosted && answer.status === 404) misses.allow(caller(request));
-      return answer;
     }
 
     if (url.pathname === '/qblive/v1/manage/claim' && request.method === 'POST') {
@@ -92,13 +90,22 @@ export default {
       // which tournament it is for. Read it here and route on it; the object re-validates.
       const body = await request.text();
       let publicationId: string | undefined;
+      let managementToken: string | undefined;
       try {
-        publicationId = (JSON.parse(body) as { publicationId?: string }).publicationId;
+        ({ publicationId, managementToken } = JSON.parse(body) as Record<string, string | undefined>);
       } catch {
         return new HttpError(400, 'bad-request', 'That request body is not valid JSON.').toResponse();
       }
       if (!publicationId || !publicationIdPattern.test(publicationId)) {
         return new HttpError(400, 'bad-request', 'A valid publication id is required.').toResponse();
+      }
+      // Checked before the page's object is woken, for the reason in `directory.ts`.
+      if (hosted && (await publicationIdFor(String(managementToken))) !== publicationId) {
+        return new HttpError(
+          400,
+          'bad-request',
+          'That management token does not belong to that page.',
+        ).toResponse();
       }
       return stub(env, publicationId).fetch(
         new Request('https://publication/manage/claim', {
@@ -119,25 +126,26 @@ export default {
         return new HttpError(404, 'not-found', 'No such tournament.').toResponse();
       }
       const target = action ? `manage/${action}` : 'manage';
-      if (hosted && misses.full(caller(request))) return tooMany().toResponse();
-      const answer = await stub(env, publicationId).fetch(
+      if (!(await known(env, publicationId))) return noSuchPage();
+      return stub(env, publicationId).fetch(
         new Request(`https://publication/${target}`, {
           method: request.method,
           headers: request.headers,
           body: request.method === 'GET' || request.method === 'DELETE' ? undefined : await request.text(),
         }),
       );
-      if (hosted && answer.status === 404) misses.allow(caller(request));
-      return answer;
     }
 
     const ownerMatch = /^\/qblive\/v1\/owner\/tournaments\/([^/]+)\/(remove|restore)$/.exec(url.pathname);
-    if (ownerMatch && request.method === 'POST' && publicationIdPattern.test(ownerMatch[1])) {
+    const listing = url.pathname === '/qblive/v1/owner/tournaments' && request.method === 'GET';
+    if (listing || (ownerMatch && request.method === 'POST' && publicationIdPattern.test(ownerMatch[1]))) {
       if (ownerTries.full(caller(request))) return tooMany().toResponse();
       if (!(await isOwner(request, env))) {
         ownerTries.allow(caller(request));
         return new HttpError(401, 'unauthorized', 'That is not the owner token.').toResponse();
       }
+      if (!ownerMatch) return json((await directory(env)?.list()) ?? []);
+      if (!(await known(env, ownerMatch[1]))) return noSuchPage();
       return stub(env, ownerMatch[1]).fetch(
         new Request(`https://publication/owner/${ownerMatch[2]}`, { method: 'POST' }),
       );
@@ -146,6 +154,20 @@ export default {
     return new HttpError(404, 'not-found', 'No such QBLive route.').toResponse();
   },
 } satisfies ExportedHandler<Env>;
+
+const noSuchPage = () => new HttpError(404, 'not-found', 'No such tournament.').toResponse();
+
+/** Pages this process has seen, so that a busy one is looked up once. The object itself says if it is gone. */
+const seen = new Set<string>();
+
+async function known(env: Env, publicationId: string): Promise<boolean> {
+  const pages = directory(env);
+  if (!pages || seen.has(publicationId)) return true;
+  if (!(await pages.has(publicationId))) return false;
+  if (seen.size >= 10_000) seen.clear();
+  seen.add(publicationId);
+  return true;
+}
 
 async function isOwner(request: Request, env: Env): Promise<boolean> {
   if (!env.OWNER_TOKEN) return false;

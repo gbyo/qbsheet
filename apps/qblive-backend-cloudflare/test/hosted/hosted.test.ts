@@ -1,5 +1,5 @@
 /** The copy QBSheet runs for everyone: open to any Director, so it has limits, and pages do not stay for ever. */
-import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
+import { env, listDurableObjectIds, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
 import snapshotFixture from '../../../../packages/qblive-protocol/fixtures/snapshot-default.json';
@@ -87,11 +87,14 @@ describe('limits', () => {
     expect((await (await director()).claim()).status).toBe(200);
   });
 
-  it('stops one address from guessing at pages', async () => {
-    const codes = [];
-    for (let i = 0; i < 62; i++) codes.push((await (await director('203.0.113.2')).read()).status);
-    expect(codes.slice(0, 60).every((c) => c === 404)).toBe(true);
-    expect(codes.at(-1)).toBe(429);
+  it('does not wake anything for an address nobody uses, or shut anybody out for guessing', async () => {
+    for (let i = 0; i < 100; i++) expect((await (await director('203.0.113.2')).read()).status).toBe(404);
+    const d = await director('203.0.113.2');
+    await d.claim();
+    await d.publish(1);
+    expect((await d.read()).status).toBe(200);
+    const ids = await listDurableObjectIds(env.QBLIVE_PUBLICATION);
+    expect(ids.length).toBeLessThan(50);
   });
 
   it('refuses updates that come too fast or are too large', async () => {
@@ -133,6 +136,10 @@ describe('taking a page down', () => {
     await d.publish(1);
     expect((await owner(d.id, 'remove', 'wrong')).status).toBe(401);
     expect((await d.read()).status).toBe(200);
+    const pages = await SELF.fetch(`${base}/owner/tournaments`, {
+      headers: { authorization: 'Bearer test-owner-token' },
+    });
+    expect(((await pages.json()) as { id: string }[]).map((p) => p.id)).toContain(d.id);
 
     expect((await owner(d.id, 'remove')).status).toBe(200);
     expect((await d.read()).status).toBe(410);

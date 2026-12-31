@@ -1,0 +1,16 @@
+{
+  "name": "qbsheet-live",
+  "main": "index.js",
+  "no_bundle": true,
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "HOSTED": "yes" },
+  "secrets": { "required": ["OWNER_TOKEN"] },
+  "durable_objects": {
+    "bindings": [
+      { "name": "QBLIVE_PUBLICATION", "class_name": "QblivePublication" },
+      { "name": "QBLIVE_DIRECTORY", "class_name": "QbliveDirectory" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QblivePublication", "QbliveDirectory"] }]
+}

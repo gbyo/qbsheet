@@ -6,8 +6,8 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       singleWorker: true,
-      wrangler: { configPath: './wrangler.jsonc' },
-      miniflare: { bindings: { HOSTED: 'yes', OWNER_TOKEN: 'test-owner-token' } },
+      wrangler: { configPath: './wrangler.hosted.jsonc' },
+      miniflare: { bindings: { OWNER_TOKEN: 'test-owner-token' } },
     }),
   ],
   test: { include: ['test/hosted/*.test.ts'] },

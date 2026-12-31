@@ -66,19 +66,19 @@ export class QblivePublication extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.ensureSchema();
     // Answers client pings inside the runtime, so a hibernating object stays hibernating.
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   /**
-   * Create the schema if it is not there.
-   *
-   * Called from the constructor and again at the top of every request, because `destroy` deletes
-   * all storage — including these tables — and the object keeps living afterwards. Without this,
-   * the request after a delete would fail with a SQLite error instead of an honest 404.
-   * `CREATE TABLE IF NOT EXISTS` on an existing schema is cheap.
+   * Whether a page was ever started here. Asking about an address nobody uses reaches a new object, and writing
+   * anything then would leave a database behind for every wrong guess. `destroy` deletes the tables too.
    */
+  private started(): boolean {
+    return this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'publication'").toArray().length > 0;
+  }
+
+  /** Create the schema if it is not there. Only starting a page needs to. */
   private ensureSchema(): void {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS publication (
@@ -248,7 +248,6 @@ export class QblivePublication extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     try {
-      this.ensureSchema();
       return await this.route(request);
     } catch (reason) {
       if (reason instanceof HttpError) return reason.toResponse();
@@ -266,6 +265,8 @@ export class QblivePublication extends DurableObject<Env> {
   private async route(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const action = url.pathname.replace(/^\/+/, '');
+    if (action === 'manage/claim') this.ensureSchema();
+    else if (!this.started()) throw new HttpError(404, 'not-found', 'No such tournament.');
     switch (`${request.method} ${action}`) {
       case 'GET manifest':
         return this.getManifest();
@@ -487,7 +488,15 @@ export class QblivePublication extends DurableObject<Env> {
       );
       if (this.hosted) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
     }
+    await directory(this.env)?.add(publicationId);
     return json({ publicationId, managementToken, origin: new URL(request.url).origin });
+  }
+
+  private async forget(publicationId: string): Promise<void> {
+    // With the alarm, or it would wake an object that has nothing left to delete.
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    await directory(this.env)?.forget(publicationId);
   }
 
   private claimed(): boolean {
@@ -497,14 +506,13 @@ export class QblivePublication extends DurableObject<Env> {
 
   /** Delete a page nobody has updated for a while, or look again when it would be due. */
   async alarm(): Promise<void> {
-    this.ensureSchema();
-    const row = this.publication();
+    const row = this.started() ? this.publication() : null;
     // A page that was taken down stays down.
     if (!row || row.lifecycle === 'removed') return;
     const due = Date.parse(row.updated_at) + KEEP_MS;
     if (due > Date.now()) return this.ctx.storage.setAlarm(due);
     this.hangUp('deleted');
-    await this.ctx.storage.deleteAll();
+    await this.forget(row.publication_id);
   }
 
   // -------------------------------------------------------------------------
@@ -699,7 +707,7 @@ export class QblivePublication extends DurableObject<Env> {
   private async destroy(request: Request): Promise<Response> {
     const row = await this.publisher(request);
     this.hangUp('deleted');
-    await this.ctx.storage.deleteAll();
+    await this.forget(row.publication_id);
     return json({ publicationId: row.publication_id, revision: row.revision, final: false });
   }
 
@@ -769,6 +777,7 @@ export function json(body: unknown, status = 200, headers: Record<string, string
   });
 }
 
+import { directory } from './directory';
 import { publicationIdFor } from './ids';
 import { Limiter } from './limiter';
 import { isSha256Hex, randomToken, sha256Hex, timingSafeEqual } from './runtime/credentials';

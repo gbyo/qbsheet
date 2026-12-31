@@ -1,0 +1,20 @@
+{
+  // The copy QBSheet runs for everyone, for moving it to Cloudflare. It normally runs on a server of its own:
+  // see deploy/live, whose settings must match these.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "qbsheet-live-hosted",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": false },
+  "workers_dev": false,
+  "routes": [{ "pattern": "live-api.qbsheet.com", "custom_domain": true }],
+  "vars": { "HOSTED": "yes" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "QBLIVE_PUBLICATION", "class_name": "QblivePublication" },
+      { "name": "QBLIVE_DIRECTORY", "class_name": "QbliveDirectory" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QblivePublication", "QbliveDirectory"] }],
+}
