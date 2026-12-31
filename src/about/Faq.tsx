@@ -133,8 +133,8 @@ const groups: IGroup[] = [
         question: 'Can it use our YellowFruit or SQBS file?',
         answer: (
           <>
-            Yes. Teams import from YellowFruit, SQBS, QBJ and CSV, and a YellowFruit tournament can be picked
-            up mid-event. Exports to YellowFruit, SQBS, QBJ and HTML.
+            Yes. Teams import from YellowFruit, SQBS and QBJ files, or paste a list, and a YellowFruit
+            tournament can be picked up mid-event. Exports to YellowFruit, SQBS, QBJ and HTML.
           </>
         ),
       },

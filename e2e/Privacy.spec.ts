@@ -43,7 +43,9 @@ test('the footer reaches it from the product page, and it comes back', async ({ 
     .getByRole('link', { name: 'About' })
     .click();
   await expect(page).toHaveURL(/\/about\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'The simpler way to keep score.' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Quiz bowl tournaments, start to finish' }),
+  ).toBeVisible();
 });
 
 test.describe('without JavaScript', () => {

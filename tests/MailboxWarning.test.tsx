@@ -39,10 +39,25 @@ it('says nothing without a network, or when the mailbox answers', async () => {
   const { unmount } = render(<MailboxWarning />);
   await new Promise((ok) => setTimeout(ok, 50));
   expect(ask).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
   unmount();
   online.mockReturnValue(true);
   ask.mockResolvedValue(new Response('QBSheet mailbox\n'));
   render(<MailboxWarning />);
   await waitFor(() => expect(ask).toHaveBeenCalled());
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('drops the warning when the network goes, and asks again when it is back', async () => {
+  ask.mockRejectedValue(new TypeError('Failed to fetch'));
+  render(<MailboxWarning />);
+  await screen.findByRole('alert');
+  online.mockReturnValue(false);
+  act(() => void window.dispatchEvent(new Event('offline')));
+  expect(screen.queryByRole('alert')).toBeNull();
+  const asked = ask.mock.calls.length;
+  online.mockReturnValue(true);
+  act(() => void window.dispatchEvent(new Event('online')));
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(ask.mock.calls.length).toBe(asked + 1);
 });

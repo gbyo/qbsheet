@@ -166,7 +166,7 @@ export default function About() {
           <dl className="about-definition-list">
             <div>
               <dt>Import</dt>
-              <dd>Teams from YellowFruit, SQBS, QBJ and CSV. Results from QBJ.</dd>
+              <dd>Teams from YellowFruit, SQBS and QBJ files, or a pasted list. Results from QBJ.</dd>
             </div>
             <div>
               <dt>Export</dt>

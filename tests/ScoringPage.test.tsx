@@ -97,8 +97,13 @@ describe('the Scorer page', () => {
     const { container } = render(<Scoring />);
 
     // Powers, negs and bouncebacks are named once, as settings. Beside a key they would be a promise.
-    const keyboard = words(container.querySelector('.about-keyboard')).toLowerCase();
-    for (const ruling of ['power', 'neg', 'bounce']) expect(keyboard).not.toContain(ruling);
+    const rest = container.cloneNode(true) as HTMLElement;
+    // The first list on the page is the rules section's: the settings themselves.
+    const settings = rest.querySelector('.about-points');
+    expect(words(settings)).toContain('Powers, negs and custom tossup values');
+    settings?.remove();
+    const elsewhere = words(rest).toLowerCase();
+    for (const ruling of ['power', 'neg', 'bounce']) expect(elsewhere).not.toContain(ruling);
     const said = words(container).toLowerCase();
     for (const assumption of ['naqt', 'acf', 'four players a side', 'between tossups']) {
       expect(said).not.toContain(assumption);

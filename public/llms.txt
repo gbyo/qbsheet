@@ -2,7 +2,7 @@
 
 > QBSheet is free, open-source software for running quiz bowl tournaments. It has three programs: QBSheet Director runs the tournament, QBSheet Scorer keeps score in each room, and QBSheet Live shows the tournament to the public.
 
-- QBSheet Director is a desktop application for Mac, Windows and Linux. It makes the schedule, collects scores from every room and keeps standings and stats. It imports teams from YellowFruit, SQBS, QBJ and CSV files, and saves YellowFruit, SQBS and QBJ files. No URL on this website launches it.
+- QBSheet Director is a desktop application for Mac, Windows and Linux. It makes the schedule, collects scores from every room and keeps standings and stats. It imports teams from YellowFruit, SQBS and QBJ files or a pasted list, and saves YellowFruit, SQBS and QBJ files. No URL on this website launches it.
 - QBSheet Scorer is an electronic scoresheet that runs in a browser at https://qbsheet.com/. It works offline once a game is open. It can be used by itself for practices and scrimmages, with a QBJ game file, or in a room joined to Director.
 - QBSheet Live, formerly QBLive, is a public, read-only view of a tournament for phones and TVs, at https://live.qbsheet.com/. It is off until the director turns it on.
 

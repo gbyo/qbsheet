@@ -20,9 +20,15 @@ export default function MailboxWarning() {
     const now = () => void ask().catch(() => {});
     now();
     const timer = setInterval(now, EVERY_MS);
+    // Losing the network takes the warning away at once, and getting it back asks again.
+    const lost = () => setDown(false);
+    window.addEventListener('offline', lost);
+    window.addEventListener('online', now);
     return () => {
       over = true;
       clearInterval(timer);
+      window.removeEventListener('offline', lost);
+      window.removeEventListener('online', now);
     };
   }, []);
   if (!down) return null;
