@@ -28,7 +28,10 @@
 import BrandLogo from '../BrandLogo';
 
 export const githubUrl = 'https://github.com/gbyo/qbsheet';
-export const qbliveUrl = 'https://live.qbsheet.com/';
+export const liveUrl = 'https://live.qbsheet.com/';
+export const statusUrl = 'https://status.qbsheet.com/';
+/** Every installer is on this page. The names of the files change with each version, so no file is linked. */
+export const releasesUrl = `${githubUrl}/releases`;
 export const qbjDocsUrl = `${githubUrl}/blob/main/docs/QBJ_ASSIGNMENT_PROFILE.md`;
 export const qbliveDocsUrl = `${githubUrl}/blob/main/docs/QBLIVE.md`;
 export const licenseUrl = `${githubUrl}/blob/main/LICENSE`;
@@ -42,7 +45,7 @@ export const buildStepsUrl = `${githubUrl}#deployment`;
  * below it. `wiki` names the section as a whole, whose articles each sit a directory below that; see
  * `depthOf`.
  */
-export type PageSlug = '' | 'scoring' | 'qblive' | 'self-host' | 'faq' | 'privacy' | 'wiki';
+export type PageSlug = '' | 'scoring' | 'director' | 'qblive' | 'self-host' | 'faq' | 'privacy' | 'wiki';
 
 /**
  * How many directories below `about/` a document sits.
@@ -77,18 +80,7 @@ export function pageUrl(slug: PageSlug, target: PageSlug, nested = false): strin
   return target === '' ? base : `${base}${target}/`;
 }
 
-/**
- * The content pages, in the order the footer offers them.
- *
- * The product page leads, because the wordmark goes to the *scorer* rather than here — a deliberate
- * choice the rest of the site is built around — and without this entry a reader three pages deep would
- * have no route back to the overview except the footer.
- *
- * Then scoring, which is written for the person at the table.
- *
- * Privacy is added separately below because it is the one page nobody browses to and everybody
- * arrives at from a link or a search.
- */
+/** A page the navigation can name. */
 interface INavPage {
   slug: PageSlug;
   label: string;
@@ -102,25 +94,26 @@ interface INavPage {
 }
 
 /**
- * The products this navigation names, which is not the same list as the pages the footer names.
+ * The three programs, in the order a tournament uses them. These are pages on this site. The header's button
+ * is what opens Scorer itself.
  *
- * `Scorer` is the application itself, one directory above `about/`. QBLive is a *page*, because the
- * application is not served from this website: whoever is publishing a tournament serves it from
- * `live.qbsheet.com`.
- *
- * It is not also in the footer. The footer is this site's writing: the overview, scoring,
- * self-hosting, the questions, the wiki, the privacy notice.
+ * `scoring` and `qblive` are the addresses these pages have always had, so links to them keep working.
  */
-const productPages: { slug: PageSlug; label: string }[] = [{ slug: 'qblive', label: 'QBLive' }];
+const productPages: INavPage[] = [
+  { slug: 'director', label: 'Director' },
+  { slug: 'scoring', label: 'Scorer' },
+  { slug: 'qblive', label: 'Live' },
+];
 
-const primaryPages: INavPage[] = [
+/** Everything on the site. The header names only the programs, so the footer is the way to the rest. */
+const footerPages: INavPage[] = [
   { slug: '', label: 'About' },
-  { slug: 'scoring', label: 'Scoring' },
+  ...productPages,
   { slug: 'self-host', label: 'Self-host' },
   { slug: 'faq', label: 'FAQ' },
-  // One entry for the whole wiki, whose own sidebar carries its pages. A section that
-  // navigates itself does not need the site navigation to enumerate it.
+  // One entry for the whole wiki, whose own sidebar carries its pages.
   { slug: 'wiki', label: 'Wiki', path: 'wiki/start-here' },
+  { slug: 'privacy', label: 'Privacy' },
 ];
 
 /** Where a navigation entry points, which is the slug's directory unless it names another. */
@@ -129,9 +122,6 @@ function navHref(from: PageSlug, page: INavPage, nested: boolean): string {
   const depth = depthOf(from, nested);
   return `${depth === 0 ? './' : '../'.repeat(depth)}${page.path}/`;
 }
-
-/** The footer carries everything, including the page the header leaves out. */
-const footerPages: INavPage[] = [...primaryPages, { slug: 'privacy', label: 'Privacy' }];
 
 /** `aria-current` belongs on the link to the page you are already on, and nowhere else. */
 function current(slug: PageSlug, target: PageSlug): { 'aria-current'?: 'page' } {
@@ -189,19 +179,19 @@ export function PageHeader({ slug, nested = false }: { slug: PageSlug; nested?: 
     <header className="about-header">
       <div className="about-header-inner">
         {/* The wordmark returns to this site's own front page, which is the product page rather than
-            the scorer. "Open QBSheet" is the way into the application, and it is a button-shaped
-            thing in the hero and the closing action of every page. */}
+            the scorer. "Open Scorer" is the way into the application. */}
         <a className="about-brand" href={pageUrl(slug, '', nested)} aria-label="QBSheet home">
           <BrandLogo className="about-brand-logo" />
         </a>
         <nav className="about-nav" aria-label="Primary navigation">
-          <a href={scorerUrl(slug, nested)}>Scorer</a>
           {productPages.map((page) => (
-            <a key={page.slug} href={pageUrl(slug, page.slug, nested)} {...current(slug, page.slug)}>
+            <a key={page.slug} href={navHref(slug, page, nested)} {...current(slug, page.slug)}>
               {page.label}
             </a>
           ))}
-          <ExternalLink href={githubUrl}>GitHub</ExternalLink>
+          <a className="about-nav-open" href={scorerUrl(slug, nested)}>
+            Open Scorer
+          </a>
         </nav>
       </div>
     </header>
@@ -212,16 +202,15 @@ export function PageFooter({ slug, nested = false }: { slug: PageSlug; nested?: 
   return (
     <footer className="about-footer">
       <nav aria-label="Footer navigation">
-        <a href={scorerUrl(slug, nested)}>QBSheet</a>
         {footerPages.map((page) => (
           <a key={page.slug} href={navHref(slug, page, nested)} {...current(slug, page.slug)}>
             {page.label}
           </a>
         ))}
-        {/* Both of these leave the site, and a marked link in the header beside an unmarked one in
-            the footer reads as an oversight rather than as a distinction. */}
+        {/* These leave the site, and are marked. */}
         <ExternalLink href={documentationUrl}>Documentation</ExternalLink>
         <ExternalLink href={githubUrl}>GitHub</ExternalLink>
+        <ExternalLink href={statusUrl}>Status</ExternalLink>
       </nav>
     </footer>
   );
@@ -231,8 +220,8 @@ export function PageFooter({ slug, nested = false }: { slug: PageSlug; nested?: 
  * An action a page closes on: a button-shaped link, and whether it leaves the site.
  *
  * Named as a type because there are now three shapes of page rather than one. The scorer pages act
- * into the scorer; the self-hosting page acts into the build steps; and the QBLive page acts on
- * software this website does not serve at all, so both of its actions leave.
+ * into the scorer; the self-hosting page acts into the build steps; and the two product pages act on
+ * software this website does not serve at all, so their actions leave.
  */
 export interface IActionLink {
   href: string;
@@ -261,8 +250,8 @@ function ActionLink({ link, primary }: { link: IActionLink; primary: boolean }) 
  * self-hosting page sends a reader to the build steps, and the scorer pages send them into the
  * scorer.
  *
- * `secondary` exists for the QBLive page, and for nothing else so far. That page is not about the
- * scorer, so it states both of its actions, and the default — the scorer, then the repository — is
+ * `secondary` exists for the product pages. They are not about the scorer, so each states both of its
+ * actions, and the default — the scorer, then the repository — is
  * untouched.
  */
 export function ActionLinks({
@@ -276,7 +265,7 @@ export function ActionLinks({
   secondary?: IActionLink;
   nested?: boolean;
 }) {
-  const scorer: IActionLink = { href: scorerUrl(slug, nested), label: 'Open QBSheet' };
+  const scorer: IActionLink = { href: scorerUrl(slug, nested), label: 'Open Scorer' };
   const repository: IActionLink = { href: githubUrl, label: 'View on GitHub', external: true };
   return (
     <div className="about-actions">

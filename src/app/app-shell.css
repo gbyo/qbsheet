@@ -526,8 +526,10 @@ body:has(.welcome-shell .update-notice-hero) {
 }
 
 .welcome-footer {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
   padding-top: 20px;
-  text-align: center;
 }
 
 .welcome-footer a {

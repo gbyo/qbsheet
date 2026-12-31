@@ -36,15 +36,17 @@ describe('the privacy page', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Privacy' })).toBeInTheDocument();
     const hero = words(container.querySelector('.about-hero'));
-    expect(hero).toContain('no user accounts and no analytics, and this project cannot read anyone’s games');
-    expect(hero).toContain('what the software stores on a device and what a connected room transmits');
+    expect(hero).toContain('no user accounts and no analytics');
+    expect(hero).toContain(
+      'what the software stores on a device, what a connected room transmits, and what is public',
+    );
   });
 
   test('lists the absences, each checkable against the source', () => {
     const { container } = render(<Privacy />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Data not collected' })).toBeInTheDocument();
-    for (const title of ['No accounts', 'No analytics', 'No readable game data', 'No cookies']) {
+    for (const title of ['No accounts', 'No analytics', 'No private game data', 'No cookies']) {
       expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
     }
 
@@ -53,8 +55,11 @@ describe('the privacy page', () => {
     const said = words(bands[0] ?? null);
     // The webfont clause matters: a page fetching a font from a CDN would be issuing a third-party
     // request on every load while claiming it issued none.
-    expect(said).toContain('the webfont is served with the site rather than from a CDN');
+    expect(said).toContain('the webfont is served with the site');
     expect(said).toContain('Standalone scoring makes no network requests');
+    // Two services, and only one of them carries something private.
+    expect(said).toContain('passes encrypted messages it cannot read');
+    expect(said).toContain('Live pages are public, and are off until a director turns them on');
   });
 
   test('states what is stored on the device and for how long', () => {
@@ -125,11 +130,11 @@ describe('the privacy page', () => {
   test('links out from two directories deep', () => {
     const { container } = render(<Privacy />);
 
-    for (const link of screen.getAllByRole('link', { name: 'Open QBSheet' })) {
+    for (const link of screen.getAllByRole('link', { name: 'Open Scorer' })) {
       expect(link).toHaveAttribute('href', '../../');
     }
     // The wordmark returns to this site's front page, which is the product page one level up,
-    // not the scorer two levels up. "Open QBSheet" is the way into the application.
+    // not the scorer two levels up. "Open Scorer" is the way into the application.
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../');
     for (const link of screen.getAllByRole('link', { name: 'About' })) {
       expect(link).toHaveAttribute('href', '../');

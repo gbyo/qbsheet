@@ -254,6 +254,13 @@ describe('one Director at a time, and erasing', () => {
   });
 });
 
+it('tells any page that it is up', async () => {
+  const response = await SELF.fetch('https://mailbox.test/');
+  expect(response.status).toBe(200);
+  expect(response.headers.get('access-control-allow-origin')).toBe('*');
+  expect(await response.text()).toBe('QBSheet mailbox\n');
+});
+
 describe('a copy that a director deployed', () => {
   const ask = async (secret: string | undefined, given: string | null, path = '/check') => {
     const token = newToken();

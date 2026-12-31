@@ -1,166 +1,169 @@
 /**
- * The QBLive product page.
+ * The page for QBSheet Live, the public view of a tournament.
  *
- * # Why a page here for an application served somewhere else
+ * `live.qbsheet.com` serves the application, and without a tournament's link it has nothing to show. So
+ * this page says what it is, and that a tournament is reached through the link its director shares.
  *
- * QBLive is not part of this deployment. `live.qbsheet.com` serves the client, the tournament's own
- * backend serves the tournament, and neither is this site. What was missing was anywhere on this site
- * that said what QBLive *is* — the header had a bare external link, so the only way to find out was
- * to open an application that, without a tournament link, has nothing to show. See `resolveBootstrap`
- * in `apps/live-web/src/App.tsx`: a visit with no publication in the URL and none remembered is an
- * error screen, correctly.
+ * It is still at `about/qblive/`, which is where links already point. "QBLive" was its name before.
  *
- * So this page explains the product and then hands the reader the application, and it is explicit
- * that a tournament is reached through the link or QR code that tournament published.
+ * Rendered to static HTML at build time like every page here; see `aboutPrerenderPlugin` in
+ * `vite.config.ts`.
  *
- * # Same build-time rendering as every other page here
- *
- * Rendered to static HTML by `aboutPrerenderPlugin` in `vite.config.ts`, out of the same `about-*`
- * classes as the rest of the site.
- *
- * # Nothing here is aspirational
- *
- * The five tabs are `apps/live-web/src/App.tsx`. The read-only, unauthenticated public routes are
- * `docs/QBLIVE.md` §4; the release gate and the scope-label disclosure are §9.3; players defaulting
- * off are §9.4; the refusal to publish an estimated time is §7.2; the vendor-neutral "a static host
- * serving two JSON documents is a conforming server" is §1 and §3; the remembered last snapshot is
- * `readCache`/`writeCache` in `apps/live-web/src/state/store.ts`.
- *
- * What is deliberately not claimed: the iOS client and App Clip, which exist in the repository but
- * are not what `live.qbsheet.com` hands a reader today; and any control QBLive does not have. QBLive
- * shows a tournament. It never runs one.
+ * The five tabs are `apps/live-web/src/App.tsx`, and what a TV shows is `views/Board.tsx`. When a game is
+ * published, player names, and never estimating a time are rules in `docs/QBLIVE.md`. How long a page is
+ * kept is in `docs/director-v2/HOSTED_LIVE.md`.
  */
-import type { ReactNode } from 'react';
-import {
-  ActionLinks,
-  PageFooter,
-  PageHeader,
-  githubUrl,
-  pageUrl,
-  qbliveDocsUrl,
-  qbliveUrl,
-} from './PageChrome';
+import { ActionLinks, PageFooter, PageHeader, liveUrl, pageUrl, qbliveDocsUrl } from './PageChrome';
+import { Phones, Picture, Stage, type PictureName } from './Pictures';
 
 const slug = 'qblive' as const;
 
-/** Relative, because this page does not know what directory the deployment put it in. */
-const scoringUrl = pageUrl(slug, 'scoring');
+const directorUrl = pageUrl(slug, 'director');
+const open = { href: liveUrl, label: 'Open Live', external: true } as const;
+const director = { href: directorUrl, label: 'About Director' } as const;
 
-const open = { href: qbliveUrl, label: 'Open QBLive', external: true } as const;
-const repository = { href: githubUrl, label: 'View on GitHub', external: true } as const;
-
-/** The five screens QBLive has, named as it names them. */
-const screens: { term: string; body: ReactNode }[] = [
+/** Four of the five tabs, named as Live names them. The fifth, Updates, holds the announcements. */
+const phones: { name: PictureName; title: string; body: string; alt: string }[] = [
   {
-    term: 'Home',
-    body: 'One team’s day: the next event, the game in progress, where the team stands, its recent results, and anything urgent the tournament has announced.',
+    name: 'phone-home',
+    title: 'Home',
+    body: 'Current score, next room, results and announcements.',
+    alt: 'Home in Live for Greenwood A: 3–0, first in its pool, and leading its current game 240 to 50',
   },
   {
-    term: 'Schedule',
-    body: 'The followed team’s games, or the whole published schedule, grouped by round.',
+    name: 'phone-schedule',
+    title: 'Schedule',
+    body: 'Your teams or every game, with box scores.',
+    alt: 'Greenwood A’s schedule in Live, with three wins and the game being played',
   },
   {
-    term: 'Standings',
-    body: 'The standings tables the tournament published, at the scopes it published them for.',
+    name: 'phone-standings',
+    title: 'Standings',
+    body: 'Every pool and bracket.',
+    alt: 'Standings for Pool A in Live, with Greenwood A highlighted',
   },
   {
-    term: 'Stats',
-    body: 'Team and player statistics, when the tournament has chosen to publish them.',
-  },
-  {
-    term: 'Updates',
-    body: 'Announcements from tournament control, shown as plain text and never as markup.',
+    name: 'phone-stats',
+    title: 'Stats',
+    body: 'Teams and individuals.',
+    alt: 'Team stats in Live',
   },
 ];
 
-/**
- * What a tournament is agreeing to when it publishes, which is the part worth being exact about.
- *
- * Every one of these is a rule in the protocol rather than a property of one client, which is why
- * they are stated as things QBLive does and not as things this build happens to do.
- */
+const slides: { name: PictureName; title: string; body: string; alt: string }[] = [
+  {
+    name: 'live-tv-standings',
+    title: 'Standings',
+    body: 'One per pool or bracket.',
+    alt: 'Standings for Pool A on a TV',
+  },
+  {
+    name: 'live-tv-players',
+    title: 'Top players',
+    body: 'Hidden when player names are.',
+    alt: 'The top nine players on a TV',
+  },
+  {
+    name: 'live-tv-results',
+    title: 'Results',
+    body: 'The previous round.',
+    alt: 'Round 3 results on a TV',
+  },
+];
+
+/** Each of these is a rule in the protocol or the service, not something one screen happens to do. */
 const guarantees = [
   {
-    title: 'Read-only, and unauthenticated',
-    body: 'Every public QBLive route is a GET that takes no credential. A QBLive link is the ability to read one tournament and nothing else; it cannot change a schedule, a result, or a standing.',
+    title: 'Pairings',
+    body: 'Published when the round starts, or earlier if the director chooses. Playoffs and tiebreakers work the same way.',
   },
   {
-    title: 'Nothing publishes ahead of its round, unless the director chooses',
-    body: 'A game becomes public when its round starts, or earlier if the director turns that on. Brackets and tiebreakers exist in Director long before they go on the wall, and even a bracket’s name is a disclosure, so an unreleased phase contributes no table.',
+    title: 'Player names',
+    body: 'Shown with stats unless the director turns them off. Grades are never sent.',
   },
   {
-    title: 'Player names are a separate decision',
-    body: 'Many of these tournaments are school events. Player names and individual statistics are published unless the tournament turns them off.',
+    title: 'Read-only link',
+    body: 'Post it or print it. It can’t change anything.',
   },
   {
-    title: 'No invented times',
-    body: 'A published start time is one the tournament committed to. QBLive shows no estimated, projected, or inferred time — a game with no committed time shows no time at all.',
+    title: 'Start times',
+    body: 'Only the director’s times. Nothing is estimated.',
   },
 ];
 
-function ModelSection() {
+function PhoneSection() {
   return (
-    <section className="about-section about-split" aria-labelledby="model-heading">
-      <div className="about-section-heading about-section-heading-narrow">
-        <p className="about-kicker">The product model</p>
-        <h2 id="model-heading">Where QBLive fits</h2>
-        <p>
-          Director runs the tournament. QBSheet scores the games. QBLive lets everyone follow along. QBLive is
-          the last of the three and the only one that holds nothing.
-        </p>
+    <section className="about-section about-screens" aria-labelledby="screens-heading">
+      <div className="about-section-heading about-flow-heading about-reveal">
+        <h2 id="screens-heading">On a phone</h2>
+        <p>Follow one or more teams. Scores run about 10 seconds behind the room. No app or account.</p>
       </div>
-      <dl className="about-definition-list">
-        <div>
-          <dt>Director</dt>
-          <dd>
-            Runs the tournament and decides what is public. Everything QBLive shows was published from
-            tournament control.
-          </dd>
-        </div>
-        <div>
-          <dt>QBSheet</dt>
-          <dd>
-            Scores the games in the rooms and returns results to tournament control.{' '}
-            <a href={scoringUrl}>What scoring a game involves</a>.
-          </dd>
-        </div>
-        <div>
-          <dt>QBLive</dt>
-          <dd>
-            Shows the published tournament to whoever has its link. It is a reader, not a participant in
-            running the event.
-          </dd>
-        </div>
-        <div>
-          <dt>The QBLive protocol</dt>
-          <dd>
-            Open and vendor-neutral: a static host serving two JSON documents is a conforming QBLive server.{' '}
-            <a href={qbliveDocsUrl}>Read the protocol</a>.
-          </dd>
-        </div>
-      </dl>
+      <Phones phones={phones} label="Live on a phone" />
     </section>
   );
 }
 
-function ScreenSection() {
+function TvSection() {
   return (
-    <section className="about-section about-screens" aria-labelledby="screens-heading">
-      <div className="about-section-heading about-section-heading-narrow">
-        <p className="about-kicker">What you see</p>
-        <h2 id="screens-heading">Five screens, one tournament</h2>
+    <section className="about-section about-screens" aria-labelledby="tv-heading">
+      <div className="about-section-heading about-flow-heading about-reveal">
+        <h2 id="tv-heading">On a TV</h2>
         <p>
-          QBLive opens on the team you follow, because that is what somebody standing in a hallway came to
-          find out.
+          Rotates every 12 seconds through current games, the next round, last round’s results, standings and
+          top players, with announcements and a QR code. Switches to awards and final standings once results
+          are final.
+        </p>
+      </div>
+      <ul className="about-screen-row">
+        {slides.map((entry) => (
+          <li key={entry.name}>
+            <div className="about-shot">
+              <Picture name={entry.name} alt={entry.alt} />
+            </div>
+            <h3>{entry.title}</h3>
+            <p>{entry.body}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="about-aside">The projector view adds Pause, Next and Full screen.</p>
+    </section>
+  );
+}
+
+function DirectorSection() {
+  return (
+    <section className="about-section about-turn-on" aria-labelledby="turn-on-heading">
+      <div className="about-section-heading about-section-heading-narrow">
+        <p className="about-kicker">For directors</p>
+        <h2 id="turn-on-heading">Turn on Live</h2>
+        <p>
+          Built into <a href={directorUrl}>QBSheet Director</a>.
         </p>
       </div>
       <dl className="about-definition-list">
-        {screens.map((screen) => (
-          <div key={screen.term}>
-            <dt>{screen.term}</dt>
-            <dd>{screen.body}</dd>
-          </div>
-        ))}
+        <div>
+          <dt>Link and code</dt>
+          <dd>Turn on Live from the Rooms screen to get a link, a QR code and a TV link.</dd>
+        </div>
+        <div>
+          <dt>Announcements</dt>
+          <dd>Post to everyone on Live, and retract if plans change.</dd>
+        </div>
+        <div>
+          <dt>Retention</dt>
+          <dd>
+            On the hosted service, pages are deleted 90 days after the last update, or a year if results are
+            marked final, and turning Live off deletes the page. A self-hosted copy keeps them until you
+            delete them.
+          </dd>
+        </div>
+        <div>
+          <dt>Hosting</dt>
+          <dd>
+            Run by this project, or self-hosted on Cloudflare.{' '}
+            <a href={qbliveDocsUrl}>Protocol documentation</a>.
+          </dd>
+        </div>
       </dl>
     </section>
   );
@@ -171,7 +174,7 @@ function GuaranteeSection() {
     <div className="about-band">
       <section className="about-section about-assurances" aria-labelledby="public-heading">
         <div className="about-section-heading about-reveal">
-          <h2 id="public-heading">Public, and careful about it</h2>
+          <h2 id="public-heading">What’s public</h2>
         </div>
         <div className="about-assurance-grid about-reveal">
           {guarantees.map((guarantee) => (
@@ -192,47 +195,41 @@ export default function QbLive() {
       <PageHeader slug={slug} />
 
       <main>
-        <section className="about-hero" aria-labelledby="qblive-title">
-          <p className="about-kicker">QBLive</p>
-          <h1 id="qblive-title">Follow the tournament as it happens.</h1>
-          <p className="about-hero-copy">
-            QBLive is the public view of a quiz bowl tournament: the schedule, the standings, the statistics,
-            and the announcements that tournament control has published. It opens in an ordinary browser, and
-            it is read-only.
-          </p>
-          <ActionLinks slug={slug} primary={open} secondary={repository} />
-        </section>
+        <Stage
+          id="qblive-title"
+          scene="live"
+          pictures={[
+            {
+              name: 'tv-hall',
+              alt: 'Live on a TV on a school wall: six games being played in round 4, a code to scan, and an announcement about lunch',
+            },
+            { name: 'phone-home', alt: 'The same tournament on a phone, following Greenwood A' },
+          ]}
+        >
+          <div>
+            <p className="about-kicker">QBSheet Live</p>
+            <h1 id="qblive-title">Live scores from every room</h1>
+          </div>
+          <div>
+            <p className="about-hero-copy">
+              Plus the schedule, standings and player stats, on phones and TVs. Built into Director.
+            </p>
+            <ActionLinks slug={slug} primary={open} secondary={director} />
+          </div>
+        </Stage>
 
-        <ModelSection />
+        <PhoneSection />
 
-        <ScreenSection />
+        <TvSection />
 
         <GuaranteeSection />
 
-        <section className="about-section about-access" aria-labelledby="access-heading">
-          <div className="about-section-heading about-section-heading-narrow">
-            <p className="about-kicker">Getting in</p>
-            <h2 id="access-heading">Opening a tournament</h2>
-          </div>
-          <div className="about-prose">
-            <p>
-              A tournament is reached through the link it published — a URL or a printed QR code from
-              tournament control. Open it, choose a team to follow or see every game, and optionally a player
-              whose statistics you want highlighted.
-            </p>
-            <p>
-              The tournament&apos;s data comes from a server this project runs, or from the tournament&apos;s
-              own copy of it. <code>live.qbsheet.com</code> serves this client and holds no tournament. Coming
-              back later reopens the last tournament this device saw, with the last information it received
-              and how old that information is, until the network returns.
-            </p>
-          </div>
-        </section>
+        <DirectorSection />
 
         <section className="about-final" aria-labelledby="qblive-cta-heading">
-          <h2 id="qblive-cta-heading">Following a tournament today?</h2>
-          <p>Open the link the tournament published and follow your team.</p>
-          <ActionLinks slug={slug} primary={open} secondary={repository} />
+          <h2 id="qblive-cta-heading">Open a tournament</h2>
+          <p>Use the tournament’s link or QR code.</p>
+          <ActionLinks slug={slug} primary={open} secondary={director} />
         </section>
       </main>
 

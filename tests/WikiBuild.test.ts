@@ -86,9 +86,9 @@ describe('production wiki output', () => {
   test('uses relative links and assets from a deeply nested article', () => {
     const html = readFileSync(startHerePath, 'utf8');
 
-    expect(html).toContain('<a href="../../../">Scorer</a>');
-    expect(html).not.toContain('<a href="../../director/">');
-    expect(html).toContain('<a href="../../qblive/">QBLive</a>');
+    expect(html).toContain('<a class="about-nav-open" href="../../../">Open Scorer</a>');
+    expect(html).toContain('<a href="../../director/">Director</a>');
+    expect(html).toContain('<a href="../../qblive/">Live</a>');
     // The website no longer has a Director application entry to link at, at any depth.
     expect(html).not.toContain('director.html');
     // The brand mark is inlined into the markup rather than fetched, so the header draws on the
@@ -173,11 +173,20 @@ describe('production product surfaces', () => {
 
     expect(files).not.toContain('director.html');
     expect(files.filter((file) => file.startsWith('director/'))).toEqual([]);
-    expect(files.filter((file) => file.includes('director'))).toEqual([]);
+    // The page about Director and its pictures are all there is.
+    expect(
+      files.filter(
+        (file) =>
+          file.includes('director') &&
+          file !== 'about/director/index.html' &&
+          file !== 'share/director.jpg' &&
+          !/^about\/assets\/about-(?:phone-)?director-?[\w-]+\.webp$/.test(file),
+      ),
+    ).toEqual([]);
   });
 
-  test('emits the QBLive page, and none of the removed or held-back pages', () => {
-    for (const held of ['director', 'tournaments', 'wiki/qbtcp-for-implementers']) {
+  test('emits the product pages, and none of the removed or held-back pages', () => {
+    for (const held of ['tournaments', 'wiki/qbtcp-for-implementers']) {
       expect(emittedFiles(dist)).not.toContain(`about/${held}/index.html`);
     }
 

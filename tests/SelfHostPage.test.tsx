@@ -22,18 +22,16 @@ describe('the self-hosting page', () => {
   test('leads with what is actually being hosted', () => {
     render(<SelfHost />);
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Host QBSheet yourself' })).toBeInTheDocument();
-    expect(screen.getByText(/QBSheet builds into a folder of static files/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Run your own QBSheet' })).toBeInTheDocument();
+    expect(screen.getByText(/Scorer and this site are static files/)).toBeInTheDocument();
     // No application server and no accounts are the two things the reader is deciding about.
-    expect(screen.getByText(/no application server behind it and no accounts/)).toBeInTheDocument();
+    expect(screen.getByText(/No application server, database or accounts/)).toBeInTheDocument();
   });
 
   test('gives the build as three ordered steps', () => {
     const { container } = render(<SelfHost />);
 
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Three steps, and then the same three steps again' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Building and updating' })).toBeInTheDocument();
 
     // The numerals are decoration beside the name, so the heading a screen reader reaches is the step.
     for (const name of ['Build', 'Serve', 'Update']) {
@@ -59,7 +57,7 @@ describe('the self-hosting page', () => {
     const { container } = render(<SelfHost />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'What you don’t have to run' })).toBeInTheDocument();
-    for (const title of ['No routing rules', 'No database', 'No accounts', 'Nothing of ours in the loop']) {
+    for (const title of ['No routing rules', 'No database', 'No accounts', 'No connection to our servers']) {
       expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
     }
 
@@ -69,17 +67,17 @@ describe('the self-hosting page', () => {
     expect(bands[0]?.querySelector('.about-assurance-grid')).not.toBeNull();
 
     // Why there are no rewrite rules to write, which is the claim a host operator will check first.
-    expect(screen.getByText(/Every screen lives at one URL, so nothing needs routing/)).toBeInTheDocument();
+    expect(screen.getByText(/One page at one address/)).toBeInTheDocument();
   });
 
   test('lists the kinds of host it runs on as a definition list', () => {
     render(<SelfHost />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Somewhere to put it' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Where to host it' })).toBeInTheDocument();
     for (const term of ['GitHub Pages', 'Cloudflare Pages', 'Your own server', 'A venue laptop']) {
       expect(screen.getByText(term, { selector: 'dt' })).toBeInTheDocument();
     }
-    expect(screen.getByText(/Project repositories are served from a subpath/)).toBeInTheDocument();
+    expect(screen.getByText(/The default build works from a project subpath/)).toBeInTheDocument();
   });
 
   test('does not promise offline without saying the origin has to be secure', () => {
@@ -90,22 +88,22 @@ describe('the self-hosting page', () => {
     // The whole point of the section. A reader self-hosting in order to get offline scoring has to be
     // told that plain HTTP does not install the worker, and told it here rather than in a footnote.
     const offline = container.querySelector('.about-offline');
-    expect(offline?.textContent ?? '').toContain('browsers only install one on a secure origin');
+    expect(offline?.textContent ?? '').toContain('browsers only install over HTTPS');
     expect(offline?.textContent ?? '').toContain('localhost');
-    expect(offline?.textContent ?? '').toContain('nothing is cached');
+    expect(offline?.textContent ?? '').toContain('isn’t cached for offline use');
   });
 
   test('states the AGPL network clause and limits it to modified copies', () => {
     const { container } = render(<SelfHost />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Yours to change' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'License' })).toBeInTheDocument();
 
     const license = container.querySelector('.about-license');
     const words = license?.textContent ?? '';
     // Both halves. The obligation, and the fact that it does not attach to an unmodified build.
-    expect(words).toContain('let other people use your changed version over a network');
-    expect(words).toContain('offer them the source');
-    expect(words).toContain('Hosting an unmodified build doesn’t involve that step');
+    expect(words).toContain('use your modified version over a network');
+    expect(words).toContain('offer them its source');
+    expect(words).toContain('An unmodified copy has no such requirement');
 
     // The license text is what governs, so the page has to reach it. The link is the licence name
     // itself rather than a sentence about the page's own authority.
@@ -120,14 +118,14 @@ describe('the self-hosting page', () => {
 
     // Every path on this page is written from `about/self-host/`, so the scorer is two levels up and
     // the product page is one. A page served from a repository subpath has nothing else to go on.
-    for (const link of screen.getAllByRole('link', { name: 'Open QBSheet' })) {
+    for (const link of screen.getAllByRole('link', { name: 'Open Scorer' })) {
       expect(link).toHaveAttribute('href', '../../');
     }
     for (const link of screen.getAllByRole('link', { name: 'About' })) {
       expect(link).toHaveAttribute('href', '../');
     }
     // The wordmark returns to this site's front page, which is the product page one level up,
-    // not the scorer two levels up. "Open QBSheet" is the way into the application.
+    // not the scorer two levels up. "Open Scorer" is the way into the application.
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../');
 
     for (const link of screen.getAllByRole('link', { name: /^Read the build steps/ })) {
@@ -149,8 +147,8 @@ describe('the self-hosting page', () => {
   test('closes on the call to action and assumes no quiz bowl format', () => {
     const { container } = render(<SelfHost />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Ready to host it?' })).toBeInTheDocument();
-    expect(screen.getByText(/four commands/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Build steps' })).toBeInTheDocument();
+    expect(screen.getByText(/Every command is in the README/)).toBeInTheDocument();
 
     // Same editorial floor as the product page: nothing here may narrow QBSheet to one format.
     const words = (container.textContent ?? '').toLowerCase();

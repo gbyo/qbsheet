@@ -3,6 +3,7 @@ import { Button } from '@qbsheet/ui';
 import { AWAY } from '../away';
 import { useView } from '../hub';
 import type { DeskPage } from '../desk/pages';
+import { MailboxDown } from '../setup/Services';
 import { PageHead } from '../ui/PageHead';
 import { Backup } from './Backup';
 import { Before } from './Before';
@@ -77,6 +78,7 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
             : undefined
         }
       />
+      {!AWAY && <MailboxDown view={rooms} />}
       {view.finished && <Finished live={rooms?.live} onStandings={onStandings} />}
       <NeedsYou view={view} onPacket={setPacket} />
       <LastMessage messages={view.messages} onOpen={() => setTelling(true)} />

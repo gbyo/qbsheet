@@ -18,7 +18,7 @@ export {
 } from './directing';
 export { Outbox, type Act, type Call } from './outbox';
 export { openAny, type Pipe, type RouteName } from './routes';
-export { type WhileAway } from './mailbox';
+export { mailboxAnswers, type WhileAway } from './mailbox';
 export { askToJoin, introduce, JoinError, nearby, readCode, type NotJoined } from './join';
 export { sha256, entryHash, hmac } from './hash';
 export { isWebLink, readRoomLink } from './room-link';

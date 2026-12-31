@@ -11,7 +11,7 @@ import { Sheet } from '../ui/Sheet';
 const INTERNET: Record<MailboxStatus, string> = {
   on: 'on. Rooms switch to a direct connection where the Wi-Fi allows it.',
   connecting: 'starting…',
-  unreachable: 'no internet. Rooms must be on the same Wi-Fi as this computer.',
+  unreachable: 'the QBSheet mailbox cannot be reached. Rooms must be on the same Wi-Fi as this computer.',
   elsewhere:
     'in use elsewhere. This tournament is also open on another computer, and rooms connect to that one.',
   off: 'off.',
@@ -25,6 +25,7 @@ const LIVE: Record<LiveStatus, string> = {
   refused: 'The page does not accept this tournament any more. Set it up again.',
   removed: 'This page was taken down by whoever runs it.',
 };
+const STATUS_PAGE = 'https://status.qbsheet.com/';
 const OLD = 'Your copy of QBSheet Live is out of date. Deploy a new one, then set it up again.';
 
 /** One line about something that uses the internet, with the way to change it at the end. */
@@ -34,6 +35,7 @@ export function Service({
   icon,
   title,
   about,
+  more,
   action,
   onPress,
 }: {
@@ -42,8 +44,9 @@ export function Service({
   icon: IconName;
   title: string;
   about: string;
-  action: string;
-  onPress: () => void;
+  more?: ReactNode;
+  action?: string;
+  onPress?: () => void;
 }) {
   return (
     <div className="service" data-service={id} data-status={status}>
@@ -52,11 +55,38 @@ export function Service({
         <span role="status">
           <b>{title}</b> {about}
         </span>{' '}
-        <button type="button" className="link" onClick={onPress}>
-          {action}
-        </button>
+        {more}
+        {action && (
+          <button type="button" className="link" onClick={onPress}>
+            {action}
+          </button>
+        )}
       </p>
     </div>
+  );
+}
+
+const Status = () => (
+  <>
+    <a className="link" href={STATUS_PAGE} target="_blank" rel="noreferrer">
+      Check its status
+    </a>{' '}
+  </>
+);
+
+/** During the day, only when rooms on other networks cannot get through. */
+export function MailboxDown({ view }: { view: RoomsView | null | undefined }) {
+  if (view?.mailbox !== 'unreachable' || view.connect !== 'automatic') return null;
+  if (!view.rooms.some((r) => r.way === 'qbsheet')) return null;
+  return (
+    <Service
+      id="internet"
+      status="unreachable"
+      icon="cloud"
+      title="Internet connection:"
+      about={INTERNET.unreachable}
+      more={<Status />}
+    />
   );
 }
 
@@ -75,6 +105,7 @@ export function InternetConnection({ view }: { view: RoomsView }) {
         icon="cloud"
         title="Internet connection:"
         about={INTERNET[mailbox] + (spare ? ' Your own copy is not answering, so rooms use QBSheet’s.' : '')}
+        more={mailbox === 'unreachable' && <Status />}
         action={mailbox === 'elsewhere' ? 'Use it here' : 'Change'}
         onPress={() => (mailbox === 'elsewhere' ? void run(() => hub.mailbox(true)) : setOpen(true))}
       />

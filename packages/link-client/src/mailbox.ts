@@ -14,6 +14,16 @@ export const MAILBOX_URL =
   (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_MAILBOX_URL ??
   'wss://mailbox.qbsheet.com';
 
+/** Whether the mailbox answers at all. Scorer says so when it does not. */
+export async function mailboxAnswers(url = MAILBOX_URL): Promise<boolean> {
+  try {
+    const signal = AbortSignal.timeout(8000);
+    return (await fetch(`${url.replace(/^ws/, 'http')}/`, { cache: 'no-store', signal })).ok;
+  } catch {
+    return false;
+  }
+}
+
 /** What this device wants Director to have when it returns. */
 export interface Parcel {
   /** This device's id. A new parcel replaces its last one. */
