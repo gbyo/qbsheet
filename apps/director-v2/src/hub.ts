@@ -18,6 +18,7 @@ import type {
   SendTo,
   SetupView,
   SheetView,
+  LiveChange,
   StaffChange,
   Template,
   Way,
@@ -104,7 +105,8 @@ export const hub = {
   live: (on: boolean) => request('/live', { on }),
   /** Go from the director's own copy of Live to the one QBSheet runs. */
   hostedLive: () => request('/live/hosted', {}),
-  liveAhead: (on: boolean) => request('/live/ahead', { on }),
+  /** Change what the page shows. */
+  liveShows: (change: LiveChange) => request('/live/shows', change),
   /** Look at a Google Form as a scorekeeper would see it. */
   checkForm: (link: string) => request('/form', { link }) as Promise<FormCheck>,
   /** Where rooms are told to send files. */

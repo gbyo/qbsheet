@@ -96,8 +96,8 @@ pub enum Msg {
     ShowLive { on: bool, reply: oneshot::Sender<Answer> },
     /// Go from the director's own copy to the one QBSheet runs.
     HostedLive { reply: oneshot::Sender<Answer> },
-    /// Show rounds before they start.
-    LiveAhead { on: bool, reply: oneshot::Sender<Answer> },
+    /// Change what the page shows.
+    LiveShows { change: live::LiveChange, reply: oneshot::Sender<Answer> },
     Live(live::News),
     /// How one room keeps score, or every room.
     KeepScore { room: Option<RoomId>, way: Way, reply: oneshot::Sender<Answer> },
@@ -692,9 +692,12 @@ impl Core {
             Msg::HostedLive { reply } => {
                 let _ = reply.send(self.hosted_live());
             }
-            Msg::LiveAhead { on, reply } => {
+            Msg::LiveShows { change, reply } => {
                 let _ = reply.send(match self.page.as_ref().and_then(|p| p.saved.clone()) {
-                    Some(s) => self.save_live(live::Saved { ahead: on, ..s }),
+                    Some(mut s) => match s.shows.change(change, self.history.state(), now()) {
+                        Ok(()) => self.save_live(s),
+                        Err(why) => Err(Refusal::new(why)),
+                    },
                     None => Err(Refusal::new("Turn on QBSheet Live first.")),
                 });
             }
@@ -1563,15 +1566,15 @@ impl Core {
         let Some(page) = &self.page else { return };
         // Only the computer that runs the tournament publishes it, or two would take turns.
         let saved = page.saved.as_ref().filter(|_| self.hosting());
-        let to = saved.filter(|s| s.on).cloned();
+        let to = saved.filter(|s| s.on).map(live::Saved::place);
         let replaced = saved.map(|s| s.replaced.clone()).unwrap_or_default();
-        let hide = saved.filter(|s| !s.on).cloned();
+        let hide = saved.filter(|s| !s.on).map(live::Saved::place);
         let same = |was: &Feed| was.replaced == replaced && was.hide == hide;
         if to.is_none() && page.feed.borrow().to.is_none() && same(&page.feed.borrow()) {
             return;
         }
-        let ahead = saved.is_some_and(|s| s.ahead);
-        let public = live::public(self.history.state(), &self.live(), ahead);
+        let shows = saved.map(|s| s.shows.clone()).unwrap_or_default();
+        let public = live::public(self.history.state(), &self.live(), &shows);
         page.feed.send_if_modified(|was| {
             let changed = was.to != to || !same(was) || *was.public != public;
             if changed {
@@ -1594,7 +1597,10 @@ impl Core {
             host: saved.map(|s| host(&s.origin).to_string()),
             link: saved.map(live::link),
             hosted: saved.is_some_and(|s| s.hosted),
-            ahead: saved.is_some_and(|s| s.ahead),
+            ahead: saved.is_some_and(|s| s.shows.ahead),
+            players: saved.is_some_and(|s| s.shows.players),
+            over: saved.is_some_and(|s| s.shows.is_over(self.history.state())),
+            notes: saved.map(|s| s.shows.notes.iter().rev().cloned().collect()).unwrap_or_default(),
             old: page.is_some_and(|p| p.old),
         }
     }

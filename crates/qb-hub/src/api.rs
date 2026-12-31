@@ -122,7 +122,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/settled", post(settled))
         .route("/live/setup", post(set_up_live))
         .route("/live/hosted", post(hosted_live))
-        .route("/live/ahead", post(live_ahead))
+        .route("/live/shows", post(live_shows))
         .route("/send-to", post(send_to))
         .route("/form", post(check_form))
         .route("/calls", post(answer_call))
@@ -667,8 +667,8 @@ async fn hosted_live(State(hub): State<Arc<Hub>>) -> Response {
     answer(hub.ask(|reply| Msg::HostedLive { reply }).await)
 }
 
-async fn live_ahead(State(hub): State<Arc<Hub>>, Json(Switch { on }): Json<Switch>) -> Response {
-    answer(hub.ask(|reply| Msg::LiveAhead { on, reply }).await)
+async fn live_shows(State(hub): State<Arc<Hub>>, Json(change): Json<live::LiveChange>) -> Response {
+    answer(hub.ask(|reply| Msg::LiveShows { change, reply }).await)
 }
 
 async fn set_up_live(State(hub): State<Arc<Hub>>, Json(Deployed { address, secret }): Json<Deployed>) -> Response {

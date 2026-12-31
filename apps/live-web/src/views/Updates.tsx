@@ -39,7 +39,7 @@ export function Updates({
         <section key={announcement.id}>
           <article className="card announcement" data-severity={announcement.severity}>
             <h3>{announcement.title}</h3>
-            <p>{announcement.body}</p>
+            {announcement.body && <p>{announcement.body}</p>}
             <p className="faint">
               {formatTime(announcement.publishedAt, zone)}
               {announcement.audienceTeamIds.length > 0 &&

@@ -214,6 +214,33 @@ try {
   assert.ok(!JSON.stringify(page).includes(player(games[0].teams[0], 1)), 'no player is ever named');
   say('Live shows both results and the standings, and no player names');
 
+  await toRun();
+  await button(director, 'Send a message').click();
+  await director.getByRole('combobox', { name: /^To/ }).selectOption('Everyone on QBSheet Live');
+  await director.getByLabel('Message', { exact: true }).fill('Lunch is ready');
+  await shot(director, 'services-live-say');
+  await button(director, 'Send').last().click();
+  const told = await publishes('the announcement', (now) => now.page.announcements?.length === 1);
+  assert.equal(told.page.announcements[0].title, 'Lunch is ready');
+  await toRooms();
+  await service('live').getByRole('button').click();
+  await director.getByLabel('Show players’ names and stats to everyone').click();
+  const name = player(games[0].teams[0], 1);
+  const stats = await publishes('players', (now) => now.page.statistics?.length === 1);
+  assert.ok(JSON.stringify(stats.page.statistics).includes(name));
+  await shot(director, 'services-live-players');
+  await director.getByLabel('Show players’ names and stats to everyone').click();
+  const without = await publishes('no players', (now) => now.page.statistics?.length === 0);
+  assert.ok(!JSON.stringify(without.page).includes(name));
+  const events = await fetch(`http://127.0.0.1:${LIVE}/qblive/v1/tournaments/${id}/events?after=0`);
+  assert.ok(!(await events.text()).includes(name), 'the history names no player either');
+  await director.getByLabel('The tournament is over').click();
+  await publishes('final results', (now) => now.page.final === true);
+  await button(director, 'Close').click();
+  say(
+    'an announcement, player stats and final results reached Live, and the names were gone again when asked',
+  );
+
   // One round for each way Live can fail. Room 1 plays; results must arrive as fast as ever.
   const local = await join('local', before[2]);
   const late = await begin(local);
@@ -250,6 +277,7 @@ try {
   await button(director, 'Close').click();
   await status('live', 'on');
   assert.equal((await published()).page.results.length, 6);
+  assert.equal((await published()).page.final, false, 'another round opened the page again');
   say('Live came back and caught up with every result');
 
   // Director moves in the middle of a game: same tournament, but nothing answers where the rooms knew it.

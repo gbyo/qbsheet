@@ -21,6 +21,9 @@ import {
 } from '../state/derive';
 import { formatDay, formatTime } from '../state/format';
 
+/** "Lunch is ready" is no use at four o'clock. It stays under Updates. */
+const TIMELY_MS = 3 * 60 * 60 * 1000;
+
 export function Home({
   snapshot,
   followedTeamId,
@@ -41,7 +44,9 @@ export function Home({
   const announcements = announcementsForTeam(snapshot, followedTeamId, now);
   const topAnnouncement =
     announcements.find((entry) => entry.severity === 'urgent') ??
-    announcements.find((entry) => entry.severity === 'important') ??
+    announcements.find(
+      (entry) => entry.severity === 'important' && now.getTime() - Date.parse(entry.publishedAt) < TIMELY_MS,
+    ) ??
     null;
 
   return (
@@ -52,7 +57,7 @@ export function Home({
         <section>
           <div className="card announcement" data-severity={topAnnouncement.severity}>
             <h3>{topAnnouncement.title}</h3>
-            <p>{topAnnouncement.body}</p>
+            {topAnnouncement.body && <p>{topAnnouncement.body}</p>}
           </div>
         </section>
       )}

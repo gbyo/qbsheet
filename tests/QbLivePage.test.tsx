@@ -117,7 +117,9 @@ describe('the QBLive page', () => {
     // Opening the client with no tournament link shows no tournament, so the page says where the
     // link comes from rather than implying the front door is a tournament.
     expect(screen.getByText(/A tournament is reached through the link it published/)).toBeInTheDocument();
-    expect(screen.getByText(/never pass through anything QBSheet operates/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/from a server this project runs, or from the tournament's own copy/),
+    ).toBeInTheDocument();
   });
 
   test('resolves the chrome from one directory below the product page', () => {

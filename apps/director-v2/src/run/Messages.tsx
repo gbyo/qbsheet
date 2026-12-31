@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { RoomCard, RunMessage } from '@qbsheet/hub-types';
+import type { LiveView, RoomCard, RunMessage } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
@@ -35,36 +35,48 @@ export function LastMessage({ messages, onOpen }: { messages: RunMessage[]; onOp
   );
 }
 
-/** Tell every room something, or one of them, and see who has read it. */
+/** The Live page, among the rooms to choose from. */
+const LIVE = 'live';
+
+/** Tell every room something, or one of them, or everyone who follows the Live page. */
 export function Messages({
   rooms,
+  live,
   messages,
   onClose,
 }: {
   rooms: RoomCard[];
+  live: LiveView;
   messages: RunMessage[];
   onClose: () => void;
 }) {
   const { run } = useGo();
   const field = useFocus<HTMLInputElement>();
-  const [to, setTo] = useState<number | null>(null);
+  const onLive = live.status !== 'off';
+  const [chosen, setTo] = useState<number | typeof LIVE | null>(rooms.length > 0 ? null : LIVE);
+  // Live may have been turned off since.
+  const to = chosen === LIVE && !onLive ? null : chosen;
   const [text, setText] = useState('');
-  const without = rooms.filter((r) => (to === null || r.id === to) && !r.devices.some((d) => !d.waiting));
+  const without = rooms.filter(
+    (r) => to !== LIVE && (to === null || r.id === to) && !r.devices.some((d) => !d.waiting),
+  );
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    if (text.trim() && (await run(() => hub.tell(text, to)))) onClose();
+    const ask = () => (to === LIVE ? hub.liveShows({ set: 'say', text }) : hub.tell(text, to));
+    if (text.trim() && (await run(ask))) onClose();
   };
   return (
-    <Sheet title="Message rooms" onClose={onClose}>
+    <Sheet title="Send a message" onClose={onClose}>
       <form className="fields" onSubmit={(e) => void send(e)}>
         <label className="narrow">
           To
           <select
             className="input"
             value={to ?? ''}
-            onChange={(e) => setTo(e.target.value ? Number(e.target.value) : null)}
+            onChange={({ target: { value } }) => setTo(value === LIVE ? LIVE : value ? Number(value) : null)}
           >
-            <option value="">Every room</option>
+            {rooms.length > 0 && <option value="">Every room</option>}
+            {onLive && <option value={LIVE}>Everyone on QBSheet Live</option>}
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
@@ -90,12 +102,37 @@ export function Messages({
             not see this.
           </p>
         )}
+        {to === LIVE && <p className="muted">Anyone with the link to the page can read this.</p>}
         <footer>
           <Button type="submit" variant="primary" isDisabled={!text.trim()}>
             Send
           </Button>
         </footer>
       </form>
+      {onLive && live.notes.length > 0 && (
+        <section className="sent" aria-labelledby="on-live-title">
+          <h3 id="on-live-title">On QBSheet Live</h3>
+          <ul>
+            {live.notes.map((n) => (
+              <li key={n.at}>
+                <div>
+                  <p>{n.text}</p>
+                  <small>{timeOf(n.at)}</small>
+                </div>
+                <Button
+                  variant="quiet"
+                  onPress={() => {
+                    field.current?.focus();
+                    void run(() => hub.liveShows({ set: 'take-back', at: n.at }));
+                  }}
+                >
+                  Take back
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {messages.length > 0 && (
         <section className="sent" aria-labelledby="sent-title">
           <h3 id="sent-title">Sent</h3>

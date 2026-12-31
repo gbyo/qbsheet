@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import snapshotFixture from '../../../../packages/qblive-protocol/fixtures/snapshot-default.json';
 import { publicationIdFor } from '../../src/ids';
-import { hostedLimits, KEEP_MS } from '../../src/publication';
+import { hostedLimits, KEEP_FINAL_MS, KEEP_MS } from '../../src/publication';
 
 const base = 'https://live.example/qblive/v1';
 let made = 0;
@@ -25,8 +25,8 @@ async function director(address = `192.0.2.${(made += 1)}`) {
         headers: { 'cf-connecting-ip': address },
         body: JSON.stringify({ publicationId: id, managementToken: key, ...body }),
       }),
-    publish: (revision: number) =>
-      manage('PUT', '/snapshot', { ...snapshotFixture, publicationId: id, revision }),
+    publish: (revision: number, more: object = {}) =>
+      manage('PUT', '/snapshot', { ...snapshotFixture, publicationId: id, revision, ...more }),
     read: (what = 'snapshot') =>
       SELF.fetch(`${base}/tournaments/${id}/${what}`, { headers: { 'cf-connecting-ip': address } }),
     stub: env.QBLIVE_PUBLICATION.get(env.QBLIVE_PUBLICATION.idFromName(id)),
@@ -36,6 +36,12 @@ const owner = (id: string, action: string, token = 'test-owner-token') =>
   SELF.fetch(`${base}/owner/tournaments/${id}/${action}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'cf-connecting-ip': '198.51.100.1' },
+  });
+
+const age = (d: Awaited<ReturnType<typeof director>>, ms: number) =>
+  runInDurableObject(d.stub, (_page, state) => {
+    const then = new Date(Date.now() - ms).toISOString();
+    state.storage.sql.exec('UPDATE publication SET updated_at = ?', then);
   });
 
 describe('starting a page', () => {
@@ -115,12 +121,6 @@ describe('limits', () => {
 });
 
 describe('old pages', () => {
-  const age = (d: Awaited<ReturnType<typeof director>>, ms: number) =>
-    runInDurableObject(d.stub, (_page, state) => {
-      const then = new Date(Date.now() - ms).toISOString();
-      state.storage.sql.exec('UPDATE publication SET updated_at = ?', then);
-    });
-
   it('are deleted once nobody has updated them for long enough', async () => {
     const d = await director();
     await d.claim();
@@ -131,6 +131,81 @@ describe('old pages', () => {
     await age(d, KEEP_MS + 60_000);
     expect(await runDurableObjectAlarm(d.stub)).toBe(true);
     expect((await d.read()).status).toBe(404);
+  });
+});
+
+describe('a tournament that is over', () => {
+  it('is kept for a year', async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(1, { final: true });
+    await age(d, KEEP_MS + 60_000);
+    expect(await runDurableObjectAlarm(d.stub)).toBe(true);
+    expect(await (await d.read()).json()).toMatchObject({ final: true });
+    await age(d, KEEP_FINAL_MS + 60_000);
+    expect(await runDurableObjectAlarm(d.stub)).toBe(true);
+    expect((await d.read()).status).toBe(404);
+  });
+
+  it('can go on after all, and says so to anyone watching', async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(1, { final: true });
+    expect((await d.publish(2)).status).toBe(200);
+    expect(await (await d.read()).json()).toMatchObject({ final: false });
+    const { events } = (await (await d.read('events?after=1')).json()) as { events: object[] };
+    expect(events).toMatchObject([{ revision: 2, final: false }]);
+  });
+});
+
+describe('taking something back', () => {
+  const player = { id: 'player-1', name: 'Dana Cruz', teamId: snapshotFixture.teams[0].id };
+  const named = [{ ...snapshotFixture.teams[0], players: [player] }, ...snapshotFixture.teams.slice(1)];
+  const note = (id: string, title: string) => ({
+    id,
+    title,
+    body: '',
+    severity: 'important',
+    publishedAt: '2026-09-05T18:00:00Z',
+    updatedAt: null,
+    expiresAt: null,
+    audienceTeamIds: [],
+  });
+  const kept = (d: Awaited<ReturnType<typeof director>>) =>
+    runInDurableObject(d.stub, (_page, state) =>
+      JSON.stringify([
+        state.storage.sql.exec('SELECT body FROM section').toArray(),
+        state.storage.sql.exec('SELECT body FROM event').toArray(),
+      ]),
+    );
+  const update = (d: Awaited<ReturnType<typeof director>>, revision: number, sections: object) =>
+    d.manage('POST', '/sections', {
+      baseRevision: revision - 1,
+      revision,
+      generatedAt: '2026-09-05T18:00:00Z',
+      sections,
+    });
+
+  it('keeps no copy of a player’s name', async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(1, { teams: named });
+    expect(await kept(d)).toContain('Dana Cruz');
+    expect((await update(d, 2, { teams: snapshotFixture.teams })).status).toBe(200);
+    expect(await kept(d)).not.toContain('Dana Cruz');
+  });
+
+  it('keeps no copy of an announcement, but does keep the history when one is added', async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(1, { announcements: [note('a', 'Wrong room')] });
+    await update(d, 2, { announcements: [note('b', 'Lunch'), note('a', 'Wrong room')] });
+    const events = async () =>
+      ((await (await d.read('events?after=1')).json()) as { events: object[] }).events;
+    expect(await events()).toHaveLength(1);
+    await update(d, 3, { announcements: [note('b', 'Lunch')] });
+    expect(await kept(d)).not.toContain('Wrong room');
+    expect(await kept(d)).toContain('Lunch');
   });
 });
 

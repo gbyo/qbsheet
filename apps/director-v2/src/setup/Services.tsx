@@ -3,6 +3,8 @@ import type { LiveStatus, MailboxStatus, RoomsView } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { hub } from '../hub';
+import { LiveCard } from '../print/LivePaper';
+import { Code } from '../ui/Code';
 import { Icon, type IconName } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
 
@@ -156,7 +158,7 @@ function Internet({ view, onClose }: { view: RoomsView; onClose: () => void }) {
 
 function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
   const { run } = useGo();
-  const { host, link, status, hosted, ahead, old } = view.live;
+  const { host, link, status, hosted, ahead, players, over, old } = view.live;
   const [deploying, setDeploying] = useState(false);
   const [copied, setCopied] = useState(false);
   if (deploying || !link)
@@ -190,17 +192,45 @@ function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
             </Button>
           </span>
         </label>
+        {status !== 'off' && (
+          <div className="live-code">
+            <Code link={link} />
+            <Button onPress={() => window.print()}>
+              <Icon name="print" /> Print
+            </Button>
+            <LiveCard name={view.name} link={link} />
+          </div>
+        )}
         <p className="muted">
-          Anyone with the link can see team names, rooms, scores and standings, but not player names.
+          Anyone with the link can see team names, rooms, scores and standings
+          {players ? ', and players’ names and stats.' : ', but not player names.'}
         </p>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={ahead}
-            onChange={(e) => void run(() => hub.liveAhead(e.target.checked))}
-          />
-          Show rounds before they start
-        </label>
+        <div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={ahead}
+              onChange={(e) => void run(() => hub.liveShows({ set: 'ahead', on: e.target.checked }))}
+            />
+            Show rounds before they start
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={players}
+              onChange={(e) => void run(() => hub.liveShows({ set: 'players', on: e.target.checked }))}
+            />
+            Show players’ names and stats to everyone
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={over}
+              onChange={(e) => void run(() => hub.liveShows({ set: 'over', on: e.target.checked }))}
+            />
+            The tournament is over, and these are the final results
+          </label>
+        </div>
         <p className="muted">
           {hosted ? 'QBSheet runs this page. ' : `This page is on your own copy, at ${host}. `}
           <button type="button" className="link" onClick={() => setDeploying(true)}>

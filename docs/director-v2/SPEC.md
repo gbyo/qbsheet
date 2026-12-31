@@ -634,6 +634,11 @@ Director makes the page's key, and the page's address is made from the key, so a
 same page back at the same link. Director sends only the parts that changed. A director can use a copy in their own
 Cloudflare account instead. The page itself, `live.qbsheet.com`, is static and works with either.
 
+**What Live shows** is the director's choice, under Rooms. Team names, rooms, scores and standings always show. Rounds
+that have not started, and players' names and stats, are off until the director turns them on. Turning players off, or
+taking back an announcement, also removes them from the server's history of updates. The director can mark the results as
+final. Starting another round opens the page again. The page's code can be printed for a wall.
+
 **QBSheet Live can never stop a tournament.** Live is a separate choice, off by default, and only for
 spectators. Cloudflare counts its free allowance for a whole account, and has no limit for one service in
 it. Directors are not asked for a second account. Instead:
@@ -730,7 +735,8 @@ room link has no button, because nothing would hear it.
 
 ### 6.14 Telling rooms something
 
-**Message rooms** on Run sends one line, up to 200 characters, to every room or to one. It is part of the room's
+**Send a message** on Run sends one line, up to 200 characters, to every room, to one, or to everyone who follows
+QBSheet Live. It is part of the room's
 state, so a room that was away gets it on reconnecting. Scorer shows it above the next game, or above the scoresheet
 during one, until somebody presses **OK**. That is `seen`, named by the time the message was sent, and is sent again
 after a reconnect until Director has it. Director shows which rooms have not read it, says before sending which

@@ -54,7 +54,7 @@ Measured with this engine on a Mac, sending the whole page each time: 31 MB of m
 3. **Limits:** new pages for each network address, the size of a page, how often it updates and how many can watch. The
    service counts these itself, because `workerd`'s own rate limits are experimental. A list of real pages is checked
    first, so guessing at addresses costs nothing and nobody is shut out for sharing a network with a guesser.
-4. **Delete old pages** 90 days after the last update (suggested). A director can delete one sooner.
+4. **Delete old pages** 90 days after the last update (suggested), or a year if its results are final. A director can delete one sooner.
 5. **Take a page down.** A command for the owner, and a way to report a page.
 6. **The container:** image, compose file, backup, and a page of instructions.
 7. **Director:** Turn on is one button. Your own copy is under Change. The service reports its release, so Director can
@@ -62,7 +62,8 @@ Measured with this engine on a Mac, sending the whole page each time: 31 MB of m
 8. **Say so publicly.** The README, the privacy page, `docs/QBLIVE.md` and the service's README say or assume that
    QBSheet does not host this data. Keep no log of viewers' addresses.
 9. **Fill in the page:** in-game scores, start times, date and place, lunch, and upcoming rounds if the director
-   chooses. Player names stay off.
+   chooses. Player names and stats are off unless the director
+   turns them on.
 
 Steps 1 to 6 come before it goes online. The owner approves the tunnel address and the first start.
 

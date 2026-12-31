@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::{civil::{Date, Time}, tz::TimeZone, Timestamp};
-use qb_engine::view::{reports, Live};
+use qb_engine::view::{reports, Live, PlayerReport};
 use qb_engine::*;
 use qb_link::join::hex;
 use serde::{Deserialize, Serialize};
@@ -44,12 +44,73 @@ pub struct Saved {
     /// On the copy that QBSheet runs, where Director can start the same page again if the server loses it.
     #[serde(default)]
     pub hosted: bool,
-    /// Show rounds before they start.
+    /// What the director chose to put on it.
     #[serde(default)]
-    pub ahead: bool,
+    pub shows: Shows,
     /// Pages set up before this one. They are taken down, so that no old link stays public.
     #[serde(default)]
     pub replaced: Vec<Saved>,
+}
+
+/// What the director chose to put on the page. It goes along when the page moves.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shows {
+    /// Rounds before they start.
+    pub ahead: bool,
+    /// Players' names and stats.
+    pub players: bool,
+    /// How many rounds had started when the director said it was over. Starting another opens the page again.
+    pub over: Option<usize>,
+    /// Oldest first.
+    pub notes: Vec<LiveNote>,
+}
+
+/// Something the director told everyone who follows the page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct LiveNote {
+    /// When, in milliseconds since 1970. It is also what the note is called.
+    pub at: i64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+#[serde(tag = "set", rename_all = "kebab-case")]
+pub enum LiveChange {
+    Ahead { on: bool },
+    Players { on: bool },
+    Over { on: bool },
+    Say { text: String },
+    TakeBack { at: i64 },
+}
+
+/// The oldest note gives way to a new one after this many.
+const MAX_NOTES: usize = 50;
+
+impl Shows {
+    pub fn is_over(&self, t: &Tournament) -> bool {
+        self.over == Some(t.started.len())
+    }
+
+    /// Make a change, or say why not.
+    pub fn change(&mut self, change: LiveChange, t: &Tournament, now: i64) -> Result<(), String> {
+        match change {
+            LiveChange::Ahead { on } => self.ahead = on,
+            LiveChange::Players { on } => self.players = on,
+            LiveChange::Over { on } => self.over = on.then_some(t.started.len()),
+            LiveChange::Say { text } => {
+                let text = crate::messages::tidy(&text)?;
+                let at = self.notes.last().map_or(now, |n| now.max(n.at + 1));
+                self.notes.push(LiveNote { at, text });
+                let extra = self.notes.len().saturating_sub(MAX_NOTES);
+                self.notes.drain(..extra);
+            }
+            LiveChange::TakeBack { at } => self.notes.retain(|n| n.at != at),
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,10 +149,19 @@ pub struct LiveView {
     pub hosted: bool,
     /// Rounds show before they start.
     pub ahead: bool,
+    /// Players' names and stats show.
+    pub players: bool,
+    /// The director said the tournament is over, and no round has started since.
+    pub over: bool,
+    /// Newest first.
+    pub notes: Vec<LiveNote>,
     /// The director's own copy is older than this Director.
     pub old: bool,
 }
 
+/// The most that QBLive takes.
+const MAX_PLAYERS: usize = 32;
+const MAX_ROWS: usize = 2048;
 /// How many replaced pages are remembered.
 const MAX_REPLACED: usize = 8;
 
@@ -108,7 +178,12 @@ impl Saved {
     pub fn hosted(origin: &str) -> Saved {
         let credential = hex(&crate::random::<32>());
         let publication = publication_for(&credential);
-        Saved { origin: origin.into(), publication, credential, on: true, hosted: true, ahead: false, replaced: vec![] }
+        Saved { origin: origin.into(), publication, credential, on: true, hosted: true, shows: Shows::default(), replaced: vec![] }
+    }
+
+    /// Only where it is. What it shows is in [`Public`], and changing that is not a new page.
+    pub fn place(&self) -> Saved {
+        Saved { shows: Shows::default(), ..self.clone() }
     }
 
     /// Remember the page this one takes over from.
@@ -117,9 +192,9 @@ impl Saved {
             self.replaced = old.replaced;
             return self;
         }
-        self.ahead = old.ahead;
+        self.shows = old.shows.clone();
         self.replaced = old.replaced.clone();
-        self.replaced.push(Saved { replaced: vec![], on: false, ..old });
+        self.replaced.push(Saved { replaced: vec![], on: false, ..old.place() });
         let extra = self.replaced.len().saturating_sub(MAX_REPLACED);
         self.replaced.drain(..extra);
         self
@@ -149,13 +224,26 @@ pub struct Public {
     began: Option<i64>,
     /// Show rounds before they start.
     ahead: bool,
+    /// Empty unless the director shows players.
+    players: Vec<PlayerReport>,
+    /// Every tossup value in use, for the players' table.
+    values: Vec<i32>,
+    over: bool,
+    notes: Vec<LiveNote>,
 }
 
-pub fn public(t: &Tournament, live: &Live, ahead: bool) -> Public {
+pub fn public(t: &Tournament, live: &Live, shows: &Shows) -> Public {
     let facts = facts(t);
     let standings = tables(t, &|round| shown(&facts, round));
     let playing = playing(&facts, live);
-    Public { facts, standings, playing, began: live.began.values().min().copied(), ahead }
+    let (players, values) = if shows.players {
+        let all = reports(t);
+        (all.players, all.values)
+    } else {
+        (vec![], vec![])
+    };
+    let began = live.began.values().min().copied();
+    Public { facts, standings, playing, began, ahead: shows.ahead, players, values, over: shows.is_over(t), notes: shows.notes.clone() }
 }
 
 fn playing(t: &Tournament, live: &Live) -> Vec<Value> {
@@ -193,6 +281,7 @@ fn facts(t: &Tournament) -> Tournament {
         results: t.results.iter().map(|(id, r)| (*id, result(r))).collect(),
         ties: t.ties.clone(),
         breaks: t.breaks.clone(),
+        rules: t.rules.clone(),
         times: t.times.clone(),
         details: Details { date: t.details.date.clone(), place: t.details.place.clone(), ..Details::default() },
         ..Tournament::default()
@@ -330,6 +419,8 @@ struct Page {
     revision: u64,
     /// `None` until all of it has been sent, and after any doubt about what arrived.
     sections: Option<Map<String, Value>>,
+    /// It says that the tournament is over.
+    over: bool,
     /// Its release was asked for.
     checked: bool,
 }
@@ -341,13 +432,15 @@ async fn publish(to: &Saved, t: &Public, page: &mut Page) -> LiveStatus {
     for _ in 0..4 {
         let next = page.revision + 1;
         let changed = page.sections.as_ref().map(|was| changes(was, &now));
+        let same_end = page.over == t.over;
         let answer = match changed {
-            Some(changed) if changed.is_empty() => return LiveStatus::On,
-            Some(changed) => {
+            Some(changed) if changed.is_empty() && same_end => return LiveStatus::On,
+            // A page that is over accepts nothing less than all of it.
+            Some(changed) if same_end && !t.over => {
                 let body = json!({ "baseRevision": page.revision, "revision": next, "generatedAt": timestamp(crate::now()), "sections": changed });
                 manage(to, "POST", "/sections", body.to_string()).await
             }
-            None => manage(to, "PUT", "/snapshot", snapshot(now.clone(), &to.publication, next).to_string()).await,
+            _ => manage(to, "PUT", "/snapshot", snapshot(now.clone(), &to.publication, next, t.over).to_string()).await,
         };
         let Some((code, answer)) = answer else { return LiveStatus::Behind };
         let answer: Value = serde_json::from_str(&answer).unwrap_or_default();
@@ -355,6 +448,7 @@ async fn publish(to: &Saved, t: &Public, page: &mut Page) -> LiveStatus {
             200 => {
                 page.revision = next;
                 page.sections = Some(now);
+                page.over = t.over;
                 return LiveStatus::On;
             }
             // Its count is ahead, because Director was restarted or an answer was lost. Carry on from there.
@@ -423,7 +517,7 @@ pub async fn claim(origin: &str, token: &str) -> Result<Saved, String> {
     };
     let said: Value = serde_json::from_str(&text).unwrap_or_default();
     match (code, said["managementToken"].as_str()) {
-        (200, Some(credential)) => Ok(Saved { origin: origin.into(), publication, credential: credential.into(), on: true, hosted: false, ahead: false, replaced: vec![] }),
+        (200, Some(credential)) => Ok(Saved { origin: origin.into(), publication, credential: credential.into(), on: true, hosted: false, shows: Shows::default(), replaced: vec![] }),
         (401, _) => Err("That is not the setup token you gave Cloudflare.".into()),
         (403, _) if said["error"] == "forbidden" => Err("That copy has no setup token. In Cloudflare, give it a secret named QBLIVE_SETUP_TOKEN.".into()),
         (429, _) => Err("That Cloudflare account has used up its allowance for today.".into()),
@@ -432,9 +526,9 @@ pub async fn claim(origin: &str, token: &str) -> Result<Saved, String> {
 }
 
 /// The whole page, as docs/QBLIVE.md describes it.
-fn snapshot(sections: Map<String, Value>, publication: &str, revision: u64) -> Value {
+fn snapshot(sections: Map<String, Value>, publication: &str, revision: u64, over: bool) -> Value {
     let mut page = json!({
-        "protocolVersion": 1, "publicationId": publication, "revision": revision, "generatedAt": timestamp(crate::now()), "final": false,
+        "protocolVersion": 1, "publicationId": publication, "revision": revision, "generatedAt": timestamp(crate::now()), "final": over,
         "capabilities": { "snapshot": true, "events": true, "stream": true, "applePush": false },
     });
     if let Some(page) = page.as_object_mut() {
@@ -459,7 +553,9 @@ fn sections(public: &Public, publication: &str, zone: &TimeZone) -> Map<String, 
     let some = |text: &str| Some(text.trim().to_string()).filter(|x| !x.is_empty());
     let games: Vec<(&Game, [TeamId; 2])> =
         t.games.iter().filter(|g| public.ahead || shown(t, g.round)).filter_map(|g| Some((g, t.sides(g)?))).collect();
-    let status = if !games.iter().any(|(g, _)| shown(t, g.round)) {
+    let status = if public.over {
+        "complete"
+    } else if !games.iter().any(|(g, _)| shown(t, g.round)) {
         "upcoming"
     } else if t.games.iter().all(|g| t.is_settled(g)) {
         "complete"
@@ -514,18 +610,90 @@ fn sections(public: &Public, publication: &str, zone: &TimeZone) -> Map<String, 
             })
         })
         .collect();
+    let notes: Vec<Value> = public
+        .notes
+        .iter()
+        .rev()
+        .map(|n| {
+            json!({
+                "id": format!("note-{}", n.at), "title": n.text, "body": "", "severity": "important", "publishedAt": timestamp(n.at),
+                "updatedAt": null, "expiresAt": null, "audienceTeamIds": [],
+            })
+        })
+        .collect();
     let page = json!({
         "tournament": {
             "id": publication, "name": t.name, "date": day.map(|d| d.to_string()), "venue": some(&t.details.place), "organizer": null,
             "timeZone": zone.iana_name().unwrap_or("UTC"), "status": status,
         },
-        "teams": t.teams.iter().map(|x| json!({ "id": format!("team-{}", x.id), "name": x.name, "organization": x.school, "seed": null })).collect::<Vec<_>>(),
+        "teams": t.teams.iter().map(|x| json!({ "id": format!("team-{}", x.id), "name": x.name, "organization": x.school, "seed": null })).map(|team| with_players(team, public)).collect::<Vec<_>>(),
         "rooms": t.rooms.iter().map(|r| json!({ "id": format!("room-{}", r.id), "name": r.name, "building": null, "directions": null })).collect::<Vec<_>>(),
         "schedule": schedule, "results": results, "standings": public.standings, "liveGames": public.playing,
-        "timeline": timeline, "statistics": [], "announcements": [],
+        "timeline": timeline, "statistics": stats(public), "announcements": notes,
     });
     let Value::Object(sections) = page else { return Map::new() };
     sections
+}
+
+/// Stays the same all day, so that a phone can remember whom it follows.
+fn player_id(p: &PlayerReport) -> String {
+    let hash = Sha256::digest(format!("{}/{}", p.team, p.name.to_lowercase()));
+    format!("player-{}", hex(&hash[..8]))
+}
+
+/// A team with those of its players who have stats, if the director shows players.
+fn with_players(mut team: Value, public: &Public) -> Value {
+    if public.players.is_empty() {
+        return team;
+    }
+    let of = |p: &&PlayerReport| team["id"] == format!("team-{}", p.team);
+    let mut names: Vec<(&str, String)> = public.players.iter().filter(of).map(|p| (p.name.as_str(), player_id(p))).collect();
+    names.sort_unstable();
+    names.truncate(MAX_PLAYERS);
+    let id_of_team = team["id"].clone();
+    team["players"] = names.into_iter().map(|(name, id)| json!({ "id": id, "name": name, "teamId": id_of_team })).collect();
+    team
+}
+
+/// The players' table, best scoring rate first as in Director's reports. No grades, and nothing else about anyone.
+fn stats(public: &Public) -> Vec<Value> {
+    if public.players.is_empty() {
+        return vec![];
+    }
+    let number = |x: Option<f64>, places: usize| json!({ "value": x, "display": x.map_or("–".into(), |x| format!("{x:.places$}")) });
+    let whole = |x: i64| json!({ "value": x, "display": x.to_string() });
+    let rows: Vec<Value> = public
+        .players
+        .iter()
+        .take(MAX_ROWS)
+        .map(|p| {
+            let (id, team) = (player_id(p), format!("team-{}", p.team));
+            let games = if p.games.fract() == 0.0 { 0 } else { 1 };
+            let mut cells = vec![
+                json!({ "value": p.rank, "display": p.rank.to_string() }), json!({ "value": p.name, "display": p.name, "entityId": id }),
+                json!({ "value": p.team_name, "display": p.team_name, "entityId": team }), number(Some(p.games), games),
+            ];
+            cells.extend(p.counts.iter().map(|n| whole(i64::from(*n))));
+            cells.extend([whole(i64::from(p.heard)), whole(i64::from(p.points)), number(p.points_per_game, 1), number(p.per_regulation, 1)]);
+            json!({ "id": id, "playerId": id, "teamId": team, "cells": cells })
+        })
+        .collect();
+    let column = |id: &str, label: &str, kind: &str, about: &str| {
+        let side = if matches!(kind, "team" | "player") { "leading" } else { "trailing" };
+        json!({ "id": id, "label": label, "kind": kind, "alignment": side, "description": about })
+    };
+    let mut columns = vec![
+        column("rank", "#", "rank", "Place"), column("player", "Player", "player", "Player"), column("team", "Team", "team", "Team"),
+        column("games", "GP", "decimal", "Games played"),
+    ];
+    columns.extend(public.values.iter().map(|v| column(&format!("value-{v}"), &v.to_string(), "integer", &format!("Answers worth {v}"))));
+    let tossups = public.facts.rules.tossups;
+    columns.extend([
+        column("heard", "TUH", "integer", "Tossups heard"), column("points", "Pts", "integer", "Points"),
+        column("ppg", "PPG", "decimal", "Points per game"),
+        column("rate", &format!("PP{tossups}TUH"), "decimal", &format!("Points per {tossups} tossups heard")),
+    ]);
+    vec![json!({ "id": "players", "title": "Players", "scope": "overall", "scopeLabel": "Overall", "columns": columns, "rows": rows })]
 }
 
 fn tables(t: &Tournament, shown: &dyn Fn(u32) -> bool) -> Vec<Value> {
@@ -595,7 +763,7 @@ mod tests {
         let t = go(Command::StartRound { round: 1 });
         let game = t.games[0].id;
         let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, sheet: None, settles: false, force: false });
-        let scores = sections(&public(&t, &Live::default(), false), "p", &TimeZone::UTC)["results"][0]["scores"].clone();
+        let scores = sections(&public(&t, &Live::default(), &Shows::default()), "p", &TimeZone::UTC)["results"][0]["scores"].clone();
         assert_eq!((&scores[0]["score"], &scores[1]["score"]), (&json!(0), &json!(1)));
     }
 
@@ -604,7 +772,7 @@ mod tests {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
-        let old = Saved { origin, publication: "p".into(), credential: "c".into(), on: false, hosted: false, ahead: false, replaced: vec![] };
+        let old = Saved { origin, publication: "p".into(), credential: "c".into(), on: false, hosted: false, shows: Shows::default(), replaced: vec![] };
         let (feed, to_serve) = watch::channel(Feed { hide: Some(old), ..Feed::default() });
         start(to_serve, |_| {}).unwrap();
         let (heard, said) = std::sync::mpsc::channel();
@@ -641,7 +809,7 @@ mod tests {
         let [first, second] = [t.games[0].id, t.games[1].id];
         go(Command::EnterResult { game: first, points: [400, 300], outcome: Outcome::Played, sheet: None, settles: false, force: false });
         let t = go(Command::EnterResult { game: second, points: [200, 10], outcome: Outcome::Played, sheet: None, settles: false, force: false });
-        let page = sections(&public(&t, &Live::default(), false), "p", &TimeZone::UTC);
+        let page = sections(&public(&t, &Live::default(), &Shows::default()), "p", &TimeZone::UTC);
         let top = &page["standings"][0]["rows"][0]["teamId"];
         assert_eq!(top, &json!(format!("team-{}", t.sides(&t.games[1]).unwrap()[0])));
     }
@@ -669,7 +837,7 @@ mod tests {
     fn a_page_has_scores_so_far_and_the_day() {
         let (t, live) = morning();
         let zone = TimeZone::fixed(jiff::tz::offset(-4));
-        let page = sections(&public(&t, &live, false), "p", &zone);
+        let page = sections(&public(&t, &live, &Shows::default()), "p", &zone);
         assert_eq!(page["liveGames"][0]["scores"][1]["score"], json!(-5));
         assert_eq!(page["liveGames"][0]["tossupsRead"], json!(6));
         assert_eq!(page["liveGames"].as_array().unwrap().len(), 1);
@@ -684,7 +852,7 @@ mod tests {
     fn later_rounds_show_only_if_the_director_wants() {
         let (t, live) = morning();
         let rounds = |ahead| {
-            let page = sections(&public(&t, &live, ahead), "p", &TimeZone::UTC);
+            let page = sections(&public(&t, &live, &Shows { ahead, ..Shows::default() }), "p", &TimeZone::UTC);
             let states = page["schedule"].as_array().unwrap().iter().map(|g| g["state"].as_str().unwrap().to_string());
             states.collect::<Vec<_>>()
         };
@@ -693,11 +861,58 @@ mod tests {
     }
 
     #[test]
+    fn players_show_only_if_the_director_wants() {
+        let (t, live) = morning();
+        let player = PlayerReport {
+            rank: 1, shared: false, name: "Dana Cruz".into(), team: t.teams[0].id, team_name: "A".into(), grade: "Sophomore".into(), tags: vec![],
+            games: 1.5, heard: 30, counts: vec![2, 4], points: 70, points_per_game: Some(46.7), per_regulation: Some(46.7), share: Some(0.5),
+        };
+        let with = |players| Public { players, values: vec![15, 10], ..public(&t, &live, &Shows::default()) };
+        let page = |players| json!(sections(&with(players), "p", &TimeZone::UTC));
+        let (shown, hidden) = (page(vec![player]), page(vec![]));
+        assert!(!hidden.to_string().contains("players"));
+        assert_eq!(hidden["statistics"], json!([]));
+        let table = &shown["statistics"][0];
+        assert_eq!(table["columns"].as_array().unwrap().len(), table["rows"][0]["cells"].as_array().unwrap().len());
+        assert_eq!(table["rows"][0]["playerId"], shown["teams"][0]["players"][0]["id"]);
+        assert_eq!(table["rows"][0]["cells"][3]["display"], json!("1.5"));
+        assert!(shown["teams"][1].get("players").is_none_or(|p| *p == json!([])));
+        assert!(!shown.to_string().contains("Sophomore"));
+    }
+
+    #[test]
+    fn another_round_opens_a_page_that_was_over() {
+        let (mut t, _) = morning();
+        let mut shows = Shows::default();
+        shows.change(LiveChange::Over { on: true }, &t, 0).unwrap();
+        assert!(public(&t, &Live::default(), &shows).over);
+        t.started.push(2);
+        assert!(!public(&t, &Live::default(), &shows).over);
+    }
+
+    #[test]
+    fn notes_are_newest_first_and_can_be_taken_back() {
+        let (t, live) = morning();
+        let mut shows = Shows::default();
+        for text in ["  Lunch is \n ready ", "Round 5 is late"] {
+            shows.change(LiveChange::Say { text: text.into() }, &t, 1_000).unwrap();
+        }
+        assert!(shows.change(LiveChange::Say { text: " ".into() }, &t, 0).is_err());
+        let titles = |shows: &Shows| {
+            let page = sections(&public(&t, &live, shows), "p", &TimeZone::UTC);
+            page["announcements"].as_array().unwrap().iter().map(|a| a["title"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(titles(&shows), ["Round 5 is late", "Lunch is ready"]);
+        shows.change(LiveChange::TakeBack { at: 1_000 }, &t, 0).unwrap();
+        assert_eq!(titles(&shows), ["Round 5 is late"]);
+    }
+
+    #[test]
     fn a_new_score_sends_only_the_games() {
         let (t, mut live) = morning();
-        let was = sections(&public(&t, &live, true), "p", &TimeZone::UTC);
+        let was = sections(&public(&t, &live, &Shows { ahead: true, ..Shows::default() }), "p", &TimeZone::UTC);
         live.games.get_mut(&t.games[0].id).unwrap().points = [55, -5];
-        let now = sections(&public(&t, &live, true), "p", &TimeZone::UTC);
+        let now = sections(&public(&t, &live, &Shows { ahead: true, ..Shows::default() }), "p", &TimeZone::UTC);
         assert_eq!(changes(&was, &now).keys().collect::<Vec<_>>(), ["liveGames"]);
         assert!(changes(&now, &now).is_empty());
     }

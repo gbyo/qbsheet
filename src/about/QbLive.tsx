@@ -90,7 +90,7 @@ const guarantees = [
   },
   {
     title: 'Player names are a separate decision',
-    body: 'Many of these tournaments are school events. Player names and individual statistics are off unless the tournament turns them on. QBSheet Director does not publish them.',
+    body: 'Many of these tournaments are school events. Player names and individual statistics are off unless the tournament turns them on.',
   },
   {
     title: 'No invented times',
@@ -221,11 +221,10 @@ export default function QbLive() {
               you want highlighted.
             </p>
             <p>
-              The tournament&apos;s data comes from the server the tournament runs, not from us.{' '}
-              <code>live.qbsheet.com</code> serves this client; a tournament&apos;s schedule, results, and
-              standings never pass through anything QBSheet operates. Coming back later reopens the last
-              tournament this device saw, with the last information it received and how old that information
-              is, until the network returns.
+              The tournament&apos;s data comes from a server this project runs, or from the tournament&apos;s
+              own copy of it. <code>live.qbsheet.com</code> serves this client and holds no tournament. Coming
+              back later reopens the last tournament this device saw, with the last information it received
+              and how old that information is, until the network returns.
             </p>
           </div>
         </section>

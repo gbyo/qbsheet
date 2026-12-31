@@ -70,7 +70,11 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
         current={view.current}
         onShow={setRound}
         onStandings={onStandings}
-        onMessage={rooms?.rooms.some((r) => r.way === 'qbsheet') ? () => setTelling(true) : undefined}
+        onMessage={
+          rooms && (rooms.live.status !== 'off' || rooms.rooms.some((r) => r.way === 'qbsheet'))
+            ? () => setTelling(true)
+            : undefined
+        }
       />
       <NeedsYou view={view} onPacket={setPacket} />
       <LastMessage messages={view.messages} onOpen={() => setTelling(true)} />
@@ -119,6 +123,7 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
       {telling && rooms && (
         <Messages
           rooms={rooms.rooms.filter((r) => r.way === 'qbsheet')}
+          live={rooms.live}
           messages={view.messages}
           onClose={() => setTelling(false)}
         />

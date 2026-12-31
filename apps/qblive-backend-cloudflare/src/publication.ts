@@ -39,6 +39,8 @@ type Lifecycle = 'live' | 'final' | 'unpublished' | 'removed';
 
 /** On the hosted copy, a page nobody has updated for this long is deleted. */
 export const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+/** Final results are kept longer, so that teams can look back at them. */
+export const KEEP_FINAL_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** What one page may use on the hosted copy, which every tournament shares. */
 export const hostedLimits = {
@@ -134,6 +136,7 @@ export class QblivePublication extends DurableObject<Env> {
   }
 
   private writeSections(sections: Partial<QbliveSections>, revision: number): void {
+    this.forgetTakenBack(sections);
     for (const [name, value] of Object.entries(sections)) {
       this.sql.exec(
         'INSERT INTO section (name, revision, body) VALUES (?, ?, ?) ' +
@@ -142,6 +145,24 @@ export class QblivePublication extends DurableObject<Env> {
         revision,
         JSON.stringify(value),
       );
+    }
+  }
+
+  /**
+   * Drop the update history when something is taken off the page on purpose: players' names, or an announcement.
+   * The history would go on handing it out. Clients that were behind load the whole page instead.
+   */
+  private forgetTakenBack(next: Partial<QbliveSections>): void {
+    const now = this.readSections();
+    if (!now) return;
+    const named = (teams: QbliveSections['teams']) => teams.some((team) => team.players?.length);
+    const kept = new Set(next.announcements?.map((entry) => entry.id));
+    if (
+      (next.statistics?.length === 0 && now.statistics.length > 0) ||
+      (next.teams && !named(next.teams) && named(now.teams)) ||
+      (next.announcements && now.announcements.some((entry) => !kept.has(entry.id)))
+    ) {
+      this.sql.exec('DELETE FROM event');
     }
   }
 
@@ -509,7 +530,7 @@ export class QblivePublication extends DurableObject<Env> {
     const row = this.started() ? this.publication() : null;
     // A page that was taken down stays down.
     if (!row || row.lifecycle === 'removed') return;
-    const due = Date.parse(row.updated_at) + KEEP_MS;
+    const due = Date.parse(row.updated_at) + (row.lifecycle === 'final' ? KEEP_FINAL_MS : KEEP_MS);
     if (due > Date.now()) return this.ctx.storage.setAlarm(due);
     this.hangUp('deleted');
     await this.forget(row.publication_id);
@@ -588,7 +609,8 @@ export class QblivePublication extends DurableObject<Env> {
       revision: snapshot.revision,
       generatedAt: snapshot.generatedAt,
       sections,
-      ...(snapshot.final ? { final: true } : {}),
+      // Said both ways, because a client goes on thinking a page is final until it hears otherwise.
+      ...(snapshot.final || row.lifecycle === 'final' ? { final: snapshot.final } : {}),
     };
     this.appendEvent(event);
     this.broadcast({ type: 'event', event });
