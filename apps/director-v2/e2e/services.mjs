@@ -187,7 +187,7 @@ try {
   assert.notEqual(id, first.id);
   await status('live', 'on');
   await shot(director, 'services-live');
-  await button(director, 'Close').click();
+  await director.getByRole('button', { name: 'Close', exact: true }).click();
   await publishes('nothing at the old link', (now) => now.code === 410, PUBLIC, first.id);
   assert.equal(
     (await publishes('the new page', (now) => now.code === 200)).page.tournament.name,
@@ -264,7 +264,7 @@ try {
   await director.getByLabel('The tournament is over').click();
   await publishes('final results', (now) => now.page.final === true);
   await stayOn.waitFor({ state: 'detached' });
-  await button(director, 'Close').click();
+  await director.getByRole('button', { name: 'Close', exact: true }).click();
   say(
     'an announcement, stats, box scores and final results reached Live, and the names were gone again when asked',
   );
@@ -291,7 +291,7 @@ try {
       await service('live').getByRole('button').click();
       await button(director, 'Turn off').click();
       await button(director, 'Turn on').click();
-      await button(director, 'Close').click();
+      await director.getByRole('button', { name: 'Close', exact: true }).click();
     }
     round += 1;
   }
@@ -302,7 +302,7 @@ try {
   for (let i = 0; i < 40 && (await published()).code !== 410; i++) await wait(250);
   assert.equal((await published()).code, 410, 'turning Live off takes the page down');
   await button(director, 'Turn on').click();
-  await button(director, 'Close').click();
+  await director.getByRole('button', { name: 'Close', exact: true }).click();
   await status('live', 'on');
   assert.equal((await published()).page.results.length, 6);
   assert.equal((await published()).page.final, false, 'another round opened the page again');
@@ -349,7 +349,7 @@ try {
   await service('live').getByRole('button', { name: 'Turn on' }).click();
   await status('live', 'on');
   const shared = await linkToShare();
-  await button(director, 'Close').click();
+  await director.getByRole('button', { name: 'Close', exact: true }).click();
   const settle = async () => {
     for (;;) {
       const [next] = (await look('run')).decisions;

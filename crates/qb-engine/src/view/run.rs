@@ -217,7 +217,15 @@ pub enum NextStep {
         play: bool,
     },
     /// `protested` is the rounds that have a counted game with an open protest, which could change these.
-    ConfirmBrackets { stage: StageId, name: String, first_round: u32, groups: Vec<BracketGroup>, protested: Vec<u32> },
+    /// `now` is who is in them already, when the standings have changed since they were confirmed.
+    ConfirmBrackets {
+        stage: StageId,
+        name: String,
+        first_round: u32,
+        groups: Vec<BracketGroup>,
+        protested: Vec<u32>,
+        now: Option<Vec<Vec<TeamId>>>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -430,7 +438,7 @@ fn round_view(t: &Tournament, fields: &[(Option<&Division>, Cow<'_, Tournament>)
         state: round_state(t, live, round),
         byes: setup::byes(t, round),
         parts,
-        free_rooms: t.rooms.iter().filter(|r| !shown.iter().any(|g| g.room == Some(r.id))).cloned().collect(),
+        free_rooms: t.open_rooms().filter(|r| !shown.iter().any(|g| g.room == Some(r.id))).cloned().collect(),
         games: shown,
     }
 }
@@ -573,7 +581,7 @@ fn run_message(t: &Tournament, live: &Live, m: &LiveMessage) -> Option<RunMessag
         Some(r) => Some(t.room(r)?.name.clone()),
         None => None,
     };
-    let rooms = || t.rooms.iter().filter(|r| m.room.is_none_or(|x| x == r.id) && !m.seen.contains(&r.id));
+    let rooms = || t.open_rooms().filter(|r| m.room.is_none_or(|x| x == r.id) && !m.seen.contains(&r.id));
     let device = |r: &&Room| live.devices.iter().any(|d| d.room == r.id && !d.waiting);
     let names = |has: bool| rooms().filter(|r| device(r) == has).map(|r| r.name.clone()).collect();
     let seen = t.rooms.iter().filter(|r| m.seen.contains(&r.id)).count() as u32;
@@ -594,6 +602,10 @@ fn one_ask(held: &Held, current: Option<&GameResult>, names: &[String; 2], no: C
     let mut keep = current.map_or("Wait for a new score".into(), |_| format!("Keep {old}"));
     let question = match held.reason {
         HoldReason::Conflict => format!("Two different scores arrived: {old} and {new}."),
+        HoldReason::Tied if held.result.outcome == Outcome::BothForfeit => {
+            accept = "Accept it".into();
+            format!("The room sent {new}. {}", crate::decide::BOTH_FORFEIT)
+        }
         HoldReason::Tied => {
             accept = "Accept the tie".into();
             format!("The room sent a tie, {new}.")
@@ -655,6 +667,7 @@ fn written(r: &GameResult, names: &[String; 2]) -> String {
         Outcome::Played => score(r.points),
         Outcome::FirstForfeits => format!("a forfeit by {}", names[0]),
         Outcome::SecondForfeits => format!("a forfeit by {}", names[1]),
+        Outcome::BothForfeit => "a forfeit by both teams".into(),
     }
 }
 
@@ -771,7 +784,8 @@ fn waiting(t: &Tournament) -> Option<(u32, Option<&Stage>)> {
 /// What one field has for the director to settle. Its title is settled when it is over, whatever the others do.
 fn decision(t: &Tournament) -> Option<NextStep> {
     match waiting(t) {
-        Some((_, stage)) => brackets(t, stage?),
+        Some((_, Some(stage))) => brackets(t, stage),
+        Some((_, None)) => changed_brackets(t).map(|x| x.1),
         None => title(t),
     }
 }
@@ -782,6 +796,10 @@ fn next_step(t: &Tournament, live: &Live, decisions: &[Decision]) -> Option<Next
         // The rounds are everybody's, so one division's brackets hold up the start for all of them.
         let same = |d: &&Decision| d.division.as_ref().is_none_or(|x| Some(x.id) == stage.division);
         return decisions.iter().find(same).map(|d| d.step.clone());
+    }
+    // Starting it would settle on the old brackets without anybody choosing to.
+    if let Some((_, step)) = t.each_field().iter().filter_map(|(_, field)| changed_brackets(field)).find(|x| x.0 == round) {
+        return Some(step);
     }
     // One early result does not start a round for everyone else. Only stop offering when nobody is waiting.
     let begun = |g: &Game| t.is_settled(g) || live.games.contains_key(&g.id) || t.held.iter().any(|h| h.game == g.id);
@@ -903,5 +921,31 @@ fn brackets(t: &Tournament, stage: &Stage) -> Option<NextStep> {
     let mut protested: Vec<u32> = t.games.iter().filter(earlier).map(|g| g.round).collect();
     protested.sort_unstable();
     protested.dedup();
-    Some(NextStep::ConfirmBrackets { stage: stage.id, name: stage.name.clone(), first_round: stage.rounds.0, groups, protested })
+    Some(NextStep::ConfirmBrackets { stage: stage.id, name: stage.name.clone(), first_round: stage.rounds.0, groups, protested, now: None })
 }
+
+/// Who the standings put in each of a stage's groups. `None` while a game or a tie leaves that open.
+pub fn ranked(t: &Tournament, stage: StageId) -> Option<Vec<Vec<TeamId>>> {
+    match brackets(t, t.stage(stage)?)? {
+        NextStep::ConfirmBrackets { groups, .. } => Some(groups.iter().map(|g| g.seats.iter().map(|s| s.team).collect()).collect()),
+        _ => None,
+    }
+}
+
+/// Brackets the director has confirmed, whose standings then changed: a score was corrected or a team left.
+/// Asked until the director answers or a round in them starts. The first of those rounds comes with it.
+fn changed_brackets(t: &Tournament) -> Option<(u32, NextStep)> {
+    let asked = |s: &&Stage| s.groups.iter().all(|g| g.teams.is_some() && g.stand_ins.is_empty()) && s.groups.iter().any(|g| !g.ranked.is_empty());
+    t.stages.iter().filter(asked).filter(|s| t.can_refill(s)).find_map(|s| {
+        let mut step = brackets(t, s)?;
+        let NextStep::ConfirmBrackets { groups, now, .. } = &mut step else { return Some((s.rounds.0, step)) };
+        let moved = s.groups.iter().enumerate().zip(groups.iter()).any(|((i, was), new)| {
+            let new: Vec<TeamId> = new.seats.iter().map(|x| x.team).collect();
+            // Where everybody in a group plays everybody else, their order in it changes nothing.
+            if s.decides(i) { was.ranked != new } else { was.ranked.len() != new.len() || !was.ranked.iter().all(|x| new.contains(x)) }
+        });
+        *now = Some(s.groups.iter().map(|g| g.teams.clone().unwrap_or_default()).collect());
+        moved.then_some((s.rounds.0, step))
+    })
+}
+

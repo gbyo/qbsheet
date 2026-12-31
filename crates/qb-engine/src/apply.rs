@@ -223,14 +223,17 @@ pub fn apply(t: &mut Tournament, event: &Event) {
             t.strays.push(stray);
         }
         Event::StrayDropped { log } => t.strays.retain(|s| s.log != log),
-        Event::BracketsSet { stage, groups } => {
+        Event::BracketsSet { stage, groups, ranked } => {
+            let mut same = false;
             if let Some(s) = t.stages.iter_mut().find(|s| s.id == stage) {
+                same = s.groups.iter().map(|g| g.teams.as_ref()).eq(groups.iter().map(Some));
+                let mut ranked = ranked.into_iter();
                 for (group, teams) in s.groups.iter_mut().zip(groups) {
-                    group.teams = Some(teams);
+                    (group.teams, group.ranked) = (Some(teams), ranked.next().unwrap_or_default());
                 }
             }
             // Teams traded into games that no longer have those teams. A game between two groups has no seats.
-            for g in t.games.iter_mut().filter(|g| g.stage == stage && g.seats[0] != g.seats[1] && !g.tiebreaker) {
+            for g in t.games.iter_mut().filter(|g| !same && g.stage == stage && g.seats[0] != g.seats[1] && !g.tiebreaker) {
                 g.teams = None;
             }
         }

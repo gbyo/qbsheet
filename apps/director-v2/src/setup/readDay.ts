@@ -175,9 +175,8 @@ function readGame(m: Node, stage: number, round: number, tiebreaker: boolean, lo
   const teams = sides.map((s) => team(s.team));
   if (teams.length !== 2 || teams.some((t) => t < 0)) return [];
   const lost = sides.map((s) => s.forfeit_loss === true);
-  // Nobody won a game both teams forfeited, and Director has no such result.
-  if (lost[0] && lost[1]) return [];
-  const outcome: Outcome = lost[0] ? 'first-forfeits' : lost[1] ? 'second-forfeits' : 'played';
+  const outcome: Outcome =
+    lost[0] && lost[1] ? 'both-forfeit' : lost[0] ? 'first-forfeits' : lost[1] ? 'second-forfeits' : 'played';
   const forfeit = outcome !== 'played';
   const points = sides.map((s) => (typeof s.points === 'number' ? s.points : null));
   const [a, b] = points;

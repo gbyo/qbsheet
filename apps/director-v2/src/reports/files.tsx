@@ -205,7 +205,7 @@ export async function sqbs(view: ReportView): Promise<string> {
         right: side(g.sides[1], g.tossups, g.overtime),
         tossupsHeard: g.tossups,
         overtime: g.overtime,
-        forfeitWinner: g.forfeit ? (g.winner === 0 ? 'left' : 'right') : null,
+        forfeitWinner: !g.forfeit ? null : g.winner === null ? 'double' : g.winner === 0 ? 'left' : 'right',
       })),
     packetNames: view.rounds.map((r) => r.packet),
   });

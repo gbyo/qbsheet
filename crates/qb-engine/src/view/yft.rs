@@ -278,7 +278,7 @@ fn game(t: &Tournament, g: &Game, sheet: Option<&boxes::GameBox>, people: &BTree
     let teams: Vec<Value> = (0..2)
         .map(|i| {
             if forfeit {
-                let lost = [Outcome::FirstForfeits, Outcome::SecondForfeits][i] == result.outcome;
+                let lost = result.outcome != Outcome::Played && result.mark(i) == Mark::Lost;
                 return json!({ "team": point(team_id(t, sides[i])), "forfeit_loss": lost, "match_players": [] });
             }
             let mut side = sheet.map_or_else(Map::new, |s| box_score(t, &s.teams[i], sides[i], &people[&sides[i]], values));

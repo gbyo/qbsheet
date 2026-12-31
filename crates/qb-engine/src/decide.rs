@@ -84,6 +84,7 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
             found.name = name.into();
             ok(Event::RoomsSet { rooms })
         }
+        Command::CloseRoom { room, closed, force } => close_room(t, *room, *closed, *force),
         Command::SetRounds { division, count } => {
             known_division(t, *division)?;
             if !(1..=MAX_ROUNDS).contains(count) {
@@ -491,12 +492,13 @@ fn plan_event(t: &Tournament, division: Option<DivisionId>, shape: &Shape) -> Re
     built.stages.iter_mut().for_each(|s| s.division = division);
     let others = t.games.iter().filter(|g| t.division_of(g) != division);
     let taken: HashSet<(u32, RoomId)> = others.filter_map(|g| Some((g.round, g.room?))).collect();
-    if give_rooms(&mut built.games, &t.rooms, &taken).is_none() {
+    let open: Vec<Room> = t.open_rooms().cloned().collect();
+    if give_rooms(&mut built.games, &open, &taken).is_none() {
         let last = built.games.iter().map(|g| g.round).max().unwrap_or(0);
         let need = (1..=last).map(|r| built.games.iter().filter(|g| g.round == r).count()).max().unwrap_or(0);
         return no(match division {
             Some(_) => format!("That format needs {need} rooms, and the other divisions leave {}.", t.rooms_left(division)),
-            None => format!("That format needs {need} rooms and you have {}.", t.rooms.len()),
+            None => format!("That format needs {need} rooms and you have {}.", open.len()),
         });
     }
     Ok(Event::PlanSet { division, shape: shape.clone(), stages: built.stages, games: built.games })
@@ -923,14 +925,17 @@ fn set_rooms(t: &Tournament, count: u32) -> Decision {
     if !(1..=MAX_ROOMS).contains(&count) {
         return no(format!("Choose between 1 and {MAX_ROOMS} rooms."));
     }
+    // Closed rooms are not counted. They stay, because games were played in them.
     let mut rooms = t.rooms.clone();
-    if count < rooms.len() {
-        let gone: Vec<RoomId> = rooms.split_off(count).iter().map(|r| r.id).collect();
+    let closed = rooms.iter().filter(|r| r.closed).count();
+    if count + closed < rooms.len() {
+        let gone: Vec<RoomId> = t.open_rooms().skip(count).map(|r| r.id).collect();
+        rooms.retain(|r| !gone.contains(&r.id));
         if (t.in_play() || t.any_arranged()) && t.games.iter().any(|g| g.room.is_some_and(|r| gone.contains(&r))) {
-            return no("Games are scheduled in those rooms. Move them first.");
+            return no("Games are scheduled in those rooms. To stop using a room, close it under Rooms.");
         }
     }
-    let change = Event::RoomsSet { rooms: numbered_rooms(t, rooms, count, t.next_id) };
+    let change = Event::RoomsSet { rooms: numbered_rooms(t, rooms, count + closed, t.next_id) };
     // Once games have started, a new room is only somewhere to move one to.
     if t.in_play() || t.any_arranged() { ok(change) } else { replan(t, vec![change], &t.fields()) }
 }
@@ -949,10 +954,78 @@ fn numbered_rooms(t: &Tournament, mut rooms: Vec<Room>, count: usize, mut id: u3
         if rooms.iter().any(|r| r.name == name) {
             continue;
         }
-        rooms.push(Room { id, name });
+        rooms.push(Room { id, name, closed: false });
         id += 1;
     }
     rooms
+}
+
+/// Its unplayed games go to rooms that are free in those rounds, all to one if that can be done, so people move
+/// once. A game that has begun there ends there.
+fn close_room(t: &Tournament, room: RoomId, closed: bool, force: bool) -> Decision {
+    let mut rooms = t.rooms.clone();
+    let Some(this) = rooms.iter_mut().find(|r| r.id == room) else { return no("That room is gone.") };
+    if this.closed == closed {
+        return Ok(vec![]);
+    }
+    if closed && t.open_rooms().count() == 1 {
+        return no(format!("{} is the only room.", this.name));
+    }
+    this.closed = closed;
+    let name = this.name.clone();
+    let change = Event::RoomsSet { rooms };
+    if !closed {
+        return ok(change);
+    }
+    let here = t.games.iter().filter(|g| g.room == Some(room) && crate::late::untouched(t, g));
+    // A late team can still take over a game that is off, so it should not be left behind either.
+    let (off, on): (Vec<&Game>, Vec<&Game>) = here.partition(|g| t.is_off(g));
+    let empty = |r: RoomId, g: &Game| t.is_free(r, g.round);
+    let mut others: Vec<&Room> = t.open_rooms().filter(|r| r.id != room).collect();
+    others.sort_by_key(|r| on.iter().filter(|g| !empty(r.id, g)).count());
+    let (mut moves, mut full): (Vec<(GameId, RoomId)>, Vec<u32>) = (vec![], vec![]);
+    let mut told: Vec<(&Room, Vec<u32>)> = vec![];
+    for g in &on {
+        let Some(to) = others.iter().find(|r| empty(r.id, g)) else {
+            full.push(g.round);
+            continue;
+        };
+        moves.push((g.id, to.id));
+        match told.iter_mut().find(|x| x.0.id == to.id) {
+            Some(x) => x.1.push(g.round),
+            None => told.push((to, vec![g.round])),
+        }
+    }
+    if !full.is_empty() {
+        return no(format!("Every other room has a game in {}. Add a room in Setup, under Format, then close this one.", rounds_in_words(full)));
+    }
+    if !told.is_empty() && !force {
+        let mut ask: Vec<String> =
+            told.into_iter().map(|(r, rounds)| format!("{name}’s games in {} go to {}.", rounds_in_words(rounds), r.name)).collect();
+        if t.games.iter().any(|g| g.room == Some(room) && t.begun.contains_key(&g.id) && !t.results.contains_key(&g.id)) {
+            ask.push("The game being played there now can finish first.".into());
+        }
+        return Err(Refusal::ask_first(ask.join(" ")));
+    }
+    for g in off {
+        let unused = |r: &&&Room| !t.games.iter().any(|x| x.round == g.round && x.room == Some(r.id)) && !moves.iter().any(|m| m.1 == r.id && t.game(m.0).is_some_and(|x| x.round == g.round));
+        if let Some(to) = others.iter().find(unused) {
+            moves.push((g.id, to.id));
+        }
+    }
+    let moved = (!moves.is_empty()).then_some(Event::GamesMoved { moves });
+    Ok(moved.into_iter().chain([change]).collect())
+}
+
+/// "round 4", "rounds 4 and 5", "rounds 4, 5 and 6"
+fn rounds_in_words(mut rounds: Vec<u32>) -> String {
+    rounds.sort_unstable();
+    rounds.dedup();
+    let words: Vec<String> = rounds.iter().map(u32::to_string).collect();
+    match words.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("rounds {} and {last}", rest.join(", ")),
+        _ => format!("round {}", words.join("")),
+    }
 }
 
 fn start_round(t: &Tournament, round: u32) -> Decision {
@@ -981,10 +1054,18 @@ fn later_games_depend(t: &Tournament, g: &Game) -> Decision {
     }
     let next = t.stages.iter().find(|s| s.groups.iter().any(|x| x.slots.iter().any(|slot| slot.source() == Some(g.stage))));
     let name = next.map_or("The next stage".to_string(), |s| format!("The {}", s.name.to_lowercase()));
+    if next.is_some_and(|s| t.can_refill(s)) {
+        return Err(Refusal::ask_first(format!(
+            "{name} was filled in using this result. If this changes who goes where, Director asks about the brackets again."
+        )));
+    }
     Err(Refusal::ask_first(format!(
         "{name} was filled in using this result. Changing it updates the standings but does not move any teams."
     )))
 }
+
+/// What a bracket does with a game that both teams forfeited.
+pub(crate) const BOTH_FORFEIT: &str = "The bracket still needs one of them, so the higher seed goes on.";
 
 fn enter_result(
     t: &Tournament,
@@ -1030,6 +1111,9 @@ fn enter_result(
             if let Err(r) = later_games_depend(t, g) {
                 ask.push(r.message);
             }
+        }
+        if outcome == Outcome::BothForfeit && t.sends_one_on(g) {
+            ask.push(BOTH_FORFEIT.into());
         }
         if !ask.is_empty() {
             return Err(Refusal::ask_first(ask.join(" ")));
@@ -1108,7 +1192,8 @@ fn forfeited(result: GameResult) -> GameResult {
     let outcome = match (lost(0), lost(1)) {
         (true, false) => Outcome::FirstForfeits,
         (false, true) => Outcome::SecondForfeits,
-        _ => return result,
+        (true, true) => Outcome::BothForfeit,
+        (false, false) => return result,
     };
     GameResult { outcome, points: [0, 0], tossups: None, ..result }
 }
@@ -1197,7 +1282,8 @@ fn record_final(
     if !open.is_empty() && !counting {
         return hold(HoldReason::Protest);
     }
-    if result.winner().is_none() {
+    // Two teams that both forfeited both lose, which is only a question where one of them has to go on.
+    if result.winner().is_none() && (result.outcome == Outcome::Played || t.sends_one_on(g)) {
         return hold(HoldReason::Tied);
     }
     let changed = protests_now(t, game, log, open);
@@ -1207,7 +1293,7 @@ fn record_final(
 fn confirm_brackets(t: &Tournament, stage: StageId, groups: &[Vec<TeamId>]) -> Decision {
     let Some(s) = t.stage(stage) else { return no("That stage is gone.") };
     let set = s.groups.iter().any(|g| g.teams.is_some());
-    if t.games.iter().any(|g| g.stage == stage && (t.results.contains_key(&g.id) || set && t.begun.contains_key(&g.id))) {
+    if t.games.iter().any(|g| g.stage == stage && t.results.contains_key(&g.id)) || set && !t.can_refill(s) {
         return no("Games in these brackets have already started.");
     }
     for from in s.groups.iter().flat_map(|g| &g.slots) {
@@ -1226,13 +1312,16 @@ fn confirm_brackets(t: &Tournament, stage: StageId, groups: &[Vec<TeamId>]) -> D
     if groups.iter().flatten().any(|id| t.team(*id).is_some_and(|x| x.division != s.division)) {
         return no("Those teams are in different divisions, which do not play each other.");
     }
-    ok(Event::BracketsSet { stage, groups: groups.to_vec() })
+    let ranked = crate::view::ranked(&t.field(s.division), stage).unwrap_or_default();
+    ok(Event::BracketsSet { stage, groups: groups.to_vec(), ranked })
 }
 
 fn move_game(t: &Tournament, game: GameId, room: RoomId) -> Decision {
     let g = find(t, game)?;
-    if t.room(room).is_none() {
-        return no("That room is gone.");
+    match t.room(room) {
+        None => return no("That room is gone."),
+        Some(r) if r.closed && g.room != Some(room) => return no(format!("{} is closed.", r.name)),
+        Some(_) => {}
     }
     if t.results.contains_key(&game) {
         return no("This game is already over.");
@@ -1241,7 +1330,7 @@ fn move_game(t: &Tournament, game: GameId, room: RoomId) -> Decision {
     if let Some(other) = t.games.iter().find(|x| x.round == g.round && x.id != game && x.room == Some(room)) {
         if t.results.contains_key(&other.id) {
             // That room is free again.
-        } else if let Some(old) = g.room {
+        } else if let Some(old) = g.room.filter(|r| t.room(*r).is_some_and(|r| !r.closed)) {
             moves.push((other.id, old));
         } else {
             return no("That room already has a game in this round.");
@@ -1289,7 +1378,7 @@ fn ask_about(what: Vec<String>, force: bool) -> Result<(), Refusal> {
 
 fn free_room(t: &Tournament, round: u32, wanted: Option<RoomId>) -> Result<RoomId, Refusal> {
     let free = |r: &RoomId| t.is_free(*r, round);
-    let found = wanted.filter(free).or_else(|| t.rooms.iter().map(|r| r.id).find(free));
+    let found = wanted.filter(free).or_else(|| t.open_rooms().map(|r| r.id).find(free));
     found.ok_or_else(|| Refusal::new(format!("Every room has a game in round {round}. Add a room, or choose another round.")))
 }
 

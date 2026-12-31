@@ -553,8 +553,12 @@ dropped: boolean, tags: Array<Tag>,
  * `None` in a tournament without divisions.
  */
 division: number | null, };
-export type Room = { id: number, name: string, };
-export type Outcome = "played" | "first-forfeits" | "second-forfeits";
+export type Room = { id: number, name: string, 
+/**
+ * It gets no more games. What was played there stays.
+ */
+closed: boolean, };
+export type Outcome = "played" | "first-forfeits" | "second-forfeits" | "both-forfeit";
 export type HoldReason = "conflict" | "tied" | "late-change" | "protest" | "unknown" | "altered" | "other-app" | "other-room";
 export type Command = { "do": "rename", name: string, } | { "do": "add-teams", text: string, division: number | null, force: boolean, } | { "do": "set-divisions", divisions: Array<WantedDivision>, force: boolean, } | { "do": "assign-teams", teams: Array<number>, division: number, order: Array<number> | null, force: boolean, } | { "do": "set-team", team: number, name: string, players: Array<Player>, tags: Array<Tag>, 
 /**
@@ -565,7 +569,7 @@ fixed: Array<[string, string]>, } | { "do": "join-late", name: string, players: 
 /**
  * The file's schedule and results too. Only a tournament with nothing in it can take them.
  */
-day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", division: number | null, names: Array<string>, spare: Array<string> | null, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, force: boolean, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "set-rounds", division: number | null, count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", division: number | null, shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, minutes: number, } | { "do": "set-times", times: Times, } | { "do": "set-tie-order", order: Array<TieStep>, } | { "do": "set-reading", game: number, reading: Reading | null, force: boolean, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, 
+day: NewDay | null, force: boolean, } | { "do": "set-details", details: Details, } | { "do": "set-packets", division: number | null, names: Array<string>, spare: Array<string> | null, } | { "do": "order-teams", order: Array<number>, force: boolean, } | { "do": "remove-team", team: number, force: boolean, } | { "do": "set-room-count", count: number, } | { "do": "rename-room", room: number, name: string, } | { "do": "close-room", room: number, closed: boolean, force: boolean, } | { "do": "set-rounds", division: number | null, count: number, } | { "do": "set-rules", rules: Rules, force: boolean, } | { "do": "choose-plan", division: number | null, shape: Shape, force: boolean, } | { "do": "set-break", after_round: number, name: string | null, minutes: number, } | { "do": "set-times", times: Times, } | { "do": "set-tie-order", order: Array<TieStep>, } | { "do": "set-reading", game: number, reading: Reading | null, force: boolean, } | { "do": "start-round", round: number, } | { "do": "enter-result", game: number, points: [number, number], outcome: Outcome, 
 /**
  * The players and bonuses too, if the director typed them.
  */
@@ -834,7 +838,7 @@ teams: Array<TiedTeam>, why: string, last_round: number,
 /**
  * The director's order says to play this one off.
  */
-play: boolean, } | { "kind": "confirm-brackets", stage: number, name: string, first_round: number, groups: Array<BracketGroup>, protested: Array<number>, };
+play: boolean, } | { "kind": "confirm-brackets", stage: number, name: string, first_round: number, groups: Array<BracketGroup>, protested: Array<number>, now: Array<Array<number>> | null, };
 export type TiedTeam = { team: number, name: string, };
 export type BracketGroup = { name: string, seats: Array<BracketSeat>, };
 export type BracketSeat = { team: number, name: string, 
@@ -888,7 +892,7 @@ settled: boolean, joining: Array<Joining>, rooms: Array<RoomCard>, };
 export type OwnMailbox = { host: string, status: MailboxStatus, };
 export type Way = "qbsheet" | "paper" | "app";
 export type Connect = "automatic" | "wifi" | "links";
-export type RoomCard = { id: number, name: string, 
+export type RoomCard = { id: number, name: string, closed: boolean, 
 /**
  * The QR code's contents.
  */

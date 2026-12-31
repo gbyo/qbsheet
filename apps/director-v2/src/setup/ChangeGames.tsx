@@ -118,7 +118,7 @@ export function AddGame({
           label="Room"
           value={room}
           none="Any free room"
-          options={view.rooms.filter((r) => !busy.includes(r.id))}
+          options={view.rooms.filter((r) => !r.closed && !busy.includes(r.id))}
           onChange={setRoom}
         />
         {!tied && (
@@ -188,7 +188,12 @@ export function ChangeGame({ id, view, onClose }: { id: number; view: SetupView;
           options={rounds(Math.min(...stage), end, last)}
           onChange={setRound}
         />
-        <Pick label="Room" value={room} options={view.rooms} onChange={setRoom} />
+        <Pick
+          label="Room"
+          value={room}
+          options={view.rooms.filter((r) => !r.closed || r.id === game.room)}
+          onChange={setRoom}
+        />
         <footer>
           <Button
             variant="quiet"

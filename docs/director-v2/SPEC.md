@@ -313,6 +313,14 @@ file beside the tournaments, so the next tournament on that computer has them.
   in the same box score. A device that sends the old name later is corrected too.
 - **A wrong packet:** the director says what a game read. If a team is due to hear that packet later, Director
   asks for another one, and offers a backup packet nobody in that game has heard.
+- **Nobody came:** a game that both teams forfeit is a loss for both and a win for nobody. Where a bracket needs one
+  of them, Director asks first, and the higher seed goes on.
+- **A room is lost:** **Close this room** sends the games it still has to rooms that are free, all to one if that can
+  be done. A game being played there can finish. If a round has no free room, the director is told to add one first.
+  Its staff and buzzers stay where they are listed, and Run says what the new room needs.
+- **A score corrected after the brackets were used:** if the standings now put anyone in another bracket, Run asks
+  again before the first round in them can start, and the director uses the new brackets or keeps the old ones. A team
+  that leaves counts too. After that round starts they stay, because a room on paper does not say when it begins.
 - **Running late:** rounds can have planned times. A late round pushes the rest back, except where the plan has
   a gap to catch up in. This only informs: nothing starts by itself.
 - **Prelims and playoffs** each have every report, besides the reports over all games. Web pages and SQBS files
@@ -1036,7 +1044,7 @@ managed Chromebook.
   `desk.mjs` runs the staff, equipment, check-in and checklist, `directing.mjs` runs rounds and Setup from a phone while the laptop goes away and comes back, `staff.mjs` signs phones in with the staff code and
   with only a name, `told.mjs` leaves a protest open, messages rooms and loses the second backup place, and
   `crash.mjs` kills the hub with 40 rooms connected. `divisions.mjs` plays a Varsity and JV day to two champions, and opens each
-  division's files again.
+  division's files again. `mended.mjs` has a double forfeit, loses a room and corrects a score after the brackets.
 - **Installed app:** `app.mjs` drives the packaged program: it kills the hub, then the window, opens the app twice,
   and checks what the page may do. V1's allow list is missing 16 of its 47 native commands, and its browser-only
   tests could not notice.

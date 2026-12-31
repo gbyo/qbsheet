@@ -44,6 +44,17 @@ describe('teams from another program', () => {
     expect(place([0, ...shared.slice(1)])).toEqual([]);
   });
 
+  it('keeps a game that both teams forfeited', () => {
+    const file = JSON.parse(fixture('yft-sample.yft.json'));
+    const phase = file.objects[0].phases[0];
+    const match = phase.rounds[0].matches[0];
+    for (const side of match.match_teams) side.forfeit_loss = true;
+    const before = readFile('sample.yft', fixture('yft-sample.yft.json')).day?.games ?? [];
+    const games = readFile('sample.yft', JSON.stringify(file)).day?.games ?? [];
+    expect(games).toHaveLength(before.length);
+    expect(games.filter((g) => g.outcome === 'both-forfeit')).toHaveLength(1);
+  });
+
   it('reads a YellowFruit file’s schedule and scores', () => {
     const { day, teams, name } = readFile('sample.yft', fixture('yft-sample.yft.json'));
     if (!day) throw new Error('no schedule');
@@ -389,6 +400,14 @@ describe('reports for another program', () => {
     expect(game.left.players.map((p) => p.gamesPlayed)).toEqual([1, 0.5]);
     // And Director can take its own file back in.
     expect(readFile('out.sqbs', await sqbs(view)).teams.map((t) => t.players.length)).toEqual([2, 2]);
+  });
+
+  it('leaves a double forfeit out of SQBS, which has no such result, instead of giving somebody a win', async () => {
+    const [game] = view.games;
+    const none = { ...game, id: 2, winner: null, forfeit: true, detailed: false };
+    const read = parseSqbsTournamentFile(await sqbs({ ...view, games: [game, none] }));
+    if (!read.ok) throw new Error(read.errors[0].message);
+    expect(read.value.games).toHaveLength(1);
   });
 
   it('writes web pages as a zip', async () => {

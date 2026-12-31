@@ -156,7 +156,7 @@ pub fn seats(t: &Tournament, stage: StageId, group: usize, round: u32, team: Tea
     let mut taken: Vec<(u32, RoomId)> = vec![];
     let mut game = |stage: StageId, group: usize, round: u32, seats: [usize; 2]| {
         let free = |r: &RoomId| t.is_free(*r, round) && !taken.contains(&(round, *r));
-        let Some(room) = t.rooms.iter().map(|r| r.id).find(free) else {
+        let Some(room) = t.open_rooms().map(|r| r.id).find(free) else {
             return Err(format!("Every room has a game in round {round}. Add a room in Setup, under Format, so this team has somewhere to play."));
         };
         taken.push((round, room));

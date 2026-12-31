@@ -588,3 +588,161 @@ fn a_score_between_teams_outside_a_final_still_stops_an_old_screen() {
     day.last(game, points, None);
     assert!(day.0.changed_since(seen, None, &confirm).is_some());
 }
+
+/// What Scorer sends for a game that both teams forfeited.
+fn nobody_came(points: [i32; 2]) -> serde_json::Value {
+    json!({ "match_teams": [{ "forfeit_loss": true, "points": points[0] }, { "forfeit_loss": true, "points": points[1] }] })
+}
+
+#[test]
+fn both_teams_lose_a_game_they_both_forfeit() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(Command::ChoosePlan { division: None, shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+    day.go(Command::StartRound { round: 1 });
+    let games: Vec<GameId> = day.t().games.iter().filter(|g| g.round == 1).map(|g| g.id).collect();
+    // The score when they stopped does not matter, level or not.
+    day.last(games[0], [120, 80], Some(nobody_came([120, 80])));
+    day.last(games[1], [0, 0], Some(nobody_came([0, 0])));
+    assert!(day.t().held.is_empty(), "nothing to ask");
+    for id in &games {
+        assert_eq!((day.t().results[id].outcome, day.t().results[id].winner()), (Outcome::BothForfeit, None));
+    }
+    let report = view::reports(day.t());
+    for team in &report.teams {
+        assert_eq!((team.line.wins, team.line.losses, team.line.ties, team.line.points_for), (0, 1, 0, 0));
+    }
+    for made in [view::qbj(day.t()), view::yft(day.t())] {
+        assert_eq!(made.to_string().matches("\"forfeit_loss\":true").count(), 4);
+    }
+    // Typed on Director, it is the same.
+    let typed = Command::EnterResult { game: games[0], points: [5, 0], outcome: Outcome::BothForfeit, sheet: None, settles: false, force: false };
+    day.go(Command::ClearResult { game: games[0], force: false });
+    day.go(typed);
+    assert_eq!(day.t().results[&games[0]].points, [0, 0]);
+}
+
+#[test]
+fn an_elimination_game_nobody_played_is_asked_about() {
+    let mut day = Day::new(4, 2, 2);
+    day.go(Command::ChoosePlan { division: None, shape: qb_engine::formats::read("4e").unwrap(), force: false });
+    day.go(Command::StartRound { round: 1 });
+    let game = day.t().games.iter().find(|g| g.round == 1).unwrap().clone();
+    let typed = Command::EnterResult { game: game.id, points: [0, 0], outcome: Outcome::BothForfeit, sheet: None, settles: false, force: false };
+    assert!(day.refused(typed).can_force);
+    day.last(game.id, [0, 0], Some(nobody_came([0, 0])));
+    let round = day.view().round.unwrap();
+    let ask = round.games.iter().find_map(|g| g.ask.clone()).expect("a question");
+    assert!(ask.question.contains("a forfeit by both teams"), "{}", ask.question);
+    day.go(ask.choices[0].command.clone());
+    assert_eq!(day.t().results[&game.id].outcome, Outcome::BothForfeit);
+}
+
+fn close(room: RoomId, force: bool) -> Command {
+    Command::CloseRoom { room, closed: true, force }
+}
+
+#[test]
+fn a_closed_room_sends_its_games_to_one_other_room() {
+    let mut day = Day::new(6, 3, 5);
+    day.go(Command::ChoosePlan { division: None, shape: Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+    day.round(1, "ABCDEF");
+    day.go(Command::StartRound { round: 2 });
+    let room = day.t().rooms[0].id;
+    let playing = day.t().games.iter().find(|g| g.round == 2 && g.room == Some(room)).unwrap().clone();
+    let begun = Command::RecordBegun { game: playing.id, teams: day.t().sides(&playing).unwrap(), rules: day.t().rules.clone() };
+    day.send(begun, Actor::Room).unwrap();
+    assert!(day.refused(close(room, false)).message.contains("Add a room"), "every room is used in every round");
+
+    day.go(Command::SetRoomCount { count: 4 });
+    let new = day.t().rooms[3].clone();
+    let no = day.refused(close(room, false));
+    assert_eq!(no.message, format!("Room 1’s games in rounds 3, 4 and 5 go to {}. The game being played there now can finish first.", new.name));
+    day.go(close(room, true));
+    day.sound();
+    for g in day.t().games.iter().filter(|g| g.room == Some(room)) {
+        assert!(g.round < 3, "round {} is still there", g.round);
+    }
+    assert_eq!(day.t().games.iter().filter(|g| g.room == Some(new.id)).map(|g| g.round).collect::<Vec<_>>(), [3, 4, 5]);
+    // What was played there still says where, and nothing new goes there.
+    assert!(view::reports(day.t()).games.iter().any(|g| g.room == day.t().rooms[0].name));
+    let later = day.t().games.iter().find(|g| g.round == 4).unwrap().id;
+    assert!(day.refused(Command::MoveGame { game: later, room }).message.contains("is closed"));
+    assert!(!day.view().round.unwrap().free_rooms.iter().any(|r| r.id == room));
+    // The number of rooms leaves out the closed one.
+    day.go(Command::SetRoomCount { count: 4 });
+    assert_eq!((day.t().rooms.len(), day.t().open_rooms().count()), (5, 4));
+
+    day.go(Command::CloseRoom { room, closed: false, force: false });
+    assert!(day.t().is_free(room, 4));
+}
+
+/// Two pools of four, then the top two of each and the rest, with the brackets confirmed.
+fn bracketed() -> Day {
+    let mut day = Day::new(8, 4, 5);
+    day.go(Command::ChoosePlan { division: None, shape: qb_engine::formats::read("4+4 > 4c / 4c").unwrap(), force: false });
+    for round in 1..=3 {
+        day.round(round, "ABCDEFGH");
+    }
+    let Some(NextStep::ConfirmBrackets { stage, groups, now: None, .. }) = day.view().next else { panic!("expected brackets") };
+    day.go(Command::ConfirmBrackets { stage, groups: seats(&groups) });
+    assert!(day.view().decisions.is_empty());
+    day
+}
+
+fn seats(groups: &[view::BracketGroup]) -> Vec<Vec<TeamId>> {
+    groups.iter().map(|g| g.seats.iter().map(|s| s.team).collect()).collect()
+}
+
+/// The game that decided who was second in the first pool, won by the other team instead.
+fn put_right(day: &mut Day) {
+    let stage = day.t().stages[0].id;
+    let rows = qb_engine::standings::table(day.t(), stage, 0).unwrap();
+    let (second, third) = (rows[1].team, rows[2].team);
+    let game = day.t().games.iter().find(|g| g.stage == stage && day.t().sides(g).is_some_and(|s| s.contains(&second) && s.contains(&third))).unwrap().clone();
+    let points = if day.t().sides(&game).unwrap()[0] == third { [400, 0] } else { [0, 400] };
+    let fix = Command::EnterResult { game: game.id, points, outcome: Outcome::Played, sheet: None, settles: false, force: false };
+    assert!(day.refused(fix.clone()).message.contains("asks about the brackets again"));
+    let Command::EnterResult { game, points, outcome, .. } = fix else { unreachable!() };
+    day.go(Command::EnterResult { game, points, outcome, sheet: None, settles: false, force: true });
+}
+
+#[test]
+fn a_corrected_score_asks_about_the_brackets_again() {
+    let mut day = bracketed();
+    let before: Vec<Vec<TeamId>> = day.t().stages[1].groups.iter().map(|g| g.teams.clone().unwrap()).collect();
+    put_right(&mut day);
+    let step = day.view().decisions[0].step.clone();
+    let NextStep::ConfirmBrackets { stage, groups, now, .. } = step else { panic!("expected brackets, got {step:?}") };
+    assert_eq!(now.as_ref(), Some(&before));
+    assert_ne!(seats(&groups)[0], before[0]);
+    // The round waits for an answer, and keeping the old ones is one.
+    assert!(matches!(day.view().next, Some(NextStep::ConfirmBrackets { .. })));
+    let mut kept = Day(day.0.clone());
+    kept.go(Command::ConfirmBrackets { stage, groups: before.clone() });
+    assert!(kept.view().decisions.is_empty());
+    assert!(matches!(kept.view().next, Some(NextStep::StartRound { round: 4, .. })));
+
+    day.go(Command::ConfirmBrackets { stage, groups: seats(&groups) });
+    assert_eq!(day.t().stages[1].groups[0].teams.as_ref(), Some(&seats(&groups)[0]));
+    assert!(day.view().decisions.is_empty());
+    day.sound();
+}
+
+#[test]
+fn brackets_stay_once_a_round_in_them_starts() {
+    let mut day = bracketed();
+    put_right(&mut day);
+    let NextStep::ConfirmBrackets { stage, groups, .. } = day.view().decisions[0].step.clone() else { panic!("expected brackets") };
+    day.go(Command::StartRound { round: 4 });
+    assert!(day.view().decisions.is_empty());
+    day.refused(Command::ConfirmBrackets { stage, groups: seats(&groups) });
+}
+
+#[test]
+fn a_bigger_win_does_not_ask_about_the_brackets() {
+    let mut day = bracketed();
+    let game = day.t().games[0].id;
+    let points = day.t().results[&game].points.map(|p| p + if p == 300 { 5 } else { 0 });
+    day.go(Command::EnterResult { game, points, outcome: Outcome::Played, sheet: None, settles: false, force: true });
+    assert!(day.view().decisions.is_empty());
+}

@@ -148,7 +148,7 @@ function DayRow({ snapshot, teamId, entry }: { snapshot: QbliveSnapshot; teamId:
           <div className="row-score">
             {ours}–{theirs}
           </div>
-          <Outcome ours={ours} theirs={theirs} />
+          <Outcome ours={ours} theirs={theirs} forfeit={result.outcome === 'forfeit'} />
         </>
       ) : (
         // A time only if the tournament stated one.

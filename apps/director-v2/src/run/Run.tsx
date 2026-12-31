@@ -127,7 +127,7 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
       )}
       {telling && rooms && (
         <Messages
-          rooms={rooms.rooms.filter((r) => r.way === 'qbsheet')}
+          rooms={rooms.rooms.filter((r) => r.way === 'qbsheet' && !r.closed)}
           live={rooms.live}
           messages={view.messages}
           onClose={() => setTelling(false)}

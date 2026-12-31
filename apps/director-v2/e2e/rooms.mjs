@@ -72,7 +72,7 @@ try {
   await director.getByText('Automatically and by Google Form').click();
   assert.ok(await director.getByRole('checkbox', { name: /^Google Form/ }).isChecked());
   await shot(director, 'rooms-form');
-  await button('Close').click();
+  await director.getByRole('button', { name: 'Close', exact: true }).click();
   await director.getByText('No Google Form yet.').waitFor();
   await button('Done choosing').click();
   await director.getByText('Rooms use QBSheet.').waitFor();

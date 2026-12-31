@@ -31,7 +31,7 @@ pub fn qbj(t: &Tournament) -> Value {
         let teams: Vec<Value> = (0..2)
             .map(|i| {
                 let mut side = sheets.get(i).and_then(Value::as_object).cloned().unwrap_or_default();
-                let lost = [Outcome::FirstForfeits, Outcome::SecondForfeits][i] == result.outcome;
+                let lost = result.outcome != Outcome::Played && result.mark(i) == Mark::Lost;
                 side.insert("team".into(), point(&team_id(sides[i])));
                 side.insert("forfeit_loss".into(), json!(lost));
                 side.insert("points".into(), json!(result.points[i]));

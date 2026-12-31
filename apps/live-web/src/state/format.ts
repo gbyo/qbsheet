@@ -73,8 +73,9 @@ export function ordinal(n: number): string {
   return `${n}${ending}`;
 }
 
-export function outcomeOf(ours: number, theirs: number): 'W' | 'L' | 'T' {
-  if (ours === theirs) return 'T';
+/** A forfeit with a level score is one that neither team played, and both lose it. */
+export function outcomeOf(ours: number, theirs: number, forfeit = false): 'W' | 'L' | 'T' {
+  if (ours === theirs) return forfeit ? 'L' : 'T';
   return ours > theirs ? 'W' : 'L';
 }
 

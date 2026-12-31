@@ -181,7 +181,7 @@ pub fn seats(t: &Tournament, stage: &Stage, g: usize) -> (Vec<Vec<Option<TeamId>
 fn winner(t: &Tournament, game: &Game, sides: [TeamId; 2]) -> Option<usize> {
     let left = |id: TeamId| t.team(id).is_none_or(|x| x.dropped);
     match t.results.get(&game.id) {
-        // A tie the director let stand sends on the better seat.
+        // A tie the director let stand, or two teams that both forfeited, sends on the better seat.
         Some(r) => Some(r.winner().unwrap_or(if game.seats[0] < game.seats[1] { 0 } else { 1 })),
         None if left(sides[0]) => Some(1),
         None if left(sides[1]) => Some(0),
@@ -235,7 +235,7 @@ fn swiss_seats(t: &Tournament, stage: &Stage, g: usize, teams: &[TeamId]) -> Vec
                 Some(r) => {
                     for (me, id) in [a, b].into_iter().enumerate() {
                         let Some(row) = score.iter_mut().find(|x| x.0 == id) else { continue };
-                        row.1 += r.winner().map_or(1, |w| if w == me { 2 } else { 0 });
+                        row.1 += (r.mark(me).wins() * 2.0) as i32;
                         row.2 += r.points[me];
                     }
                 }
