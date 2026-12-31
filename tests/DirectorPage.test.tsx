@@ -15,7 +15,7 @@ describe('the Director page', () => {
     render(<Director />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Run your tournament from one computer' }),
+      screen.getByRole('heading', { level: 1, name: 'Your control room on one laptop' }),
     ).toBeInTheDocument();
     const downloads = screen.getAllByRole('link', { name: /^Download Director/ });
     expect(downloads).toHaveLength(2);

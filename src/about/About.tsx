@@ -144,10 +144,10 @@ export default function About() {
             },
           ]}
         >
-          <h1 id="about-title">Quiz bowl tournament software</h1>
+          <h1 id="about-title">Quiz bowl tournaments, start to finish</h1>
           <div>
             <p className="about-hero-copy">
-              Scheduling, scorekeeping, stats and live results. Free and open source.
+              Build the schedule, score every room and post live stats. Free and open source.
             </p>
             <ActionLinks slug={slug} primary={download} secondary={scorer} />
           </div>
@@ -191,7 +191,7 @@ export default function About() {
         </section>
 
         <section className="about-final" aria-labelledby="start-heading">
-          <h2 id="start-heading">Get started</h2>
+          <h2 id="start-heading">Set up your next tournament</h2>
           <ActionLinks slug={slug} primary={download} secondary={scorer} />
         </section>
       </main>

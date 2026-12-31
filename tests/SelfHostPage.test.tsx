@@ -22,7 +22,7 @@ describe('the self-hosting page', () => {
   test('leads with what is actually being hosted', () => {
     render(<SelfHost />);
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Host QBSheet yourself' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Run your own QBSheet' })).toBeInTheDocument();
     expect(screen.getByText(/Scorer and this site are static files/)).toBeInTheDocument();
     // No application server and no accounts are the two things the reader is deciding about.
     expect(screen.getByText(/No application server, database or accounts/)).toBeInTheDocument();

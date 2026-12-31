@@ -67,12 +67,12 @@ export default function Scoring() {
         >
           <div>
             <p className="about-kicker">QBSheet Scorer</p>
-            <h1 id="scoring-title">Keep score in a browser</h1>
+            <h1 id="scoring-title">A better way to keep score</h1>
           </div>
           <div>
             <p className="about-hero-copy">
-              A scoresheet for laptops, tablets and phones, with player stats and configurable scoring. Works
-              offline.
+              Tap or type each buzz, and the score and player stats keep up. Runs on any laptop, tablet or
+              phone, even when the Wi-Fi drops.
             </p>
             <ActionLinks slug={slug} />
           </div>

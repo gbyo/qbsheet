@@ -17,9 +17,7 @@ describe('the QBSheet Live page', () => {
     render(<QbLive />);
 
     expect(screen.getByText('QBSheet Live', { selector: '.about-hero .about-kicker' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Follow a quiz bowl tournament' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Follow every game live' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Live on a TV on a school wall/ })).toBeInTheDocument();
   });
 

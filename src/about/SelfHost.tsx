@@ -155,7 +155,7 @@ export default function SelfHost() {
 
       <main>
         <section className="about-hero" aria-labelledby="self-host-title">
-          <h1 id="self-host-title">Host QBSheet yourself</h1>
+          <h1 id="self-host-title">Run your own QBSheet</h1>
           <p className="about-hero-copy">
             Scorer and this site are static files. No application server, database or accounts.
           </p>

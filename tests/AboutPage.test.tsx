@@ -19,7 +19,7 @@ describe('the front page', () => {
     const { container } = render(<About />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Quiz bowl tournament software' }),
+      screen.getByRole('heading', { level: 1, name: 'Quiz bowl tournaments, start to finish' }),
     ).toBeInTheDocument();
     const pictures = within(container.querySelector('.about-scene') as HTMLElement).getAllByRole('img');
     expect(pictures.map((picture) => picture.getAttribute('alt')?.split(' on a ')[0])).toEqual([

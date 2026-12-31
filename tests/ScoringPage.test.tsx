@@ -18,9 +18,9 @@ describe('the Scorer page', () => {
   test('says what Scorer is and what it does', () => {
     const { container } = render(<Scoring />);
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Keep score in a browser' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'A better way to keep score' })).toBeInTheDocument();
     const hero = words(container.querySelector('.about-hero'));
-    expect(hero).toContain('with player stats and configurable scoring');
+    expect(hero).toContain('the score and player stats keep up');
   });
 
   test('names the scoring rules as settings', () => {

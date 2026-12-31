@@ -15,14 +15,14 @@ async function fits(page: Page): Promise<boolean> {
   return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 }
 
-const headline = 'Quiz bowl tournament software';
+const headline = 'Quiz bowl tournaments, start to finish';
 
 test('the front page introduces the three programs and links to them', async ({ page }) => {
   await page.goto('/about/');
 
   await expect(page).toHaveTitle('QBSheet: quiz bowl tournament software');
   await expect(page.getByRole('heading', { level: 1, name: headline })).toBeVisible();
-  for (const name of ['Use what you need', 'Files and source', 'Get started']) {
+  for (const name of ['Use what you need', 'Files and source', 'Set up your next tournament']) {
     await expect(page.getByRole('heading', { name })).toBeVisible();
   }
   const nav = page.getByRole('navigation', { name: 'Primary navigation' });
@@ -40,7 +40,7 @@ test('the front page introduces the three programs and links to them', async ({ 
 
   await page.getByRole('link', { name: 'About Live' }).click();
   await expect(page).toHaveURL(/\/about\/qblive\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Follow a quiz bowl tournament' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Follow every game live' })).toBeVisible();
 });
 
 test('the build steps are visible once they have been scrolled to', async ({ page }) => {
@@ -157,9 +157,7 @@ test.describe('the product pages', () => {
     await page.goto('/about/qblive/');
 
     await expect(page).toHaveTitle('QBSheet Live: live quiz bowl scores and stats');
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Follow a quiz bowl tournament' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Follow every game live' })).toBeVisible();
     const open = page.getByRole('link', { name: /^Open Live/ });
     await expect(open).toHaveCount(2);
     await expect(open.first()).toHaveAttribute('href', 'https://live.qbsheet.com/');
@@ -175,7 +173,7 @@ test.describe('the product pages', () => {
 
     await expect(page).toHaveTitle('QBSheet Director: quiz bowl scheduling and stats');
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Run your tournament from one computer' }),
+      page.getByRole('heading', { level: 1, name: 'Your control room on one laptop' }),
     ).toBeVisible();
     await expect(page.getByRole('link', { name: /^Download Director/ }).first()).toHaveAttribute(
       'href',

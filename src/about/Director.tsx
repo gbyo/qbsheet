@@ -209,11 +209,12 @@ export default function Director() {
         >
           <div>
             <p className="about-kicker">QBSheet Director</p>
-            <h1 id="director-title">Run your tournament from one computer</h1>
+            <h1 id="director-title">Your control room on one laptop</h1>
           </div>
           <div>
             <p className="about-hero-copy">
-              Scheduling, live scores from every room, playoffs and stats. Free, for Mac, Windows and Linux.
+              Schedule the field, watch every room’s score, rebracket and publish stats. Free for Mac, Windows
+              and Linux.
             </p>
             <ActionLinks slug={slug} primary={download} secondary={repository} />
           </div>

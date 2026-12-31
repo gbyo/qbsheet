@@ -94,7 +94,7 @@ test('the product page resolves from three directories deep', async ({ page }) =
   const nav = page.getByRole('navigation', { name: 'Primary navigation' });
   await nav.getByRole('link', { name: 'Live' }).click();
   await expect(page).toHaveURL(/\/about\/qblive\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Follow a quiz bowl tournament' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Follow every game live' })).toBeVisible();
 });
 
 test('the scorer is three directories up from a wiki page', async ({ page }) => {
