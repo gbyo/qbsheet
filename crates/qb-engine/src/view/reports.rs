@@ -251,6 +251,8 @@ pub struct QuestionReport {
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct BestList {
     pub title: String,
+    /// It has players' names in it, which not everyone may see.
+    pub names_players: bool,
     pub rows: Vec<BestRow>,
 }
 
@@ -767,21 +769,23 @@ fn packets(t: &Tournament, done: &[&Done], values: &[i32]) -> Vec<PacketReport> 
 /// The best single games, a handful of each.
 fn bests(t: &Tournament, done: &[&Done]) -> Vec<BestList> {
     const EACH: usize = 5;
+    const BY_A_PLAYER: &str = "Most points by a player";
     let score = |d: &Done| format!("{}–{}", d.result.points[0].max(d.result.points[1]), d.result.points[0].min(d.result.points[1]));
     let against = |d: &Done, i: usize| format!("against {}, round {}", team_name(t, d.sides[1 - i]), d.game.round);
     let mut out = vec![];
     let mut add = |title: &str, mut rows: Vec<(f64, BestRow)>| {
+        let names_players = title == BY_A_PLAYER;
         rows.sort_by(|a, b| b.0.total_cmp(&a.0));
         rows.truncate(EACH);
         if !rows.is_empty() {
-            out.push(BestList { title: title.into(), rows: rows.into_iter().map(|(_, r)| r).collect() });
+            out.push(BestList { title: title.into(), names_players, rows: rows.into_iter().map(|(_, r)| r).collect() });
         }
     };
     let played = || done.iter().copied().filter(|d| d.result.outcome == Outcome::Played);
     let sides = || played().flat_map(|d| [(d, 0), (d, 1)]);
     let row = |value: String, who: String, detail: String, d: &Done| BestRow { value, who, detail, game: d.game.id };
     add(
-        "Most points by a player",
+        BY_A_PLAYER,
         sides()
             .flat_map(|(d, i)| d.sheet.iter().flat_map(move |s| s.teams[i].players.iter().map(move |p| (d, i, p))))
             .filter(|(.., p)| p.points() > 0)

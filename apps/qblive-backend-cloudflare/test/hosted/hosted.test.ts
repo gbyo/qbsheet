@@ -209,6 +209,79 @@ describe('taking something back', () => {
   });
 });
 
+describe('box scores', () => {
+  const box = (gameId: string, player = 'Dana Cruz') => ({
+    gameId,
+    tossups: 20,
+    overtime: false,
+    tables: [
+      {
+        id: 'players-0',
+        title: 'Ninety Six A',
+        scope: 'overall',
+        columns: [{ id: 'player', label: 'Player', kind: 'player' }],
+        rows: [{ id: 'p', cells: [{ value: player }] }],
+      },
+    ],
+  });
+  const started = async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(1);
+    return d;
+  };
+
+  it('are read one at a time, and changed or taken off by the publisher', async () => {
+    const d = await started();
+    const games = { 'game-1': box('game-1'), 'game-2': box('game-2') };
+    expect((await d.manage('POST', '/games', { replace: true, games })).status).toBe(200);
+    expect(await (await d.read('games/game-2')).json()).toEqual(box('game-2'));
+    expect((await d.read('games/game-3')).status).toBe(404);
+    expect(await (await d.read()).text()).not.toContain('Dana Cruz');
+
+    await d.manage('POST', '/games', { games: { 'game-1': box('game-1', 'Lee Park'), 'game-2': null } });
+    expect(await (await d.read('games/game-1')).text()).toContain('Lee Park');
+    expect((await d.read('games/game-2')).status).toBe(404);
+
+    await d.manage('POST', '/games', { replace: true, games: {} });
+    expect((await d.read('games/game-1')).status).toBe(404);
+  });
+
+  it('need the publisher, and are all right or not kept at all', async () => {
+    const d = await started();
+    const url = `${base}/manage/tournaments/${d.id}/games`;
+    const body = JSON.stringify({ games: { 'game-1': box('game-1') } });
+    expect((await SELF.fetch(url, { method: 'POST', body })).status).toBe(401);
+    for (const games of [
+      undefined,
+      [],
+      { 'game-1': box('game-1'), 'game-2': { gameId: 'game-2' } },
+      { 'game-1': box('game-2') },
+    ]) {
+      expect((await d.manage('POST', '/games', { games })).status).toBe(400);
+    }
+    expect((await d.read('games/game-1')).status).toBe(404);
+    expect((await d.read('games/a%2Fb')).status).toBe(404);
+  });
+
+  it('go when Live is turned off', async () => {
+    const d = await started();
+    await d.manage('POST', '/games', { games: { 'game-1': box('game-1') } });
+    await d.manage('POST', '/unpublish');
+    expect((await d.read('games/game-1')).status).toBe(410);
+    await d.publish(2);
+    expect((await d.read('games/game-1')).status).toBe(404);
+  });
+
+  it('work on a page that a release without them started', async () => {
+    const d = await started();
+    await runInDurableObject(d.stub, (_page, state) => void state.storage.sql.exec('DROP TABLE game'));
+    expect((await d.read('games/game-1')).status).toBe(404);
+    expect((await d.manage('POST', '/games', { games: { 'game-1': box('game-1') } })).status).toBe(200);
+    expect((await d.read('games/game-1')).status).toBe(200);
+  });
+});
+
 describe('turning Live off', () => {
   it('deletes what was on the page, and it can come back', async () => {
     const d = await director();

@@ -1,7 +1,7 @@
 /**
  * Schedule.
  *
- * A followed team's day is one list, in order. Every game, by round, is one tap away.
+ * Each followed team's day is one list, in order. Every game, by round, is one tap away.
  *
  * Only what the director shows reaches the client at all. That filtering happens in Director, not here, so there is
  * nothing on this screen to hide.
@@ -20,36 +20,40 @@ import {
   type DayEntry,
 } from '../state/derive';
 import { formatTime } from '../state/format';
+import { gameLink } from '../state/route';
 import { Outcome } from './Home';
 
 export function Schedule({
   snapshot,
-  followedTeamId,
+  followedTeamIds,
 }: {
   snapshot: QbliveSnapshot;
-  followedTeamId: string | null;
+  followedTeamIds: string[];
 }) {
-  const [everyone, setEveryone] = useState(false);
-  const all = everyone || !followedTeamId;
+  /** A team, or null for every game. */
+  const [chosen, setChosen] = useState<string | null>(followedTeamIds[0] ?? null);
+  const team = chosen !== null && followedTeamIds.includes(chosen) ? chosen : null;
   return (
     <>
       <header className="page-head">
         <h2>Schedule</h2>
-        {followedTeamId && (
+        {followedTeamIds.length > 0 && (
           <div className="scopes" role="group" aria-label="Whose games">
-            <button type="button" aria-pressed={!all} onClick={() => setEveryone(false)}>
-              {teamName(snapshot, followedTeamId)}
-            </button>
-            <button type="button" aria-pressed={all} onClick={() => setEveryone(true)}>
+            {followedTeamIds.map((id) => (
+              <button key={id} type="button" aria-pressed={team === id} onClick={() => setChosen(id)}>
+                {teamName(snapshot, id)}
+              </button>
+            ))}
+            <button type="button" aria-pressed={team === null} onClick={() => setChosen(null)}>
               All games
             </button>
           </div>
         )}
       </header>
-      {all ? (
-        <Rounds snapshot={snapshot} followedTeamId={followedTeamId} />
+      {team === null ? (
+        <Rounds snapshot={snapshot} followedTeamIds={followedTeamIds} />
       ) : (
-        <TeamDay snapshot={snapshot} teamId={followedTeamId} />
+        <TeamDay snapshot={snapshot} teamId={team} />
       )}
     </>
   );
@@ -57,7 +61,7 @@ export function Schedule({
 
 const Nothing = () => <p className="empty">No games to show yet.</p>;
 
-function Rounds({ snapshot, followedTeamId }: { snapshot: QbliveSnapshot; followedTeamId: string | null }) {
+function Rounds({ snapshot, followedTeamIds }: { snapshot: QbliveSnapshot; followedTeamIds: string[] }) {
   const sections = useMemo(() => {
     // Round and pool together, so that pools playing at the same time do not run into each other.
     const found = new Map<string, QbliveScheduledGame[]>();
@@ -78,7 +82,7 @@ function Rounds({ snapshot, followedTeamId }: { snapshot: QbliveSnapshot; follow
     return (
       <section key={key} aria-label={title}>
         <h3>{title}</h3>
-        <Scoreboard snapshot={snapshot} games={games} followedTeamId={followedTeamId} />
+        <Scoreboard snapshot={snapshot} games={games} followedTeamIds={followedTeamIds} />
       </section>
     );
   });
@@ -117,7 +121,7 @@ function DayRow({ snapshot, teamId, entry }: { snapshot: QbliveSnapshot; teamId:
   const ours = scores?.find((score) => score.teamId === teamId)?.score ?? 0;
   const theirs = scores?.find((score) => score.teamId !== teamId)?.score ?? 0;
   return (
-    <div className="row" aria-current={game.state === 'live' || undefined}>
+    <a className="row plain" href={gameLink(game.id)} aria-current={game.state === 'live' || undefined}>
       <div className="row-main">
         <div className="row-title">
           {game.state === 'bye' ? 'Bye' : `vs ${teamName(snapshot, opponentOf(game, teamId))}`}
@@ -143,6 +147,6 @@ function DayRow({ snapshot, teamId, entry }: { snapshot: QbliveSnapshot; teamId:
         // A time only if the tournament stated one.
         <div className="row-time">{formatTime(game.scheduledStart, zone)}</div>
       )}
-    </div>
+    </a>
   );
 }

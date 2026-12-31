@@ -11,6 +11,7 @@
 
 import {
   parseEventPage,
+  parseGameBox,
   parseManifest,
   parseSnapshot,
   QbliveValidationError,
@@ -21,6 +22,7 @@ import type {
   QbliveError,
   QbliveErrorCode,
   QbliveEventPage,
+  QbliveGameBox,
   QbliveManifest,
   QbliveSnapshot,
 } from './types.js';
@@ -76,6 +78,11 @@ export class QbliveClient {
     return parseEventPage(
       await this.getJson(`events?after=${encodeURIComponent(String(after))}&limit=${limit}`, signal),
     );
+  }
+
+  /** A finished game's box score. Only a game whose result has a `box` has one. */
+  async game(gameId: string, signal?: AbortSignal): Promise<QbliveGameBox> {
+    return parseGameBox(await this.getJson(`games/${encodeURIComponent(gameId)}`, signal));
   }
 
   /** The WebSocket URL, or null when the backend does not advertise a stream. */

@@ -9,7 +9,7 @@
  *
  * # What persists
  *
- * The publication, the backend, the followed team, the selected player, and the last snapshot —
+ * The publication, the backend, the followed teams, the selected player, and the last snapshot —
  * so that reopening the tab in a building with no signal still shows the tournament, marked stale.
  * Everything is per-device personalization. None of it authorizes anything.
  */
@@ -42,7 +42,8 @@ export interface LiveWebState {
   backendOrigin: string | null;
   snapshot: QbliveSnapshot | null;
   manifest: QbliveManifest | null;
-  followedTeamId: string | null;
+  /** In the order they were picked. */
+  followedTeamIds: string[];
   selectedPlayerId: string | null;
   /** They would rather see every game than follow a team. */
   everyone: boolean;
@@ -73,12 +74,19 @@ function storage(): Storage | null {
 interface PersistedState {
   publicationId: string;
   backendOrigin: string;
-  followedTeamId: string | null;
+  followedTeamIds?: string[];
+  /** What this page saved when it could follow only one. */
+  followedTeamId?: string | null;
   selectedPlayerId: string | null;
   /** Absent in what older versions of this page saved. */
   everyone?: boolean;
   snapshot: unknown;
   receivedAt: number;
+}
+
+function savedTeams({ followedTeamIds, followedTeamId }: PersistedState): string[] {
+  if (Array.isArray(followedTeamIds)) return followedTeamIds.filter((id) => typeof id === 'string');
+  return typeof followedTeamId === 'string' ? [followedTeamId] : [];
 }
 
 /**
@@ -103,7 +111,7 @@ export function readCache(publicationId: string): Partial<LiveWebState> | null {
     return {
       publicationId: parsed.publicationId,
       backendOrigin: parsed.backendOrigin,
-      followedTeamId: parsed.followedTeamId ?? null,
+      followedTeamIds: savedTeams(parsed),
       selectedPlayerId: parsed.selectedPlayerId ?? null,
       everyone: parsed.everyone === true,
       snapshot: parsed.snapshot ? parseSnapshot(parsed.snapshot) : null,
@@ -129,7 +137,7 @@ export function writeCache(state: LiveWebState): void {
       JSON.stringify({
         publicationId: state.publicationId,
         backendOrigin: state.backendOrigin,
-        followedTeamId: state.followedTeamId,
+        followedTeamIds: state.followedTeamIds,
         selectedPlayerId: state.selectedPlayerId,
         everyone: state.everyone,
         snapshot: state.snapshot,

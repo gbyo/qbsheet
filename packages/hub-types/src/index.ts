@@ -1268,5 +1268,9 @@ counts: Array<number>,
  * Rooms where nobody answered correctly.
  */
 dead: number, bonuses: number, per_bonus: number | null, };
-export type BestList = { title: string, rows: Array<BestRow>, };
+export type BestList = { title: string, 
+/**
+ * It has players' names in it, which not everyone may see.
+ */
+names_players: boolean, rows: Array<BestRow>, };
 export type BestRow = { value: string, who: string, detail: string, game: number, };

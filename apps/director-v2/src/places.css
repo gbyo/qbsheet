@@ -2253,6 +2253,11 @@ small.warn {
   align-items: end;
   gap: 16px;
 }
+.live-actions {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
 .staff-code .actions {
   margin-top: 16px;
 }

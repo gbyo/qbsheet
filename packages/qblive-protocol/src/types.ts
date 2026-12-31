@@ -179,6 +179,26 @@ export interface QbliveResult {
   /** Set when the Director recorded a forfeit or cancellation rather than a played game. */
   outcome: 'played' | 'forfeit' | 'cancelled';
   acceptedAt: QbliveTimestamp | null;
+  /**
+   * Set when the game has a box score at `games/<gameId>`. It changes whenever the box score does, so a client that
+   * already has one knows when to ask again. It means nothing else.
+   */
+  box?: string;
+}
+
+/**
+ * How each side of a finished game got its points.
+ *
+ * It is not a section, because sections go to everyone who is watching. A box score is asked for by whoever opens
+ * the game.
+ */
+export interface QbliveGameBox {
+  gameId: QbliveId;
+  /** Tossups read, when the room counted them. */
+  tossups: number | null;
+  overtime: boolean;
+  /** The two teams, then each team's players if the tournament publishes players. */
+  tables: QbliveDataTable[];
 }
 
 /**

@@ -161,6 +161,7 @@ function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
   const { host, link, status, hosted, ahead, players, over, old } = view.live;
   const [deploying, setDeploying] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedTv, setCopiedTv] = useState(false);
   if (deploying || !link)
     return (
       <Sheet title="Use my own QBSheet Live" onClose={onClose}>
@@ -195,14 +196,26 @@ function Live({ view, onClose }: { view: RoomsView; onClose: () => void }) {
         {status !== 'off' && (
           <div className="live-code">
             <Code link={link} />
-            <Button onPress={() => window.print()}>
-              <Icon name="print" /> Print
-            </Button>
+            <div className="live-actions">
+              <Button onPress={() => window.print()}>
+                <Icon name="print" /> Print
+              </Button>
+              <a className="link" href={`${link}#board`} target="_blank" rel="noreferrer">
+                Projector view
+              </a>
+              <button
+                type="button"
+                className="link"
+                onClick={() => void navigator.clipboard.writeText(`${link}#tv`).then(() => setCopiedTv(true))}
+              >
+                {copiedTv ? 'Copied' : 'Copy TV link'}
+              </button>
+            </div>
             <LiveCard name={view.name} link={link} />
           </div>
         )}
         <p className="muted">
-          Anyone with the link can see team names, rooms, scores and standings
+          Anyone with the link can see team names, rooms, scores, standings and team stats
           {players ? ', and players’ names and stats.' : ', but not player names.'}
         </p>
         <div>

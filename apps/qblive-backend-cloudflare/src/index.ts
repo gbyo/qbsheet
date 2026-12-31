@@ -33,6 +33,9 @@ export { QbliveDirectory, QblivePublication };
  */
 const publicationIdPattern = /^[0-9bcdfghjkmnpqrstvwxyz]{20}$/;
 
+/** A game's id, as Director makes them. */
+const gameIdPattern = /^[\w-]{1,64}$/;
+
 const HOUR = 60 * 60 * 1000;
 /** For each network address, on the hosted copy. A school with several tournaments shares one. */
 const claims = new Limiter(30, HOUR);
@@ -62,12 +65,13 @@ export default {
       return json({ service: 'qblive', protocolVersion: 1, release: RELEASE });
     }
 
-    const publicMatch = /^\/qblive\/v1\/tournaments\/([^/]+)\/(manifest|snapshot|events|stream)$/.exec(
-      url.pathname,
-    );
+    const publicMatch =
+      /^\/qblive\/v1\/tournaments\/([^/]+)\/(manifest|snapshot|events|stream|games\/([^/]+))$/.exec(
+        url.pathname,
+      );
     if (publicMatch) {
-      const [, publicationId, action] = publicMatch;
-      if (!publicationIdPattern.test(publicationId)) {
+      const [, publicationId, action, gameId] = publicMatch;
+      if (!publicationIdPattern.test(publicationId) || (gameId && !gameIdPattern.test(gameId))) {
         return new HttpError(404, 'not-found', 'No such tournament.').toResponse();
       }
       // The public surface is read-only. Forwarding a PUT here as a GET would answer 200 to a write
@@ -117,7 +121,7 @@ export default {
     }
 
     const manageMatch =
-      /^\/qblive\/v1\/manage\/tournaments\/([^/]+)(?:\/(snapshot|sections|announcements|finalize|unpublish))?$/.exec(
+      /^\/qblive\/v1\/manage\/tournaments\/([^/]+)(?:\/(snapshot|sections|games|announcements|finalize|unpublish))?$/.exec(
         url.pathname,
       );
     if (manageMatch) {

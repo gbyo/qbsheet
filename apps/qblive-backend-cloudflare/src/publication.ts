@@ -22,11 +22,18 @@ import {
   QBLIVE_PROTOCOL_VERSION,
   qbliveSectionNames,
   type QbliveEvent,
+  type QbliveGameBox,
   type QbliveManifest,
   type QbliveSections,
   type QbliveSnapshot,
 } from './protocol/types';
-import { parseSections, parseSnapshot, QbliveValidationError, qbliveLimits } from './protocol/validate';
+import {
+  parseGameBox,
+  parseSections,
+  parseSnapshot,
+  QbliveValidationError,
+  qbliveLimits,
+} from './protocol/validate';
 
 /** The Worker's bindings. Declared in `./env.d.ts`; re-exported here so imports read naturally. */
 export type Env = Cloudflare.Env;
@@ -80,7 +87,7 @@ export class QblivePublication extends DurableObject<Env> {
     return this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'publication'").toArray().length > 0;
   }
 
-  /** Create the schema if it is not there. Only starting a page needs to. */
+  /** Create what is not there: all of it when a page is started, and what a newer release added after that. */
   private ensureSchema(): void {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS publication (
@@ -96,6 +103,10 @@ export class QblivePublication extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS section (
         name TEXT PRIMARY KEY,
         revision INTEGER NOT NULL,
+        body TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS game (
+        id TEXT PRIMARY KEY,
         body TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS event (
@@ -156,9 +167,11 @@ export class QblivePublication extends DurableObject<Env> {
     const now = this.readSections();
     if (!now) return;
     const named = (teams: QbliveSections['teams']) => teams.some((team) => team.players?.length);
+    const listed = (tables: QbliveSections['statistics']) =>
+      tables.some((table) => table.rows.some((row) => row.playerId));
     const kept = new Set(next.announcements?.map((entry) => entry.id));
     if (
-      (next.statistics?.length === 0 && now.statistics.length > 0) ||
+      (next.statistics && !listed(next.statistics) && listed(now.statistics)) ||
       (next.teams && !named(next.teams) && named(now.teams)) ||
       (next.announcements && now.announcements.some((entry) => !kept.has(entry.id)))
     ) {
@@ -286,8 +299,10 @@ export class QblivePublication extends DurableObject<Env> {
   private async route(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const action = url.pathname.replace(/^\/+/, '');
-    if (action === 'manage/claim') this.ensureSchema();
-    else if (!this.started()) throw new HttpError(404, 'not-found', 'No such tournament.');
+    if (action !== 'manage/claim' && !this.started())
+      throw new HttpError(404, 'not-found', 'No such tournament.');
+    this.ensureSchema();
+    if (request.method === 'GET' && action.startsWith('games/')) return this.getGame(action.slice(6));
     switch (`${request.method} ${action}`) {
       case 'GET manifest':
         return this.getManifest();
@@ -301,6 +316,8 @@ export class QblivePublication extends DurableObject<Env> {
         return this.putSnapshot(request);
       case 'POST manage/sections':
         return this.postSections(request);
+      case 'POST manage/games':
+        return this.postGames(request);
       case 'POST manage/announcements':
         return this.postAnnouncement(request);
       case 'POST manage/finalize':
@@ -351,6 +368,13 @@ export class QblivePublication extends DurableObject<Env> {
       'cache-control': 'no-cache',
       etag: `"${snapshot.revision}"`,
     });
+  }
+
+  private getGame(id: string): Response {
+    this.requireLive();
+    const row = this.sql.exec<{ body: string }>('SELECT body FROM game WHERE id = ?', id).toArray()[0];
+    if (!row) throw new HttpError(404, 'not-found', 'That game has no box score.');
+    return json(JSON.parse(row.body), 200, { 'cache-control': 'no-cache' });
   }
 
   private getEvents(url: URL): Response {
@@ -560,6 +584,7 @@ export class QblivePublication extends DurableObject<Env> {
 
   private erase(): void {
     this.sql.exec('DELETE FROM section');
+    this.sql.exec('DELETE FROM game');
     this.sql.exec('DELETE FROM event');
   }
 
@@ -652,6 +677,38 @@ export class QblivePublication extends DurableObject<Env> {
     this.appendEvent(event);
     this.broadcast({ type: 'event', event });
     return json({ publicationId: row.publication_id, revision: body.revision, final: false });
+  }
+
+  /**
+   * Box scores, each by its game's id. `null` takes one off, and `replace` takes off all that were there before.
+   *
+   * They have no revision, and nobody is told: the results say which box score goes with them. A page that is final
+   * takes them too, because a last result can come with one.
+   */
+  private async postGames(request: Request): Promise<Response> {
+    const row = await this.publisher(request);
+    const body = (await this.readJson(request)) as { replace?: unknown; games?: unknown };
+    if (typeof body.games !== 'object' || body.games === null || Array.isArray(body.games)) {
+      throw new HttpError(400, 'bad-request', '`games` is required.');
+    }
+    // All of it is checked before any of it is kept.
+    const games = Object.entries(body.games).map(([id, value]): [string, QbliveGameBox | null] => {
+      const box = value === null ? null : parseGameBox(value, `games.${id}`);
+      if (box && box.gameId !== id)
+        throw new HttpError(400, 'bad-request', 'That box score is for another game.');
+      return [id, box];
+    });
+    if (body.replace === true) this.sql.exec('DELETE FROM game');
+    for (const [id, box] of games) {
+      if (box) this.sql.exec('INSERT OR REPLACE INTO game (id, body) VALUES (?, ?)', id, JSON.stringify(box));
+      else this.sql.exec('DELETE FROM game WHERE id = ?', id);
+    }
+    const [{ kept }] = this.sql.exec<{ kept: number }>('SELECT COUNT(*) AS kept FROM game').toArray();
+    if (kept > qbliveLimits.maxResults) {
+      this.sql.exec('DELETE FROM game');
+      throw new HttpError(413, 'payload-too-large', 'That is too many box scores.');
+    }
+    return json({ publicationId: row.publication_id, revision: row.revision, games: kept });
   }
 
   /**

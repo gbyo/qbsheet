@@ -80,13 +80,14 @@ GET /qblive/v1/tournaments/{publicationId}/manifest
 GET /qblive/v1/tournaments/{publicationId}/snapshot
 GET /qblive/v1/tournaments/{publicationId}/events?after={revision}&limit={n}
 GET /qblive/v1/tournaments/{publicationId}/stream        (WebSocket upgrade)
+GET /qblive/v1/tournaments/{publicationId}/games/{gameId}
 ```
 
 `{publicationId}` is a 20-character identifier drawn from `0123456789bcdfghjkmnpqrstvwxyz`
 (vowel-free, no lookalikes), generated from a CSPRNG. It is public routing information and a
 capability to _read_, never to write.
 
-`npm run qblive:demo` serves these four routes locally from a demo tournament that plays itself,
+`npm run qblive:demo` serves these routes locally from a demo tournament that plays itself,
 which is how a client is exercised without deploying a backend or running a tournament. It is a
 development affordance and not a reference implementation — see
 [`QBLIVE_IOS.md#12-simulating-a-tournament`](QBLIVE_IOS.md#12-simulating-a-tournament).
@@ -136,7 +137,25 @@ A WebSocket. Frames are `hello`, `event`, `resync`, `final`. A client MUST ignor
 `type` it does not recognise. The server sends `hello` immediately with its current revision so a
 client that reconnected can tell whether it has a gap.
 
-### 4.5 Errors
+A page on `live.qbsheet.com` can also be opened as a rotating scoreboard: add `#board` to its link for a projector, or
+`#tv` for a screen that nobody controls, which shows no buttons and waits by itself until the tournament is published.
+
+### 4.5 Box scores
+
+`games/{gameId}` returns how each side of a finished game got its points:
+
+```json
+{ "gameId": "game-12", "tossups": 20, "overtime": false, "tables": [] }
+```
+
+`tables` are [dynamic tables](#10-dynamic-tables): the two teams first, then each team's players if the tournament
+publishes players. Box scores are not a section, because sections go to everyone who is watching, and most people open
+only a few games.
+
+A result with a box score carries a `box` string. It changes whenever the box score does, so a client that has one asks
+again only when `box` is different. A result without `box` has none, and a server that predates box scores never sends it.
+
+### 4.6 Errors
 
 Every error response is `{ "error": <code>, "message": <human string> }` with an appropriate HTTP
 status. `conflict` additionally carries `currentRevision`.
@@ -343,6 +362,7 @@ Separate namespace, bearer-authenticated, never public.
 ```
 PUT    /qblive/v1/manage/tournaments/{id}/snapshot
 POST   /qblive/v1/manage/tournaments/{id}/sections
+POST   /qblive/v1/manage/tournaments/{id}/games
 POST   /qblive/v1/manage/tournaments/{id}/announcements
 POST   /qblive/v1/manage/tournaments/{id}/finalize
 POST   /qblive/v1/manage/tournaments/{id}/unpublish
@@ -358,6 +378,10 @@ to be the one made from it, which is the first 20 bytes of `SHA-256("qbsheet liv
 a place in `0123456789bcdfghjkmnpqrstvwxyz`. Claiming again with the same token changes nothing, and on a server that has
 lost its data it starts the same publication again. The copy QBSheet hosts needs no setup token, accepts only this kind of
 claim, and answers `429` over its limits and `403 removed` for a page that was taken down.
+
+`games` takes `{ "games": { "game-12": { … }, "game-13": null }, "replace": false }`. `null` takes a box score off, and
+`replace` first takes off all that were there. It has no revision. A publisher sends a box score before the result that
+names it, so that a client can open it as soon as it hears of it.
 
 ### 11.1 Unpublish versus delete
 

@@ -8,19 +8,19 @@
  */
 
 import type { QbliveSnapshot } from '@qbsheet/qblive-protocol';
-import { announcementsForTeam, teamName } from '../state/derive';
+import { announcementsForTeams, teamName } from '../state/derive';
 import { formatTime } from '../state/format';
 
 export function Updates({
   snapshot,
-  followedTeamId,
+  followedTeamIds,
   now,
 }: {
   snapshot: QbliveSnapshot;
-  followedTeamId: string | null;
+  followedTeamIds: string[];
   now: Date;
 }) {
-  const announcements = announcementsForTeam(snapshot, followedTeamId, now);
+  const announcements = announcementsForTeams(snapshot, followedTeamIds, now);
   const zone = snapshot.tournament.timeZone;
 
   return (

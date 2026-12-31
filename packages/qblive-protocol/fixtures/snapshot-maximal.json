@@ -172,10 +172,7 @@
       "phaseName": "Preliminary",
       "poolId": "pool-1",
       "poolName": "Pool A",
-      "teamIds": [
-        "team-a",
-        "team-b"
-      ],
+      "teamIds": ["team-a", "team-b"],
       "roomId": "room-1",
       "scheduledStart": "2026-09-05T09:00:00-04:00",
       "state": "final"
@@ -190,10 +187,7 @@
       "phaseName": "Preliminary",
       "poolId": "pool-1",
       "poolName": "Pool A",
-      "teamIds": [
-        "team-c",
-        "team-d"
-      ],
+      "teamIds": ["team-c", "team-d"],
       "roomId": "room-2",
       "scheduledStart": "2026-09-05T09:00:00-04:00",
       "state": "final"
@@ -208,10 +202,7 @@
       "phaseName": "Preliminary",
       "poolId": "pool-1",
       "poolName": "Pool A",
-      "teamIds": [
-        "team-a",
-        "team-c"
-      ],
+      "teamIds": ["team-a", "team-c"],
       "roomId": "room-1",
       "scheduledStart": "2026-09-05T10:00:00-04:00",
       "state": "live"
@@ -255,10 +246,7 @@
     {
       "gameId": "game-3",
       "roundId": "round-2",
-      "teamIds": [
-        "team-a",
-        "team-c"
-      ],
+      "teamIds": ["team-a", "team-c"],
       "roomId": "room-1",
       "scores": [
         {

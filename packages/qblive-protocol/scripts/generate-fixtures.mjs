@@ -106,4 +106,49 @@ write('events.json', {
   ],
 });
 
+/** The projection makes no box scores, so this one is written out: Director's, with players published. */
+const table = (id, title, columns, rows) => ({ id, title, scope: 'overall', columns, rows });
+const column = (id, label, kind) => ({ id, label, kind });
+write('game.json', {
+  gameId: 'game-1',
+  tossups: 20,
+  overtime: false,
+  tables: [
+    table(
+      'teams',
+      'Teams',
+      [column('team', 'Team', 'team'), column('points', 'Pts', 'score'), column('ppb', 'PPB', 'decimal')],
+      [
+        {
+          id: 'team-1',
+          teamId: 'team-1',
+          cells: [
+            { value: 'Ninety Six A', entityId: 'team-1' },
+            { value: 210 },
+            { value: 16.25, display: '16.25' },
+          ],
+        },
+        {
+          id: 'team-2',
+          teamId: 'team-2',
+          cells: [{ value: 'Dorman B', entityId: 'team-2' }, { value: 0 }, { value: null, display: '–' }],
+        },
+      ],
+    ),
+    table(
+      'players-0',
+      'Ninety Six A',
+      [column('player', 'Player', 'player'), column('value-10', '10', 'integer')],
+      [
+        {
+          id: 'player-1',
+          playerId: 'player-1',
+          teamId: 'team-1',
+          cells: [{ value: 'Dana Cruz', entityId: 'player-1' }, { value: 8 }],
+        },
+      ],
+    ),
+  ],
+});
+
 write('error.json', { error: 'conflict', message: 'The publication has moved on.', currentRevision: 44 });
