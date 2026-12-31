@@ -218,6 +218,20 @@ try {
   await director.getByText('Sam Ortiz is on the way.', { exact: false }).waitFor({ state: 'detached' });
   say('a room asked for help and saw that Sam was on the way');
 
+  // A protest needs a ruling, so a student can go but not say that it is done with.
+  await button(other, 'Get the director').click();
+  await other.getByText('Protest or rules question').click();
+  await other
+    .getByRole('dialog')
+    .getByRole('button', { name: /director/i })
+    .last()
+    .click();
+  await sam.getByText('The director settles this one.').waitFor();
+  assert.equal(await button(sam, 'Done').count(), 0);
+  await director.locator('.needs').getByRole('button', { name: 'Done' }).click();
+  await sam.getByText('The director settles this one.').waitFor({ state: 'detached' });
+  say('a protest stayed open until the director ended it');
+
   // Going to a room that has a device asks, and a no leads back.
   await job(pat, 'Score a room');
   await pat.locator('.room-ways button').filter({ hasText: 'Has a device' }).first().click();

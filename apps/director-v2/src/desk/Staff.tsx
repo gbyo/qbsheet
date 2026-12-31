@@ -276,7 +276,7 @@ function AddStaff({ rows, onAdded }: { rows: number; onAdded?: () => void }) {
 }
 
 function EditPerson({ person, view, onClose }: { person: Person; view: DeskView; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [p, setP] = useState(person);
   const gone = person.state === 'gone';
   const send = async (change: DeskChange) => (await go({ do: 'desk', change })) && onClose();

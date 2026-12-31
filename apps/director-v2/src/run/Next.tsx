@@ -124,7 +124,7 @@ export function Decision({ step }: { step: NextStep }) {
 }
 
 function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [adding, setAdding] = useState(false);
   const [teams, setTeams] = useState(step.teams);
   const move = (at: number, by: number) => {
@@ -206,7 +206,7 @@ function Tie({ step }: { step: Extract<NextStep, { kind: 'settle-tie' }> }) {
 }
 
 function Brackets({ step }: { step: Extract<NextStep, { kind: 'confirm-brackets' }> }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const all = step.groups.flatMap((g) => g.seats);
   const [seats, setSeats] = useState(step.groups.map((g) => g.seats.map((s) => s.team)));
   const swap = (group: number, seat: number, team: number) => {

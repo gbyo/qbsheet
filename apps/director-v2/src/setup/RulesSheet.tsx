@@ -25,7 +25,7 @@ export function RulesSheet({
   onOwn: (all: Template[]) => void;
   onClose: () => void;
 }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [r, setRules] = useState(rules);
   const [more, setMore] = useState(rules.more.join(', ').replaceAll('-', '−'));
   /** A saved template can bring its tie rules with it. */

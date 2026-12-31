@@ -152,7 +152,7 @@ function Amount({
 }
 
 function SetFees({ fees, onClose }: { fees: Fees; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [team, setTeam] = useState(typed(fees.team));
   const [more, setMore] = useState(fees.more === 0 ? '$0' : typed(fees.more));
   const [buzzers, setBuzzers] = useState(typed(fees.buzzers));
@@ -195,7 +195,7 @@ function SetFees({ fees, onClose }: { fees: Fees; onClose: () => void }) {
 }
 
 function EditSchool({ school, onClose }: { school: SchoolLine; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [about, setAbout] = useState(school.about);
   const [paid, setPaid] = useState(typed(about.paid));
   const [change, setChange] = useState(typed(about.change));

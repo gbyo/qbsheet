@@ -33,7 +33,7 @@ export function Packets({ view }: { view: SetupView }) {
 }
 
 function PacketSheet({ view, onClose }: { view: SetupView; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [names, setNames] = useState(() => view.schedule.map((s) => s.packet));
   const [spare, setSpare] = useState(view.spare_packets.join('\n'));
   const save = async (e: FormEvent) => {
@@ -110,7 +110,7 @@ export function About({ view }: { view: SetupView }) {
 }
 
 function AboutSheet({ view, onClose }: { view: SetupView; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [name, setName] = useState(view.name);
   const [details, setDetails] = useState(view.details);
   const save = async (e: FormEvent) => {

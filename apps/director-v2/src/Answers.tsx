@@ -2,23 +2,42 @@
  * Sends requests and deals with the hub saying no, the same way everywhere: a refusal that can be
  * overridden asks first, and any other says why at the bottom of the window.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import type { Command } from '@qbsheet/hub-types';
 import { ConfirmDialog } from '@qbsheet/ui';
-import { hub, Refused } from './hub';
+import { hub, Refused, seen } from './hub';
 import { Icon } from './ui/Icon';
 
 interface Doing {
-  /** Resolves true once it is done, or false if it was refused or called off. */
-  go: (command: Command) => Promise<boolean>;
+  /**
+   * Resolves true once it is done, or false if it was refused or called off. `since` is how much of the
+   * tournament had been seen when whatever this sends was begun, if that was not just now.
+   */
+  go: (command: Command, since?: RefObject<number>) => Promise<boolean>;
   run: (ask: () => Promise<unknown>) => Promise<boolean>;
 }
 const Context = createContext<Doing | null>(null);
 
-export function useGo(): Doing {
+/**
+ * `form` is for something that is filled in and then sent. It asks before going over what has changed since it
+ * was opened, even if the screen behind it has kept up.
+ */
+export function useGo(form = false): Doing {
   const doing = useContext(Context);
   if (!doing) throw new Error('useGo needs <Answers> around it.');
-  return doing;
+  const opened = useRef(seen());
+  const { go, run } = doing;
+  return useMemo(() => (form ? { go: (command) => go(command, opened), run } : { go, run }), [form, go, run]);
 }
 
 export function Answers({ children }: { children: ReactNode }) {
@@ -37,16 +56,25 @@ export function Answers({ children }: { children: ReactNode }) {
   }, []);
 
   const go = useCallback(
-    async (command: Command) => {
-      try {
-        await hub.do(command);
-        setProblem(null);
-        return true;
-      } catch (e) {
-        if (!(e instanceof Refused) || !e.refusal.can_force) return run(() => Promise.reject(e));
-        const yes = await new Promise<boolean>((answer) => setAsking({ message: e.message, answer }));
-        setAsking(null);
-        return yes && run(() => hub.do({ ...command, force: true } as Command));
+    async (command: Command, since?: RefObject<number>) => {
+      let [sending, upTo] = [command, since?.current ?? seen()];
+      for (;;) {
+        try {
+          await hub.do(sending, upTo);
+          setProblem(null);
+          return true;
+        } catch (e) {
+          const no = e instanceof Refused ? e.refusal : null;
+          if (!no || (no.newer === null && !no.can_force)) return run(() => Promise.reject(e));
+          const yes = await new Promise<boolean>((answer) => setAsking({ message: no.message, answer }));
+          setAsking(null);
+          if (!yes) return false;
+          if (no.newer === null) sending = { ...sending, force: true } as Command;
+          else {
+            upTo = no.newer;
+            if (since) since.current = upTo;
+          }
+        }
       }
     },
     [run],

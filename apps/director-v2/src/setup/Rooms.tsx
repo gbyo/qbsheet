@@ -306,7 +306,7 @@ function status(r: RoomCard): { words: string; tone?: string } {
 }
 
 function Rename({ room, onClose }: { room: RoomCard; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [name, setName] = useState(room.name);
   const field = useFocus<HTMLInputElement>();
   const save = async (e: FormEvent) => {

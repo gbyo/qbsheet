@@ -1123,9 +1123,9 @@ export default function App() {
         {askingDirector && directorRoom.link && (
           <GetDirectorDialog
             state={directorRoom.state}
-            onCall={(reason, packet) =>
+            onCall={(reason, about) =>
               void directorRoom.link?.call(reason, {
-                packet,
+                ...about,
                 game: directorGameOf(current.package)?.game ?? null,
               })
             }

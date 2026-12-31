@@ -53,7 +53,7 @@ export function AddGame({
   tiebreaker?: boolean;
   onClose: () => void;
 }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const { view } = useView('setup');
   const [round, setRound] = useState(start ?? NONE);
   const [teams, setTeams] = useState<[number, number]>(given ?? [NONE, NONE]);
@@ -120,7 +120,7 @@ export function AddGame({
 
 /** Give one game other teams, another round or another room, or take it off the schedule. */
 export function ChangeGame({ id, view, onClose }: { id: number; view: SetupView; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const at = view.schedule.find((s) => s.games.some((g) => g.id === id));
   const game = at?.games.find((g) => g.id === id);
   const [round, setRound] = useState(at?.round ?? 0);

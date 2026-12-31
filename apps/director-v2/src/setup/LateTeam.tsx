@@ -8,7 +8,7 @@ import { list } from '../ui/words';
 import { player } from './readFile';
 
 export function LateTeam({ view, onClose }: { view: SetupView; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [name, setName] = useState('');
   const [players, setPlayers] = useState('');
   const [chosen, setChosen] = useState(0);

@@ -325,7 +325,11 @@ export type StaffCall = { room: number, room_name: string, reason: string, at: n
 /**
  * Who is on the way, if they have said who they are.
  */
-who: string | null, };
+who: string | null, 
+/**
+ * Only somebody directing can say that it is done with, or the room itself.
+ */
+ruling?: boolean, };
 export type StaffBuzzers = { id: number, name: string, room: number | null, };
 export type StaffGame = { id: number, round: number, room_name: string, teams: [string, string], };
 export type StaffAsk = { device: string, name: string, room_name: string, number: string | null, };
@@ -557,7 +561,12 @@ export type Refusal = { message: string,
 /**
  * Sending the same command with `force` would work.
  */
-can_force: boolean, };
+can_force: boolean, 
+/**
+ * The tournament has changed since the screen this came from. Sending the same command again as one that
+ * has seen up to here would work.
+ */
+newer: number | null, };
 export type Style = "round-robin" | "elimination" | "double-elimination" | "swiss" | "advantage-final" | "done";
 export type Shape = { "kind": "round-robin", legs: number, last_game: boolean, } | { "kind": "some-rounds", rounds: number, } | { "kind": "pools", pools: number, per_tier: number, } | { "kind": "stages", first: Tier, cards: number, then: Array<Array<Tier>>, last_game: boolean, advantage: boolean, } | { "kind": "file" };
 export type Offer = { shape: Shape, 
@@ -892,6 +901,15 @@ export type Watch = { screen: Screen,
  * For Run: look at this round instead of the current one.
  */
 round: number | null, };
+export type UndoView = { seq: number, label: string, 
+/**
+ * Whoever is looking made it, on this device.
+ */
+mine: boolean, 
+/**
+ * Who made it, if it was not made at the computer that runs the tournament.
+ */
+by: string | null, };
 export type Home = { 
 /**
  * The open tournament's file name, if there is one.
@@ -938,7 +956,7 @@ who?: string,
 /**
  * The newest host this device has heard from. See [`FromDirector::Welcome`].
  */
-term?: number, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "act", id: string, act: StaffAct, } | { "t": "go", room: number, } | { "t": "seen", at: number, } | { "t": "ping" } | { "t": "unknown" };
+term?: number, } | { "t": "push", log: string, game: number, entries: Array<WireEntry>, } | { "t": "copy", game: number, } | { "t": "hand", text: string, } | { "t": "call", reason: string, packet: boolean, ruling?: boolean, game: number | null, at: number, } | { "t": "call-off" } | { "t": "act", id: string, act: StaffAct, } | { "t": "go", room: number, } | { "t": "seen", at: number, } | { "t": "ping" } | { "t": "unknown" };
 export type Refused = "not-allowed" | "version" | "moved";
 export type FromDirector = { "t": "welcome", key: string, logs: Array<Head>, addresses: Array<string>, certificate: string, room: RoomState, at: number, host?: string, term?: number, } | { "t": "wait" } | { "t": "no", why: Refused, v?: number, } | { "t": "ack", log: string, seq: number, hash: string, } | { "t": "fork", log: string, seq: number, } | { "t": "room", room: RoomState, at: number, host?: string, term?: number, } | { "t": "copy", game: number, entries: Array<string>, } | { "t": "handed", title: string, score: string | null, text: string, kept: boolean, } | { "t": "staff", staff: StaffState, at: number, } | { "t": "did", id: string, problem: string | null, } | { "t": "card", card: string, } | { "t": "pong" };
 export type RoomMessage = { 

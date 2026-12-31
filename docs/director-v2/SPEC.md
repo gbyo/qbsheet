@@ -769,6 +769,9 @@ Contacts' phone numbers and what each school owes stay on Director's computer un
 Undo on Director passes over what staff did, as it does for results. A new staff code signs everyone out; rooms being
 scored carry on.
 
+Any helper can go to a room that called, but a call for a **Protest or rules question** (`ruling`) can only be ended by
+somebody directing, or by the room. A helper pressing Done would leave the director not knowing there was a protest.
+
 ### 6.16 One computer runs a tournament
 
 A tournament's file can be on several computers: a backup opened on a spare laptop, say. Only one runs it,
@@ -785,6 +788,22 @@ which means rooms talk to it. The file says which computer that is and holds a n
   changes stay behind, and Director warns when that is so. With no internet, an old laptop carries on with
   rooms that never heard from the new one. The request guards against accidents, not against somebody who has
   the file, who has all its keys.
+
+### 6.17 More than one person directing
+
+Two windows can be open on one tournament, and other devices can direct it.
+
+- **Who did it.** Each change in the log can name the device it came from (`by`). One without a name was made at the
+  computer that runs the tournament.
+- **Undo is one list, newest first,** whoever made the change. One undo for each person would take away things that a
+  later change by somebody else was built on. The button names a change by another person ("Undo Sam’s change: start
+  round 4") and asks first. It sends the number of the change it named, so a change that arrives as it is pressed is
+  never the one that is undone.
+- **Old screens.** Every view has the number of the last change it shows, and a command says which number was on the
+  screen it came from. For something that is filled in and then sent, that is when it was opened. Director refuses the
+  command if, since then, another person directing changed anything, or something arrived about the same game, team,
+  person or equipment. A score from another room is not a reason. The refusal says what changed and lets the person
+  do it anyway (`crates/qb-engine/src/seen.rs`).
 
 ## 7. The app
 

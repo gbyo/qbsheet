@@ -31,7 +31,7 @@ fn typescript_types_are_up_to_date() {
         NewDay, NewStage, NewGroup, NewGame, PlaceSwap, Scoresheet, SheetTeam, SheetPlayer, SheetView, OfferStage, Rules, RoomRules, Team, Room, Outcome, HoldReason, Command, Refusal, Style, Shape, Offer, SetupView, SetupTeam, ScheduleRound, ScheduleGame,
         RunView, OpenProtest, Protest, RunMessage, DayState, DayItem, RoundView, GameState, RunGame, Ask, Choice, NextStep, TiedTeam, BracketGroup, BracketSeat,
         Elsewhere, Joining, RoomsView, OwnMailbox, Way, Connect, RoomCard, RoomCopyLink, RoomDevice, RoomCopy,
-        Screen, Watch, Home, Saved, Head, WireEntry, Op, RoomProtest, FromScorer, Refused, FromDirector, RoomMessage, RoomState, RoomGameState,
+        Screen, Watch, UndoView, Home, Saved, Head, WireEntry, Op, RoomProtest, FromScorer, Refused, FromDirector, RoomMessage, RoomState, RoomGameState,
         RoomGame, RoomTeam, Left, MailboxStatus, LiveStatus, LiveView, PlaceKind, FoundPlace, SecondPlace, HostView, HeirView,
         SendTo, SendForm, FormFill, FormCheck, SendWay, ImportFile, ImportChoice, ImportedAs, Imported,
         Player, Tag, Details, NewTeam, Tier, ReportView, TeamLine, ReportStage, ReportGroup, StandingRow,

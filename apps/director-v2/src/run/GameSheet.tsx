@@ -27,7 +27,7 @@ export function GameSheet({
   onPacket: () => void;
   onClose: () => void;
 }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const field = useFocus<HTMLInputElement>();
   const settled = game.state === 'final' || game.forfeit;
   const [points, setPoints] = useState(

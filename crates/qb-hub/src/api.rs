@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::sync::{oneshot, Mutex, Notify};
 
-use crate::core::{Answer, Msg, Own, Watch};
+use crate::core::{Answer, Msg, Own, Sent, Watch};
 use crate::elsewhere::{self, FoundPlace};
 use crate::form::{self, FormCheck};
 use crate::host;
@@ -283,7 +283,7 @@ async fn create(State(hub): State<Arc<Hub>>, Json(Named { name }): Json<Named>) 
         return answer(Err(Refusal::new(e)));
     }
     let id = qb_link::join::hex(&crate::random::<16>());
-    answer(hub.ask(|reply| Msg::Do { id, command: Command::Rename { name }, reply }).await)
+    answer(hub.ask(|reply| Msg::Do { id, command: Command::Rename { name }, sent: Sent::default(), reply }).await)
 }
 
 async fn close(State(hub): State<Arc<Hub>>) -> Response {
@@ -306,9 +306,12 @@ struct Asked {
     /// Made by the caller, so sending the same request twice does it once.
     id: String,
     command: Command,
+    /// See [`Sent::seen`].
+    #[serde(default)]
+    seen: Option<u64>,
 }
 
-async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command }): Json<Asked>) -> Response {
+async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command, seen }): Json<Asked>) -> Response {
     if matches!(
         command,
         Command::RecordBegun { .. } | Command::RecordFinal { .. } | Command::RecordImport { .. } | Command::RecordPlayers { .. }
@@ -318,11 +321,18 @@ async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command }): Json<
     if matches!(command, Command::SkipNumbers) {
         return answer(Err(Refusal::new("Only opening a copy does that.")));
     }
-    answer(hub.ask(|reply| Msg::Do { id, command, reply }).await)
+    answer(hub.ask(|reply| Msg::Do { id, command, sent: Sent { by: None, seen }, reply }).await)
 }
 
-async fn undo(State(hub): State<Arc<Hub>>) -> Response {
-    answer(hub.ask(|reply| Msg::Undo { reply }).await)
+#[derive(Deserialize)]
+struct Undoing {
+    id: String,
+    /// The change to take back.
+    seq: u64,
+}
+
+async fn undo(State(hub): State<Arc<Hub>>, Json(Undoing { id, seq }): Json<Undoing>) -> Response {
+    answer(hub.ask(|reply| Msg::Undo { id, seq, by: None, reply }).await)
 }
 
 async fn run_here(State(hub): State<Arc<Hub>>) -> Response {
@@ -695,7 +705,7 @@ async fn watching(hub: Arc<Hub>, mut socket: WebSocket) {
             asked = socket.recv() => match asked {
                 Some(Ok(Message::Text(text))) => {
                     if let Ok(watch) = serde_json::from_str::<Watch>(&text) {
-                        let _ = core.send(Msg::Watch { watcher, watch, out: out.clone() });
+                        let _ = core.send(Msg::Watch { watcher, watch, device: None, out: out.clone() });
                     }
                 }
                 Some(Ok(_)) => {}

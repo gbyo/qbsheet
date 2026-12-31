@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Home as HomeView } from '@qbsheet/hub-types';
+import type { Home as HomeView, UndoView } from '@qbsheet/hub-types';
+import { ConfirmDialog } from '@qbsheet/ui';
 import { useGo } from './Answers';
 import { Home } from './home/Home';
 import { Host } from './Host';
@@ -30,6 +31,13 @@ export function App() {
   return home.open ? <Tournament key={home.open} onLeave={refresh} /> : <Home home={home} onOpen={refresh} />;
 }
 
+const whose = ({ by }: UndoView) => (by === null ? 'the laptop’s' : `${by}’s`);
+
+function undoWords(undo: UndoView) {
+  const what = `${undo.label[0].toLowerCase()}${undo.label.slice(1)}`;
+  return undo.mine ? `Undo: ${what}` : `Undo ${whose(undo)} change: ${what}`;
+}
+
 function Tournament({ onLeave }: { onLeave: () => void }) {
   const { run } = useGo();
   const day = useView('run');
@@ -51,6 +59,12 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
     : 0;
 
   const { undo } = day;
+  /** Somebody else's change, which is asked about first. */
+  const [undoing, setUndoing] = useState<UndoView | null>(null);
+  const takeBack = useCallback(
+    (change: UndoView) => (change.mine ? void run(() => hub.undo(change.seq)) : setUndoing(change)),
+    [run],
+  );
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
@@ -61,12 +75,12 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
         setPlace(PLACES[at][0]);
       } else if (e.key === 'z' && !typing && undo) {
         e.preventDefault();
-        void run(hub.undo);
+        takeBack(undo);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [run, undo, setPlace]);
+  }, [takeBack, undo, setPlace]);
 
   if (!day.view) return null;
   return (
@@ -98,14 +112,26 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
           <button
             type="button"
             className="bar-undo"
-            title={undo ?? undefined}
+            title={undo?.label}
             disabled={!undo}
-            onClick={() => void run(hub.undo)}
+            onClick={() => undo && takeBack(undo)}
           >
             <Icon name="undo" />
-            <span>{undo ? `Undo: ${undo[0].toLowerCase()}${undo.slice(1)}` : 'Undo'}</span>
+            <span>{undo ? undoWords(undo) : 'Undo'}</span>
           </button>
         </header>
+        <ConfirmDialog
+          isOpen={undoing !== null}
+          title={`Undo ${undoing ? whose(undoing) : 'this'} change?`}
+          confirmLabel="Undo it"
+          onConfirm={() => {
+            if (undoing) void run(() => hub.undo(undoing.seq));
+            setUndoing(null);
+          }}
+          onCancel={() => setUndoing(null)}
+        >
+          {undoing?.label}
+        </ConfirmDialog>
         {day.host && <Host host={day.host} />}
         {day.stale && (
           <p className="stale" role="alert">
