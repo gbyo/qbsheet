@@ -120,7 +120,9 @@ public extension QBLiveSnapshot {
     /// client that derived its own rank would contradict the printout the first time a tiebreaker
     /// mattered. See `docs/QBLIVE.md#10-dynamic-tables`.
     func placement(for teamId: String) -> Placement? {
-        guard let table = standings.first(where: { $0.scope == "overall" }) ?? standings.first,
+        // Each division has tables of its own, so the first table can be about teams that never play this one.
+        let ours = standings.filter { table in table.rows.contains { $0.teamId == teamId } }
+        guard let table = ours.first(where: { $0.scope == "overall" }) ?? ours.first,
               let index = table.rows.firstIndex(where: { $0.teamId == teamId })
         else { return nil }
         let rankColumn = table.columns.firstIndex { $0.kind == .rank }

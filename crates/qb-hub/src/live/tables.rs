@@ -6,13 +6,16 @@
 use std::collections::BTreeMap;
 
 use qb_engine::view::{PlayerWinner, TeamWinner, BestList, BestRow, GameReport, PlayerGame, PlayerReport, ReportView, RoundReport, SideReport, TeamLine};
+use qb_engine::{Division, StageId};
 use serde_json::{json, Value};
 
 use super::player_id;
 
 /// The most that QBLive takes.
 const MAX_ROWS: usize = 2048;
-const MAX_TABLES: usize = 64;
+pub const MAX_TABLES: usize = 256;
+/// The most that a copy from before release 4 takes.
+pub const MAX_TABLES_BEFORE: usize = 64;
 
 /// What a column is called, what that stands for, and how to fill it in.
 struct Column<'a, T> {
@@ -83,6 +86,35 @@ fn team_id(team: impl std::fmt::Display) -> String {
     format!("team-{team}")
 }
 
+/// "division-2", which a page finds in its list of divisions.
+pub fn division_id(division: impl std::fmt::Display) -> String {
+    format!("division-{division}")
+}
+
+/// Say which division tables are about. Its id goes before theirs, and its name before the label of the games they
+/// cover, so that a page that knows nothing of divisions keeps them apart too.
+pub fn of_division(mut tables: Vec<Value>, division: Option<&Division>) -> Vec<Value> {
+    let Some(d) = division else { return tables };
+    let id = division_id(d.id);
+    for table in &mut tables {
+        for (key, before) in [("id", format!("{id}/")), ("scope", format!("{id}/")), ("scopeLabel", format!("{}: ", d.name))] {
+            table[key] = format!("{before}{}", table[key].as_str().unwrap_or_default()).into();
+        }
+        table["divisionId"] = id.clone().into();
+    }
+    tables
+}
+
+/// No more tables than a page takes. The records of one part of the day go first, and what covers the whole day last.
+pub fn fit(tables: &mut Vec<Value>, most: usize) {
+    for kind in ["bests-phase:", "bests-", "rounds-phase:", "players-phase:", "teams-phase:", ""] {
+        while tables.len() > most {
+            let Some(at) = tables.iter().rposition(|t| t["id"].as_str().is_some_and(|id| id.contains(kind))) else { break };
+            tables.remove(at);
+        }
+    }
+}
+
 /// A column for each value a tossup can have.
 fn answers<'a, T: 'a>(report: &ReportView, counts: impl Fn(&T) -> &[u32] + Copy + 'a) -> Vec<Column<'a, T>> {
     let rules = &report.rules;
@@ -143,7 +175,7 @@ fn per_bonus<'a>() -> Column<'a, Ranked<'a>> {
 }
 
 /// One for each group, the latest stage first. Those of a stage that has not begun may still be secret.
-pub fn standings(report: &ReportView, begun: &dyn Fn(&str) -> bool) -> Vec<Value> {
+pub fn standings(report: &ReportView, begun: &dyn Fn(StageId) -> bool) -> Vec<Value> {
     let mut columns = vec![column("rank", "#", "rank", "Place", |r: &Ranked| whole(r.0 as i64))];
     columns.extend(team_and_record());
     columns.extend(scoring());
@@ -151,7 +183,7 @@ pub fn standings(report: &ReportView, begun: &dyn Fn(&str) -> bool) -> Vec<Value
         columns.push(per_bonus());
     }
     let mut made = vec![];
-    for (s, stage) in report.stages.iter().enumerate().filter(|(_, s)| begun(&s.name)) {
+    for (s, stage) in report.stages.iter().enumerate().filter(|(_, s)| begun(s.stage)) {
         for (g, group) in stage.groups.iter().enumerate() {
             let title = if stage.groups.len() > 1 { format!("{}: {}", stage.name, group.name) } else { stage.name.clone() };
             let rows: Vec<Ranked> = group.rows.iter().map(|r| (r.rank, &r.line)).collect();
@@ -204,9 +236,9 @@ pub fn stats(report: &ReportView, players: bool, over: bool) -> Vec<Value> {
         let rounds = report.rounds.iter().filter(|r| part.stages.contains(&r.stage)).chain(&part.overall);
         add((&format!("phase:{i}"), &part.name), part.teams.iter().map(|t| &t.line).collect(), &part.players, rounds.collect(), &part.bests);
     }
-    let awards = if over { awards(report, players) } else { vec![] };
-    made.truncate(MAX_TABLES.saturating_sub(awards.len()));
-    made.extend(awards);
+    if over {
+        made.extend(awards(report, players));
+    }
     made
 }
 

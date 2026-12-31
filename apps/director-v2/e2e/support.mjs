@@ -53,6 +53,25 @@ async function portIsFree() {
 }
 process.on('exit', () => hub?.kill('SIGKILL'));
 
+const headers = { authorization: 'Bearer test', 'content-type': 'application/json' };
+let sent = 0;
+/** What a screen would do, without the clicks, for the parts of a day that are the same as any other. */
+export async function send(command) {
+  const body = JSON.stringify({ id: `${++sent}`.padStart(32, '0'), command, seen: null });
+  const answer = await fetch(`http://127.0.0.1:${PORT}/api/commands`, { method: 'POST', headers, body });
+  if (!answer.ok) throw new Error(`${command.do}: ${await answer.text()}`);
+}
+/** What a screen is given. */
+export async function look(screen, round = null) {
+  const watch = new WebSocket(`ws://127.0.0.1:${PORT}/api/watch?token=test`);
+  const view = await new Promise((ok) => {
+    watch.onopen = () => watch.send(JSON.stringify({ screen, round }));
+    watch.onmessage = (e) => ok(JSON.parse(e.data).view);
+  });
+  watch.close();
+  return view;
+}
+
 export const player = (team, n) => `${team.replace(/[^\w]/g, '')} ${n}`;
 
 export const browser = await chromium.launch({

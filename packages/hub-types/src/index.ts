@@ -1276,7 +1276,7 @@ bounceback_rate: number | null, lightning_per_game: number | null,
  * Points a game in each of `ReportView::parts`.
  */
 parts: Array<number | null>, };
-export type ReportStage = { name: string, carries_over: boolean, groups: Array<ReportGroup>, };
+export type ReportStage = { stage: number, name: string, carries_over: boolean, groups: Array<ReportGroup>, };
 export type ReportGroup = { name: string, rows: Array<StandingRow>, };
 export type StandingRow = { rank: number, shared: boolean, line: TeamLine, because: string | null, 
 /**

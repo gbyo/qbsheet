@@ -7,7 +7,7 @@
  * release. See `docs/QBLIVE.md#10-dynamic-tables`.
  */
 
-import type { QbliveCell, QbliveColumn, QbliveDataTable } from '@qbsheet/qblive-protocol';
+import type { QbliveCell, QbliveColumn, QbliveDataTable, QbliveDivision } from '@qbsheet/qblive-protocol';
 import { cellText } from '../state/format';
 import { teamLink } from '../state/route';
 
@@ -130,6 +130,28 @@ export function Key({ tables }: { tables: QbliveDataTable[] }) {
         ))}
       </dl>
     </details>
+  );
+}
+
+/** Which division the page is about. */
+export function DivisionPicker({
+  divisions,
+  at,
+  onChange,
+}: {
+  divisions: QbliveDivision[];
+  at: string | undefined;
+  onChange: (id: string) => void;
+}) {
+  if (divisions.length <= 1) return null;
+  return (
+    <div className="scopes divisions" role="group" aria-label="Division">
+      {divisions.map(({ id, name }) => (
+        <button key={id} type="button" aria-pressed={id === at} onClick={() => onChange(id)}>
+          {name}
+        </button>
+      ))}
+    </div>
   );
 }
 

@@ -7,8 +7,20 @@
  */
 import assert from 'node:assert/strict';
 import { createServer, request as forward } from 'node:http';
-import { begin, end, finish, firstTossup, killHub, open, player, PORT, problems, wait } from './support.mjs';
-import { roomLinks, say, shot, startHub } from './support.mjs';
+import {
+  begin,
+  end,
+  finish,
+  firstTossup,
+  killHub,
+  look,
+  open,
+  player,
+  PORT,
+  problems,
+  wait,
+} from './support.mjs';
+import { roomLinks, say, send, shot, startHub } from './support.mjs';
 import { cutOff, serveScorer, startWorker, stopWorker } from './workers.mjs';
 
 const [HOSTED, SITE, OWN, LIVE, PROXY, PUBLIC] = [48950, 48951, 48952, 48954, 48955, 48956];
@@ -313,6 +325,71 @@ try {
   say(
     `Director moved mid-game: the room found it and delivered in ${((Date.now() - t) / 1000).toFixed(1)} s, no new code`,
   );
+
+  // Two divisions on one page. Varsity has 8 teams and JV 12, so JV's brackets start two rounds later.
+  await button(director, 'Tournaments').click();
+  await director.getByLabel('New tournament').fill('Two Divisions');
+  await button(director, 'Create').click();
+  await director.getByLabel('Teams, one per line').waitFor();
+  const list = (of, n) => Array.from({ length: n }, (_, i) => `${of} ${String(i + 1).padStart(2, '0')}`);
+  const text = [...list('Varsity', 8), ...list('JV', 12)].join('\n');
+  await send({ do: 'add-teams', text, division: null, force: false });
+  await send({ do: 'set-room-count', count: 10 });
+  const everyone = (await look('setup')).teams;
+  const divisions = ['Varsity', 'JV'].map((name) => ({
+    id: null,
+    name,
+    teams: everyone.filter((x) => x.name.startsWith(name)).map((x) => x.id),
+  }));
+  await send({ do: 'set-divisions', divisions, force: false });
+  const shape = { kind: 'pools', pools: 2, per_tier: 2 };
+  for (const { id: division } of (await look('setup')).divisions)
+    await send({ do: 'choose-plan', division, shape, force: false });
+  await toRooms();
+  await service('live').getByRole('button', { name: 'Turn on' }).click();
+  await status('live', 'on');
+  const shared = await linkToShare();
+  await button(director, 'Close').click();
+  const settle = async () => {
+    for (;;) {
+      const [next] = (await look('run')).decisions;
+      if (!next) return;
+      const { kind, stage, group, groups, teams } = next.step;
+      await send(
+        kind === 'confirm-brackets'
+          ? { do: kind, stage, groups: groups.map((g) => g.seats.map((s) => s.team)) }
+          : { do: 'break-tie', stage, group, order: teams.map((t) => t.team) },
+      );
+    }
+  };
+  const playAll = async (n) => {
+    await settle();
+    await send({ do: 'start-round', round: n });
+    for (const g of (await look('run', n)).round.games) {
+      const points = g.names[0] < g.names[1] ? [300, 200] : [200, 300];
+      const result = { outcome: 'played', sheet: null, settles: false, force: false };
+      await send({ do: 'enter-result', game: g.id, points, ...result });
+    }
+  };
+  for (let n = 1; n <= 5; n++) await playAll(n);
+  await settle();
+  const labelled = (now, start) => now.page.standings?.some((x) => x.scopeLabel.startsWith(start));
+  const wall = [PUBLIC, shared.id];
+  const middle = await publishes(
+    'round 5',
+    (now) => new Set(now.page.results?.map((r) => r.roundId)).size === 5,
+    ...wall,
+  );
+  assert.deepEqual(
+    middle.page.tournament.divisions.map((d) => d.name),
+    ['Varsity', 'JV'],
+  );
+  assert.ok(labelled(middle, 'Varsity: Playoffs') && labelled(middle, 'JV: Prelims'));
+  assert.ok(!labelled(middle, 'JV: Playoffs'), 'JV’s brackets are chosen, and nobody can see them yet');
+  assert.ok(middle.page.schedule.every((g) => g.roundNumber <= 5));
+  await send({ do: 'start-round', round: 6 });
+  await publishes('JV’s brackets', (now) => labelled(now, 'JV: Playoffs'), ...wall);
+  say('Live has both divisions, and JV’s brackets stayed hidden until their first round started');
   assert.deepEqual(problems, []);
 } catch (error) {
   failed = true;

@@ -284,6 +284,7 @@ const view: ReportView = {
   stages: [
     {
       name: 'Prelims',
+      stage: 1,
       carries_over: false,
       groups: [
         {

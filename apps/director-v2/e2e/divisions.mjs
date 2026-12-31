@@ -6,8 +6,8 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { begin, end, finish, firstTossup, open, PORT, problems } from './support.mjs';
-import { roomBrowser, roomLinks, say, shot, startHub } from './support.mjs';
+import { begin, end, finish, firstTossup, look, open, PORT, problems } from './support.mjs';
+import { roomBrowser, roomLinks, say, send, shot, startHub } from './support.mjs';
 
 const pages = {};
 let director;
@@ -22,23 +22,6 @@ const SCHOOLS = ['Adams', 'Baker', 'Clark', 'Dixon', 'Ellis', 'Flynn', 'Grant', 
 const VARSITY = SCHOOLS;
 const JV = SCHOOLS.slice(0, 6).map((s) => `${s} JV`);
 
-const headers = { authorization: 'Bearer test', 'content-type': 'application/json' };
-let sent = 0;
-/** What a screen would do, without the clicks, for the parts of the day that are the same as any other. */
-async function send(command) {
-  const body = JSON.stringify({ id: `${++sent}`.padStart(32, '0'), command, seen: null });
-  const answer = await fetch(`http://127.0.0.1:${PORT}/api/commands`, { method: 'POST', headers, body });
-  assert.ok(answer.ok, `${command.do}: ${await answer.text()}`);
-}
-async function look(screen, round = null) {
-  const watch = new WebSocket(`ws://127.0.0.1:${PORT}/api/watch?token=test`);
-  const view = await new Promise((ok) => {
-    watch.onopen = () => watch.send(JSON.stringify({ screen, round }));
-    watch.onmessage = (e) => ok(JSON.parse(e.data).view);
-  });
-  watch.close();
-  return view;
-}
 /** In the playoffs these win against teams above them, which leaves two JV teams level for the title. */
 const UPSETS = ['Dixon JV, Baker JV', 'Baker JV, Adams JV'];
 const ORDER = [...VARSITY, ...JV, 'Zimmer JV'];

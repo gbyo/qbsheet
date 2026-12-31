@@ -10,6 +10,8 @@ import { Scoreboard } from '../components/Games';
 import { DataTable } from '../components/DataTable';
 import {
   announcementsForTeams,
+  divisionOf,
+  fieldOf,
   gamesInLastRound,
   gamesPlaying,
   liveGameForTeam,
@@ -154,9 +156,11 @@ function TeamHead({
 function Standing({ snapshot, teamId }: { snapshot: QbliveSnapshot; teamId: string }) {
   const placement = placementForTeam(snapshot, teamId);
   const record = recordForTeam(snapshot, teamId);
-  if (!record && !placement) return null;
+  const division = divisionOf(snapshot, teamId);
+  if (!record && !placement && !division) return null;
   return (
     <p className="standing">
+      {division && <span>{division.name}</span>}
       {record && <b>{record}</b>}
       {placement && (
         <span>
@@ -213,7 +217,9 @@ function TeamBody({
             </section>
           )}
         </div>
-        {!all && <OtherGames snapshot={snapshot} teamIds={[teamId]} />}
+        {!all && (
+          <OtherGames snapshot={fieldOf(snapshot, divisionOf(snapshot, teamId)?.id)} teamIds={[teamId]} />
+        )}
       </div>
       {statsOfTeam(snapshot, teamId).map((table) => (
         <section key={table.id}>

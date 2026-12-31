@@ -13,6 +13,7 @@ import {
   QbliveClient,
   type QbliveSnapshot,
 } from '@qbsheet/qblive-protocol';
+import { DivisionPicker } from './components/DataTable';
 import { Icon, type IconName } from './components/Icon';
 import { Logo } from './components/Logo';
 import { Final } from './views/Final';
@@ -32,7 +33,7 @@ import {
   type LiveWebState,
 } from './state/store';
 import { formatAge } from './state/format';
-import { AWARDS, liveGameForTeam, playersOf, teamName } from './state/derive';
+import { AWARDS, divisionOf, fieldOf, fieldsOf, liveGameForTeam, playersOf, teamName } from './state/derive';
 import { boardLink, useRoute } from './state/route';
 import { restoreSelections } from './state/selections';
 
@@ -135,6 +136,8 @@ export default function App() {
     };
   });
   const [tab, setTab] = useState<TabId>('home');
+  /** The division somebody switched to. Until then it is the first followed team's. */
+  const [switched, setSwitched] = useState<string | null>(null);
   const [choosing, setChoosing] = useState<'teams' | 'player' | null>(null);
   const { route, back, leave } = useRoute();
   const [showRemovedCache, setShowRemovedCache] = useState(false);
@@ -216,6 +219,7 @@ export default function App() {
 
   /** Change what this device follows, and remember it. */
   const personalize = useCallback((change: (previous: LiveWebState) => Partial<LiveWebState>) => {
+    setSwitched(null);
     setState((previous) => {
       const next = { ...previous, ...change(previous) };
       // A player goes with a team. Leaving the team leaves the player too.
@@ -333,11 +337,21 @@ export default function App() {
         : [...previous.followedTeamIds, teamId];
       return { followedTeamIds: ids, everyone: ids.length === 0 };
     });
-  const shown = tabs.filter(
-    (entry) => entry.id !== 'stats' || snapshot.statistics.some((table) => table.scope !== AWARDS),
+  const hasStats = fieldsOf(snapshot).some(({ field }) =>
+    field.statistics.some((table) => table.scope !== AWARDS),
   );
+  const shown = tabs.filter((entry) => entry.id !== 'stats' || hasStats);
   // The director can stop showing stats while somebody is looking at them.
   const current = shown.some((entry) => entry.id === tab) ? tab : 'home';
+  const divisions = snapshot.tournament.divisions ?? [];
+  const division =
+    divisions.find((entry) => entry.id === switched) ??
+    divisionOf(snapshot, followedTeamIds[0]) ??
+    divisions.at(0);
+  const field = fieldOf(snapshot, division?.id);
+  const picker = divisions.length > 1 && (
+    <DivisionPicker divisions={divisions} at={division?.id} onChange={setSwitched} />
+  );
 
   return (
     <>
@@ -430,6 +444,8 @@ export default function App() {
             {current === 'home' && snapshot.final && (
               <Final
                 snapshot={snapshot}
+                field={field}
+                picker={picker}
                 now={now}
                 followedTeamIds={followedTeamIds}
                 selectedPlayerId={selectedPlayerId}
@@ -451,11 +467,16 @@ export default function App() {
               ) : (
                 <TournamentHome snapshot={snapshot} now={now} onChoose={choose} />
               ))}
-            {current === 'schedule' && <Schedule snapshot={snapshot} followedTeamIds={followedTeamIds} />}
-            {current === 'standings' && <Standings snapshot={snapshot} followedTeamIds={followedTeamIds} />}
+            {current === 'schedule' && (
+              <Schedule snapshot={snapshot} field={field} picker={picker} followedTeamIds={followedTeamIds} />
+            )}
+            {current === 'standings' && (
+              <Standings snapshot={field} picker={picker} followedTeamIds={followedTeamIds} />
+            )}
             {current === 'stats' && (
               <Stats
-                snapshot={snapshot}
+                snapshot={field}
+                picker={picker}
                 followedTeamIds={followedTeamIds}
                 selectedPlayerId={selectedPlayerId}
               />

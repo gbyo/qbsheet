@@ -67,11 +67,18 @@ public struct QBLiveTournament: Codable, Hashable, Sendable, Identifiable {
     /// An IANA identifier. Times are formatted in this zone by default.
     public let timeZone: String
     public let status: Status
+    /// Separate fields that share the day and never play each other. Nil when there is only one.
+    public let divisions: [QBLiveDivision]?
 
     /// The tournament's own zone, or the device's when the identifier is one this OS does not know.
     public var resolvedTimeZone: TimeZone {
         TimeZone(identifier: timeZone) ?? .current
     }
+}
+
+public struct QBLiveDivision: Codable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let name: String
 }
 
 public struct QBLivePlayer: Codable, Hashable, Sendable, Identifiable {
@@ -85,6 +92,8 @@ public struct QBLiveTeam: Codable, Hashable, Sendable, Identifiable {
     public let name: String
     public let organization: String?
     public let seed: Double?
+    /// One of the tournament's `divisions`, when it has any.
+    public let divisionId: String?
     /// Present only when the tournament publishes player names.
     public let players: [QBLivePlayer]?
 }
@@ -295,6 +304,8 @@ public struct QBLiveDataTable: Codable, Hashable, Sendable, Identifiable {
     public let title: String
     public let scope: String
     public let scopeLabel: String?
+    /// The division it is about, when the tournament has any. `scope` and `scopeLabel` already say so too.
+    public let divisionId: String?
     public let columns: [QBLiveColumn]
     public let rows: [QBLiveRow]
 }

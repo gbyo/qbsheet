@@ -34,7 +34,22 @@
         "venue": { "$ref": "#/$defs/nullableString" },
         "organizer": { "$ref": "#/$defs/nullableString" },
         "timeZone": { "type": "string", "maxLength": 64 },
-        "status": { "enum": ["upcoming", "in-progress", "complete"] }
+        "status": { "enum": ["upcoming", "in-progress", "complete"] },
+        "divisions": {
+          "description": "Separate fields that share the day and never play each other. Absent when there is only one.",
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/division" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "division": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "maxLength": 4096 }
       },
       "additionalProperties": false
     },
@@ -56,6 +71,7 @@
         "name": { "type": "string", "maxLength": 4096 },
         "organization": { "$ref": "#/$defs/nullableString" },
         "seed": { "type": ["number", "null"] },
+        "divisionId": { "$ref": "#/$defs/id" },
         "players": {
           "description": "Present only when the tournament publishes player names.",
           "type": "array",
@@ -250,6 +266,7 @@
         "title": { "type": "string", "maxLength": 256 },
         "scope": { "type": "string", "maxLength": 256 },
         "scopeLabel": { "type": "string", "maxLength": 256 },
+        "divisionId": { "$ref": "#/$defs/id" },
         "columns": { "type": "array", "maxItems": 48, "items": { "$ref": "#/$defs/column" } },
         "rows": { "type": "array", "maxItems": 2048, "items": { "$ref": "#/$defs/row" } }
       },
@@ -293,8 +310,8 @@
         "schedule": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/scheduledGame" } },
         "results": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/result" } },
         "liveGames": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/liveGame" } },
-        "standings": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/dataTable" } },
-        "statistics": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/dataTable" } },
+        "standings": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/dataTable" } },
+        "statistics": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/dataTable" } },
         "announcements": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/announcement" } }
       },
       "additionalProperties": false
@@ -333,8 +350,8 @@
         "schedule": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/scheduledGame" } },
         "results": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/result" } },
         "liveGames": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/liveGame" } },
-        "standings": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/dataTable" } },
-        "statistics": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/dataTable" } },
+        "standings": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/dataTable" } },
+        "statistics": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/dataTable" } },
         "announcements": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/announcement" } }
       },
       "additionalProperties": false

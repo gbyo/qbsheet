@@ -99,6 +99,7 @@ pub struct TeamLine {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct ReportStage {
+    pub stage: StageId,
     pub name: String,
     pub carries_over: bool,
     pub groups: Vec<ReportGroup>,
@@ -523,7 +524,7 @@ fn stages(t: &Tournament, done: &[&Done], values: &[i32]) -> Vec<ReportStage> {
             })
             .collect();
         if !groups.is_empty() {
-            out.push(ReportStage { name: s.name.clone(), carries_over: s.ledger == Ledger::CarryOver, groups });
+            out.push(ReportStage { stage: s.id, name: s.name.clone(), carries_over: s.ledger == Ledger::CarryOver, groups });
         }
     }
     out
