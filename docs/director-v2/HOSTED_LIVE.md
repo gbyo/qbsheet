@@ -1,6 +1,6 @@
 # Hosted QBSheet Live: plan
 
-Status, 2026-12-30: the owner chose to run it on their own server. Not built, and nothing is deployed.
+Status, 2026-12-31: built, and nothing is deployed. [deploy/live](../../deploy/live/README.md) says how to install it.
 
 ## Who does what
 
@@ -33,8 +33,8 @@ sends to it from a separate thread and never waits for it.
   tournament day. Phones reconnect after the restart.
 - **A check from outside** asks `/health` every few minutes and tells the owner when it stops answering.
 
-Measured on a Mac with 300 viewers, all of which got every update: about 105 MB of memory idle and 240 MB at most, 0.2
-seconds of processor time and 20 MB of data for each update. The server has 16 GB and 1,000 Mbit/s each way.
+Measured with this engine on a Mac, sending the whole page each time: 31 MB of memory idle, 76 MB with 300 viewers and
+269 MB with 1,500. Every viewer got every update. The server has 16 GB and 1,000 Mbit/s each way.
 
 ## When the server is down
 
@@ -51,7 +51,8 @@ seconds of processor time and 20 MB of data for each update. The server has 16 G
    single sections. Send the whole page only on starting or after a conflict.
 2. **Let any Director start a page.** With `HOSTED` on, no setup secret is needed, and Director brings its own key.
 3. **Limits:** new pages for each network address, the size of a page, how often it updates and how many can watch. The
-   service counts these itself, because `workerd`'s own rate limits are experimental.
+   service counts these itself, because `workerd`'s own rate limits are experimental. A list of real pages is checked
+   first, so guessing at addresses costs nothing and nobody is shut out for sharing a network with a guesser.
 4. **Delete old pages** 90 days after the last update (suggested). A director can delete one sooner.
 5. **Take a page down.** A command for the owner, and a way to report a page.
 6. **The container:** image, compose file, backup, and a page of instructions.

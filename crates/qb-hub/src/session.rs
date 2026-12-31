@@ -48,6 +48,8 @@ pub struct Options {
     pub scorer_dir: Option<PathBuf>,
     /// The internet mailbox service. `None` never uses the internet, whatever the tournament says.
     pub mailbox_url: Option<String>,
+    /// The copy of QBSheet Live that QBSheet runs. `None` leaves only a director's own.
+    pub live_url: Option<String>,
     /// This computer. `None` runs every tournament it opens.
     pub computer: Option<Computer>,
 }
@@ -166,7 +168,7 @@ impl Session {
             let _ = to_core.send(Msg::Live(s));
         });
         if started.is_ok() {
-            owner = owner.with_live(feed).map_err(|e| e.to_string())?;
+            owner = owner.with_live(feed, options.live_url.clone()).map_err(|e| e.to_string())?;
         }
         let connected = owner.connected.clone();
         let thread = std::thread::Builder::new().name("tournament".into()).spawn(move || owner.run(inbox)).map_err(|e| e.to_string())?;

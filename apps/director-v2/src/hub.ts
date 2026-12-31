@@ -102,6 +102,9 @@ export const hub = {
   settled: (on: boolean) => request('/settled', { on }),
   setUpLive: (at: { address: string; secret: string }) => request('/live/setup', at),
   live: (on: boolean) => request('/live', { on }),
+  /** Go from the director's own copy of Live to the one QBSheet runs. */
+  hostedLive: () => request('/live/hosted', {}),
+  liveAhead: (on: boolean) => request('/live/ahead', { on }),
   /** Look at a Google Form as a scorekeeper would see it. */
   checkForm: (link: string) => request('/form', { link }) as Promise<FormCheck>,
   /** Where rooms are told to send files. */

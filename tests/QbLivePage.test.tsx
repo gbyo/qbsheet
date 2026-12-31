@@ -93,7 +93,7 @@ describe('the QBLive page', () => {
     ).toBeInTheDocument();
     for (const title of [
       'Read-only, and unauthenticated',
-      'Nothing publishes ahead of its round',
+      'Nothing publishes ahead of its round, unless the director chooses',
       'Player names are a separate decision',
       'No invented times',
     ]) {
@@ -102,7 +102,7 @@ describe('the QBLive page', () => {
 
     // The three sentences that would be the easiest to soften, and the most harmful to soften.
     expect(
-      screen.getByText(/A game becomes public when its round is released or closed\./),
+      screen.getByText(/A game becomes public when its round starts, or earlier if the director turns that on\./),
     ).toBeInTheDocument();
     expect(screen.getByText(/off unless the tournament turns them on/)).toBeInTheDocument();
     expect(screen.getByText(/no estimated, projected, or inferred time/)).toBeInTheDocument();

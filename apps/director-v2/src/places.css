@@ -825,7 +825,7 @@
   padding-left: 20px;
   list-style: decimal;
 }
-.deploy .with-button {
+.with-button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;

@@ -39,6 +39,11 @@ const owner = (id: string, action: string, token = 'test-owner-token') =>
   });
 
 describe('starting a page', () => {
+  it('has the address that Director works out from its key', async () => {
+    // The same as in crates/qb-hub/src/live.rs.
+    expect(await publicationIdFor('ab'.repeat(32))).toBe('zt76bcjmj4vvr3cyrcbn');
+  });
+
   it('needs no setup token, and asking again changes nothing', async () => {
     const d = await director();
     expect((await d.claim()).status).toBe(200);
@@ -126,6 +131,21 @@ describe('old pages', () => {
     await age(d, KEEP_MS + 60_000);
     expect(await runDurableObjectAlarm(d.stub)).toBe(true);
     expect((await d.read()).status).toBe(404);
+  });
+});
+
+describe('turning Live off', () => {
+  it('deletes what was on the page, and it can come back', async () => {
+    const d = await director();
+    await d.claim();
+    await d.publish(1);
+    expect((await d.manage('POST', '/unpublish')).status).toBe(200);
+    expect((await d.read()).status).toBe(410);
+    await runInDurableObject(d.stub, (_page, state) => {
+      expect(state.storage.sql.exec('SELECT 1 FROM section UNION SELECT 1 FROM event').toArray()).toEqual([]);
+    });
+    expect((await d.publish(2)).status).toBe(200);
+    expect((await d.read()).status).toBe(200);
   });
 });
 

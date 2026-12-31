@@ -8,17 +8,29 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use qb_engine::view::reports;
+use jiff::{civil::{Date, Time}, tz::TimeZone, Timestamp};
+use qb_engine::view::{reports, Live};
 use qb_engine::*;
+use qb_link::join::hex;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
 use crate::web::{ask, host};
 
+/// The copy QBSheet runs for everyone. See `deploy/live`.
+pub const URL: &str = "https://live-api.qbsheet.com";
+/// The release of the service that this Director came with. See `apps/qblive-backend-cloudflare/src/release.ts`.
+const RELEASE: u64 = 2;
+/// The characters QBLive allows in a page's id.
+const LETTERS: &[u8] = b"0123456789bcdfghjkmnpqrstvwxyz";
+
 /// Changes this close together are sent as one.
 const GAP: Duration = Duration::from_secs(10);
 const WAITS: [u64; 5] = [5, 15, 30, 60, 120];
+/// With nothing to send, how often to see that the page is still there.
+const CHECK: Duration = Duration::from_secs(5 * 60);
 /// The account's allowance is spent. Asking again soon would only spend more.
 const OVER_LIMIT_WAIT: u64 = 300;
 
@@ -29,6 +41,12 @@ pub struct Saved {
     pub publication: String,
     pub credential: String,
     pub on: bool,
+    /// On the copy that QBSheet runs, where Director can start the same page again if the server loses it.
+    #[serde(default)]
+    pub hosted: bool,
+    /// Show rounds before they start.
+    #[serde(default)]
+    pub ahead: bool,
     /// Pages set up before this one. They are taken down, so that no old link stays public.
     #[serde(default)]
     pub replaced: Vec<Saved>,
@@ -46,6 +64,16 @@ pub enum LiveStatus {
     OverLimit,
     /// It does not accept this tournament any more.
     Refused,
+    /// Whoever runs the copy took the page down.
+    Removed,
+}
+
+/// What the publishing thread says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum News {
+    Status(LiveStatus),
+    /// Whether the director's own copy is older than this Director.
+    Old(bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -56,18 +84,40 @@ pub struct LiveView {
     pub host: Option<String>,
     /// The page to share.
     pub link: Option<String>,
+    /// On the copy that QBSheet runs, and not the director's own.
+    pub hosted: bool,
+    /// Rounds show before they start.
+    pub ahead: bool,
+    /// The director's own copy is older than this Director.
+    pub old: bool,
 }
 
 /// How many replaced pages are remembered.
 const MAX_REPLACED: usize = 8;
 
+/// The page a credential publishes to. Must match `publicationIdFor` in apps/qblive-backend-cloudflare/src/ids.ts.
+///
+/// Made from the credential, so nobody else can take the address, even on a server that has lost everything.
+fn publication_for(credential: &str) -> String {
+    let hash = Sha256::digest(format!("qbsheet live v1/{credential}"));
+    hash.iter().take(20).map(|b| LETTERS[usize::from(*b) % LETTERS.len()] as char).collect()
+}
+
 impl Saved {
+    /// A new page. It is started when it is first published, so this needs no internet.
+    pub fn hosted(origin: &str) -> Saved {
+        let credential = hex(&crate::random::<32>());
+        let publication = publication_for(&credential);
+        Saved { origin: origin.into(), publication, credential, on: true, hosted: true, ahead: false, replaced: vec![] }
+    }
+
     /// Remember the page this one takes over from.
     pub fn after(mut self, old: Saved) -> Saved {
         if old.publication == self.publication {
             self.replaced = old.replaced;
             return self;
         }
+        self.ahead = old.ahead;
         self.replaced = old.replaced.clone();
         self.replaced.push(Saved { replaced: vec![], on: false, ..old });
         let extra = self.replaced.len().saturating_sub(MAX_REPLACED);
@@ -93,12 +143,34 @@ pub struct Public {
     facts: Tournament,
     /// Worked out from the whole tournament: the order can turn on rules and box scores that stay private.
     standings: Vec<Value>,
+    /// Games being played, with their scores so far.
+    playing: Vec<Value>,
+    /// When the first round started, in milliseconds since 1970, in case nobody gave a date.
+    began: Option<i64>,
+    /// Show rounds before they start.
+    ahead: bool,
 }
 
-pub fn public(t: &Tournament) -> Public {
+pub fn public(t: &Tournament, live: &Live, ahead: bool) -> Public {
     let facts = facts(t);
     let standings = tables(t, &|round| shown(&facts, round));
-    Public { facts, standings }
+    let playing = playing(&facts, live);
+    Public { facts, standings, playing, began: live.began.values().min().copied(), ahead }
+}
+
+fn playing(t: &Tournament, live: &Live) -> Vec<Value> {
+    let games = t.games.iter().filter(|g| shown(t, g.round) && !t.results.contains_key(&g.id) && !t.is_off(g));
+    games
+        .filter_map(|g| {
+            let (now, sides) = (live.games.get(&g.id)?, t.sides(g)?);
+            let teams = sides.map(|id| format!("team-{id}"));
+            let scores: Vec<Value> = teams.iter().zip(now.points).map(|(team, score)| json!({ "teamId": team, "score": score })).collect();
+            Some(json!({
+                "gameId": format!("game-{}", g.id), "roundId": format!("round-{}", g.round), "teamIds": teams,
+                "roomId": g.room.map(|r| format!("room-{r}")), "scores": scores, "tossupsRead": now.question,
+            }))
+        })
+        .collect()
 }
 
 /// Rounds appear once the director starts them.
@@ -120,6 +192,9 @@ fn facts(t: &Tournament) -> Tournament {
         started: t.started.clone(),
         results: t.results.iter().map(|(id, r)| (*id, result(r))).collect(),
         ties: t.ties.clone(),
+        breaks: t.breaks.clone(),
+        times: t.times.clone(),
+        details: Details { date: t.details.date.clone(), place: t.details.place.clone(), ..Details::default() },
         ..Tournament::default()
     }
 }
@@ -130,19 +205,22 @@ pub fn link(s: &Saved) -> String {
 }
 
 /// Publish for as long as the other end of `feed` exists.
-pub fn start(feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus) + Send + 'static) -> std::io::Result<()> {
+pub fn start(feed: watch::Receiver<Feed>, tell: impl Fn(News) + Send + 'static) -> std::io::Result<()> {
     let run = move || {
         let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
-        runtime.block_on(serve(feed, status));
+        runtime.block_on(serve(feed, tell));
         // A name lookup may still be stuck. Nobody waits for it.
         runtime.shutdown_background();
     };
     std::thread::Builder::new().name("live".into()).spawn(run).map(drop)
 }
 
-async fn serve(mut feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus)) {
+async fn serve(mut feed: watch::Receiver<Feed>, tell: impl Fn(News)) {
+    let status = |s| tell(News::Status(s));
     let mut sent: Option<Feed> = None;
-    let mut revision = 0;
+    let mut page = Page::default();
+    // The page has to be sent again though nothing changed.
+    let mut again = false;
     let mut failures = 0;
     let mut taking_down = HashSet::new();
     loop {
@@ -170,18 +248,25 @@ async fn serve(mut feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus)) {
             continue;
         };
         let same_place = sent.as_ref().is_some_and(|s| s.to.as_ref() == Some(&to));
-        if same_place && sent.as_ref().is_some_and(|s| s.public == now.public) {
-            if feed.changed().await.is_err() {
-                return;
+        if same_place && !again && sent.as_ref().is_some_and(|s| s.public == now.public) {
+            match tokio::time::timeout(CHECK, feed.changed()).await {
+                Ok(Ok(())) => {}
+                Ok(Err(_)) => return,
+                Err(_) => again = !is_there(&to).await,
             }
             continue;
         }
+        if std::mem::take(&mut again) {
+            page.sections = None;
+        }
         if !same_place && failures == 0 {
             status(LiveStatus::Connecting);
-            revision = 0;
+        }
+        if page.id != to.publication {
+            page = Page { id: to.publication.clone(), ..Page::default() };
         }
         let said = tokio::select! {
-            said = publish(&to, &now.public, &mut revision) => said,
+            said = publish(&to, &now.public, &mut page) => said,
             // The director's switch works at once, however slow the page is.
             () = changed(feed.clone(), Some(&to)) => {
                 if feed.has_changed().is_err() {
@@ -196,6 +281,10 @@ async fn serve(mut feed: watch::Receiver<Feed>, status: impl Fn(LiveStatus)) {
             LiveStatus::On => {
                 failures = 0;
                 sent = Some(now);
+                if !page.checked {
+                    page.checked = true;
+                    tell(News::Old(!to.hosted && is_old(&to).await));
+                }
                 GAP
             }
             _ => {
@@ -234,34 +323,99 @@ async fn manage(to: &Saved, method: &str, action: &str, body: String) -> Option<
     ask(method, &url, &[("authorization", &bearer), ("content-type", "application/json")], body).await
 }
 
-async fn publish(to: &Saved, t: &Public, revision: &mut u64) -> LiveStatus {
-    for _ in 0..2 {
-        let body = snapshot(t, &to.publication, *revision + 1).to_string();
-        let Some((code, answer)) = manage(to, "PUT", "/snapshot", body).await else { return LiveStatus::Behind };
+/// What a page has now, as far as Director knows.
+#[derive(Default)]
+struct Page {
+    id: String,
+    revision: u64,
+    /// `None` until all of it has been sent, and after any doubt about what arrived.
+    sections: Option<Map<String, Value>>,
+    /// Its release was asked for.
+    checked: bool,
+}
+
+/// Send what changed since the last time, or everything when that is not known.
+async fn publish(to: &Saved, t: &Public, page: &mut Page) -> LiveStatus {
+    let now = sections(t, &to.publication, &TimeZone::system());
+    // Starting a page and putting right a wrong count can both be needed before it is accepted.
+    for _ in 0..4 {
+        let next = page.revision + 1;
+        let changed = page.sections.as_ref().map(|was| changes(was, &now));
+        let answer = match changed {
+            Some(changed) if changed.is_empty() => return LiveStatus::On,
+            Some(changed) => {
+                let body = json!({ "baseRevision": page.revision, "revision": next, "generatedAt": timestamp(crate::now()), "sections": changed });
+                manage(to, "POST", "/sections", body.to_string()).await
+            }
+            None => manage(to, "PUT", "/snapshot", snapshot(now.clone(), &to.publication, next).to_string()).await,
+        };
+        let Some((code, answer)) = answer else { return LiveStatus::Behind };
+        let answer: Value = serde_json::from_str(&answer).unwrap_or_default();
         match code {
             200 => {
-                *revision += 1;
+                page.revision = next;
+                page.sections = Some(now);
                 return LiveStatus::On;
             }
-            // Its count is ahead, because Director was restarted. Carry on from there.
+            // Its count is ahead, because Director was restarted or an answer was lost. Carry on from there.
             409 => {
-                let current = serde_json::from_str::<Value>(&answer).ok().and_then(|a| a["currentRevision"].as_u64());
-                *revision = current.unwrap_or(*revision + 1);
+                page.revision = answer["currentRevision"].as_u64().unwrap_or(next);
+                page.sections = None;
             }
+            // Not started yet, or the server lost it. The count goes on, so that phones notice the difference.
+            404 if to.hosted => {
+                page.sections = None;
+                if let Err(why) = begin(to).await {
+                    return why;
+                }
+            }
+            429 if to.hosted => return LiveStatus::Behind,
             429 => return LiveStatus::OverLimit,
+            403 if answer["error"] == "removed" => return LiveStatus::Removed,
             401 | 403 | 404 => return LiveStatus::Refused,
-            _ => return LiveStatus::Behind,
+            _ => {
+                page.sections = None;
+                return LiveStatus::Behind;
+            }
         }
     }
     LiveStatus::Behind
 }
 
+fn changes(was: &Map<String, Value>, now: &Map<String, Value>) -> Map<String, Value> {
+    now.iter().filter(|(name, value)| was.get(*name) != Some(*value)).map(|(name, value)| (name.clone(), value.clone())).collect()
+}
+
+/// Start a page on the copy that QBSheet runs. Asking again for the same page changes nothing.
+async fn begin(to: &Saved) -> Result<(), LiveStatus> {
+    let body = json!({ "publicationId": to.publication, "managementToken": to.credential }).to_string();
+    let url = format!("{}/qblive/v1/manage/claim", to.origin);
+    match ask("POST", &url, &[("content-type", "application/json")], body).await {
+        Some((200, _)) => Ok(()),
+        Some((403, answer)) if answer.contains("\"removed\"") => Err(LiveStatus::Removed),
+        Some((400 | 401 | 403, _)) => Err(LiveStatus::Refused),
+        _ => Err(LiveStatus::Behind),
+    }
+}
+
+async fn is_there(to: &Saved) -> bool {
+    let url = format!("{}/qblive/v1/tournaments/{}/manifest", to.origin, to.publication);
+    matches!(ask("GET", &url, &[], String::new()).await, Some((200, _)))
+}
+
+/// Whether a director's own copy is missing changes that this Director knows of. No answer is not a reason to say so.
+async fn is_old(to: &Saved) -> bool {
+    let Some((200, text)) = ask("GET", &format!("{}/health", to.origin), &[], String::new()).await else { return false };
+    let said: Value = serde_json::from_str(&text).unwrap_or_default();
+    said["service"] == "qblive" && said["release"].as_u64().unwrap_or(1) < RELEASE
+}
+
 /// Become the publisher of a new page on a copy that a director has just deployed.
 pub async fn claim(origin: &str, token: &str) -> Result<Saved, String> {
-    // The alphabet that QBLive requires.
-    let letters = b"0123456789bcdfghjkmnpqrstvwxyz";
-    let publication: String = crate::random::<20>().iter().map(|b| letters[*b as usize % letters.len()] as char).collect();
-    let body = json!({ "setupToken": token, "publicationId": publication }).to_string();
+    // A copy from before release 2 ignores this credential and answers with one of its own.
+    let brought = hex(&crate::random::<32>());
+    let publication = publication_for(&brought);
+    let body = json!({ "setupToken": token, "publicationId": publication, "managementToken": brought }).to_string();
     let url = format!("{origin}/qblive/v1/manage/claim");
     let answer = ask("POST", &url, &[("content-type", "application/json")], body).await;
     let Some((code, text)) = answer else {
@@ -269,7 +423,7 @@ pub async fn claim(origin: &str, token: &str) -> Result<Saved, String> {
     };
     let said: Value = serde_json::from_str(&text).unwrap_or_default();
     match (code, said["managementToken"].as_str()) {
-        (200, Some(credential)) => Ok(Saved { origin: origin.into(), publication, credential: credential.into(), on: true, replaced: vec![] }),
+        (200, Some(credential)) => Ok(Saved { origin: origin.into(), publication, credential: credential.into(), on: true, hosted: false, ahead: false, replaced: vec![] }),
         (401, _) => Err("That is not the setup token you gave Cloudflare.".into()),
         (403, _) if said["error"] == "forbidden" => Err("That copy has no setup token. In Cloudflare, give it a secret named QBLIVE_SETUP_TOKEN.".into()),
         (429, _) => Err("That Cloudflare account has used up its allowance for today.".into()),
@@ -277,12 +431,35 @@ pub async fn claim(origin: &str, token: &str) -> Result<Saved, String> {
     }
 }
 
-/// The page's contents, as docs/QBLIVE.md describes them.
-fn snapshot(public: &Public, publication: &str, revision: u64) -> Value {
+/// The whole page, as docs/QBLIVE.md describes it.
+fn snapshot(sections: Map<String, Value>, publication: &str, revision: u64) -> Value {
+    let mut page = json!({
+        "protocolVersion": 1, "publicationId": publication, "revision": revision, "generatedAt": timestamp(crate::now()), "final": false,
+        "capabilities": { "snapshot": true, "events": true, "stream": true, "applePush": false },
+    });
+    if let Some(page) = page.as_object_mut() {
+        page.extend(sections);
+    }
+    page
+}
+
+/// The page's parts. Each is sent again only when it changes.
+fn sections(public: &Public, publication: &str, zone: &TimeZone) -> Map<String, Value> {
     let t = &public.facts;
+    // Times are in this computer's time zone. Without a date from the director, the day is the one that round 1 started.
+    let day: Option<Date> = t.details.date.parse().ok().or_else(|| {
+        Some(Timestamp::from_millisecond(public.began?).ok()?.to_zoned(zone.clone()).date())
+    });
+    let at = |minutes: u32| -> Option<String> {
+        let (hour, minute) = (i8::try_from(minutes / 60).ok()?, i8::try_from(minutes % 60).ok()?);
+        // Something planned for after midnight has no time rather than a wrong one.
+        let when = day?.to_datetime(Time::new(hour, minute, 0, 0).ok()?).to_zoned(zone.clone()).ok()?;
+        Some(timestamp(when.timestamp().as_millisecond()))
+    };
+    let some = |text: &str| Some(text.trim().to_string()).filter(|x| !x.is_empty());
     let games: Vec<(&Game, [TeamId; 2])> =
-        t.games.iter().filter(|g| shown(t, g.round)).filter_map(|g| Some((g, t.sides(g)?))).collect();
-    let status = if games.is_empty() {
+        t.games.iter().filter(|g| public.ahead || shown(t, g.round)).filter_map(|g| Some((g, t.sides(g)?))).collect();
+    let status = if !games.iter().any(|(g, _)| shown(t, g.round)) {
         "upcoming"
     } else if t.games.iter().all(|g| t.is_settled(g)) {
         "complete"
@@ -298,13 +475,14 @@ fn snapshot(public: &Public, publication: &str, revision: u64) -> Value {
             let state = match () {
                 () if t.results.contains_key(&g.id) => "final",
                 () if t.is_off(g) => "cancelled",
+                () if !shown(t, g.round) => "upcoming",
                 () => "live",
             };
             json!({
                 "id": format!("game-{}", g.id), "roundId": format!("round-{}", g.round), "roundName": format!("Round {}", g.round),
-                "roundNumber": g.round, "sequence": g.round, "phaseId": format!("stage-{}", g.stage), "phaseName": stage.map(|s| &s.name),
+                "roundNumber": g.round, "sequence": g.round * 2, "phaseId": format!("stage-{}", g.stage), "phaseName": stage.map(|s| &s.name),
                 "poolId": group.map(|_| format!("stage-{}-{}", g.stage, g.group)), "poolName": group.map(|x| &x.name),
-                "teamIds": ids(sides), "roomId": g.room.map(|r| format!("room-{r}")), "scheduledStart": null, "state": state,
+                "teamIds": ids(sides), "roomId": g.room.map(|r| format!("room-{r}")), "scheduledStart": t.planned(g.round).and_then(at), "state": state,
             })
         })
         .collect();
@@ -323,15 +501,31 @@ fn snapshot(public: &Public, publication: &str, revision: u64) -> Value {
             Some(json!({ "gameId": format!("game-{}", g.id), "roundId": format!("round-{}", g.round), "scores": scores, "outcome": outcome, "acceptedAt": null }))
         })
         .collect();
-    json!({
-        "protocolVersion": 1, "publicationId": publication, "revision": revision, "generatedAt": timestamp(crate::now()), "final": false,
-        "capabilities": { "snapshot": true, "events": true, "stream": true, "applePush": false },
-        "tournament": { "id": publication, "name": t.name, "date": null, "venue": null, "organizer": null, "timeZone": "UTC", "status": status },
+    // A break is over once a later round has started. Rounds take the even places in the day and breaks the odd ones.
+    let breaks = t.breaks.iter().filter(|b| public.ahead || shown(t, b.after_round)).filter(|b| !t.started.iter().any(|r| *r > b.after_round));
+    let timeline: Vec<Value> = breaks
+        .map(|b| {
+            let start = t.planned(b.after_round).map(|round| round + t.times.each);
+            let end = start.map(|x| x + b.minutes).filter(|_| b.minutes > 0);
+            let kind = if b.name.to_lowercase().contains("lunch") { "lunch" } else { "break" };
+            json!({
+                "id": format!("break-{}", b.after_round), "type": kind, "title": b.name, "description": null, "sequence": b.after_round * 2 + 1,
+                "scheduledStart": start.and_then(at), "scheduledEnd": end.and_then(at), "teamIds": [], "roomId": null, "location": null,
+            })
+        })
+        .collect();
+    let page = json!({
+        "tournament": {
+            "id": publication, "name": t.name, "date": day.map(|d| d.to_string()), "venue": some(&t.details.place), "organizer": null,
+            "timeZone": zone.iana_name().unwrap_or("UTC"), "status": status,
+        },
         "teams": t.teams.iter().map(|x| json!({ "id": format!("team-{}", x.id), "name": x.name, "organization": x.school, "seed": null })).collect::<Vec<_>>(),
         "rooms": t.rooms.iter().map(|r| json!({ "id": format!("room-{}", r.id), "name": r.name, "building": null, "directions": null })).collect::<Vec<_>>(),
-        "schedule": schedule, "results": results, "standings": public.standings,
-        "timeline": [], "liveGames": [], "statistics": [], "announcements": [],
-    })
+        "schedule": schedule, "results": results, "standings": public.standings, "liveGames": public.playing,
+        "timeline": timeline, "statistics": [], "announcements": [],
+    });
+    let Value::Object(sections) = page else { return Map::new() };
+    sections
 }
 
 fn tables(t: &Tournament, shown: &dyn Fn(u32) -> bool) -> Vec<Value> {
@@ -384,6 +578,7 @@ fn timestamp(ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use qb_engine::view::LiveGame;
     use qb_engine::history::{Actor, History};
 
     #[test]
@@ -400,7 +595,7 @@ mod tests {
         let t = go(Command::StartRound { round: 1 });
         let game = t.games[0].id;
         let t = go(Command::EnterResult { game, points: [0, 0], outcome: Outcome::FirstForfeits, sheet: None, settles: false, force: false });
-        let scores = snapshot(&public(&t), "p", 1)["results"][0]["scores"].clone();
+        let scores = sections(&public(&t, &Live::default(), false), "p", &TimeZone::UTC)["results"][0]["scores"].clone();
         assert_eq!((&scores[0]["score"], &scores[1]["score"]), (&json!(0), &json!(1)));
     }
 
@@ -409,7 +604,7 @@ mod tests {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
-        let old = Saved { origin, publication: "p".into(), credential: "c".into(), on: false, replaced: vec![] };
+        let old = Saved { origin, publication: "p".into(), credential: "c".into(), on: false, hosted: false, ahead: false, replaced: vec![] };
         let (feed, to_serve) = watch::channel(Feed { hide: Some(old), ..Feed::default() });
         start(to_serve, |_| {}).unwrap();
         let (heard, said) = std::sync::mpsc::channel();
@@ -446,9 +641,71 @@ mod tests {
         let [first, second] = [t.games[0].id, t.games[1].id];
         go(Command::EnterResult { game: first, points: [400, 300], outcome: Outcome::Played, sheet: None, settles: false, force: false });
         let t = go(Command::EnterResult { game: second, points: [200, 10], outcome: Outcome::Played, sheet: None, settles: false, force: false });
-        let page = snapshot(&public(&t), "p", 1);
+        let page = sections(&public(&t, &Live::default(), false), "p", &TimeZone::UTC);
         let top = &page["standings"][0]["rows"][0]["teamId"];
         assert_eq!(top, &json!(format!("team-{}", t.sides(&t.games[1]).unwrap()[0])));
+    }
+
+    /// Four teams, one round started and one game under way in it.
+    fn morning() -> (Tournament, Live) {
+        let mut h = History::default();
+        let mut go = |command: Command| {
+            let record = h.prepare(&command, Actor::Director, 0).unwrap().unwrap();
+            h.commit(record);
+            h.state().clone()
+        };
+        go(Command::AddTeams { text: "A\nB\nC\nD".into(), force: false });
+        go(Command::SetRoomCount { count: 2 });
+        go(Command::ChoosePlan { shape: qb_engine::plan::Shape::RoundRobin { legs: 1, last_game: false }, force: false });
+        let mut t = go(Command::StartRound { round: 1 });
+        t.breaks = vec![Break { after_round: 1, name: "Lunch".into(), minutes: 45 }];
+        t.times = Times { start: Some(9 * 60), each: 30, ..Times::default() };
+        t.details = Details { date: "2026-07-04".into(), place: " Greenwood High ".into(), question_set: "Secret set".into() };
+        let games = [(t.games[0].id, LiveGame { points: [45, -5], question: 6 })].into();
+        (t, Live { games, ..Live::default() })
+    }
+
+    #[test]
+    fn a_page_has_scores_so_far_and_the_day() {
+        let (t, live) = morning();
+        let zone = TimeZone::fixed(jiff::tz::offset(-4));
+        let page = sections(&public(&t, &live, false), "p", &zone);
+        assert_eq!(page["liveGames"][0]["scores"][1]["score"], json!(-5));
+        assert_eq!(page["liveGames"][0]["tossupsRead"], json!(6));
+        assert_eq!(page["liveGames"].as_array().unwrap().len(), 1);
+        assert_eq!((&page["tournament"]["date"], &page["tournament"]["venue"]), (&json!("2026-07-04"), &json!("Greenwood High")));
+        assert_eq!(page["schedule"][0]["scheduledStart"], json!("2026-07-04T13:00:00Z"));
+        let lunch = &page["timeline"][0];
+        assert_eq!((&lunch["type"], &lunch["scheduledStart"], &lunch["scheduledEnd"]), (&json!("lunch"), &json!("2026-07-04T13:30:00Z"), &json!("2026-07-04T14:15:00Z")));
+        assert!(!json!(page).to_string().contains("Secret set"));
+    }
+
+    #[test]
+    fn later_rounds_show_only_if_the_director_wants() {
+        let (t, live) = morning();
+        let rounds = |ahead| {
+            let page = sections(&public(&t, &live, ahead), "p", &TimeZone::UTC);
+            let states = page["schedule"].as_array().unwrap().iter().map(|g| g["state"].as_str().unwrap().to_string());
+            states.collect::<Vec<_>>()
+        };
+        assert_eq!(rounds(false), ["live", "live"]);
+        assert_eq!(rounds(true).iter().filter(|s| *s == "upcoming").count(), 4);
+    }
+
+    #[test]
+    fn a_new_score_sends_only_the_games() {
+        let (t, mut live) = morning();
+        let was = sections(&public(&t, &live, true), "p", &TimeZone::UTC);
+        live.games.get_mut(&t.games[0].id).unwrap().points = [55, -5];
+        let now = sections(&public(&t, &live, true), "p", &TimeZone::UTC);
+        assert_eq!(changes(&was, &now).keys().collect::<Vec<_>>(), ["liveGames"]);
+        assert!(changes(&now, &now).is_empty());
+    }
+
+    #[test]
+    fn a_page_belongs_to_its_credential() {
+        // The same as in apps/qblive-backend-cloudflare/test/hosted/hosted.test.ts.
+        assert_eq!(publication_for(&"ab".repeat(32)), "zt76bcjmj4vvr3cyrcbn");
     }
 
     #[test]

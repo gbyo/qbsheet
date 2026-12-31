@@ -412,9 +412,12 @@ export class LiveConnection {
   }
 
   private handleFailure(reason: unknown): void {
-    const fatal =
-      reason instanceof QbliveClientError && (reason.code === 'not-found' || reason.code === 'gone');
-    if (fatal) {
+    const code = reason instanceof QbliveClientError ? reason.code : null;
+    // A server that lost its data has no page until Director puts it back, usually within a minute or two. Somebody who
+    // is already watching waits for it.
+    const waiting = code === 'not-found' && this.snapshot !== null && this.attempts < 10;
+    const fatal = code === 'gone' || (code === 'not-found' && !waiting);
+    if (fatal && reason instanceof QbliveClientError) {
       // A permanent 404/410 is not an outage. Stop every automatic retry and make the removed
       // state explicit even when a cached snapshot remains available.
       this.requestEpoch += 1;

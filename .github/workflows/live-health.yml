@@ -1,0 +1,22 @@
+name: Is QBSheet Live up?
+
+# Asks the hosted Live service whether it is there. A failure emails whoever last changed the schedule below.
+# It does nothing until the repository variable LIVE_HEALTH_URL is set, such as https://live-api.qbsheet.com/health
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ask:
+    name: Ask
+    if: vars.LIVE_HEALTH_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          URL: ${{ vars.LIVE_HEALTH_URL }}
+        run: curl -sSf --max-time 20 --retry 4 --retry-delay 20 --retry-all-errors "$URL" | grep -q '"service":"qblive"'

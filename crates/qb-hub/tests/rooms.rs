@@ -1280,7 +1280,7 @@ async fn a_start_that_fails_lets_go_of_its_ports() {
     // A free port, held so that the start fails after other ports are open.
     let blocker = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
     let ports = Ports::from(blocker.local_addr().unwrap().port());
-    let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: None, mailbox_url: None, computer: None };
+    let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: None, mailbox_url: None, live_url: None, computer: None };
     assert!(Session::open(&path, &options).await.is_err());
     drop(blocker);
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -1303,7 +1303,7 @@ async fn the_address_a_room_types_opens_the_join_page() {
         let free = std::net::TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
         let ports = Ports::from(free);
         let lan = ports.lan;
-        let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: Some(scorer.clone()), mailbox_url: None, computer: None };
+        let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: Some(scorer.clone()), mailbox_url: None, live_url: None, computer: None };
         if let Ok(session) = Session::open(&dir.path().join("Day.qbst"), &options).await {
             open = Some((session, lan));
             break;

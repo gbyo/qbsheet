@@ -1,0 +1,44 @@
+# QBSheet Live on one server. See README.md.
+name: qbsheet-live
+
+services:
+  live:
+    image: ghcr.io/gbyo/qbsheet-live:${LIVE_VERSION:?Set LIVE_VERSION in .env}
+    restart: unless-stopped
+    environment:
+      OWNER_TOKEN: ${OWNER_TOKEN:?Set OWNER_TOKEN in .env}
+    volumes:
+      - data:/data
+    # Only the tunnel can reach it, and it can reach nothing: not the internet, nor anything else on the server.
+    networks: [inside]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 200
+    logging: &logging
+      driver: json-file
+      options: { max-size: 5m, max-file: '2' }
+
+  tunnel:
+    image: docker.io/cloudflare/cloudflared:${CLOUDFLARED_VERSION:?Set CLOUDFLARED_VERSION in .env}
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    networks: [inside, outside]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 256m
+    cpus: 0.5
+    logging: *logging
+
+networks:
+  inside:
+    internal: true
+  outside:
+
+volumes:
+  data:

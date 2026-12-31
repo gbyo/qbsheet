@@ -89,4 +89,22 @@ describe('LiveConnection request lifecycle', () => {
     );
     expect(connectionHooks.onSnapshot).not.toHaveBeenCalled();
   });
+
+  test('waits for a page that the server lost, but only if it was being shown', async () => {
+    const missing = vi.fn(async () =>
+      Response.json({ error: 'not-found', message: 'No such tournament.' }, { status: 404 }),
+    );
+    const said = async (cached: typeof defaultSnapshot | null) => {
+      const connectionHooks = hooks();
+      const connection = new LiveConnection(
+        clientWithFetch(missing as unknown as typeof fetch),
+        connectionHooks,
+      );
+      await connection.start(cached as never);
+      connection.stop();
+      return connectionHooks.onConnection.mock.calls.map(([state]) => state);
+    };
+    expect(await said(defaultSnapshot)).toEqual(['offline']);
+    expect(await said(null)).toEqual(['removed']);
+  });
 });

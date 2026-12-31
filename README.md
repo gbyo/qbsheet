@@ -21,9 +21,9 @@ part of the website. See [running Director](#run-director) below.
 Director is installed on the tournament director's computer. QBSheet Live Web is served from
 `live.qbsheet.com`. Neither runs on the QBSheet website.
 
-QBSheet Live is optional and is never required to score or to run a tournament. A tournament's public
-data lives in the tournament director's own infrastructure — QBSheet does not host it and does not pay
-for it.
+QBSheet Live is optional and is never required to score or to run a tournament. QBSheet hosts the public
+data of tournaments that use it, with [the container in `deploy/live`](deploy/live/README.md). A director can
+use a copy in their own Cloudflare account instead.
 
 See [the QBSheet Live architecture](docs/QBLIVE_ARCHITECTURE.md) and
 [the QBLive protocol](docs/QBLIVE.md).

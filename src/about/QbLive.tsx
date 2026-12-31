@@ -85,8 +85,8 @@ const guarantees = [
     body: 'Every public QBLive route is a GET that takes no credential. A QBLive link is the ability to read one tournament and nothing else; it cannot change a schedule, a result, or a standing.',
   },
   {
-    title: 'Nothing publishes ahead of its round',
-    body: 'A game becomes public when its round is released or closed. Brackets and tiebreakers exist in Director long before they go on the wall, and even a bracket’s name is a disclosure, so an unreleased phase contributes no table.',
+    title: 'Nothing publishes ahead of its round, unless the director chooses',
+    body: 'A game becomes public when its round starts, or earlier if the director turns that on. Brackets and tiebreakers exist in Director long before they go on the wall, and even a bracket’s name is a disclosure, so an unreleased phase contributes no table.',
   },
   {
     title: 'Player names are a separate decision',

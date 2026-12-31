@@ -122,6 +122,7 @@ so a publisher repairs with a full snapshot at the right revision.
 
 ### Claim / bootstrap
 
+A publisher that brings its own `managementToken` may claim again with it: see [QBLIVE.md §11](QBLIVE.md). Without one,
 `POST /qblive/v1/manage/claim` with `{ setupToken, publicationId }`
 answers `{ publicationId, managementToken, origin }` exactly once. A second
 attempt fails (`403`) even with the right token; a wrong token fails

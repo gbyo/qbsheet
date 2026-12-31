@@ -522,8 +522,7 @@ export class QblivePublication extends DurableObject<Env> {
   private remove(): Response {
     const row = this.publication();
     if (!row) throw new HttpError(404, 'not-found', 'No such tournament.');
-    this.sql.exec('DELETE FROM section');
-    this.sql.exec('DELETE FROM event');
+    this.erase();
     this.setLifecycle('removed');
     this.hangUp('removed');
     return json({ publicationId: row.publication_id, removed: true });
@@ -536,6 +535,11 @@ export class QblivePublication extends DurableObject<Env> {
     this.setLifecycle('unpublished');
     if (this.hosted) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
     return json({ publicationId: row.publication_id, removed: false });
+  }
+
+  private erase(): void {
+    this.sql.exec('DELETE FROM section');
+    this.sql.exec('DELETE FROM event');
   }
 
   private setLifecycle(lifecycle: Lifecycle): void {
@@ -692,6 +696,8 @@ export class QblivePublication extends DurableObject<Env> {
    */
   private async unpublish(request: Request): Promise<Response> {
     const row = await this.publisher(request);
+    // On the hosted copy, turning Live off deletes what was on the page. Director sends it all again if needed.
+    if (this.hosted) this.erase();
     this.setLifecycle('unpublished');
     this.hangUp('unpublished');
     return json({ publicationId: row.publication_id, revision: row.revision, final: false });

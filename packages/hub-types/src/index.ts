@@ -1000,7 +1000,7 @@ staff?: StaffState,
  */
 term?: number, };
 export type MailboxStatus = "off" | "connecting" | "on" | "unreachable" | "elsewhere";
-export type LiveStatus = "off" | "connecting" | "on" | "behind" | "over-limit" | "refused";
+export type LiveStatus = "off" | "connecting" | "on" | "behind" | "over-limit" | "refused" | "removed";
 export type LiveView = { status: LiveStatus, 
 /**
  * Where it is, once it has been set up.
@@ -1009,7 +1009,19 @@ host: string | null,
 /**
  * The page to share.
  */
-link: string | null, };
+link: string | null, 
+/**
+ * On the copy that QBSheet runs, and not the director's own.
+ */
+hosted: boolean, 
+/**
+ * Rounds show before they start.
+ */
+ahead: boolean, 
+/**
+ * The director's own copy is older than this Director.
+ */
+old: boolean, };
 export type PlaceKind = "drive" | "online" | "folder";
 export type FoundPlace = { path: string, name: string, kind: PlaceKind, 
 /**

@@ -347,6 +347,14 @@ export default function App() {
           >
             Follow a different team
           </button>
+          {state.backendOrigin === HOSTED && (
+            <>
+              {' '}
+              <a href={reportUrl(snapshot.publicationId)} target="_blank" rel="noreferrer">
+                Report this page
+              </a>
+            </>
+          )}
         </p>
       </main>
 
@@ -366,6 +374,11 @@ export default function App() {
     </>
   );
 }
+
+/** The copy that QBSheet runs, so QBSheet can take a page on it down. */
+const HOSTED = 'https://live-api.qbsheet.com';
+const reportUrl = (id: string) =>
+  `https://github.com/gbyo/qbsheet/issues/new?${new URLSearchParams({ title: `Live page ${id}`, body: 'What is wrong with this page?\n\nThis report is public, so leave out names and private details.' })}`;
 
 function RemovedWarning({ age }: { age: string }) {
   return (
