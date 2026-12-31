@@ -160,15 +160,17 @@ try {
   // Setup, one step at a time.
   await button(his, 'Setup').click();
   const step = async (label) => {
-    await his.locator('.steps button').filter({ hasText: label }).click();
-    await his.locator('.steps button[aria-current]').filter({ hasText: label }).waitFor();
+    // After its number, if it has one. "Teams" is also part of what Check-in says.
+    const named = { hasText: new RegExp(`^\\d?${label}`) };
+    await his.locator('.steps button').filter(named).click();
+    await his.locator('.steps button[aria-current]').filter(named).waitFor();
+    assert.equal(await his.getByRole('button', { name: /^(Print|Import|Desk cards|Door signs)/ }).count(), 0);
     await shot(sam, `directing-${label.toLowerCase()}`);
     await fits(his, label);
   };
   for (const label of ['Teams', 'Format', 'Schedule', 'Rooms', 'Equipment', 'Checklist']) await step(label);
-  assert.equal(await his.getByRole('button', { name: /Print|Import|Desk cards/ }).count(), 0);
   await step('Check-in');
-  await his.getByLabel('Riverton', { exact: true }).check();
+  await his.getByLabel('Riverton', { exact: true }).click();
   await button(director, 'Setup').click();
   await goTo('Check-in');
   await director.getByLabel('Riverton', { exact: true }).and(director.locator(':checked')).waitFor();
