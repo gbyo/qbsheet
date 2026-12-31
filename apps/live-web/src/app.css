@@ -213,14 +213,19 @@ button.link {
   min-height: 40px;
 }
 
-/* One button stays beside the title, and the title takes more lines if it has to. */
+/* The button stays beside a title that fits on one line with it, and goes under a longer one. */
 .page-head > div:first-child {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
+/* Only the title decides that. These lines wrap instead. */
+.page-head > div:first-child > p {
+  width: 0;
+  min-width: 100%;
+}
+
 .page-head > button {
-  flex: none;
   align-self: start;
 }
 
