@@ -85,7 +85,7 @@ export function FormLink(props: { to: string; found: FormCheck | null; onChange:
           question, Result. Then publish it and paste its link above.
         </p>
       </details>
-      <small>To import, download the form’s responses as a CSV and drop that on this window.</small>
+      <small>To import, download the form’s responses as a CSV and drop that on Director’s window.</small>
     </>
   );
 }

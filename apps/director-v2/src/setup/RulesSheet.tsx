@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import type { Rules, Template, TieStep } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
+import { AWAY } from '../away';
 import { hub } from '../hub';
 import { Icon } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
@@ -25,7 +26,7 @@ export function RulesSheet({
   onOwn: (all: Template[]) => void;
   onClose: () => void;
 }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [r, setRules] = useState(rules);
   const [more, setMore] = useState(rules.more.join(', ').replaceAll('-', '−'));
   /** A saved template can bring its tie rules with it. */
@@ -290,7 +291,8 @@ export function RulesSheet({
           )}
         </Section>
 
-        <Keep name={chosen} own={own} rules={whole} ties={order ?? ties} onKept={onOwn} />
+        {/* They are kept on the laptop, for its other tournaments. */}
+        {!AWAY && <Keep name={chosen} own={own} rules={whole} ties={order ?? ties} onKept={onOwn} />}
         <footer>
           <Button type="submit" variant="primary">
             Save

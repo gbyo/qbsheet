@@ -2,13 +2,16 @@ import { useState, type FormEvent } from 'react';
 import type { Can, DeskChange, DeskPage, DeskView, Job, Person } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
+import { AWAY } from '../away';
 import { StaffPaper } from '../print/DeskPaper';
 import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
+import { Print } from '../ui/Print';
 import { Sheet } from '../ui/Sheet';
 import { useFocus } from '../ui/useFocus';
 import { count } from '../ui/words';
 import { CAN, inRoom, JOB, placeOf, roundWords } from './duty';
+import { DirectorsButton } from './Directors';
 import { PickPerson } from './PickPerson';
 import { Schools } from './Schools';
 import { StaffCodeButton } from './StaffCode';
@@ -32,7 +35,12 @@ export function Staff({ view }: { view: DeskPage }) {
       <>
         <PageHead
           title="Who is helping?"
-          actions={<StaffCodeButton view={view}>Let staff add themselves</StaffCodeButton>}
+          actions={
+            <>
+              <StaffCodeButton view={view}>Let staff add themselves</StaffCodeButton>
+              {!AWAY && <DirectorsButton view={view} />}
+            </>
+          }
         >
           Type or paste one person per line. A phone number, their school and “moderator” or “scorekeeper” can
           follow, after commas.
@@ -63,9 +71,8 @@ export function Staff({ view }: { view: DeskPage }) {
         actions={
           <>
             <StaffCodeButton view={view}>Staff code</StaffCodeButton>
-            <Button onPress={() => window.print()}>
-              <Icon name="print" /> Print
-            </Button>
+            {!AWAY && <DirectorsButton view={view} />}
+            <Print />
             <Button onPress={() => setAdding(true)}>
               <Icon name="add" /> Add staff
             </Button>
@@ -276,7 +283,7 @@ function AddStaff({ rows, onAdded }: { rows: number; onAdded?: () => void }) {
 }
 
 function EditPerson({ person, view, onClose }: { person: Person; view: DeskView; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [p, setP] = useState(person);
   const gone = person.state === 'gone';
   const send = async (change: DeskChange) => (await go({ do: 'desk', change })) && onClose();

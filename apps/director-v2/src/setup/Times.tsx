@@ -36,7 +36,7 @@ export function Times({ view }: { view: SetupView }) {
 }
 
 function TimesSheet({ view, onClose }: { view: SetupView; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const breaks = view.schedule.filter((s) => s.then);
   const [start, setStart] = useState<number | null>(view.times.start ?? 9 * 60);
   const [each, setEach] = useState(view.times.each || 40);

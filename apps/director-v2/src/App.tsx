@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { Home as HomeView } from '@qbsheet/hub-types';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import type { Home as HomeView, UndoView } from '@qbsheet/hub-types';
+import { ConfirmDialog } from '@qbsheet/ui';
+import { useChime } from '@qbsheet/ui/chime';
 import { useGo } from './Answers';
+import { AWAY, Off } from './away';
 import { Home } from './home/Home';
 import { Host } from './Host';
 import { Importing } from './import/Import';
-import { hub, useView } from './hub';
+import { hub, useBehind, useView } from './hub';
 import { Run } from './run/Run';
 import { Setup, type SetupProps } from './setup/Setup';
 import { Stats } from './reports/Stats';
+import { leave } from './transport';
 import { Icon } from './ui/Icon';
+import { timeOf } from './ui/words';
 
 type Place = 'setup' | 'run' | 'stats';
 const PLACES: [Place, string][] = [
@@ -16,6 +21,8 @@ const PLACES: [Place, string][] = [
   ['run', 'Run'],
   ['stats', 'Stats'],
 ];
+/** Files are only dropped and pasted on the laptop. */
+const Around = AWAY ? Fragment : Importing;
 
 export function App() {
   const [home, setHome] = useState<HomeView | null>(null);
@@ -28,6 +35,32 @@ export function App() {
   }, [refresh, home]);
   if (!home) return null;
   return home.open ? <Tournament key={home.open} onLeave={refresh} /> : <Home home={home} onOpen={refresh} />;
+}
+
+/** The same tournament from a device somewhere else. */
+export function Away() {
+  const [leaving, setLeaving] = useState(false);
+  return (
+    <>
+      <Tournament onLeave={() => setLeaving(true)} />
+      <ConfirmDialog
+        isOpen={leaving}
+        title="Stop directing on this device?"
+        confirmLabel="Stop directing"
+        onConfirm={leave}
+        onCancel={() => setLeaving(false)}
+      >
+        To direct here again, you need a new code from the laptop.
+      </ConfirmDialog>
+    </>
+  );
+}
+
+const whose = ({ mine, by }: UndoView) => (mine ? 'your' : by === null ? 'the laptop’s' : `${by}’s`);
+
+function undoWords(undo: UndoView) {
+  const what = `${undo.label[0].toLowerCase()}${undo.label.slice(1)}`;
+  return undo.mine ? `Undo: ${what}` : `Undo ${whose(undo)} change: ${what}`;
 }
 
 function Tournament({ onLeave }: { onLeave: () => void }) {
@@ -51,6 +84,18 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
     : 0;
 
   const { undo } = day;
+  const behind = useBehind();
+  const stale = day.stale || behind;
+  const off = AWAY && stale;
+  /** On a phone, which is in a pocket. The laptop is somewhere people can be playing. */
+  const [sound, setSound] = useState(AWAY);
+  useChime(day.view?.calls.map((c) => `${c.room} ${c.at}`) ?? null, sound);
+  /** Somebody else's change, which is asked about first. A phone has no room to say what it is, so it always asks. */
+  const [undoing, setUndoing] = useState<UndoView | null>(null);
+  const takeBack = useCallback(
+    (change: UndoView) => (change.mine && !AWAY ? void run(() => hub.undo(change.seq)) : setUndoing(change)),
+    [run],
+  );
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
@@ -59,23 +104,27 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
       if (PLACES[at]) {
         e.preventDefault();
         setPlace(PLACES[at][0]);
-      } else if (e.key === 'z' && !typing && undo) {
+      } else if (e.key === 'z' && !typing && undo && !off) {
         e.preventDefault();
-        void run(hub.undo);
+        takeBack(undo);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [run, undo, setPlace]);
+  }, [takeBack, undo, off, setPlace]);
 
-  if (!day.view) return null;
+  if (!day.view) return AWAY ? <p className="stale">Getting the tournament…</p> : null;
   return (
-    <Importing>
+    <Around>
       <div className="app">
         <header className="bar">
-          <button type="button" className="bar-home" onClick={() => void run(hub.close).then(onLeave)}>
+          <button
+            type="button"
+            className="bar-home"
+            onClick={() => (AWAY ? onLeave() : void run(hub.close).then(onLeave))}
+          >
             <Icon name="back" />
-            <span>Tournaments</span>
+            <span>{AWAY ? 'Leave' : 'Tournaments'}</span>
           </button>
           <strong className="bar-name">{day.view.name}</strong>
           <nav aria-label="Tournament">
@@ -95,34 +144,64 @@ function Tournament({ onLeave }: { onLeave: () => void }) {
               </button>
             ))}
           </nav>
+          {AWAY && (
+            <button
+              type="button"
+              className="bar-sound"
+              aria-label="Sound when a room calls"
+              aria-pressed={sound}
+              onClick={() => setSound(!sound)}
+            >
+              <Icon name={sound ? 'bell' : 'bell-off'} />
+            </button>
+          )}
           <button
             type="button"
             className="bar-undo"
-            title={undo ?? undefined}
-            disabled={!undo}
-            onClick={() => void run(hub.undo)}
+            title={undo?.label}
+            aria-label={undo ? undoWords(undo) : 'Undo'}
+            disabled={!undo || off}
+            onClick={() => undo && takeBack(undo)}
           >
             <Icon name="undo" />
-            <span>{undo ? `Undo: ${undo[0].toLowerCase()}${undo.slice(1)}` : 'Undo'}</span>
+            <span>{undo ? undoWords(undo) : 'Undo'}</span>
           </button>
         </header>
-        {day.host && <Host host={day.host} />}
-        {day.stale && (
+        <ConfirmDialog
+          isOpen={undoing !== null}
+          title={`Undo ${undoing ? whose(undoing) : 'this'} change?`}
+          confirmLabel="Undo it"
+          onConfirm={() => {
+            if (undoing) void run(() => hub.undo(undoing.seq));
+            setUndoing(null);
+          }}
+          onCancel={() => setUndoing(null)}
+        >
+          {undoing?.label}
+        </ConfirmDialog>
+        {!AWAY && day.host && <Host host={day.host} />}
+        {stale && (
           <p className="stale" role="alert">
-            Director stopped answering. Trying again…
+            {off
+              ? `Not connected to the laptop. This is from ${timeOf(day.at ?? 0)}. Trying again…`
+              : 'Director stopped answering. Trying again…'}
           </p>
         )}
-        {place === 'setup' && <Setup at={at} onRun={() => setPlace('run')} />}
-        {place === 'run' && (
-          <Run
-            onSetup={() => setPlace('setup')}
-            onRoom={(room) => setPlace('setup', { step: 'rooms', room })}
-            onStandings={() => setPlace('stats')}
-            onDesk={(step) => setPlace('setup', { step })}
-          />
-        )}
-        {place === 'stats' && <Stats day={day.view} />}
+        <Off.Provider value={off}>
+          <div className="place" inert={off}>
+            {place === 'setup' && <Setup at={at} onRun={() => setPlace('run')} />}
+            {place === 'run' && (
+              <Run
+                onSetup={() => setPlace('setup')}
+                onRoom={(room) => setPlace('setup', { step: 'rooms', room })}
+                onStandings={() => setPlace('stats')}
+                onDesk={(step) => setPlace('setup', { step })}
+              />
+            )}
+            {place === 'stats' && <Stats day={day.view} />}
+          </div>
+        </Off.Provider>
       </div>
-    </Importing>
+    </Around>
   );
 }

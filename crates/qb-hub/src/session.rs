@@ -46,6 +46,8 @@ pub struct Options {
     pub scorer_url: String,
     /// A built copy of Scorer, for venues with no internet.
     pub scorer_dir: Option<PathBuf>,
+    /// The window's pages, which a device that somebody directs from runs too.
+    pub ui_dir: Option<PathBuf>,
     /// The internet mailbox service. `None` never uses the internet, whatever the tournament says.
     pub mailbox_url: Option<String>,
     /// The copy of QBSheet Live that QBSheet runs. `None` leaves only a director's own.
@@ -136,7 +138,7 @@ impl Session {
         };
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
         let backups = path.parent().map(|p| p.join("Backups").join(stem.as_ref()));
-        let mut owner = Core::new(store, reach, backups).map_err(|e| e.to_string())?;
+        let mut owner = Core::new(store, reach, backups).map_err(|e| e.to_string())?.with_ui(options.ui_dir.clone());
         if let Some(computer) = options.computer.clone() {
             owner = owner.with_computer(computer);
         }

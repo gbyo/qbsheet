@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::sync::{oneshot, Mutex, Notify};
 
-use crate::core::{Answer, Msg, Own, Watch};
+use crate::core::{Answer, Msg, Own, Sent, Watch};
 use crate::elsewhere::{self, FoundPlace};
 use crate::form::{self, FormCheck};
 use crate::host;
@@ -285,7 +285,7 @@ async fn create(State(hub): State<Arc<Hub>>, Json(Named { name }): Json<Named>) 
         return answer(Err(Refusal::new(e)));
     }
     let id = qb_link::join::hex(&crate::random::<16>());
-    answer(hub.ask(|reply| Msg::Do { id, command: Command::Rename { name }, reply }).await)
+    answer(hub.ask(|reply| Msg::Do { id, command: Command::Rename { name }, sent: Sent::default(), reply }).await)
 }
 
 async fn close(State(hub): State<Arc<Hub>>) -> Response {
@@ -304,27 +304,42 @@ async fn quit(State(hub): State<Arc<Hub>>) -> Response {
 }
 
 #[derive(Deserialize)]
-struct Asked {
+pub(crate) struct Asked {
     /// Made by the caller, so sending the same request twice does it once.
     id: String,
-    command: Command,
+    pub(crate) command: Command,
+    /// See [`Sent::seen`].
+    #[serde(default)]
+    pub(crate) seen: Option<u64>,
 }
 
-async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command }): Json<Asked>) -> Response {
-    if matches!(
-        command,
-        Command::RecordBegun { .. } | Command::RecordFinal { .. } | Command::RecordImport { .. } | Command::RecordPlayers { .. }
-    ) {
-        return answer(Err(Refusal::new("Only a room can send that.")));
+/// Some commands say what a room did, and nobody directing may say that for it.
+pub(crate) fn from_a_window(command: &Command) -> Answer {
+    match command {
+        Command::RecordBegun { .. } | Command::RecordFinal { .. } | Command::RecordImport { .. } | Command::RecordPlayers { .. } => {
+            Err(Refusal::new("Only a room can send that."))
+        }
+        Command::SkipNumbers => Err(Refusal::new("Only opening a copy does that.")),
+        _ => Ok(()),
     }
-    if matches!(command, Command::SkipNumbers) {
-        return answer(Err(Refusal::new("Only opening a copy does that.")));
-    }
-    answer(hub.ask(|reply| Msg::Do { id, command, reply }).await)
 }
 
-async fn undo(State(hub): State<Arc<Hub>>) -> Response {
-    answer(hub.ask(|reply| Msg::Undo { reply }).await)
+async fn command(State(hub): State<Arc<Hub>>, Json(Asked { id, command, seen }): Json<Asked>) -> Response {
+    if let Err(no) = from_a_window(&command) {
+        return answer(Err(no));
+    }
+    answer(hub.ask(|reply| Msg::Do { id, command, sent: Sent { by: None, seen }, reply }).await)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Undoing {
+    id: String,
+    /// The change to take back.
+    pub(crate) seq: u64,
+}
+
+async fn undo(State(hub): State<Arc<Hub>>, Json(Undoing { id, seq }): Json<Undoing>) -> Response {
+    answer(hub.ask(|reply| Msg::Undo { id, seq, by: None, reply }).await)
 }
 
 async fn run_here(State(hub): State<Arc<Hub>>) -> Response {
@@ -393,9 +408,9 @@ async fn try_format(State(hub): State<Arc<Hub>>, Json(shape): Json<qb_engine::pl
 }
 
 #[derive(Deserialize)]
-struct DeviceChoice {
-    device: String,
-    allow: bool,
+pub(crate) struct DeviceChoice {
+    pub(crate) device: String,
+    pub(crate) allow: bool,
 }
 
 async fn device(State(hub): State<Arc<Hub>>, Json(c): Json<DeviceChoice>) -> Response {
@@ -403,8 +418,8 @@ async fn device(State(hub): State<Arc<Hub>>, Json(c): Json<DeviceChoice>) -> Res
 }
 
 #[derive(Deserialize)]
-struct Switch {
-    on: bool,
+pub(crate) struct Switch {
+    pub(crate) on: bool,
 }
 
 async fn mailbox(State(hub): State<Arc<Hub>>, Json(Switch { on }): Json<Switch>) -> Response {
@@ -446,10 +461,10 @@ async fn check(address: &str, secret: &str) -> Result<String, String> {
 }
 
 #[derive(Deserialize)]
-struct KeepScore {
+pub(crate) struct KeepScore {
     /// `None` for every room.
-    room: Option<u32>,
-    way: Way,
+    pub(crate) room: Option<u32>,
+    pub(crate) way: Way,
 }
 
 async fn keep_score(State(hub): State<Arc<Hub>>, Json(KeepScore { room, way }): Json<KeepScore>) -> Response {
@@ -467,9 +482,9 @@ async fn import(State(hub): State<Arc<Hub>>, Json(file): Json<ImportFile>) -> Re
 }
 
 #[derive(Deserialize)]
-struct CallAnswer {
-    room: u32,
-    coming: bool,
+pub(crate) struct CallAnswer {
+    pub(crate) room: u32,
+    pub(crate) coming: bool,
 }
 
 async fn staff(State(hub): State<Arc<Hub>>, Json(change): Json<crate::staff::StaffChange>) -> Response {
@@ -481,10 +496,10 @@ async fn answer_call(State(hub): State<Arc<Hub>>, Json(CallAnswer { room, coming
 }
 
 #[derive(Deserialize)]
-struct Tell {
-    text: String,
+pub(crate) struct Tell {
+    pub(crate) text: String,
     /// `None` for every room.
-    room: Option<u32>,
+    pub(crate) room: Option<u32>,
 }
 
 async fn tell(State(hub): State<Arc<Hub>>, Json(Tell { text, room }): Json<Tell>) -> Response {
@@ -492,9 +507,9 @@ async fn tell(State(hub): State<Arc<Hub>>, Json(Tell { text, room }): Json<Tell>
 }
 
 #[derive(Deserialize)]
-struct Told {
+pub(crate) struct Told {
     /// When it was sent, which is what it is called.
-    at: i64,
+    pub(crate) at: i64,
 }
 
 async fn take_back(State(hub): State<Arc<Hub>>, Json(Told { at }): Json<Told>) -> Response {
@@ -585,9 +600,9 @@ async fn keep_template(State(hub): State<Arc<Hub>>, Json(KeepTemplate { name, te
 }
 
 #[derive(Deserialize)]
-struct Gave {
+pub(crate) struct Gave {
     /// Each room, and the `at` of the link that was copied.
-    rooms: Vec<(u32, i64)>,
+    pub(crate) rooms: Vec<(u32, i64)>,
 }
 
 async fn gave_links(State(hub): State<Arc<Hub>>, Json(Gave { rooms }): Json<Gave>) -> Response {
@@ -609,8 +624,8 @@ async fn settled(State(hub): State<Arc<Hub>>, Json(Switch { on }): Json<Switch>)
 }
 
 #[derive(Deserialize)]
-struct Pasted {
-    link: String,
+pub(crate) struct Pasted {
+    pub(crate) link: String,
 }
 
 /// Look at the form a director means to use, before anyone relies on it.
@@ -626,7 +641,7 @@ async fn send_to(State(hub): State<Arc<Hub>>, Json(asked): Json<SendTo>) -> Resp
 }
 
 /// Catch the wrong link now, rather than when a room full of people is trying to use it.
-fn checked(mut to: SendTo) -> Result<SendTo, &'static str> {
+pub(crate) fn checked(mut to: SendTo) -> Result<SendTo, &'static str> {
     let real_email = |e: &str| {
         let (name, host) = e.split_once('@').unwrap_or_default();
         !name.is_empty() && host.contains('.') && !host.contains('@') && !e.contains(char::is_whitespace)
@@ -705,7 +720,7 @@ async fn watching(hub: Arc<Hub>, mut socket: WebSocket) {
             asked = socket.recv() => match asked {
                 Some(Ok(Message::Text(text))) => {
                     if let Ok(watch) = serde_json::from_str::<Watch>(&text) {
-                        let _ = core.send(Msg::Watch { watcher, watch, out: out.clone() });
+                        let _ = core.send(Msg::Watch { watcher, watch, device: None, out: out.clone() });
                     }
                 }
                 Some(Ok(_)) => {}

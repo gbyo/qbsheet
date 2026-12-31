@@ -780,6 +780,9 @@ Contacts' phone numbers and what each school owes stay on Director's computer un
 Undo on Director passes over what staff did, as it does for results. A new staff code signs everyone out; rooms being
 scored carry on.
 
+Any helper can go to a room that called, but a call for a **Protest or rules question** (`ruling`) can only be ended by
+somebody directing, or by the room. A helper pressing Done would leave the director not knowing there was a protest.
+
 ### 6.16 One computer runs a tournament
 
 A tournament's file can be on several computers: a backup opened on a spare laptop, say. Only one runs it,
@@ -796,6 +799,62 @@ which means rooms talk to it. The file says which computer that is and holds a n
   changes stay behind, and Director warns when that is so. With no internet, an old laptop carries on with
   rooms that never heard from the new one. The request guards against accidents, not against somebody who has
   the file, who has all its keys.
+
+### 6.17 More than one person directing
+
+Two windows can be open on one tournament, and other devices can direct it.
+
+- **Who did it.** Each change in the log can name the device it came from (`by`). One without a name was made at the
+  computer that runs the tournament.
+- **Undo is one list, newest first,** whoever made the change. One undo for each person would take away things that a
+  later change by somebody else was built on. The button names a change by another person ("Undo Sam’s change: start
+  round 4") and asks first. It sends the number of the change it named, so a change that arrives as it is pressed is
+  never the one that is undone.
+- **Old screens.** Every view has the number of the last change it shows, and a command says which number was on the
+  screen it came from; if parts of the screen are behind each other, it is the furthest behind. For something that is
+  filled in and then sent, that is when it was opened. Director refuses the
+  command if, since then, another person directing changed anything, or something arrived about the same game, team,
+  person or equipment. A score from another room is not a reason, except that brackets and ties depend on every score
+  in the standings that decide them. The refusal says what changed and lets the person
+  do it anyway (`crates/qb-engine/src/seen.rs`).
+
+### 6.18 Directing from another device
+
+Somebody the director chooses can use Director's own screens on a phone or in another browser. It is a window onto the
+tournament on the laptop. The laptop is still the only computer that runs it, and its local API (3.3) stays closed to
+the network.
+
+- **Letting someone in.** Under Setup, Staff: **Let someone direct**, then who it is for. That makes a QR code, or a
+  link for a computer with no camera. It works for one device, once, and stops working after 10 minutes. A person on
+  the staff page cannot be given this by name, because anyone can pick a name there.
+- **A key for each device.** The code (`#d=` and a card, as in 6.4) has its own number and secret, so each of these
+  devices has its own place in the mailbox, sealed with a key that no other device has. The device also makes up a
+  key before it first connects, and only that key works from then on. **Remove** ends one device, and a new staff code
+  ends all of them.
+- **What it can ask for.** The requests of the window, over the sealed connection: `ask` has a route and a body, and
+  `answer` has what the API would have answered. `Core::do_asked` in `crates/qb-hub/src/directing.rs` lists the routes.
+  Everything else is refused, so a new route is for the laptop only until somebody adds it there.
+- **Only on the laptop:** opening, closing, importing and exporting tournaments; backups and printing; how rooms
+  connect, the mailbox and QBSheet Live; saved rules, which belong to that computer; handing over to another computer;
+  giving or ending this access, and a new staff code. The pages leave these out, and the hub refuses them.
+- **Its screens come from the laptop.** The hub sends the pages it was installed with, so they always match it, and
+  the device keeps them until they change. `apps/director-v2` is built a second time with `--mode away` for this, into
+  one script and one stylesheet. They run in a sandboxed frame on qbsheet.com with no access to the games that Scorer
+  keeps in that browser. A message port is all they have, and `transport.ts` uses it in place of the local API.
+- **Views** are sent whole and compressed, at most once a second, and at most every 3 seconds when only live scores
+  changed.
+- **When the laptop cannot be reached,** the last screen stays, with the time it is from, and its controls are off.
+  Nothing is kept to send later: a round started ten minutes late, by a phone that came back into range, is worse than
+  one that was not started. If the connection goes between a request and its answer, the device connects again and asks
+  whether that request was carried out (`was-done`), and shows the answer. It never sends the request again.
+- **Noticing.** A request without an answer for 8 seconds counts as a lost connection. Through the mailbox, these
+  devices check every 15 seconds, and only while the page is on the screen. Rooms still check once a minute.
+- **A sound when a room calls,** and a vibration where the browser has one, which iPhones do not. It works only while
+  the page is open. There are no push notifications. A button in the bar turns it off. Staff who help rooms (6.15) have
+  the same sound with a switch under Help rooms. The laptop makes no sound, because teams may be playing near it.
+- **Handing over.** Access is in the tournament file, and the device follows the computer with the highest number, as
+  rooms do (6.16). It never offers to run the tournament. If the other computer opened a copy made before somebody was
+  let in, they need a new code there. A copy made before somebody was removed still lets them in.
 
 ## 7. The app
 
@@ -940,7 +999,7 @@ managed Chromebook.
   shows results as codes and scans them with a stand-in camera. `changes.mjs` changes the rules, rooms, format and computer while rooms are scoring.
   `links.mjs` scores a game from a room link with everything else unreachable. `paper.mjs` types a paper
   scoresheet, `saturday.mjs` has a late team, a wrong packet, a wrong name and a game in parts, `games.mjs` opens finished tournaments and settles ties, `formats.mjs` builds formats,
-  `desk.mjs` runs the staff, equipment, check-in and checklist, `staff.mjs` signs phones in with the staff code and
+  `desk.mjs` runs the staff, equipment, check-in and checklist, `directing.mjs` runs rounds and Setup from a phone while the laptop goes away and comes back, `staff.mjs` signs phones in with the staff code and
   with only a name, `told.mjs` leaves a protest open, messages rooms and loses the second backup place, and
   `crash.mjs` kills the hub with 40 rooms connected.
 - **Installed app:** `app.mjs` drives the packaged program: it kills the hub, then the window, opens the app twice,

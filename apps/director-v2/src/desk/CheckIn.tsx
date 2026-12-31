@@ -3,8 +3,8 @@ import type { DeskPage, Fees, SchoolLine } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Bills } from '../print/DeskPaper';
-import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
+import { Print } from '../ui/Print';
 import { Sheet } from '../ui/Sheet';
 import { cents, count, money } from '../ui/words';
 import { StaffCodeButton } from './StaffCode';
@@ -29,11 +29,7 @@ export function CheckIn({ view }: { view: DeskPage }) {
           <>
             <StaffCodeButton view={view}>Check in on phones</StaffCodeButton>
             <Button onPress={() => setFees(true)}>{charged ? 'Change fees' : 'Set fees'}</Button>
-            {charged && (
-              <Button onPress={() => window.print()}>
-                <Icon name="print" /> Bills
-              </Button>
-            )}
+            {charged && <Print>Bills</Print>}
           </>
         }
       >
@@ -152,7 +148,7 @@ function Amount({
 }
 
 function SetFees({ fees, onClose }: { fees: Fees; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [team, setTeam] = useState(typed(fees.team));
   const [more, setMore] = useState(fees.more === 0 ? '$0' : typed(fees.more));
   const [buzzers, setBuzzers] = useState(typed(fees.buzzers));
@@ -195,7 +191,7 @@ function SetFees({ fees, onClose }: { fees: Fees; onClose: () => void }) {
 }
 
 function EditSchool({ school, onClose }: { school: SchoolLine; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [about, setAbout] = useState(school.about);
   const [paid, setPaid] = useState(typed(about.paid));
   const [change, setChange] = useState(typed(about.change));

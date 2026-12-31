@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@qbsheet/ui';
+import { AWAY } from '../away';
 import { useView } from '../hub';
 import type { DeskPage } from '../desk/pages';
 import { PageHead } from '../ui/PageHead';
@@ -97,12 +98,14 @@ export function Run({ onSetup, onRoom, onStandings, onDesk }: RunProps) {
           onOpen={setOpen}
         />
       )}
-      <Backup
-        name={view.name}
-        at={copied}
-        second={second}
-        said={view.notices.includes(second?.trouble ?? '')}
-      />
+      {!AWAY && (
+        <Backup
+          name={view.name}
+          at={copied}
+          second={second}
+          said={view.notices.includes(second?.trouble ?? '')}
+        />
+      )}
       {game && now && (
         <GameSheet
           key={game.id}

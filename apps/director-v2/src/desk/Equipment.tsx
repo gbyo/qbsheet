@@ -194,7 +194,7 @@ function AddThings({ view, onClose }: { view: DeskView; onClose: () => void }) {
 }
 
 function EditThing({ thing, view, onClose }: { thing: Thing; view: DeskView; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const [name, setName] = useState(thing.name);
   const [from, setFrom] = useState(thing.from);
   const [room, setRoom] = useState(thing.room);

@@ -36,7 +36,7 @@ const wayOf = (t: Tier) =>
 
 /** Make a format from pools and brackets, starting from the one in use or the one suggested. */
 export function BuildFormat({ view, onClose }: { view: SetupView; onClose: () => void }) {
-  const { go } = useGo();
+  const { go } = useGo(true);
   const teams = view.teams.filter((t) => !t.dropped).length;
   const [shape, setShape] = useState<Stages>(() => start(view, teams));
   const [found, setFound] = useState<{ offer: Offer | null; problem: string } | null>(null);

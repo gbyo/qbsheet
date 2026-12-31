@@ -20,6 +20,7 @@ pub mod names;
 mod packets;
 pub mod plan;
 pub mod schedule;
+mod seen;
 pub mod sheet;
 pub mod standings;
 pub mod swaps;

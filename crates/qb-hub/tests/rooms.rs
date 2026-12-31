@@ -2,8 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use qb_engine::Command;
-use qb_hub::core::{Core, Msg, Own, Reach};
+use qb_engine::{Command, Refusal};
+use qb_engine::history::MadeBy;
+use qb_hub::core::{Core, Msg, Own, Reach, Sent};
 use qb_hub::host::{Ask, Computer, Said};
 use qb_hub::import::*;
 use qb_hub::rooms::{Connect, Way};
@@ -58,10 +59,13 @@ impl Hub {
         Hub { core, thread: Some(std::thread::spawn(move || owner.run(inbox))) }
     }
     fn go(&self, command: Command) {
+        self.send(command, Sent::default()).unwrap();
+    }
+    fn send(&self, command: Command, sent: Sent) -> Result<(), Refusal> {
         let (reply, answer) = oneshot::channel();
         let id = qb_link::join::hex(&qb_hub::random::<8>());
-        self.core.send(Msg::Do { id, command, reply }).ok().unwrap();
-        answer.blocking_recv().unwrap().unwrap();
+        self.core.send(Msg::Do { id, command, sent, reply }).ok().unwrap();
+        answer.blocking_recv().unwrap()
     }
     /// Press one of the buttons under a game's question on the Run screen.
     fn answer(&self, game: u32, label: &str) {
@@ -83,9 +87,13 @@ impl Hub {
         self.frame(screen)["view"].clone()
     }
     fn frame(&self, screen: &str) -> serde_json::Value {
+        self.frame_on(screen, None)
+    }
+    /// What that device shows, or this computer.
+    fn frame_on(&self, screen: &str, device: Option<&str>) -> serde_json::Value {
         let (out, mut got) = unbounded_channel();
         let watch = serde_json::from_value(serde_json::json!({ "screen": screen, "round": null })).unwrap();
-        self.core.send(Msg::Watch { watcher: 9, watch, out }).ok().unwrap();
+        self.core.send(Msg::Watch { watcher: 9, watch, device: device.map(Into::into), out }).ok().unwrap();
         serde_json::from_str(&got.blocking_recv().unwrap()).unwrap()
     }
     fn secret(&self, room: usize) -> (u32, String) {
@@ -1280,7 +1288,7 @@ async fn a_start_that_fails_lets_go_of_its_ports() {
     // A free port, held so that the start fails after other ports are open.
     let blocker = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
     let ports = Ports::from(blocker.local_addr().unwrap().port());
-    let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: None, mailbox_url: None, live_url: None, computer: None };
+    let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: None, ui_dir: None, mailbox_url: None, live_url: None, computer: None };
     assert!(Session::open(&path, &options).await.is_err());
     drop(blocker);
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -1303,7 +1311,7 @@ async fn the_address_a_room_types_opens_the_join_page() {
         let free = std::net::TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
         let ports = Ports::from(free);
         let lan = ports.lan;
-        let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: Some(scorer.clone()), mailbox_url: None, live_url: None, computer: None };
+        let options = Options { ports, scorer_url: "http://x/".into(), scorer_dir: Some(scorer.clone()), ui_dir: None, mailbox_url: None, live_url: None, computer: None };
         if let Ok(session) = Session::open(&dir.path().join("Day.qbst"), &options).await {
             open = Some((session, lan));
             break;
@@ -1348,7 +1356,7 @@ fn a_room_can_get_the_director_and_hears_that_they_are_coming() {
     let path = dir.path().join("day.qbst");
     let hub = day(&path);
     let (mut phone, room) = enter(&hub, 1, 0);
-    let call = |at| FromScorer::Call { reason: "Wrong packet".into(), packet: true, game: Some(room.games[0].id), at };
+    let call = |at| FromScorer::Call { reason: "Wrong packet".into(), packet: true, ruling: false, game: Some(room.games[0].id), at };
     let state = |m: &FromDirector| match m {
         FromDirector::Room { room, .. } => Some(room.call.clone()),
         _ => None,
@@ -1392,7 +1400,7 @@ fn a_room_hears_who_reads_there_and_never_a_phone_number() {
 
     desk(&hub, DeskChange::AddThings { kind: Kind::Buzzers, count: 3, name: String::new(), from: String::new() });
     desk(&hub, DeskChange::PlaceBuzzers);
-    phone.say(&FromScorer::Call { reason: "Buzzers or device not working".into(), packet: false, game: None, at: 5 });
+    phone.say(&FromScorer::Call { reason: "Buzzers or device not working".into(), packet: false, ruling: false, game: None, at: 5 });
     phone.hear_until(|m| matches!(m, FromDirector::Room { room, .. } if room.call.is_some()));
     let send = hub.view("run")["calls"][0]["send"][0].clone();
     assert!(send["label"].as_str().unwrap().starts_with("Send Buzzers"), "{send}");
@@ -1591,9 +1599,14 @@ impl Hub {
         self.go(Command::Desk { change });
     }
     fn undo(&self) {
+        let seq = self.frame("run")["undo"]["seq"].as_u64().unwrap();
+        self.undo_that(seq, None).unwrap();
+    }
+    fn undo_that(&self, seq: u64, by: Option<MadeBy>) -> Result<(), Refusal> {
         let (reply, answer) = oneshot::channel();
-        self.core.send(Msg::Undo { reply }).ok().unwrap();
-        answer.blocking_recv().unwrap().unwrap();
+        let id = qb_link::join::hex(&qb_hub::random::<8>());
+        self.core.send(Msg::Undo { id, seq, by, reply }).ok().unwrap();
+        answer.blocking_recv().unwrap()
     }
 }
 impl Phone {
@@ -1720,7 +1733,7 @@ fn a_helper_answers_a_call_and_moves_buzzers() {
     room.hello(hub.secret(0), None, vec![]);
     let FromDirector::Welcome { room: seen, .. } = room.hear_until(|m| matches!(m, FromDirector::Welcome { .. })) else { unreachable!() };
     assert!(seen.calls);
-    room.say(&FromScorer::Call { reason: "Buzzers not working".into(), packet: false, game: None, at: 5 });
+    room.say(&FromScorer::Call { reason: "Buzzers not working".into(), packet: false, ruling: false, game: None, at: 5 });
     let (mut helper, first) = Phone::staff(&hub, 2);
     helper.act("me", StaffAct::Me { person: person(&first, "Jordan Hill") });
     let call = first.calls[0].clone();
@@ -1945,7 +1958,7 @@ fn another_computer_opens_it_without_taking_it_over() {
     phone.hello(secret.clone(), Some(key.clone()), vec![]);
     assert_eq!(phone.hear(), moved());
     let (reply, answer) = oneshot::channel();
-    hub.core.send(Msg::Do { id: "rename".into(), command: Command::Rename { name: "Other".into() }, reply }).ok().unwrap();
+    hub.core.send(Msg::Do { id: "rename".into(), command: Command::Rename { name: "Other".into() }, sent: Sent::default(), reply }).ok().unwrap();
     assert!(answer.blocking_recv().unwrap().is_err(), "nothing is changed on a computer that is not running it");
 
     let (reply, answer) = oneshot::channel();
@@ -2003,5 +2016,273 @@ fn the_director_can_hand_it_over() {
     let said: Said = serde_json::from_str(&next(&mut got).unwrap()).unwrap();
     assert!(said.yes && said.term > 0);
     assert_eq!(hub.frame("run")["host"]["here"], false);
+    hub.close();
+}
+
+// ---- Two people directing. See docs/director-v2/SPEC.md, section 6.17.
+
+fn sam() -> MadeBy {
+    MadeBy { device: "sams-phone".into(), name: "Sam".into() }
+}
+
+#[test]
+fn a_command_from_an_old_screen_is_refused_and_says_what_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (mut phone, room) = enter(&hub, 1, 0);
+    let game = room.games[0].id;
+    let seen = || hub.frame("run")["seq"].as_u64().unwrap();
+    let score = |points| Command::EnterResult { game, points, outcome: qb_engine::Outcome::Played, sheet: None, settles: false, force: true };
+    let from = |by: Option<MadeBy>, seen| Sent { by, seen: Some(seen) };
+    let library = Command::RenameRoom { room: hub.secret(1).0, name: "Library".into() };
+
+    // Something else that Sam did: the laptop's screen is too old, and Sam's own is not.
+    let before = seen();
+    hub.send(library.clone(), from(Some(sam()), before)).unwrap();
+    let no = hub.send(Command::Rename { name: "Fall".into() }, from(None, before)).unwrap_err();
+    assert!(no.message.contains("Sam did this") && no.message.contains("Rename room"), "{}", no.message);
+    assert_eq!((no.can_force, no.newer), (false, Some(seen())));
+    hub.send(Command::Rename { name: "Spring".into() }, from(Some(sam()), before)).unwrap();
+    // Told what changed, they can do it anyway.
+    hub.send(Command::Rename { name: "Fall".into() }, from(None, seen())).unwrap();
+
+    // A final from a room matters to its own game, and not to the others.
+    let before = seen();
+    let last = Op::Final { points: [200, 190], tossups: Some(20), protest: false, protests: vec![], qbj: serde_json::json!({}) };
+    push(&mut phone, "log-seen", game, &[begin(&room), body(last)]);
+    assert!(seen() > before);
+    let no = hub.send(score([300, 0]), from(None, before)).unwrap_err();
+    assert!(no.message.contains("Final from the room"), "{}", no.message);
+    hub.send(Command::Rename { name: "Winter".into() }, from(None, before)).unwrap();
+    hub.send(score([300, 0]), from(None, seen())).unwrap();
+    hub.close();
+}
+
+#[test]
+fn undo_says_whose_change_it_is_and_takes_back_only_that_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let undo = |device: Option<&str>| hub.frame_on("run", device)["undo"].clone();
+    hub.send(Command::Rename { name: "Fall".into() }, Sent::default()).unwrap();
+    let mine = undo(None);
+    assert_eq!((&mine["mine"], &mine["by"]), (&true.into(), &serde_json::Value::Null));
+    assert_eq!(undo(Some("sams-phone"))["mine"], false);
+
+    let library = Command::RenameRoom { room: hub.secret(1).0, name: "Library".into() };
+    hub.send(library, Sent { by: Some(sam()), seen: None }).unwrap();
+    let sams = undo(None);
+    assert_eq!((&sams["mine"], &sams["by"]), (&false.into(), &"Sam".into()));
+    assert_eq!(undo(Some("sams-phone"))["mine"], true);
+
+    // The button said the first one, and another change came in as it was pressed.
+    let no = hub.undo_that(mine["seq"].as_u64().unwrap(), None).unwrap_err();
+    assert!(no.message.contains("Rename room"), "{}", no.message);
+    assert_eq!(undo(None), sams);
+    hub.undo_that(sams["seq"].as_u64().unwrap(), None).unwrap();
+    assert_eq!(undo(None), mine);
+    hub.close();
+}
+
+#[test]
+fn only_the_director_or_the_room_ends_a_call_about_a_ruling() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (phone, _) = enter(&hub, 1, 0);
+    phone.say(&FromScorer::Call { reason: "Protest or rules question".into(), packet: false, ruling: true, game: None, at: 5 });
+    let (mut helper, first) = Phone::staff(&hub, 2);
+    let call = first.calls[0].clone();
+    assert!(call.ruling);
+    assert_eq!(helper.act("going", StaffAct::Call { room: call.room, at: call.at, coming: true }), None);
+    assert!(helper.act("ended", StaffAct::Call { room: call.room, at: call.at, coming: false }).is_some());
+    assert_eq!(hub.view("run")["calls"].as_array().unwrap().len(), 1);
+    phone.say(&FromScorer::CallOff);
+    assert!(hub.view("run")["calls"].as_array().unwrap().is_empty());
+    hub.close();
+}
+
+// ---- Directing from another device. See docs/director-v2/SPEC.md, section 6.18.
+
+impl Hub {
+    /// Give somebody full access, and read what their code says.
+    fn let_direct(&self, name: &str) -> (u32, String) {
+        self.staffing(StaffChange::Direct { name: name.into() });
+        let all = self.view("desk")["sign_in"]["directors"].clone();
+        let link = all.as_array().unwrap().iter().find_map(|d| d["link"].as_str()).unwrap().to_string();
+        let card = Card::decode(link.split("#d=").nth(1).unwrap()).unwrap();
+        (card.room, qb_link::join::hex(&card.secret))
+    }
+}
+impl Phone {
+    fn directs(hub: &Hub, id: u64, code: &(u32, String)) -> Phone {
+        let p = Phone::new(hub, id);
+        p.hello(code.clone(), Some(p.own_key()), vec![]);
+        p
+    }
+    /// It makes this up itself.
+    fn own_key(&self) -> String {
+        format!("{:032}", self.id)
+    }
+    fn ask(&mut self, id: &str, route: &str, body: serde_json::Value) -> Result<serde_json::Value, serde_json::Value> {
+        let id = format!("directing-{id}");
+        self.say(&FromScorer::Ask { id: id.clone(), route: route.into(), body });
+        match self.hear_until(|m| matches!(m, FromDirector::Answer { id: a, .. } if *a == id)) {
+            FromDirector::Answer { ok: true, body, .. } => Ok(body),
+            FromDirector::Answer { body, .. } => Err(body),
+            _ => unreachable!(),
+        }
+    }
+    fn was_done(&mut self, id: &str) -> bool {
+        let id = format!("directing-{id}");
+        self.say(&FromScorer::WasDone { id: id.clone() });
+        matches!(self.hear_until(|m| matches!(m, FromDirector::Done { id: a, .. } if *a == id)), FromDirector::Done { done: true, .. })
+    }
+}
+fn refused() -> Option<FromDirector> {
+    Some(FromDirector::No { why: Refused::NotAllowed, v: None })
+}
+fn rename(name: &str, seen: Option<u64>) -> serde_json::Value {
+    serde_json::json!({ "id": "", "command": Command::Rename { name: name.into() }, "seen": seen })
+}
+
+#[test]
+fn a_code_lets_one_device_direct_until_the_director_ends_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let hub = day(&path);
+    let code = hub.let_direct("Sam");
+    let mut sam = Phone::directs(&hub, 1, &code);
+    assert!(matches!(sam.hear(), Some(FromDirector::Directing { name, .. }) if name == "Sam"));
+    let listed = hub.view("desk")["sign_in"]["directors"][0].clone();
+    assert_eq!((&listed["connected"], &listed["link"], &listed["device"]), (&true.into(), &serde_json::Value::Null, &"Test".into()));
+
+    // The same code does nothing for anybody else, and neither does the device's name without its key.
+    let mut other = Phone::directs(&hub, 2, &code);
+    assert_eq!(other.hear(), refused());
+    let mut copy = Phone::new(&hub, 3);
+    copy.device = sam.device.clone();
+    copy.hello(code.clone(), Some("0".repeat(32)), vec![]);
+    assert_eq!(copy.hear(), refused());
+    assert!(other.ask("other", "/commands", rename("Taken", None)).is_err());
+
+    sam.ask("rename", "/commands", rename("Fall Classic", None)).unwrap();
+    let frame = hub.frame("run");
+    assert_eq!((&frame["view"]["name"], &frame["undo"]["by"]), (&"Fall Classic".into(), &"Sam".into()));
+
+    // It is in the file, so it still works after Director was closed.
+    hub.close();
+    let hub = Hub::open(&path);
+    let mut sam = Phone::directs(&hub, 1, &code);
+    assert!(matches!(sam.hear(), Some(FromDirector::Directing { .. })));
+    hub.staffing(StaffChange::EndDirect { place: code.0 });
+    assert_eq!(sam.hear(), refused());
+    assert!(sam.ask("late", "/commands", rename("Taken", None)).is_err());
+    let mut again = Phone::directs(&hub, 1, &code);
+    assert_eq!(again.hear(), refused());
+    assert_eq!(hub.view("run")["name"], "Fall Classic");
+    hub.close();
+}
+
+#[test]
+fn staff_cannot_direct_and_a_new_code_ends_it_for_everybody() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let (mut helper, _) = Phone::staff(&hub, 1);
+    let no = helper.ask("helper", "/commands", rename("Taken", None)).unwrap_err();
+    assert!(no["message"].as_str().unwrap().contains("not allowed"), "{no}");
+    helper.say(&FromScorer::Look { view: 0, what: Some(serde_json::json!({ "screen": "run", "round": null })) });
+
+    let code = hub.let_direct("Sam");
+    let mut sam = Phone::directs(&hub, 2, &code);
+    sam.hear();
+    // Letting others in, files and handing over stay with the computer.
+    for route in ["/staff", "/host/answer", "/host/run", "/copy", "/mailbox", "/import", "/close"] {
+        assert!(sam.ask(&format!("no{}", route.replace('/', "-")), route, serde_json::json!({})).is_err(), "{route}");
+    }
+    hub.staffing(StaffChange::NewCode);
+    assert_eq!(sam.hear(), refused());
+    assert!(hub.view("desk")["sign_in"]["directors"].as_array().unwrap().is_empty());
+    hub.close();
+}
+
+#[test]
+fn somebody_directing_from_an_old_screen_is_refused_and_a_repeat_happens_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let code = hub.let_direct("Sam");
+    let mut sam = Phone::directs(&hub, 1, &code);
+    sam.hear();
+    sam.say(&FromScorer::Look { view: 3, what: Some(serde_json::json!({ "screen": "run", "round": null })) });
+    sam.hear_until(|m| matches!(m, FromDirector::Shown { view: 3, .. }));
+
+    let seen = hub.frame("run")["seq"].as_u64();
+    hub.go(Command::Rename { name: "Changed at the laptop".into() });
+    let no = sam.ask("old", "/commands", rename("Old", seen)).unwrap_err();
+    assert_eq!(no["newer"], hub.frame("run")["seq"]);
+    assert!(!sam.was_done("old"));
+    sam.ask("again", "/commands", rename("New", no["newer"].as_u64())).unwrap();
+
+    // It never heard the answer, and comes back.
+    let tell = serde_json::json!({ "text": "Lunch is at noon.", "room": null });
+    sam.ask("lunch", "/messages", tell.clone()).unwrap();
+    let mut sam = Phone::directs(&hub, 1, &code);
+    sam.hear();
+    assert!(sam.was_done("lunch") && sam.was_done("again"));
+    assert!(!sam.was_done("never sent"));
+
+    // Asking for what is already so changes nothing, and is still remembered.
+    let started = serde_json::json!({ "id": "", "command": Command::StartRound { round: 1 } });
+    sam.ask("same", "/commands", started).unwrap();
+    assert!(sam.was_done("same"));
+    sam.ask("lunch", "/messages", tell).unwrap();
+    assert_eq!(hub.view("run")["messages"].as_array().unwrap().len(), 1);
+    hub.close();
+}
+
+#[test]
+fn directing_carries_on_with_the_computer_that_takes_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Day.qbst");
+    let hub = laptop(&path, "a");
+    let code = hub.let_direct("Sam");
+    let mut sam = Phone::directs(&hub, 1, &code);
+    let Some(FromDirector::Directing { term: Some(first), .. }) = sam.hear() else { panic!() };
+    hub.close();
+
+    // It cannot take the tournament over, only wait for somebody there to.
+    let hub = laptop(&path, "b");
+    let mut sam = Phone::directs(&hub, 1, &code);
+    assert_eq!(sam.hear(), moved());
+    assert!(sam.ask("run", "/host/run", serde_json::json!({})).is_err());
+    let (reply, answer) = oneshot::channel();
+    hub.core.send(Msg::RunHere { after: 0, reply }).ok().unwrap();
+    answer.blocking_recv().unwrap().unwrap();
+    let mut sam = Phone::directs(&hub, 1, &code);
+    let Some(FromDirector::Directing { term: Some(second), .. }) = sam.hear() else { panic!() };
+    assert!(second > first);
+    hub.close();
+}
+
+#[test]
+fn setup_can_be_changed_from_a_phone_but_not_who_directs() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = day(&dir.path().join("Day.qbst"));
+    let code = hub.let_direct("Sam");
+    let mut sam = Phone::directs(&hub, 1, &code);
+    sam.hear();
+    sam.ask("ways", "/ways", serde_json::json!({ "room": null, "way": "paper" })).unwrap();
+    assert_eq!(hub.view("rooms")["way"], "paper");
+    let mut jobs = hub.view("desk")["sign_in"]["jobs"].clone();
+    jobs["scores"] = (!jobs["scores"].as_bool().unwrap()).into();
+    sam.ask("jobs", "/staff", serde_json::json!({ "set": "jobs", "jobs": jobs })).unwrap();
+    assert_eq!(hub.view("desk")["sign_in"]["jobs"], jobs);
+    let send = serde_json::json!({ "form": null, "email": { "to": "not an address", "always": true }, "folder": null, "note": null });
+    assert!(sam.ask("send", "/send-to", send).is_err());
+
+    let direct = serde_json::json!({ "set": "direct", "name": "Pat" });
+    let end = serde_json::json!({ "set": "end-direct", "place": code.0 });
+    for (i, change) in [direct, end, serde_json::json!({ "set": "new-code" })].into_iter().enumerate() {
+        assert!(sam.ask(&format!("staff {i}"), "/staff", change).is_err());
+    }
+    assert_eq!(hub.view("desk")["sign_in"]["directors"].as_array().unwrap().len(), 1);
     hub.close();
 }

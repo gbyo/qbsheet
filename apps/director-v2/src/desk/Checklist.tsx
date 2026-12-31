@@ -4,6 +4,7 @@ import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { ChecklistPaper } from '../print/DeskPaper';
 import { Icon } from '../ui/Icon';
+import { Print } from '../ui/Print';
 import { PageHead } from '../ui/PageHead';
 import { WHEN } from './kinds';
 
@@ -17,11 +18,7 @@ export function Checklist({ view }: { view: DeskView }) {
       <PageHead
         title="Checklist"
         aside={`${tasks.filter((t) => t.done).length} of ${tasks.length} done`}
-        actions={
-          <Button onPress={() => window.print()}>
-            <Icon name="print" /> Print
-          </Button>
-        }
+        actions={<Print />}
       />
       <div className="checklist">
         {WHEN.map(([when, title]) => (

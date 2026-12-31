@@ -5,6 +5,7 @@ import { Button } from '@qbsheet/ui';
 import { useGo } from '../Answers';
 import { Icon } from '../ui/Icon';
 import { PageHead } from '../ui/PageHead';
+import { AWAY } from '../away';
 import { useFocus } from '../ui/useFocus';
 import { count } from '../ui/words';
 import { ImportTeams } from './ImportTeams';
@@ -21,7 +22,7 @@ export function Teams({ view, onNext }: { view: SetupView; onNext: () => void })
   if (view.teams.length === 0) {
     return (
       <>
-        <PageHead title="Which teams are playing?" actions={<ImportTeams view={view} />}>
+        <PageHead title="Which teams are playing?" actions={!AWAY && <ImportTeams view={view} />}>
           Type or paste one team per line, strongest first. You add players next, or you can put them on the
           same line, after commas.
         </PageHead>
@@ -47,7 +48,7 @@ export function Teams({ view, onNext }: { view: SetupView; onNext: () => void })
         aside={`from ${count(view.schools, 'school')}`}
         actions={
           <>
-            <ImportTeams view={view} />
+            {!AWAY && <ImportTeams view={view} />}
             {view.in_play && (
               <Button onPress={() => setLate(true)}>
                 <Icon name="add" /> Add a late team

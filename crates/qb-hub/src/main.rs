@@ -34,6 +34,7 @@ async fn start() -> Result<(), String> {
         ports: Ports::from(number("link-port", 4780)?),
         scorer_url: args.get("scorer-url").cloned().unwrap_or("https://qbsheet.com/".into()),
         scorer_dir: args.get("scorer").map(PathBuf::from),
+        ui_dir: args.get("ui").map(PathBuf::from),
         mailbox_url: match args.get("mailbox").map(String::as_str) {
             Some("none") => None,
             url => Some(url.unwrap_or(qb_link::routes::mailbox::URL).into()),

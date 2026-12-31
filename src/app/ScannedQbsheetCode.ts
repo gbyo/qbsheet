@@ -6,6 +6,8 @@ export type ScannedQbsheetCode =
   | { kind: 'room-card'; card: string }
   /** A room's games, copied into a link. */
   | { kind: 'room-link'; link: string }
+  /** Lets this device direct a tournament. */
+  | { kind: 'directing'; code: string }
   | { kind: 'problem'; message: string }
   | { kind: 'other' };
 
@@ -21,6 +23,8 @@ export function parseScannedQbsheetCode(text: string): ScannedQbsheetCode {
   if (card) return { kind: 'room-card', card: card[1] };
   const link = /^https?:\/\/\S+#r=(\w+)/.exec(text.trim());
   if (link) return { kind: 'room-link', link: link[1] };
+  const code = /^https?:\/\/\S+#d=([\w-]+)$/.exec(text.trim());
+  if (code) return { kind: 'directing', code: code[1] };
   return { kind: 'other' };
 }
 
@@ -42,6 +46,7 @@ export function readScannedQbsheetCode(
   setScanning(false);
   if (result.kind === 'room-card') openRoom(`j=${result.card}`);
   else if (result.kind === 'room-link') openRoom(`r=${result.link}`);
+  else if (result.kind === 'directing') openRoom(`d=${result.code}`);
   else onSetup(result.input);
   return null;
 }
@@ -54,7 +59,7 @@ export function readScannedQbsheetCode(
 export function watchForScannedLinks(target: Window = window): void {
   target.addEventListener('hashchange', () => {
     const { kind } = parseScannedQbsheetCode(target.location.href);
-    if (kind === 'room-card' || kind === 'room-link' || target.location.hash === '#join')
+    if (['room-card', 'room-link', 'directing'].includes(kind) || target.location.hash === '#join')
       target.location.reload();
   });
 }

@@ -226,13 +226,19 @@ pub struct Refusal {
     pub message: String,
     /// Sending the same command with `force` would work.
     pub can_force: bool,
+    /// The tournament has changed since the screen this came from. Sending the same command again as one that
+    /// has seen up to here would work.
+    pub newer: Option<u64>,
 }
 
 impl Refusal {
     pub fn new(message: impl Into<String>) -> Self {
-        Refusal { message: message.into(), can_force: false }
+        Refusal { message: message.into(), can_force: false, newer: None }
     }
     pub fn ask_first(message: impl Into<String>) -> Self {
-        Refusal { message: message.into(), can_force: true }
+        Refusal { message: message.into(), can_force: true, newer: None }
+    }
+    pub fn too_old(message: impl Into<String>, newer: u64) -> Self {
+        Refusal { message: message.into(), can_force: false, newer: Some(newer) }
     }
 }

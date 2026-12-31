@@ -124,7 +124,17 @@ pub enum FromScorer {
     /// Another device's result, read from the codes on its screen. The text is as that device would copy it.
     Hand { text: String },
     /// Ask the director to come. `at` is when the scorekeeper pressed it, and names the call.
-    Call { reason: String, #[serde(default)] packet: bool, game: Option<u32>, at: i64 },
+    /// `ruling` says that only somebody directing can settle it.
+    Call {
+        reason: String,
+        #[serde(default)]
+        packet: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "types", ts(optional, as = "Option<bool>"))]
+        ruling: bool,
+        game: Option<u32>,
+        at: i64,
+    },
     /// The room does not need the director any more.
     CallOff,
     /// Something done on a staff device. `id` names it, however often it is sent.
@@ -133,6 +143,15 @@ pub enum FromScorer {
     Go { room: u32 },
     /// Somebody in the room has read the director's message sent `at` that time.
     Seen { at: i64 },
+    /// Somebody directing asks for something, as Director's own window would. `id` names it, however often it is
+    /// sent. See [`crate::direct`].
+    Ask { id: String, route: String, body: serde_json::Value },
+    /// Whether that was done, from a device that lost its connection before it heard.
+    WasDone { id: String },
+    /// Show this in one of its views and keep it up to date, or nothing any more.
+    Look { view: u32, what: Option<serde_json::Value> },
+    /// Send the pages that Director's own window runs.
+    SendPages,
     Ping,
     /// Something a newer Scorer says. Ignored.
     #[serde(other)]
@@ -207,6 +226,28 @@ pub enum FromDirector {
     Did { id: String, problem: Option<String> },
     /// The card for the room a staff device asked for.
     Card { card: String },
+    /// As `Welcome`, for a device that somebody directs from. `pages` names what it should be running.
+    Directing {
+        name: String,
+        tournament: String,
+        pages: Option<String>,
+        addresses: Vec<String>,
+        certificate: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "types", ts(optional))]
+        host: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "types", ts(optional))]
+        term: Option<u64>,
+    },
+    /// What became of an `Ask`. Without `ok`, the body is why not.
+    Answer { id: String, ok: bool, body: serde_json::Value },
+    /// Whether an earlier `Ask` was carried out.
+    Done { id: String, done: bool },
+    /// What a view shows now, made small. See [`crate::direct::squeeze`].
+    Shown { view: u32, z: String },
+    /// One piece of the pages. Joined, they are also made small.
+    Pages { name: String, part: u32, parts: u32, z: String },
     Pong,
 }
 
