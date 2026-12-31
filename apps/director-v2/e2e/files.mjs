@@ -101,6 +101,7 @@ try {
   // The link in the address bar right after copying the form.
   await director.getByLabel('Link to the form').fill('https://docs.google.com/forms/d/1a2b/edit');
   await director.getByText('This form opens with the result already in it.').waitFor();
+  await director.getByText('More options').click();
   await way(/^Email/).check();
   await director.getByLabel('Your email address').fill('director@example.org');
   await way(/^Shared folder/).check();

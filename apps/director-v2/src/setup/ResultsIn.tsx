@@ -69,6 +69,8 @@ function Choose({ view, onClose }: { view: RoomsView; onClose: () => void }) {
   const [on, setOn] = useState({ form: true, email: !!send.email, folder: !!send.folder });
   const { found, look } = useFormCheck(form.to, on.form);
   const [warned, setWarned] = useState('');
+  // Open when something in it is already set, so nothing saved is out of sight.
+  const [more] = useState(!!(send.email || send.folder || send.note));
   const save = async (e: FormEvent) => {
     e.preventDefault();
     // A form that was left empty does not hold up the other ways.
@@ -115,59 +117,68 @@ function Choose({ view, onClose }: { view: RoomsView; onClose: () => void }) {
             <FormLink to={form.to} found={found} onChange={(to) => setForm({ ...form, to })} />
             <When name={FORM} always={form.always} onChange={(always) => setForm({ ...form, always })} />
           </ResultWay>
-          <ResultWay
-            icon="mail"
-            name="Email"
-            about="Scorekeepers send you the game’s file."
-            on={on.email}
-            onSwitch={(email) => setOn({ ...on, email })}
-          >
-            <label>
-              Your email address
-              <input
-                className="input"
-                type="email"
-                value={email.to}
-                onChange={(e) => setEmail({ ...email, to: e.target.value })}
-              />
-            </label>
-            <When name="email" always={email.always} onChange={(always) => setEmail({ ...email, always })} />
-          </ResultWay>
-          <ResultWay
-            icon="folder"
-            name="Shared folder"
-            about="Scorekeepers add the game’s file to it."
-            on={on.folder}
-            onSwitch={(folder) => setOn({ ...on, folder })}
-          >
-            <label>
-              Link to the folder
-              <input
-                className="input"
-                type="url"
-                placeholder="https://drive.google.com/…"
-                value={folder.to}
-                onChange={(e) => setFolder({ ...folder, to: e.target.value })}
-              />
-              <small>Share the folder so that scorekeepers can add files to it.</small>
-            </label>
-            <When
-              name="shared folder"
-              always={folder.always}
-              onChange={(always) => setFolder({ ...folder, always })}
-            />
-          </ResultWay>
-          <label>
-            Message to scorekeepers
-            <textarea
-              className="input"
-              rows={2}
-              maxLength={300}
-              placeholder="Bring the packet back to the library after each round."
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </label>
+          <details className="more-options" open={more}>
+            <summary>More options</summary>
+            <div className="fields">
+              <ResultWay
+                icon="mail"
+                name="Email"
+                about="Scorekeepers send you the game’s file."
+                on={on.email}
+                onSwitch={(email) => setOn({ ...on, email })}
+              >
+                <label>
+                  Your email address
+                  <input
+                    className="input"
+                    type="email"
+                    value={email.to}
+                    onChange={(e) => setEmail({ ...email, to: e.target.value })}
+                  />
+                </label>
+                <When
+                  name="email"
+                  always={email.always}
+                  onChange={(always) => setEmail({ ...email, always })}
+                />
+              </ResultWay>
+              <ResultWay
+                icon="folder"
+                name="Shared folder"
+                about="Scorekeepers add the game’s file to it."
+                on={on.folder}
+                onSwitch={(folder) => setOn({ ...on, folder })}
+              >
+                <label>
+                  Link to the folder
+                  <input
+                    className="input"
+                    type="url"
+                    placeholder="https://drive.google.com/…"
+                    value={folder.to}
+                    onChange={(e) => setFolder({ ...folder, to: e.target.value })}
+                  />
+                  <small>Share the folder so that scorekeepers can add files to it.</small>
+                </label>
+                <When
+                  name="shared folder"
+                  always={folder.always}
+                  onChange={(always) => setFolder({ ...folder, always })}
+                />
+              </ResultWay>
+              <label>
+                Message to scorekeepers
+                <textarea
+                  className="input"
+                  rows={2}
+                  maxLength={300}
+                  placeholder="Bring the packet back to the library after each round."
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </label>
+            </div>
+          </details>
         </div>
         <footer>
           <Button type="submit" variant="primary">

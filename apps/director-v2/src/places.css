@@ -787,7 +787,11 @@
 .form-found[data-trouble] .icon {
   color: var(--qbs-warning-fg);
 }
-.result-way-more summary {
+.more-options > .fields {
+  margin-top: 14px;
+}
+.result-way-more summary,
+.more-options > summary {
   color: var(--qbs-accent);
   cursor: pointer;
 }
