@@ -175,13 +175,16 @@ pub fn decide(t: &Tournament, command: &Command) -> Decision {
                 tossups: *tossups,
                 qbj: qbj.clone(),
             };
-            record_final(t, *game, log, *teams, forfeited(result), *protest)
+            if !real(result.points) {
+                return no("Its score is outside anything a real game reaches.");
+            }
+            record_final(t, *game, log, *teams, bounded(forfeited(result)), *protest)
         }
         Command::RecordImport { game, log, points, tossups, protest, qbj, why } => {
             let source = Source::Room { log: log.clone() };
             let result =
                 GameResult { points: *points, outcome: Outcome::Played, source, tossups: *tossups, qbj: qbj.clone() };
-            record_import(t, *game, forfeited(result), *protest, *why)
+            record_import(t, *game, bounded(forfeited(result)), *protest, *why)
         }
         Command::SettleHeld { game, take } => {
             let mut waiting = t.held.iter().filter(|h| h.game == *game).peekable();
@@ -822,6 +825,16 @@ fn enter_result(
         events.extend(decide(t, &Command::RecordPlayers { team: *side, players: new })?);
     }
     Ok(events)
+}
+
+/// A room or a file can say anything. A box score with numbers no game could have is left out, and only
+/// the score is kept.
+pub(crate) fn bounded(mut result: GameResult) -> GameResult {
+    let many = result.tossups.is_some_and(|n| n > 1000);
+    if many || result.qbj.as_ref().is_some_and(|q| !crate::boxes::believable(q)) {
+        (result.tossups, result.qbj) = (None, None);
+    }
+    result
 }
 
 fn real(points: [i32; 2]) -> bool {

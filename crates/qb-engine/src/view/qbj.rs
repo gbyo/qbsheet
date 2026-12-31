@@ -10,6 +10,9 @@ use crate::model::*;
 fn point(id: &str) -> Value {
     json!({ "$ref": id })
 }
+fn phase_id(id: StageId) -> String {
+    format!("Phase_{id}")
+}
 fn team_id(id: TeamId) -> String {
     format!("Team_{id}")
 }
@@ -65,6 +68,12 @@ pub fn qbj(t: &Tournament) -> Value {
             m.insert("tiebreaker".into(), json!(true));
         }
         m.insert("match_teams".into(), Value::Array(teams));
+        // Without these, a program opening the file cannot tell that a later phase keeps this result.
+        let carried: Vec<Value> = super::yft::carried(t, g, sides).map(|s| point(&phase_id(s.id))).collect();
+        m.remove("carryover_phases");
+        if !carried.is_empty() {
+            m.insert("carryover_phases".into(), Value::Array(carried));
+        }
         if let Some(room) = g.room.and_then(|r| t.room(r)) {
             m.insert("location".into(), json!(room.name));
         }
@@ -105,7 +114,7 @@ pub fn qbj(t: &Tournament) -> Value {
                 let teams = g.teams.as_ref()?.iter().map(|id| json!({ "team": point(&team_id(*id)) }));
                 Some(json!({ "name": g.name, "position": g.tier + 1, "pool_teams": teams.collect::<Vec<_>>() }))
             });
-            json!({ "type": "Phase", "id": format!("Phase_{}", s.id), "name": s.name, "rounds": rounds.collect::<Vec<_>>(), "pools": pools.collect::<Vec<_>>() })
+            json!({ "type": "Phase", "id": phase_id(s.id), "name": s.name, "rounds": rounds.collect::<Vec<_>>(), "pools": pools.collect::<Vec<_>>() })
         })
         .collect();
 

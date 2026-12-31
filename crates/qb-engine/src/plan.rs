@@ -106,7 +106,7 @@ pub fn offers(teams: usize, rooms: u32, rounds: u32) -> Vec<Offer> {
 
     // Two shapes can describe the same day. Keep the better-scoring one.
     let mut seen = HashSet::new();
-    all.retain(|(_, o)| seen.insert(o.stages.clone()));
+    all.retain(|(_, o)| seen.insert((o.stages.clone(), how_played(&o.shape, teams))));
     tell_apart(&mut all);
 
     // One suggestion per way of dividing the field: near-duplicates only make the list harder to read.
@@ -124,6 +124,17 @@ pub fn offers(teams: usize, rooms: u32, rounds: u32) -> Vec<Offer> {
     // Within the ones that need more, the smallest step up comes first.
     kept.sort_by_key(|o| (!o.best, if o.fits { 0 } else { o.rounds }));
     kept
+}
+
+/// What the sizes of the groups do not say: how each one plays, what it keeps, and how a final is won.
+fn how_played(shape: &Shape, teams: usize) -> (Vec<Vec<(Style, bool)>>, bool) {
+    let ids: Vec<TeamId> = (0..teams as u32).collect();
+    let stages = lay_out(shape, &ids, &vec![String::new(); teams], 0).map_or(vec![], |b| b.stages);
+    let groups = stages.iter().enumerate().map(|(i, s)| {
+        // The first stage has nothing to keep.
+        s.groups.iter().map(|g| (g.style, i > 0 && (g.fresh || s.ledger != Ledger::CarryOver))).collect()
+    });
+    (groups.collect(), matches!(shape, Shape::Stages { advantage: true, .. }))
 }
 
 /// Give plans that would share a title a few more words, and drop any that are the same day again.

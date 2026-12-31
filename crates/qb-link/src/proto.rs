@@ -43,6 +43,9 @@ pub enum Op {
         #[serde(default)]
         at: u64,
     },
+    /// The scoring rules as corrected in the room, in the Scorer's own form. A device carrying the game on
+    /// scores by these instead of the rules the game began with. Director only keeps it.
+    Format { format: serde_json::Value },
     /// Players typed in the room for one team.
     Roster { team: u32, players: Vec<String> },
     /// Where the game stands, for Director's Run screen.

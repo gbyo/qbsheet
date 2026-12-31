@@ -1335,4 +1335,35 @@ fn a_yellowfruit_file_has_what_that_program_needs() {
     };
     assert_eq!((again(prelims), again(&all["phases"][1])), (2, 0));
     assert_eq!(all["phases"][1]["pools"][0]["YfData"]["hasCarryover"], true);
+    // The plain QBJ export says the same, or a program opening it forgets those results.
+    let plain = view::qbj(t);
+    let objects = plain["objects"].as_array().unwrap();
+    let carried: Vec<&str> = objects.iter().filter_map(|o| o["carryover_phases"][0]["$ref"].as_str()).collect();
+    assert_eq!(carried, [objects[0]["phases"][1]["id"].as_str().unwrap(); 2]);
+}
+
+#[test]
+fn numbers_no_game_could_have_are_left_out() {
+    let mut day = Day::new(4, 2, 3);
+    day.go(ROUND_ROBIN);
+    day.go(Command::StartRound { round: 1 });
+    let game = day.t().games[0].clone();
+    let huge = serde_json::json!({ "number": 2_000_000_000, "answer": { "value": 2_000_000_000 } });
+    let side = serde_json::json!({ "match_players": [{ "player": { "name": "Ada" }, "tossups_heard": 20, "answer_counts": [huge] }] });
+    let qbj = Some(serde_json::json!({ "match_teams": [side, side] }));
+    let command = Command::RecordFinal { game: game.id, log: "x".into(), teams: None, points: [100, 50], tossups: Some(20), protest: false, qbj };
+    let record = day.h.prepare(&command, Actor::Room, 0).unwrap().unwrap();
+    day.h.commit(record);
+    let result = &day.t().results[&game.id];
+    assert_eq!((result.points, result.qbj.is_none()), ([100, 50], true));
+    view::reports(day.t());
+    view::yft(day.t());
+}
+
+#[test]
+fn formats_that_play_differently_are_both_offered() {
+    let offered = offers(8, 4, 4);
+    assert!(offered.iter().any(|o| matches!(o.shape, Shape::SomeRounds { .. })));
+    let swiss = |t: &Tier| t.style == Style::Swiss;
+    assert!(offered.iter().any(|o| matches!(&o.shape, Shape::Stages { first, .. } if swiss(first))));
 }

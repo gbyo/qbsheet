@@ -1293,10 +1293,16 @@ export default function App() {
   /** The game just taken over from another device, until it is put down. */
   const [carriedOver, setCarriedOver] = useState('');
   const startDirectorGame = useCallback(
-    async (game: RoomGame, players: [string[], string[]], events: ScoreEvent[] = [], after = 0) => {
+    async (
+      game: RoomGame,
+      players: [string[], string[]],
+      events: ScoreEvent[] = [],
+      after = 0,
+      corrected?: unknown,
+    ) => {
       const { link, state } = directorRoom;
       if (!link?.tournamentId || !state.room) return;
-      const definition = directorDefinition(link.tournamentId, state.room, game, players);
+      const definition = directorDefinition(link.tournamentId, state.room, game, players, corrected);
       if (!definition) {
         setNotice(
           'This scoresheet cannot run the scoring rules this tournament uses. Reload the page to update it.',
@@ -1324,13 +1330,23 @@ export default function App() {
         players: players[i],
       }));
       // The finished result carries the names too, so the game does not have to wait for this.
-      await link.record(game.id, [begin, ...rosters, ...changes([], events)]).catch(() => undefined);
+      // Said again in this device's own log, for the next one to carry the game on.
+      const format = corrected === undefined ? [] : [{ op: 'format' as const, format: corrected }];
+      await link
+        .record(game.id, [begin, ...format, ...rosters, ...changes([], events)])
+        .catch(() => undefined);
       setCarriedOver(events.length > 0 ? created.id : '');
+      // A scoresheet this device already had for the game still has the rules as they were.
+      if (corrected !== undefined) {
+        await store?.update(created.id, {
+          package: { ...created.package, scorekeeperFormat: definition.scorekeeperFormat },
+        });
+      }
       if (events.length > 0) {
         await store?.update(created.id, { events });
         store?.saveEvents(created.id, events, created.setup);
-        await refreshCurrentStore();
       }
+      if (events.length > 0 || corrected !== undefined) await refreshCurrentStore();
       await openRecord(created);
     },
     [directorRoom, ensureRecord, openRecord, refreshCurrentStore, store],
@@ -1341,8 +1357,8 @@ export default function App() {
     async (game: RoomGame) => {
       const ops = await directorRoom.link?.copy(game.id);
       if (!ops) return false;
-      const { players, events, began } = carriedGame(game, ops);
-      await startDirectorGame(game, players, events, began);
+      const { players, events, began, format } = carriedGame(game, ops);
+      await startDirectorGame(game, players, events, began, format);
       return true;
     },
     [directorRoom, startDirectorGame],

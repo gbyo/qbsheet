@@ -1,6 +1,7 @@
 /** Putting a result into the director's form: copy it or save its file, then open the form. */
 import { useState } from 'react';
 import type { SendForm } from '@qbsheet/hub-types';
+import { isWebLink } from '@qbsheet/link-client';
 import type { IFileSent } from '../game/GameStore';
 import { downloadFile } from '../integrations/file/QbjDownload';
 import type { GameFile } from './gameFile';
@@ -24,7 +25,7 @@ export default function FormWay(props: {
     setProblem('');
     onSent(how);
     // Some browsers refuse this after the copy. The link that appears here does the same.
-    const page = window.open(form.to, '_blank');
+    const page = isWebLink(form.to) ? window.open(form.to, '_blank') : null;
     if (page) page.opener = null;
   };
   const paste = async () => {
@@ -67,10 +68,12 @@ export default function FormWay(props: {
         problem={problem}
         links={
           <>
-            <a href={form.to} target="_blank" rel="noopener noreferrer">
-              <ControlIcon name="next" />
-              Open the form
-            </a>
+            {isWebLink(form.to) && (
+              <a href={form.to} target="_blank" rel="noopener noreferrer">
+                <ControlIcon name="next" />
+                Open the form
+              </a>
+            )}
             <button type="button" disabled={!file} onClick={() => void (pasting ? paste() : upload())}>
               <ControlIcon name={pasting ? 'copy' : 'download'} />
               {pasting ? 'Copy it again' : 'Download it again'}

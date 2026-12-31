@@ -176,6 +176,14 @@ try {
     });
   say('a room connected to the installed app');
 
+  // With no internet at the venue, rooms open Scorer from this computer.
+  const held = `http://127.0.0.1:${PORT + 1}/scorer/`;
+  const page = await (await fetch(held)).text();
+  const [, script] = /<script[^>]+src="([^"]+)"/.exec(page) ?? [];
+  assert.ok(script, 'the installed app has no copy of Scorer');
+  assert.equal((await fetch(new URL(script, held))).status, 200);
+  say('the installed app holds a copy of Scorer');
+
   // The hub dies. The app starts it again with the same tournament at the same address.
   process.kill(pid, 'SIGKILL');
   await until('another hub', () => card() && card().pid !== pid);

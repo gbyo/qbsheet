@@ -4,13 +4,21 @@ import type { RoomLink } from '@qbsheet/link-client';
 import type { ScoreEvent } from '../scoring/ScoreEvents';
 import type { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import deriveGame, { type IGameSetup } from '../scoring/deriveGame';
+import { formatOf } from './directorGame';
 import { changes, replay } from './eventLog';
 
 type Log = Pick<RoomLink, 'record' | 'recorded'>;
 
+/** The rules a log says it is scored by, as text to compare. Null when it has not said. */
+function rulesIn(ops: Op[]): string | null {
+  const said = ops.filter((o) => o.op === 'begin' || o.op === 'format').at(-1);
+  if (!said) return null;
+  return JSON.stringify(said.op === 'begin' ? formatOf(said.rules) : said.format);
+}
+
 export class GameWriter {
-  /** The events the log already describes. Read back once, so a reload never sends anything twice. */
-  private written: Promise<{ events: ScoreEvent[]; summary: string }>;
+  /** What the log already describes. Read back once, so a reload never sends anything twice. */
+  private written: Promise<{ events: ScoreEvent[]; summary: string; rules: string }>;
   private protest = false;
   private latest: { events: ScoreEvent[]; setup: IGameSetup } | null = null;
 
@@ -19,15 +27,23 @@ export class GameWriter {
     private game: number,
     private format: IScorekeeperFormat,
   ) {
-    this.written = log.recorded(game).then((ops) => ({ events: replay(ops), summary: '' }));
+    const rules = JSON.stringify(format);
+    this.written = log
+      .recorded(game)
+      .then((ops) => ({ events: replay(ops), summary: '', rules: rulesIn(ops) ?? rules }));
   }
 
   private queue(make: (before: ScoreEvent[]) => { ops: Op[]; events: ScoreEvent[]; summary: string }) {
+    const { format } = this;
     const next = this.written.then(async (before) => {
-      const { ops, events, summary } = make(before.events);
+      const made = make(before.events);
+      const { events, summary } = made;
+      const rules = JSON.stringify(format);
+      // A device carrying this game on has to score it by the rules as they were corrected here.
+      const ops: Op[] = rules === before.rules ? made.ops : [{ op: 'format', format }, ...made.ops];
       const news = summary !== before.summary || ops.some((o) => o.op !== 'summary');
       if (news) await this.log.record(this.game, ops);
-      return { events, summary };
+      return { events, summary, rules };
     });
     // A failed write leaves `written` where it was, so the next change includes this one.
     const last = this.written;

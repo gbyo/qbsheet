@@ -77,6 +77,8 @@ impl Card {
 pub struct Program {
     pub exe: PathBuf,
     pub ui: PathBuf,
+    /// The copy of Scorer that rooms can open from this computer.
+    pub scorer: PathBuf,
     pub dir: PathBuf,
     /// What went wrong, for the message if it cannot start.
     pub log: PathBuf,
@@ -106,7 +108,7 @@ impl Program {
     fn run(&self, more: &[&str]) -> Result<(Card, Child), String> {
         let log = File::create(&self.log).map_or_else(|_| Stdio::null(), Stdio::from);
         let mut command = Command::new(&self.exe);
-        command.arg("--dir").arg(&self.dir).arg("--ui").arg(&self.ui).args(more);
+        command.arg("--dir").arg(&self.dir).arg("--ui").arg(&self.ui).arg("--scorer").arg(&self.scorer).args(more);
         // For tests, which need ports of their own.
         if let Ok(extra) = std::env::var("QBSHEET_HUB_ARGS") {
             command.args(extra.split_whitespace());

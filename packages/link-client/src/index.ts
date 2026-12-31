@@ -13,6 +13,6 @@ export { openAny, type Pipe, type RouteName } from './routes';
 export { type WhileAway } from './mailbox';
 export { askToJoin, JoinError, readCode, type NotJoined } from './join';
 export { sha256, entryHash, hmac } from './hash';
-export { readRoomLink } from './room-link';
+export { isWebLink, readRoomLink } from './room-link';
 export { asCodes, CodeReader, isResultCode } from './codes';
 export { asText, pack, SECTION, type Contents, type Labels, type Packed } from './result';

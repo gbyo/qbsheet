@@ -715,7 +715,7 @@ export type Saved = { name: string,
 changed: number, };
 export type Head = { log: string, seq: number, hash: string, };
 export type WireEntry = { seq: number, hash: string, body: string, };
-export type Op = { "op": "add", event: JsonValue, after: string | null, } | { "op": "replace", event: JsonValue, } | { "op": "remove", id: string, } | { "op": "begin", teams: [number, number], rules: RoomRules, at: number, } | { "op": "roster", team: number, players: Array<string>, } | { "op": "summary", points: [number, number], question: number, } | { "op": "final", points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue, } | { "op": "unknown" };
+export type Op = { "op": "add", event: JsonValue, after: string | null, } | { "op": "replace", event: JsonValue, } | { "op": "remove", id: string, } | { "op": "begin", teams: [number, number], rules: RoomRules, at: number, } | { "op": "format", format: JsonValue, } | { "op": "roster", team: number, players: Array<string>, } | { "op": "summary", points: [number, number], question: number, } | { "op": "final", points: [number, number], tossups: number | null, protest: boolean, qbj: JsonValue, } | { "op": "unknown" };
 export type FromScorer = { "t": "hello", v: number, device: string, name: string, room: number, 
 /**
  * From the room card, the first time.
