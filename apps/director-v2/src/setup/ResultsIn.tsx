@@ -14,7 +14,7 @@ const FORM = 'Google Form';
 
 /** How results come back, on one line, with every choice behind it. */
 export function ResultsIn({ view, guided }: { view: RoomsView; guided: boolean }) {
-  const [open, setOpen] = useState<'form' | 'all' | null>(null);
+  const [open, setOpen] = useState(false);
   const links = view.connect === 'links';
   const { form, email, folder } = view.send;
   const names = (always: boolean) =>
@@ -29,22 +29,28 @@ export function ResultsIn({ view, guided }: { view: RoomsView; guided: boolean }
     missing.length > 0 && `${list(missing)} if a result hasn’t arrived`,
   ].filter(Boolean);
   const words = uses.length > 0 && `Scorekeepers ${links ? '' : 'also '}use ${uses.join(', and ')}.`;
-  const none = links
-    ? 'Add a Google Form so that every result comes to one place.'
-    : 'Add a Google Form so that you get results even if a room can’t connect.';
+  const add = links
+    ? 'Add one so that every result comes to one place.'
+    : 'Add one so that you get results even if a room can’t connect.';
   return (
     <>
-      {guided && <ResultModes view={view} onForm={() => setOpen('form')} />}
+      {guided && <ResultModes view={view} onForm={() => setOpen(true)} />}
       <Service
         id="results"
-        status="on"
-        icon="import"
-        title={links ? 'Results: sent by scorekeepers.' : 'Results: sent automatically.'}
-        about={words || none}
-        action={words || view.send.note ? 'Change' : 'Choose how'}
-        onPress={() => setOpen('all')}
+        status={form ? 'on' : 'missing'}
+        icon={form ? 'import' : 'alert'}
+        title={
+          form
+            ? links
+              ? 'Results: sent by scorekeepers.'
+              : 'Results: sent automatically.'
+            : 'No Google Form yet.'
+        }
+        about={form ? words || '' : [add, words].filter(Boolean).join(' ')}
+        action={form ? 'Change' : 'Set up the form'}
+        onPress={() => setOpen(true)}
       />
-      {open && <Choose view={view} form={open === 'form'} onClose={() => setOpen(null)} />}
+      {open && <Choose view={view} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -52,26 +58,27 @@ export function ResultsIn({ view, guided }: { view: RoomsView; guided: boolean }
 const EVERY = 'After every game';
 const MISSING = 'Only if a result hasn’t arrived';
 
-function Choose({ view, form: wanted, onClose }: { view: RoomsView; form: boolean; onClose: () => void }) {
+function Choose({ view, onClose }: { view: RoomsView; onClose: () => void }) {
   const { send } = view;
   const { run } = useGo();
   const [form, setForm] = useState(send.form ?? { to: '', always: true });
   const [email, setEmail] = useState(send.email ?? { to: '', always: false });
   const [folder, setFolder] = useState(send.folder ?? { to: '', always: false });
   const [note, setNote] = useState(send.note ?? '');
-  // The recommended way is ready to be filled in when nothing else has been chosen.
-  const fresh = wanted || (!send.email && !send.folder && !send.note);
-  const [on, setOn] = useState({ form: !!send.form || fresh, email: !!send.email, folder: !!send.folder });
+  // The recommended way is ready to be filled in until there is a form.
+  const [on, setOn] = useState({ form: true, email: !!send.email, folder: !!send.folder });
   const { found, look } = useFormCheck(form.to, on.form);
   const [warned, setWarned] = useState('');
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    const seen = on.form ? await look() : null;
+    // A form that was left empty does not hold up the other ways.
+    const withForm = on.form && (form.to.trim() !== '' || !(on.email || on.folder || note.trim()));
+    const seen = withForm ? await look() : null;
     if (seen?.trouble && !found && warned !== form.to) return setWarned(form.to);
     // Without the internet, what was known about the same form still holds.
     const fill = seen?.fill ?? (seen?.to === send.form?.to ? send.form?.fill : undefined);
     const chosen = {
-      form: on.form ? { ...form, to: seen?.to ?? form.to, fill } : null,
+      form: withForm ? { ...form, to: seen?.to ?? form.to, fill } : null,
       email: on.email ? email : null,
       folder: on.folder ? folder : null,
       note: note || null,

@@ -85,7 +85,7 @@ try {
   await button(director, 'Use the suggested format').click();
   await button(director, 'Next: Rooms').click();
   await shot(director, 'files-rooms');
-  await button(director, 'Choose how').click();
+  await button(director, 'Set up the form').click();
   await shot(director, 'files-ways');
   const way = (name) => director.getByRole('checkbox', { name });
   await way(/^Google Form/).check();
@@ -108,7 +108,7 @@ try {
   await director
     .getByLabel('Message to scorekeepers')
     .fill('Bring the packet back to the library after each round.');
-  await director.getByText('How to make the form').click();
+  await director.getByText('Can’t copy the form?').click();
   await shot(director, 'files-ways-all');
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await director

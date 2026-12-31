@@ -44,6 +44,16 @@ export function FormLink(props: { to: string; found: FormCheck | null; onChange:
   const { to, found, onChange } = props;
   return (
     <>
+      <ol className="how">
+        <li>
+          <a className="link" href={FORM_TEMPLATE} target="_blank" rel="noreferrer">
+            Copy QBSheet’s form
+          </a>{' '}
+          and press Use template.
+        </li>
+        <li>Publish your copy, and let anyone with the link respond.</li>
+        <li>Paste its link here. The one in the address bar works too.</li>
+      </ol>
       <label>
         Link to the form
         <input
@@ -69,21 +79,13 @@ export function FormLink(props: { to: string; found: FormCheck | null; onChange:
         )}
       </p>
       <details>
-        <summary>How to make the form</summary>
-        <ol className="how">
-          <li>
-            <a className="link" href={FORM_TEMPLATE} target="_blank" rel="noreferrer">
-              Copy QBSheet’s form
-            </a>{' '}
-            into your own Google account.
-          </li>
-          <li>Publish it, and let anyone with the link respond.</li>
-          <li>Paste its link above. The one in the address bar works too.</li>
-          <li>
-            To import, open Responses in Google Forms and download them as a CSV. Drop that on this window.
-          </li>
-        </ol>
+        <summary>Can’t copy the form?</summary>
+        <p>
+          In Google Forms, make a form with two short answer questions, Room and Round, and a paragraph
+          question, Result. Then publish it and paste its link above.
+        </p>
       </details>
+      <small>To import, download the form’s responses as a CSV and drop that on this window.</small>
     </>
   );
 }
