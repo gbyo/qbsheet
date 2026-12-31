@@ -6,13 +6,16 @@ import { hub } from '../hub';
 import { Icon, type IconName } from '../ui/Icon';
 import { Sheet } from '../ui/Sheet';
 import { list } from '../ui/words';
+import { ResultModes } from './Connect';
+import { FormLink, useFormCheck } from './FormLink';
 import { Service } from './Services';
 
 const FORM = 'Google Form';
 
 /** How results come back, on one line, with every choice behind it. */
-export function ResultsIn({ view }: { view: RoomsView }) {
-  const [open, setOpen] = useState(false);
+export function ResultsIn({ view, guided }: { view: RoomsView; guided: boolean }) {
+  const [open, setOpen] = useState<'form' | 'all' | null>(null);
+  const links = view.connect === 'links';
   const { form, email, folder } = view.send;
   const names = (always: boolean) =>
     [
@@ -25,19 +28,23 @@ export function ResultsIn({ view }: { view: RoomsView }) {
     every.length > 0 && `${list(every)} after every game`,
     missing.length > 0 && `${list(missing)} if a result hasn’t arrived`,
   ].filter(Boolean);
-  const words = uses.length > 0 && `Scorekeepers also use ${uses.join(', and ')}.`;
+  const words = uses.length > 0 && `Scorekeepers ${links ? '' : 'also '}use ${uses.join(', and ')}.`;
+  const none = links
+    ? 'Add a Google Form so that every result comes to one place.'
+    : 'Add a Google Form so that you get results even if a room can’t connect.';
   return (
     <>
+      {guided && <ResultModes view={view} onForm={() => setOpen('form')} />}
       <Service
         id="results"
         status="on"
         icon="import"
-        title="Results: sent automatically."
-        about={words || ''}
-        action={words || view.send.note ? 'Change' : 'Add another way'}
-        onPress={() => setOpen(true)}
+        title={links ? 'Results: sent by scorekeepers.' : 'Results: sent automatically.'}
+        about={words || none}
+        action={words || view.send.note ? 'Change' : 'Choose how'}
+        onPress={() => setOpen('all')}
       />
-      {open && <Choose send={view.send} onClose={() => setOpen(false)} />}
+      {open && <Choose view={view} form={open === 'form'} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -45,17 +52,26 @@ export function ResultsIn({ view }: { view: RoomsView }) {
 const EVERY = 'After every game';
 const MISSING = 'Only if a result hasn’t arrived';
 
-function Choose({ send, onClose }: { send: SendTo; onClose: () => void }) {
+function Choose({ view, form: wanted, onClose }: { view: RoomsView; form: boolean; onClose: () => void }) {
+  const { send } = view;
   const { run } = useGo();
-  const [form, setForm] = useState(send.form ?? { to: '', always: true, paste: true, upload: false });
+  const [form, setForm] = useState(send.form ?? { to: '', always: true });
   const [email, setEmail] = useState(send.email ?? { to: '', always: false });
   const [folder, setFolder] = useState(send.folder ?? { to: '', always: false });
   const [note, setNote] = useState(send.note ?? '');
-  const [on, setOn] = useState({ form: !!send.form, email: !!send.email, folder: !!send.folder });
+  // The recommended way is ready to be filled in when nothing else has been chosen.
+  const fresh = wanted || (!send.email && !send.folder && !send.note);
+  const [on, setOn] = useState({ form: !!send.form || fresh, email: !!send.email, folder: !!send.folder });
+  const { found, look } = useFormCheck(form.to, on.form);
+  const [warned, setWarned] = useState('');
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    const seen = on.form ? await look() : null;
+    if (seen?.trouble && !found && warned !== form.to) return setWarned(form.to);
+    // Without the internet, what was known about the same form still holds.
+    const fill = seen?.fill ?? (seen?.to === send.form?.to ? send.form?.fill : undefined);
     const chosen = {
-      form: on.form ? form : null,
+      form: on.form ? { ...form, to: seen?.to ?? form.to, fill } : null,
       email: on.email ? email : null,
       folder: on.folder ? folder : null,
       note: note || null,
@@ -67,66 +83,30 @@ function Choose({ send, onClose }: { send: SendTo; onClose: () => void }) {
       <form className="fields results-in" noValidate onSubmit={(e) => void save(e)}>
         <div className="fields">
           <p>Scorekeepers see the ways you choose in QBSheet after each game, and on their desk card.</p>
-          <div className="result-way">
-            <Icon name="check" />
-            <Icon name="device" />
-            <p>
-              <b>Automatically</b>
-              <small>Over the Wi-Fi, or the backup connection if that is on.</small>
-            </p>
-          </div>
+          {view.connect !== 'links' && (
+            <div className="result-way">
+              <Icon name="check" />
+              <Icon name="device" />
+              <p>
+                <b>Automatically</b>
+                <small>
+                  {view.connect === 'wifi'
+                    ? 'Over this Wi-Fi.'
+                    : 'Over the internet, or directly over the Wi-Fi.'}
+                </small>
+              </p>
+            </div>
+          )}
           <ResultWay
             icon="paper"
             name={FORM}
-            about="Every result in one place, from any device."
+            recommended
+            about="Opens already filled in. Scorekeepers press Submit."
             on={on.form}
             onSwitch={(form) => setOn({ ...on, form })}
           >
-            <label>
-              Link to the form
-              <input
-                className="input"
-                type="url"
-                placeholder="https://docs.google.com/forms/…"
-                value={form.to}
-                onChange={(e) => setForm({ ...form, to: e.target.value })}
-              />
-            </label>
+            <FormLink to={form.to} found={found} onChange={(to) => setForm({ ...form, to })} />
             <When name={FORM} always={form.always} onChange={(always) => setForm({ ...form, always })} />
-            <fieldset>
-              <legend>Scorekeepers can</legend>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={form.paste}
-                  onChange={(e) => setForm({ ...form, paste: e.target.checked })}
-                />
-                Paste the result
-              </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={form.upload}
-                  onChange={(e) => setForm({ ...form, upload: e.target.checked })}
-                />
-                Upload the file
-              </label>
-              {form.upload && <small>Google asks people to sign in before they can upload a file.</small>}
-            </fieldset>
-            <details>
-              <summary>How to make the form</summary>
-              <ol className="how">
-                <li>In Google Forms, make a form with two short questions: Room and Round.</li>
-                {form.paste && <li>Add a paragraph question called Result, for pasting.</li>}
-                {form.upload && <li>Add a file upload question that allows every type of file.</li>}
-                <li>Copy the link for people who fill it in, and paste it above.</li>
-                <li>
-                  To import, open Responses in Google Forms and download them as a CSV. Drop that on this
-                  window.
-                  {form.upload && ' For uploads, download their folder from Google Drive and drop that.'}
-                </li>
-              </ol>
-            </details>
           </ResultWay>
           <ResultWay
             icon="mail"
@@ -184,7 +164,7 @@ function Choose({ send, onClose }: { send: SendTo; onClose: () => void }) {
         </div>
         <footer>
           <Button type="submit" variant="primary">
-            Save
+            {on.form && found?.trouble ? 'Save anyway' : 'Save'}
           </Button>
         </footer>
       </form>
@@ -197,11 +177,12 @@ function ResultWay(props: {
   icon: IconName;
   name: string;
   about: string;
+  recommended?: boolean;
   on: boolean;
   onSwitch: (on: boolean) => void;
   children: ReactNode;
 }) {
-  const { icon, name, about, on, onSwitch, children } = props;
+  const { icon, name, about, recommended, on, onSwitch, children } = props;
   return (
     <div>
       <label className="result-way">
@@ -209,6 +190,7 @@ function ResultWay(props: {
         <Icon name={icon} />
         <span>
           <b>{name}</b>
+          {recommended && <em>Recommended</em>}
           <small>{about}</small>
         </span>
       </label>
@@ -242,19 +224,15 @@ export function AfterEachGame({ send }: { send: SendTo }) {
     const lines: ReactNode[] = [];
     if (form?.always === always)
       lines.push(
-        form.paste ? (
+        form.fill ? (
           <>
-            Press <b>Copy and open form</b>. Paste the result into the form and submit it.
+            Press <b>Open the form</b>. The result is already in it, so just submit it.
           </>
         ) : (
           <>
-            Press <b>Download and open form</b>. Add the file to the form and submit it.
+            Press <b>Copy and open form</b>. Paste the result into the form and submit it.
           </>
         ),
-      );
-    if (form?.always === always && form.paste && form.upload)
-      lines[lines.length - 1] = (
-        <>Open the director’s form from QBSheet. Paste the result or upload the file, then submit the form.</>
       );
     if (email?.always === always)
       lines.push(

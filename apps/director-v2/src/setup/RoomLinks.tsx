@@ -1,4 +1,4 @@
-/** A room's games in a link, for a device that can reach neither this computer nor the backup connection. */
+/** A room's games in a link, for a device that can reach neither this computer nor the internet connection. */
 import { useState } from 'react';
 import type { RoomCard } from '@qbsheet/hub-types';
 import { Button } from '@qbsheet/ui';
@@ -39,21 +39,30 @@ function CopyLinks({ rooms, label }: { rooms: Linked[]; label: string }) {
   );
 }
 
-export function RoomLinks({ room, rooms }: { room: RoomCard; rooms: RoomCard[] }) {
+/** `main` when links are how every room gets its games, rather than the last resort. */
+export function RoomLinks(props: { room: RoomCard; rooms: RoomCard[]; main?: boolean; form?: boolean }) {
+  const { room, rooms, main, form } = props;
   const all = linked(rooms);
   const mine = all.find((r) => r.id === room.id);
   if (!mine) return null;
   const { version, given } = mine.copy;
   return (
     <>
-      <h3>No connection at all</h3>
+      {!main && <h3>No connection at all</h3>}
       <ol className="how">
         <li>
           Copy {room.name}’s link and send it by email or text.
           {mine.copy.link.length > LONG && ' It is long, and some chat apps cut it off. Email works best.'}
         </li>
         <li>The scorekeeper opens it. It has all of the room’s games, teams and players.</li>
-        <li>After each game, they send you the result as above. It waits for you to accept it.</li>
+        <li>
+          {!main
+            ? 'After each game, they send you the result as above. '
+            : form
+              ? 'After each game, they submit your Google Form. Import its responses here. '
+              : 'After each game, they send you the result. Import it here. '}
+          It waits for you to accept it.
+        </li>
       </ol>
       <div className="actions">
         <CopyLinks key={room.id} rooms={[mine]} label="Copy link" />

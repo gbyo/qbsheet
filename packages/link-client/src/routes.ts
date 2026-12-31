@@ -12,8 +12,8 @@ export interface Pipe {
 }
 export type RouteName = 'webrtc' | 'webtransport' | 'mailbox';
 
-/** How long the local network has before the internet is tried as well. */
-const LOCAL_FIRST_MS = 2500;
+/** On good Wi-Fi a direct connection opens in less than this, and then the mailbox is not used at all. */
+const DIRECT_FIRST_MS = 300;
 
 /** How long to wait in the mailbox for a Director that is away, before trying the local network again. */
 const WAIT_FOR_DIRECTOR_MS = 20_000;
@@ -168,9 +168,9 @@ export async function openWebTransport(card: Card, host: string, signal: AbortSi
 }
 
 /**
- * Try the likeliest route first and add the others if it is slow. The local network always goes first:
- * it is faster and needs no internet. WebTransport makes some browsers ask the person for permission, so
- * it is left until WebRTC and the mailbox have had a fair chance.
+ * Try a direct connection and the mailbox, and use whichever opens first. The mailbox nearly always does, and
+ * RoomLink then goes on looking for a direct one. WebTransport makes some browsers ask the person for
+ * permission, so it is left until WebRTC and the mailbox have had a fair chance.
  *
  * `away` is called if the mailbox answers but Director is not there. This keeps waiting for Director.
  */
@@ -212,7 +212,7 @@ export async function openAny(
   );
   const viaMailbox = async () => {
     // Where only the mailbox worked last time, it probably will again.
-    await Promise.race([wait(first === 'mailbox' ? 800 : LOCAL_FIRST_MS), failed]);
+    await Promise.race([wait(first === 'mailbox' ? 0 : DIRECT_FIRST_MS), failed]);
     if (stop.signal.aborted) throw new Error('Stopped.');
     return openMailboxes(card, stop.signal, answered);
   };

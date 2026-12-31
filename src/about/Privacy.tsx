@@ -148,14 +148,14 @@ export default function Privacy() {
               <a href={qbtcpDocsUrl}>The protocol&apos;s security model</a> states these rules in full.
             </p>
             <p>
-              A room that joined with a door code, and cannot reach Director over the local network, connects
-              through a mailbox on the internet instead. This project runs that mailbox, on Cloudflare. What
-              passes through it is encrypted with a key that is only in the door code and in Director, so it
-              cannot be read there. The mailbox does see network addresses, and when and how much each side
-              sends. It keeps the encrypted schedule for each room, and results Director has not collected
-              yet. They are erased when the director turns the mailbox off, or 30 days after Director last
-              used it. A director can also use their own copy of the mailbox, in their own Cloudflare account,
-              with this project&apos;s kept as a spare.
+              A room that joined with a door code connects through a mailbox on the internet, until it can
+              reach Director directly. This project runs that mailbox, on Cloudflare. What passes through it
+              is encrypted with a key that is only in the door code and in Director, so it cannot be read
+              there. The mailbox does see network addresses, and when and how much each side sends. It keeps
+              the encrypted schedule for each room, and results Director has not collected yet. They are
+              erased when the director turns the mailbox off, or 30 days after Director last used it. A
+              director can also use their own copy of the mailbox, in their own Cloudflare account, with this
+              project&apos;s kept as a spare.
             </p>
             <p>
               Typing a room&apos;s code at qbsheet.com/join sends the code to this project&apos;s mailbox. The
@@ -168,9 +168,11 @@ export default function Privacy() {
               A director can ask for results by Google Form, email or shared folder, and can write a message
               to scorekeepers. Rooms in that tournament receive the form&apos;s link, the email address, the
               folder link and the message, and keep them on the device. Copying a result or sending a file
-              uses the device&apos;s own clipboard, email or sharing. What is put in a form or a folder is
-              held by the service that runs it, and includes player names and the score. QBSheet does not see
-              where it goes.
+              uses the device&apos;s own clipboard, email or sharing. Opening a Google Form with the result
+              already in it puts the result in that page&apos;s address, so it goes to Google when the form
+              opens and stays in the browser&apos;s history. Director also opens the form&apos;s public page
+              to see what questions it has. What is put in a form or a folder is held by the service that runs
+              it, and includes player names and the score. QBSheet does not see where it goes.
             </p>
             <p>
               A director can also copy a room&apos;s games into a link. It holds the teams, players and rules,

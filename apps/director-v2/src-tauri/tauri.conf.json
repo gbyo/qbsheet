@@ -25,6 +25,9 @@
     "externalBin": ["binaries/qbsheet-hub"],
     "resources": { "../dist": "ui", "../../../dist": "scorer" },
     "macOS": { "minimumSystemVersion": "12.0", "entitlements": "Entitlements.plist" },
-    "windows": { "webviewInstallMode": { "type": "downloadBootstrapper" } }
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "installMode": "currentUser" }
+    }
   }
 }

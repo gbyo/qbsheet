@@ -88,6 +88,10 @@ fn start(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&logs)?;
     std::fs::create_dir_all(&dir)?;
     let exe = std::env::current_exe()?.with_file_name(format!("qbsheet-hub{}", std::env::consts::EXE_SUFFIX));
+    if !exe.exists() {
+        // Windows opens a program inside a zip by taking out only that one file.
+        return Err("Some of its files are missing. If you downloaded a zip, choose Extract All first, then open Director from the new folder.".into());
+    }
     let held = app.path().resource_dir()?;
     let program = Program { exe, ui: held.join("ui"), scorer: held.join("scorer"), dir, log: logs.join("hub.log") };
     let (card, child) = program.find_or_start()?;
@@ -99,7 +103,17 @@ fn start(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let tray = TrayIconBuilder::new().icon(icon).tooltip("QBSheet Director").menu(&choices).build(app)?;
     tray.set_visible(false)?;
 
-    window(app.handle(), &card)?;
+    if tauri::webview_version().is_ok() {
+        window(app.handle(), &card)?;
+    } else {
+        // An older Windows without WebView2, which only some people may install. The page works in any browser,
+        // and the tray icon stands in for the window.
+        let page: Url = card.page().parse()?;
+        // With no window either, saying nothing would leave nothing to see.
+        app.opener().open_url(page.as_str(), None::<&str>).map_err(|e| format!("Your browser did not open. {e}"))?;
+        tray.set_visible(true)?;
+        println!("The page is open in the browser.");
+    }
     app.manage(Director {
         program,
         card: Mutex::new(card),
@@ -178,13 +192,16 @@ fn free(dir: &Path, name: &Path) -> PathBuf {
 }
 
 fn show(app: &AppHandle) {
+    let d = app.try_state::<Director>();
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
-    }
-    if let Some(d) = app.try_state::<Director>() {
-        let _ = d.tray.set_visible(false);
+        if let Some(d) = d {
+            let _ = d.tray.set_visible(false);
+        }
+    } else if let Some(Ok(page)) = d.map(|d| d.card.lock().unwrap().page().parse()) {
+        browse(app, &page);
     }
 }
 
@@ -237,8 +254,10 @@ fn watch(app: &AppHandle) {
         match d.program.start(Some(&last)) {
             Ok((card, child)) => {
                 if card.url != last.url {
-                    if let (Some(w), Ok(page)) = (app.get_webview_window("main"), card.page().parse()) {
-                        let _ = w.navigate(page);
+                    match (app.get_webview_window("main"), card.page().parse()) {
+                        (Some(w), Ok(page)) => drop(w.navigate(page)),
+                        (None, Ok(page)) => browse(app, &page),
+                        _ => {}
                     }
                 }
                 *d.card.lock().unwrap() = card;

@@ -46,11 +46,39 @@ try {
   await button('Next: Rooms').click();
 
   await chosen('QBSheet');
-  await director.locator('[data-service=backup][data-status=on]').waitFor();
+  await director.locator('[data-service=internet][data-status=on]').waitFor();
   await director.locator('.room-code svg').waitFor();
   await shot(director, 'rooms-qbsheet');
-  await director.getByText('If a room can’t connect').click();
+  await director.getByText('If a room can’t connect', { exact: true }).click();
   await shot(director, 'rooms-cannot-connect');
+
+  // Room links: each room's link takes the place of its code, and there are no desk cards to print.
+  await director.getByText('Room links', { exact: true }).click();
+  await button('Copy every room’s link').waitFor();
+  await director.locator('.room-code svg').waitFor({ state: 'hidden' });
+  assert.equal(await button('Desk cards').count(), 0);
+  await director.getByText('Results: sent by scorekeepers.').waitFor();
+  await shot(director, 'rooms-links');
+  await director.setViewportSize({ width: 560, height: 900 });
+  await shot(director, 'rooms-guide-narrow');
+  await director.setViewportSize({ width: 1366, height: 900 });
+  await director.getByText('This Wi-Fi only', { exact: true }).click();
+  await director.getByText('Put the device on the same Wi-Fi').waitFor();
+  await director.locator('[data-service=internet]').waitFor({ state: 'detached' });
+  await director.getByText(/^Automatic ?Recommended/).click();
+  await director.locator('[data-service=internet][data-status=on]').waitFor();
+  // Choosing the recommended way asks for the form. Without one, nothing has changed.
+  await director.getByText('Automatically and by Google Form').click();
+  assert.ok(await director.getByRole('checkbox', { name: /^Google Form/ }).isChecked());
+  await shot(director, 'rooms-form');
+  await button('Close').click();
+  assert.ok(await director.getByRole('radio', { name: /^Automatically Scorekeepers/ }).isChecked());
+  await button('Done choosing').click();
+  await director.getByText('Rooms use QBSheet.').waitFor();
+  assert.equal(await director.getByRole('radio').count(), 0);
+  await shot(director, 'rooms-settled');
+  await director.locator('[data-service=ways]').getByRole('button').click();
+  say('each way to connect was tried, and the choices fold away when they are done');
   const cards = await printed('desk-cards');
   assert.equal(cards, 4);
   // A saved PDF takes the page's name.

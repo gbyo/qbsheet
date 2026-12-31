@@ -12,6 +12,9 @@ import { roomBrowser, roomLinks, say, shot, startHub } from './support.mjs';
 
 const TEAMS = ['Greenwood A', 'Bartholomew Consolidated Academy B', 'Lakeside', 'Dixie'];
 const FORM = 'https://docs.google.com/forms/d/e/1a2b/viewform';
+/** What Director's own computer would find at Google. crates/qb-hub/src/form.rs tests the looking. */
+const FOUND = { to: FORM, fill: { result: '13', room: '11', round: '12' } };
+const SIGN_IN = 'Google asks people to sign in to this form.';
 const button = (page, name) => page.getByRole('button', { name });
 let failed = false;
 let director;
@@ -82,12 +85,22 @@ try {
   await button(director, 'Use the suggested format').click();
   await button(director, 'Next: Rooms').click();
   await shot(director, 'files-rooms');
-  await button(director, 'Add another way').click();
+  await button(director, 'Choose how').click();
   await shot(director, 'files-ways');
   const way = (name) => director.getByRole('checkbox', { name });
   await way(/^Google Form/).check();
+  await director.route('**/api/form', (r) => {
+    const { link } = r.request().postDataJSON();
+    const found = link.includes('/edit') ? FOUND : { to: link, trouble: SIGN_IN };
+    return r.fulfill({ json: found });
+  });
+  await director.getByLabel('Link to the form').fill('https://docs.google.com/forms/d/e/locked/viewform');
+  await director.getByText(SIGN_IN).waitFor();
+  await director.getByRole('button', { name: 'Save anyway' }).waitFor();
+  await shot(director, 'files-form-trouble');
+  // The link in the address bar right after copying the form.
   await director.getByLabel('Link to the form').fill('https://docs.google.com/forms/d/1a2b/edit');
-  await way('Upload the file').check();
+  await director.getByText('This form opens with the result already in it.').waitFor();
   await way(/^Email/).check();
   await director.getByLabel('Your email address').fill('director@example.org');
   await way(/^Shared folder/).check();
@@ -97,9 +110,6 @@ try {
     .fill('Bring the packet back to the library after each round.');
   await director.getByText('How to make the form').click();
   await shot(director, 'files-ways-all');
-  await director.getByRole('button', { name: 'Save', exact: true }).click();
-  await director.getByText('That link is for editing the form.').waitFor();
-  await director.getByLabel('Link to the form').fill(FORM);
   await director.getByRole('button', { name: 'Save', exact: true }).click();
   await director
     .getByText(
@@ -171,13 +181,16 @@ try {
   await one.getByRole('heading', { name: 'Round 1 is finished' }).waitFor();
   await one.getByText('Saved on this device. Sends').waitFor();
   await shot(one, 'files-room-offline');
-  // The director wants every result in the form too, so Scorer copies it and opens the form.
-  const [form] = await Promise.all([one.waitForEvent('popup'), button(one, 'Copy and open form').click()]);
-  await form.waitForURL(FORM);
+  // The director wants every result in the form too, so Scorer opens it with the result in it.
+  const [form] = await Promise.all([one.waitForEvent('popup'), button(one, 'Open the form').click()]);
+  await form.waitForURL((u) => u.href.startsWith(`${FORM}?`));
+  const answers = new URL(form.url()).searchParams;
+  assert.deepEqual([answers.get('entry.11'), answers.get('entry.12')], ['Room 1', '1']);
+  const pasted = answers.get('entry.13');
+  assert.match(pasted, /\[\[QBSHEET1:.*\]\]$/);
   await form.close();
-  await one.getByText('The result is copied. Paste it in').waitFor();
-  const pasted = await one.evaluate(() => navigator.clipboard.readText().catch(() => null));
-  await shot(one, 'files-room-copied');
+  await one.getByText('The result is already in the form.').waitFor();
+  await shot(one, 'files-room-filled');
   await tidy(one, '.after-game');
   await one.setViewportSize({ width: 390, height: 844 });
   await shot(one, 'files-room-phone');

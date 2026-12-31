@@ -8,6 +8,7 @@ pub mod asks;
 mod awake;
 pub mod core;
 pub mod elsewhere;
+pub mod form;
 pub mod import;
 pub mod lan;
 mod links;

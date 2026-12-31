@@ -9,6 +9,7 @@ import type {
   RoomRules,
   RoomState,
   RoomTeam,
+  FormFill,
   SendForm,
   SendTo,
   SendWay,
@@ -127,7 +128,8 @@ const game = shape<RoomGame>({
   rules: maybe(rules),
 });
 const way = shape<SendWay>({ to: text, always: flag });
-const form = shape<SendForm>({ to: isWebLink, always: flag, paste: flag, upload: flag });
+const fill = shape<FormFill>({ result: text, room: maybe(text), round: maybe(text) });
+const form = shape<SendForm>({ to: isWebLink, always: flag, fill: maybe(fill) });
 const folder = shape<SendWay>({ to: isWebLink, always: flag });
 const send = shape<SendTo>({
   form: maybe(form),
