@@ -730,3 +730,16 @@ describe('RoomLink', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('a device in a room', () => {
+  it('asks the browser not to clear its saved games', async () => {
+    const persist = vi.fn(async () => true);
+    vi.stubGlobal('navigator', { storage: { persist } });
+    try {
+      expect((await Outbox.open('keeps')).durable).toBe(true);
+      expect(persist).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

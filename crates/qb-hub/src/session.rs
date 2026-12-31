@@ -1,5 +1,6 @@
 //! An open tournament: its file, its thread, and the ports rooms use.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 use std::sync::Arc;
@@ -11,10 +12,10 @@ use qb_link::routes::{mailbox, rtc, wt};
 use qb_link::seal::mailbox_id;
 use qb_store::Store;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 
-use crate::core::{Core, Msg, Reach};
+use crate::core::{Core, Crashed, Msg, Reach};
 use crate::elsewhere::{self, Copier};
 use crate::host::Computer;
 use crate::live::{self, Feed};
@@ -63,12 +64,19 @@ pub struct Session {
     pub connected: Arc<AtomicU32>,
     /// Whether QBSheet Live is being updated.
     pub on_live: Arc<AtomicBool>,
+    /// Hears if the tournament's thread stops on a fault. Taken by whoever will open it again.
+    pub crashed: Option<oneshot::Receiver<Crashed>>,
     tasks: Tasks,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Session {
     pub async fn open(path: &Path, options: &Options) -> Result<Session, String> {
+        Session::open_without(path, options, HashSet::new()).await
+    }
+
+    /// Open it, and do not read the messages in `set_aside`, which crashed it before.
+    pub async fn open_without(path: &Path, options: &Options, set_aside: HashSet<String>) -> Result<Session, String> {
         let mut store = Store::open(path).map_err(|e| e.to_string())?;
         let mut fact = |name: &str, make: &dyn Fn() -> Option<Vec<u8>>| -> Result<Vec<u8>, String> {
             if let Some(b) = store.fact(name).map_err(|e| e.to_string())? {
@@ -141,6 +149,7 @@ impl Session {
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
         let backups = path.parent().map(|p| p.join("Backups").join(stem.as_ref()));
         let mut owner = Core::new(store, reach, backups).map_err(|e| e.to_string())?.with_ui(options.ui_dir.clone());
+        owner = owner.with_set_aside(set_aside);
         if let Some(computer) = options.computer.clone() {
             owner = owner.with_computer(computer);
         }
@@ -175,8 +184,14 @@ impl Session {
             owner = owner.with_live(feed, options.live_url.clone()).map_err(|e| e.to_string())?;
         }
         let (connected, on_live) = (owner.connected.clone(), owner.on_live.clone());
-        let thread = std::thread::Builder::new().name("tournament".into()).spawn(move || owner.run(inbox)).map_err(|e| e.to_string())?;
-        Ok(Session { path: path.into(), core, connected, on_live, tasks, thread: Some(thread) })
+        let (say, crashed) = oneshot::channel();
+        let work = move || {
+            if let Err(crash) = owner.run(inbox) {
+                let _ = say.send(crash);
+            }
+        };
+        let thread = std::thread::Builder::new().name("tournament".into()).spawn(work).map_err(|e| e.to_string())?;
+        Ok(Session { path: path.into(), core, connected, on_live, crashed: Some(crashed), tasks, thread: Some(thread) })
     }
 
     /// Finish what is being saved, then let go of the file and the ports.

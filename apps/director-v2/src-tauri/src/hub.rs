@@ -1,8 +1,8 @@
 //! Finding, starting and asking qbsheet-hub. It is a program of its own, so rooms keep scoring if this
 //! window closes or crashes.
 
-use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::fs::{File, OpenOptions};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -10,6 +10,20 @@ use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use serde::Deserialize;
+
+/// Past this, the log is kept under another name and a new one begun.
+const LOG_FULL: u64 = 1_000_000;
+
+/// What has been written to a file after its first `from` bytes.
+fn since(path: &Path, from: u64) -> String {
+    let mut text = Vec::new();
+    if let Ok(mut file) = File::open(path) {
+        if file.seek(SeekFrom::Start(from)).is_ok() {
+            let _ = file.read_to_end(&mut text);
+        }
+    }
+    String::from_utf8_lossy(&text).into_owned()
+}
 
 /// The hub leaves this in the tournament folder for as long as it runs.
 #[derive(Debug, Clone, Deserialize)]
@@ -109,9 +123,15 @@ impl Program {
     }
 
     fn run(&self, more: &[&str]) -> Result<(Card, Child), String> {
-        let log = File::create(&self.log).map_or_else(|_| Stdio::null(), Stdio::from);
+        // Added to, so that starting again does not erase why it stopped.
+        if std::fs::metadata(&self.log).is_ok_and(|m| m.len() > LOG_FULL) {
+            let _ = std::fs::rename(&self.log, self.log.with_extension("old.log"));
+        }
+        let before = std::fs::metadata(&self.log).map_or(0, |m| m.len());
+        let log = OpenOptions::new().create(true).append(true).open(&self.log).map_or_else(|_| Stdio::null(), Stdio::from);
         let mut command = Command::new(&self.exe);
-        command.arg("--dir").arg(&self.dir).arg("--ui").arg(&self.ui).arg("--scorer").arg(&self.scorer).args(more);
+        command.arg("--dir").arg(&self.dir).arg("--ui").arg(&self.ui).arg("--scorer").arg(&self.scorer);
+        command.arg("--log").arg(&self.log).args(more);
         // For tests, which need ports of their own.
         if let Ok(extra) = std::env::var("QBSHEET_HUB_ARGS") {
             command.args(extra.split_whitespace());
@@ -139,8 +159,7 @@ impl Program {
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                let why = std::fs::read_to_string(&self.log).unwrap_or_default();
-                Err(why.trim().to_string())
+                Err(since(&self.log, before).trim().to_string())
             }
         }
     }

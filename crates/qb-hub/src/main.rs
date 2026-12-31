@@ -1,6 +1,6 @@
 //! `qbsheet-hub [--dir FOLDER] [--file NAME] [--ui FOLDER] [--scorer FOLDER] [--scorer-url URL]
 //!               [--port N] [--link-port N] [--token TEXT] [--mailbox URL|none] [--live URL|none]
-//!               [--computer FILE]`
+//!               [--computer FILE] [--log FILE]`
 //!
 //! Prints one line of JSON with its address once it is ready.
 
@@ -12,6 +12,12 @@ use qb_hub::session::{Options, Ports};
 
 #[tokio::main]
 async fn main() {
+    // Say when, so that an error can be matched to what happened on the day.
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        eprintln!("{}", when());
+        report(info);
+    }));
     if let Err(e) = start().await {
         eprintln!("{e}");
         std::process::exit(1);
@@ -46,6 +52,9 @@ async fn start() -> Result<(), String> {
         computer: qb_hub::host::this_computer(args.get("computer").map(PathBuf::from)),
     };
     let hub = Hub::new(dir.clone(), token.clone(), options);
+    if let Some(log) = args.get("log") {
+        let _ = hub.log.set(PathBuf::from(log));
+    }
     if let Some(name) = args.get("file") {
         hub.open(dir.join(format!("{name}.qbst"))).await?;
     }
@@ -56,6 +65,8 @@ async fn start() -> Result<(), String> {
     let _ = hub.url.set(url.clone());
     hub.leave_card(hub.session.lock().await.as_ref());
     println!("{}", serde_json::json!({ "url": url, "token": token, "pid": std::process::id() }));
+    // Only once it has started, so that a failure to start is all that its message quotes.
+    eprintln!("{} QBSheet Director started on {}.", when(), std::env::consts::OS);
 
     let app = router(hub.clone(), args.get("ui").map(PathBuf::from));
     let stop = {
@@ -76,6 +87,10 @@ async fn start() -> Result<(), String> {
     }
     let _ = std::fs::remove_file(hub.card());
     Ok(())
+}
+
+fn when() -> String {
+    jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S").to_string()
 }
 
 fn documents() -> Option<PathBuf> {

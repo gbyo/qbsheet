@@ -1,9 +1,10 @@
 //! The local API the Director window uses. Loopback only, and every request carries a token.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::body::Bytes;
@@ -19,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::sync::{oneshot, Mutex, Notify};
 
-use crate::core::{Answer, Msg, Own, Sent, Watch};
+use crate::core::{Answer, Crashed, Msg, Own, Sent, Watch};
 use crate::elsewhere::{self, FoundPlace};
 use crate::form::{self, FormCheck};
 use crate::host;
@@ -42,24 +43,109 @@ pub struct Hub {
     /// This hub's address, once it has one.
     pub url: OnceLock<String>,
     watchers: AtomicU64,
+    /// Where this program's errors are written, when whoever started it keeps them.
+    pub log: OnceLock<PathBuf>,
+    mishaps: std::sync::Mutex<Mishaps>,
+}
+
+/// After this many crashes close together, opening it again is not going to help.
+const MOST_CRASHES: usize = 5;
+const CRASHES_WITHIN: Duration = Duration::from_secs(120);
+
+/// The times the open tournament has crashed, and the messages that did it.
+#[derive(Default)]
+struct Mishaps {
+    file: PathBuf,
+    at: Vec<Instant>,
+    seen: HashMap<String, u32>,
+    set_aside: HashSet<String>,
+}
+
+impl Mishaps {
+    /// Notes one. A message that has done it twice is set aside. False when it has happened too often to be
+    /// worth opening again.
+    fn note(&mut self, file: &Path, message: Option<String>, now: Instant) -> bool {
+        if self.file != file {
+            *self = Mishaps { file: file.into(), ..Mishaps::default() };
+        }
+        self.at.retain(|at| now.duration_since(*at) < CRASHES_WITHIN);
+        self.at.push(now);
+        if let Some(message) = message {
+            let times = self.seen.entry(message.clone()).or_default();
+            *times += 1;
+            if *times >= 2 {
+                self.set_aside.insert(message);
+            }
+        }
+        self.at.len() <= MOST_CRASHES
+    }
+
+    fn set_aside(&self, file: &Path) -> HashSet<String> {
+        if self.file == file { self.set_aside.clone() } else { HashSet::new() }
+    }
 }
 
 impl Hub {
     pub fn new(dir: PathBuf, token: String, options: Options) -> Arc<Hub> {
-        Arc::new(Hub { dir, token, options, session: Mutex::new(None), quit: Notify::new(), templates: Mutex::new(()), url: OnceLock::new(), watchers: AtomicU64::new(1) })
+        Arc::new(Hub { dir, token, options, session: Mutex::new(None), quit: Notify::new(), templates: Mutex::new(()), url: OnceLock::new(), watchers: AtomicU64::new(1), log: OnceLock::new(), mishaps: Default::default() })
     }
 
-    pub async fn open(&self, path: PathBuf) -> Result<(), String> {
+    pub async fn open(self: &Arc<Self>, path: PathBuf) -> Result<(), String> {
         let mut held = self.session.lock().await;
-        if held.as_ref().is_some_and(|s| s.path == path) {
+        // One that has crashed is not open, though it has not been cleared away yet.
+        if held.as_ref().is_some_and(|s| s.path == path && !s.core.is_closed()) {
             return Ok(());
         }
         if let Some(old) = held.take() {
             old.close().await;
         }
-        let opened = Session::open(&path, &self.options).await.map(|s| *held = Some(s));
+        let set_aside = self.mishaps.lock().unwrap().set_aside(&path);
+        let opened = Session::open_without(&path, &self.options, set_aside).await.map(|mut s| {
+            self.mind(&path, s.crashed.take());
+            *held = Some(s);
+        });
         self.leave_card(held.as_ref());
         opened
+    }
+
+    /// Open the tournament again each time its thread crashes.
+    fn mind(self: &Arc<Self>, path: &Path, crashed: Option<oneshot::Receiver<Crashed>>) {
+        let Some(mut crashed) = crashed else { return };
+        let (hub, path) = (self.clone(), path.to_path_buf());
+        tokio::spawn(async move {
+            // This ends without a crash when the tournament is closed.
+            while let Ok(crash) = crashed.await {
+                match hub.mend(&path, crash).await {
+                    Some(next) => crashed = next,
+                    None => break,
+                }
+            }
+        });
+    }
+
+    async fn mend(&self, path: &Path, crash: Crashed) -> Option<oneshot::Receiver<Crashed>> {
+        let mut held = self.session.lock().await;
+        let dead = held.take_if(|s| s.path == path && s.core.is_closed())?;
+        dead.close().await;
+        let (again, set_aside) = {
+            let mut mishaps = self.mishaps.lock().unwrap();
+            (mishaps.note(path, crash.message, Instant::now()), mishaps.set_aside(path))
+        };
+        let mut next = None;
+        if !again {
+            eprintln!("The tournament crashed too often to keep opening it.");
+        } else {
+            match Session::open_without(path, &self.options, set_aside).await {
+                Ok(mut s) => {
+                    eprintln!("The tournament is open again after a crash.");
+                    next = s.crashed.take();
+                    *held = Some(s);
+                }
+                Err(why) => eprintln!("The tournament could not be opened again. {why}"),
+            }
+        }
+        self.leave_card(held.as_ref());
+        next
     }
 
     pub fn card(&self) -> PathBuf {
@@ -137,6 +223,7 @@ pub fn router(hub: Arc<Hub>, ui: Option<PathBuf>) -> Router {
         .route("/copy", get(copy).post(open_copy).layer(DefaultBodyLimit::max(512 * 1024 * 1024)))
         .route("/watch", get(watch))
         .route("/quit", post(quit))
+        .route("/log", get(error_log))
         .layer(from_fn_with_state(hub.clone(), guard))
         .with_state(hub);
     let app = Router::new().nest("/api", api);
@@ -242,6 +329,22 @@ fn free_path(dir: &Path, file: &str) -> PathBuf {
         .map(|n| dir.join(if n == 1 { format!("{file}.qbst") } else { format!("{file} {n}.qbst") }))
         .find(|p| !p.exists())
         .expect("some number is free")
+}
+
+/// What has gone wrong, for a bug report.
+async fn error_log(State(hub): State<Arc<Hub>>) -> Response {
+    match hub.log.get().map(|log| read_log(log)).filter(|text| !text.is_empty()) {
+        Some(text) => text.into_response(),
+        None => answer(Err(Refusal::new("There is no error log."))),
+    }
+}
+
+/// The log before the last one, then the newest, keeping the end if together they are very long.
+fn read_log(log: &Path) -> String {
+    let mut all = std::fs::read(log.with_extension("old.log")).unwrap_or_default();
+    all.extend(std::fs::read(log).unwrap_or_default());
+    let from = all.len().saturating_sub(2 * 1024 * 1024);
+    String::from_utf8_lossy(&all[from..]).into_owned()
 }
 
 /// The open tournament as one file, for a USB stick.
@@ -752,6 +855,84 @@ async fn watching(hub: Arc<Hub>, mut socket: WebSocket) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session::Ports;
+    use qb_link::routes::Incoming;
+
+    /// Somewhere with no internet, on ports nothing else is using.
+    async fn opened(file: &Path) -> Arc<Hub> {
+        // Another program can hold the port after a free one, so try a few.
+        for _ in 0..20 {
+            let free = std::net::TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
+            let options = Options { ports: Ports::from(free), scorer_url: "http://x/".into(), scorer_dir: None, ui_dir: None, mailbox_url: None, live_url: None, computer: None };
+            let hub = Hub::new(file.parent().unwrap().into(), "token".into(), options);
+            if hub.open(file.into()).await.is_ok() {
+                return hub;
+            }
+        }
+        panic!("no free ports");
+    }
+
+    /// The tournament's thread, once it is one that is running.
+    async fn running(hub: &Hub) -> UnboundedSender<Msg> {
+        for _ in 0..200 {
+            if let Some(core) = hub.open_now().await.filter(|c| !c.is_closed()) {
+                return core;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("it was not opened again");
+    }
+
+    /// Wait until the thread has answered, so that everything sent before has been read.
+    async fn read(core: &UnboundedSender<Msg>) {
+        let (reply, answer) = oneshot::channel();
+        core.send(Msg::TypedRooms { reply }).unwrap();
+        answer.await.expect("the thread is running");
+    }
+
+    #[tokio::test]
+    async fn a_crash_opens_it_again_and_a_message_that_does_it_twice_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = opened(&dir.path().join("Day.qbst")).await;
+        let bad = r#"{"t":"push","log":"crash-for-a-test","game":1,"entries":[]}"#;
+        for _ in 0..2 {
+            let core = running(&hub).await;
+            core.send(Msg::Link(Incoming::Text(1, bad.into()))).unwrap();
+            core.closed().await;
+        }
+        let core = running(&hub).await;
+        core.send(Msg::Link(Incoming::Text(1, bad.into()))).unwrap();
+        read(&core).await;
+        assert!(!core.is_closed(), "it was read a third time");
+        // Closing is not a crash, so it stays closed.
+        hub.session.lock().await.take().unwrap().close().await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(hub.session.lock().await.is_none());
+    }
+
+    #[test]
+    fn it_gives_up_on_a_tournament_that_keeps_crashing() {
+        let (mut mishaps, start) = (Mishaps::default(), Instant::now());
+        let file = Path::new("Day.qbst");
+        for _ in 0..MOST_CRASHES {
+            assert!(mishaps.note(file, None, start));
+        }
+        assert!(!mishaps.note(file, None, start));
+        // Long after, or with another tournament, it starts counting again.
+        assert!(mishaps.note(file, None, start + CRASHES_WITHIN));
+        assert!(mishaps.note(Path::new("Other.qbst"), Some("one".into()), start));
+        assert!(mishaps.set_aside(Path::new("Other.qbst")).is_empty(), "once is not enough");
+    }
+
+    #[test]
+    fn the_log_to_send_has_the_one_before_it_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("hub.log");
+        assert_eq!(read_log(&log), "");
+        std::fs::write(dir.path().join("hub.old.log"), "before\n").unwrap();
+        std::fs::write(&log, "now\n").unwrap();
+        assert_eq!(read_log(&log), "before\nnow\n");
+    }
 
     #[test]
     fn a_drive_that_never_answers_does_not_keep_director_open() {

@@ -103,6 +103,14 @@ export const newId = () => {
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 };
 
+/**
+ * Ask the browser not to clear what this site has saved when the device runs short of space. Not waited for:
+ * some browsers ask the person first.
+ */
+function keepStorage() {
+  void globalThis.navigator?.storage?.persist?.().catch(() => {});
+}
+
 export class Outbox {
   private constructor(
     private db: IDBDatabase | null,
@@ -134,6 +142,8 @@ export class Outbox {
       const box = new Outbox(db);
       await box.refresh();
       await box.tidy();
+      // Only a device that belongs to a room gets here, and it may hold games that exist nowhere else.
+      keepStorage();
       return box;
     } catch {
       return new Outbox(null);
