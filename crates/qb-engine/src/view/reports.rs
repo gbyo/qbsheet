@@ -298,6 +298,22 @@ fn missed(rules: &Rules, side: &TeamBox) -> u32 {
     (worth - side.bonus_points / rules.bonus_part.max(1)).max(0) as u32
 }
 
+/// Every report about one division, or about the whole tournament when it has none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct DivisionReport {
+    pub division: Option<DivisionName>,
+    pub view: ReportView,
+}
+
+pub fn division_reports(t: &Tournament) -> Vec<DivisionReport> {
+    let one = |d: Option<DivisionId>| DivisionReport {
+        division: d.and_then(|d| t.division(d)).map(DivisionName::from),
+        view: reports(&t.named_field(d)),
+    };
+    t.fields().into_iter().map(one).collect()
+}
+
 pub fn reports(t: &Tournament) -> ReportView {
     let done: Vec<Done> = t
         .games
@@ -514,6 +530,12 @@ fn stages(t: &Tournament, done: &[&Done], values: &[i32]) -> Vec<ReportStage> {
 }
 
 /// Every team's finishing place: the final, then the last stage tier by tier, place by place.
+/// Each team's final place, for a file. Nothing until every game is over.
+pub(super) fn final_places(t: &Tournament) -> BTreeMap<TeamId, usize> {
+    let done = !t.games.is_empty() && t.games.iter().all(|g| t.is_settled(g)) && t.held.is_empty();
+    if done { finishing_order(t).into_iter().map(|(place, id)| (id, place)).collect() } else { BTreeMap::new() }
+}
+
 pub(crate) fn finishing_order(t: &Tournament) -> Vec<(usize, TeamId)> {
     let mut placed: Vec<(usize, TeamId)> = vec![];
     for s in t.stages.iter().rev() {

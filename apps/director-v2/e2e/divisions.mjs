@@ -5,6 +5,7 @@
  * Build and run as for day.mjs.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { begin, end, finish, firstTossup, open, PORT, problems } from './support.mjs';
 import { roomBrowser, roomLinks, say, shot, startHub } from './support.mjs';
 
@@ -299,6 +300,68 @@ try {
     await shot(director, `run-${name}`);
   }
   await director.emulateMedia({ colorScheme: 'light' });
+
+  // Each division has reports of its own, and files that open again with the same standings.
+  await button('See final standings').click();
+  await division('Varsity').waitFor();
+  const places = async () => {
+    const [one] = await look('reports');
+    return one.view.teams.map((t) => [t.rank, t.line.name, t.line.wins, t.line.losses, t.line.points_for]);
+  };
+  // Files do not say how ties are compared, so compare them the usual way. The title stays as it was settled.
+  await send({ do: 'set-tie-order', order: ['head-to-head', 'points-per-game'] });
+  const reports = await look('reports');
+  assert.equal(reports[1].view.teams[0].line.name, 'Adams JV');
+  assert.deepEqual(
+    reports.map((r) => [r.division.name, r.view.teams.length, r.view.games.length]),
+    [
+      ['Varsity', 8, 25],
+      ['JV', 7, 12],
+    ],
+  );
+  await shot(director, 'stats-varsity');
+  await division('JV').click();
+  await shot(director, 'stats-jv');
+  await director.getByRole('navigation', { name: 'Reports' }).getByRole('button', { name: 'Awards' }).click();
+  await shot(director, 'stats-awards');
+  const files = [];
+  for (const [n, name] of ['Varsity', 'JV'].entries()) {
+    await button('Export').click();
+    await sheet()
+      .getByLabel(/^Division/)
+      .selectOption({ label: name });
+    if (n) await shot(director, 'export-sheet');
+    for (const kind of ['QBJ file', 'YellowFruit file', 'SQBS file', 'Web pages']) {
+      const [saved] = await Promise.all([
+        director.waitForEvent('download'),
+        sheet()
+          .getByRole('listitem')
+          .filter({ has: director.getByRole('heading', { name: kind }) })
+          .getByRole('button', { name: 'Save' })
+          .click(),
+      ]);
+      files.push([n, saved.suggestedFilename(), readFileSync(await saved.path())]);
+    }
+    await sheet().getByRole('button', { name: 'Close' }).click();
+  }
+  assert.deepEqual(
+    files.filter(([n]) => n).map(([, name]) => name),
+    ['qbj', 'yft', 'sqbs'].map((x) => `Two Divisions, JV.${x}`).concat('Two Divisions reports.zip'),
+  );
+  await director.setViewportSize({ width: 390, height: 844 });
+  await shot(director, 'stats-phone');
+  await director.setViewportSize({ width: 1366, height: 768 });
+  for (const [n, name, buffer] of files.filter(([, name]) => /qbj|yft/.test(name))) {
+    await button('Tournaments').click();
+    await director
+      .locator('.home input[type=file]')
+      .setInputFiles({ name, mimeType: 'application/json', buffer });
+    await director.getByRole('button', { name: 'Stats', exact: true }).waitFor();
+    const { teams } = reports[n].view;
+    const was = teams.map((t) => [t.rank, t.line.name, t.line.wins, t.line.losses, t.line.points_for]);
+    assert.deepEqual(await places(), was, name);
+  }
+  say('each division’s files opened again with the same standings');
 } catch (e) {
   failed = true;
   console.error(e);

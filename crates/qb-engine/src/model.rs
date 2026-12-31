@@ -941,6 +941,15 @@ impl Tournament {
         })
     }
 
+    /// The same, with the division in its name, for reports and files that leave Director.
+    pub fn named_field(&self, division: Option<DivisionId>) -> Cow<'_, Tournament> {
+        let mut field = self.field(division);
+        if let Some(d) = division.and_then(|d| self.division(d)) {
+            field.to_mut().name = format!("{}, {}", self.name, d.name);
+        }
+        field
+    }
+
     /// Rooms that no other division needs in any round.
     pub fn rooms_left(&self, division: Option<DivisionId>) -> u32 {
         let others = |round| self.games.iter().filter(|g| g.round == round && self.division_of(g) != division).count();

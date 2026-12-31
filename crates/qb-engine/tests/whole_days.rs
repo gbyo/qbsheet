@@ -1118,6 +1118,9 @@ fn two_final_places_can_be_traded_with_a_reason() {
     let r = view::reports(day.t());
     assert_eq!([r.teams[0].line.team, r.teams[1].line.team], [first[1], first[0]]);
     assert_eq!(r.swaps[0].reason, "Ineligible player");
+    let file = view::qbj(day.t());
+    let team = file["objects"].as_array().unwrap().iter().find(|o| o["id"] == format!("Team_{}", first[1])).unwrap();
+    assert_eq!(team["ranks"][0]["position"], 1, "a file has the places the director gave");
     day.go(Command::SetSwaps { swaps: vec![] });
     assert_eq!(view::reports(day.t()).teams[0].line.team, first[0]);
 }

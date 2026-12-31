@@ -1,5 +1,6 @@
 /** The files Director reads teams from, and the ones it writes for other statistics programs. */
 import { PLAIN } from '../apps/director-v2/src/setup/rules';
+import { unzipSync } from 'fflate';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ReportView, SideReport, Tag, TeamLine } from '@qbsheet/hub-types';
@@ -376,9 +377,24 @@ describe('reports for another program', () => {
   });
 
   it('writes web pages as a zip', async () => {
-    const zip = await webPages(view);
+    const zip = await webPages([{ division: null, view }]);
     const bytes = new TextDecoder('latin1').decode(zip);
     expect(bytes.startsWith('PK')).toBe(true);
     for (const page of ['index.html', 'individuals.html', 'scoreboard.html']) expect(bytes).toContain(page);
+  });
+
+  it('gives each division a folder, and leads to them all from the first page', async () => {
+    const both = ['Varsity', 'Middle School'].map((name, id) => ({
+      division: { id, name },
+      view: { ...view, name: `${view.name}, ${name}` },
+    }));
+    const files = unzipSync(await webPages(both));
+    expect(Object.keys(files)).toEqual(
+      expect.arrayContaining(['index.html', 'varsity/index.html', 'middle-school/scoreboard.html']),
+    );
+    const read = (name: string) => new TextDecoder().decode(files[name]);
+    expect(read('index.html')).toContain('href="middle-school/index.html"');
+    expect(read('index.html')).toContain(`<h1>${view.name}</h1>`);
+    expect(read('varsity/index.html')).toContain('href="../middle-school/index.html"');
   });
 });

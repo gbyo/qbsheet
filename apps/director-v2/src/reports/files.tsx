@@ -1,58 +1,143 @@
 /** Reports as files: web pages to publish, and the formats other statistics programs read. */
-import type { ReportView, SideReport } from '@qbsheet/hub-types';
+import type { ReactNode } from 'react';
+import type { DivisionReport, ReportView, SideReport } from '@qbsheet/hub-types';
 import { longDate } from '../ui/words';
 import { PAGES } from './pages';
-import { Going } from './parts';
+import { Going, within } from './parts';
 import styles from './report.css?inline';
 
 const file = (id: string) => (id === 'standings' ? 'index.html' : `${id}.html`);
 
-/** Every report as its own page, linked to each other, in one zip. Needs nothing but a browser. */
-export async function webPages(view: ReportView, part: string | null = null): Promise<Uint8Array> {
+/** "Middle School" is in `middle-school`. Two that would come out the same are numbered. */
+const folders = (names: string[]) => {
+  const plain = names.map(
+    (n, i) =>
+      n
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || `division-${i + 1}`,
+  );
+  return plain.map((p, i) => (plain.indexOf(p) === i ? p : `${p}-${i + 1}`));
+};
+
+interface Site {
+  /** Empty for the only one. */
+  name: string;
+  folder: string;
+  view: ReportView;
+  part: string | null;
+}
+
+/**
+ * Every report as its own page, linked to each other, in one zip. Needs nothing but a browser. Each division has a
+ * folder of its own, and one part of the day is only for those that have it.
+ */
+export async function webPages(all: DivisionReport[], part: string | null = null): Promise<Uint8Array> {
   const [{ renderToStaticMarkup }, { zipStatReportBundle }] = await Promise.all([
     import('react-dom/server'),
     import('@qbsheet/tournament-formats'),
   ]);
+  const names = folders(all.map((r) => r.division?.name ?? ''));
+  const sites = all.map(({ division, view }, i): Site => {
+    const own = view.sections.some((s) => s.name === part) ? part : null;
+    return {
+      name: division?.name ?? '',
+      folder: division ? `${names[i]}/` : '',
+      view: within(view, own),
+      part: own,
+    };
+  });
+  const page = (title: string, content: ReactNode) =>
+    `<!doctype html>\n${renderToStaticMarkup(
+      <html lang="en">
+        <head>
+          <meta charSet="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>{title}</title>
+          <style dangerouslySetInnerHTML={{ __html: styles }} />
+        </head>
+        <body className="report-page">{content}</body>
+      </html>,
+    )}`;
+  const pages = sites.flatMap((site) => reportPages(site, sites, page));
+  // The first page is where anybody lands, so it leads to every division.
+  if (sites.length > 1)
+    pages.push({ name: 'index.html', content: page(whole(all), <Cover all={all} sites={sites} />) });
+  return zipStatReportBundle(pages);
+}
+
+/** The tournament's own name, which each division's report has its own name after. */
+export const whole = (all: DivisionReport[]) => {
+  const { division, view } = all[0];
+  return division ? view.name.slice(0, -`, ${division.name}`.length) : view.name;
+};
+
+function Cover({ all, sites }: { all: DivisionReport[]; sites: Site[] }) {
+  const { date, place, question_set } = all[0].view.details;
+  return (
+    <header>
+      <h1>{whole(all)}</h1>
+      <p>{[longDate(date), place, question_set].filter(Boolean).join(' · ')}</p>
+      <nav aria-label="Divisions">
+        {sites.map((s) => (
+          <a key={s.folder} href={`${s.folder}index.html`}>
+            {s.name}
+          </a>
+        ))}
+      </nav>
+    </header>
+  );
+}
+
+function reportPages(
+  { name, folder, view, part }: Site,
+  sites: Site[],
+  page: (title: string, content: ReactNode) => string,
+) {
   const pages = PAGES.filter((p) => p.has(view));
   const there = new Set<string>(pages.map((p) => p.id));
   const { date, place, question_set } = view.details;
-  return zipStatReportBundle(
-    pages.map(({ id, title, Page }) => ({
-      name: file(id),
-      content: `<!doctype html>\n${renderToStaticMarkup(
-        <html lang="en">
-          <head>
-            <meta charSet="utf-8" />
-            <meta name="viewport" content="width=device-width, initial-scale=1" />
-            <title>{[title, part, view.name].filter(Boolean).join(', ')}</title>
-            <style dangerouslySetInnerHTML={{ __html: styles }} />
-          </head>
-          <body className="report-page">
-            <header>
-              <h1>{view.name}</h1>
-              <p>{[part, longDate(date), place, question_set].filter(Boolean).join(' · ')}</p>
-              <nav aria-label="Reports">
-                {pages.map((p) => (
-                  <a key={p.id} href={file(p.id)} aria-current={p.id === id ? 'page' : undefined}>
-                    {p.title}
-                  </a>
-                ))}
-              </nav>
-            </header>
-            <main className="report">
-              <Going.Provider
-                value={(page, anchor) =>
-                  there.has(page) ? `${page === id ? '' : file(page)}#${anchor}` : (undefined as never)
-                }
-              >
-                <Page view={view} />
-              </Going.Provider>
-            </main>
-          </body>
-        </html>,
-      )}`,
-    })),
-  );
+  return pages.map(({ id, title, Page }) => ({
+    name: folder + file(id),
+    content: page(
+      [title, part, view.name].filter(Boolean).join(', '),
+      <>
+        <header>
+          <h1>{view.name}</h1>
+          <p>{[part, longDate(date), place, question_set].filter(Boolean).join(' · ')}</p>
+          {sites.length > 1 && (
+            <nav aria-label="Divisions">
+              {sites.map((s) => (
+                <a
+                  key={s.folder}
+                  href={`../${s.folder}index.html`}
+                  aria-current={s.name === name ? 'true' : undefined}
+                >
+                  {s.name}
+                </a>
+              ))}
+            </nav>
+          )}
+          <nav aria-label="Reports">
+            {pages.map((p) => (
+              <a key={p.id} href={file(p.id)} aria-current={p.id === id ? 'page' : undefined}>
+                {p.title}
+              </a>
+            ))}
+          </nav>
+        </header>
+        <main className="report">
+          <Going.Provider
+            value={(page, anchor) =>
+              there.has(page) ? `${page === id ? '' : file(page)}#${anchor}` : (undefined as never)
+            }
+          >
+            <Page view={view} />
+          </Going.Provider>
+        </main>
+      </>,
+    ),
+  }));
 }
 
 /** The file SQBS keeps, which NAQT and the Quizbowl Resource Center both take. */

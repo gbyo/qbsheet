@@ -102,7 +102,8 @@ pub enum Msg {
     /// Take back the latest change, if that is still the one numbered `seq`.
     Undo { id: String, seq: u64, by: Option<MadeBy>, reply: oneshot::Sender<Answer> },
     /// The whole tournament as a file for other programs.
-    Export { kind: Export, reply: oneshot::Sender<serde_json::Value> },
+    /// One division of it, when there are some: these files hold one field.
+    Export { kind: Export, division: Option<u32>, reply: oneshot::Sender<serde_json::Value> },
     /// Let a waiting device in, or send any device away.
     Device { id: String, allow: bool, reply: oneshot::Sender<Answer> },
     /// `device` is the one looking, if it is not this computer.
@@ -704,11 +705,11 @@ impl Core {
             Msg::Undo { id, seq, by, reply } => {
                 let _ = reply.send(self.undo(&id, seq, by));
             }
-            Msg::Export { kind, reply } => {
-                let t = self.history.state();
+            Msg::Export { kind, division, reply } => {
+                let t = self.history.state().named_field(division);
                 let _ = reply.send(match kind {
-                    Export::Qbj => view::qbj(t),
-                    Export::Yft => view::yft(t),
+                    Export::Qbj => view::qbj(&t),
+                    Export::Yft => view::yft(&t),
                 });
             }
             Msg::Sheet { game, reply } => {
@@ -1754,7 +1755,7 @@ impl Core {
                     }
                     serde_json::to_value(page)
                 }
-                Screen::Reports => serde_json::to_value(view::reports(t)),
+                Screen::Reports => serde_json::to_value(view::division_reports(t)),
                 Screen::Rooms => serde_json::to_value(self.rooms_view(&live)),
             };
             let frame = serde_json::json!({ "screen": w.watch.screen, "seq": seq, "undo": undo, "copied": copied, "second": second, "host": host, "view": view.unwrap_or_default() });

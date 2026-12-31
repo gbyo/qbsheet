@@ -657,7 +657,7 @@ fn another_apps_file_finds_its_game_by_teams_and_round() {
     assert_eq!((got.became, got.title.as_str()), (ImportedAs::Review, "Round 1, Room 1"), "{}", got.text);
     assert_eq!(got.score, Some(format!("{a} 105, {b} 205")));
     hub.answer(game.id, "Use 105–205");
-    let players = hub.view("reports")["players"].clone();
+    let players = hub.view("reports")[0]["view"]["players"].clone();
     let of = |team: &str| players.as_array().unwrap().iter().find(|p| p["team_name"] == team).unwrap()["points"].clone();
     assert_eq!((of(a), of(b)), (45.into(), 75.into()), "statistics follow the teams");
     assert_eq!(hub.import_one("copy.qbj", &bare(b, a)).became, ImportedAs::Had);
@@ -873,7 +873,7 @@ fn a_long_game_and_half_a_game_arrive_whole() {
     phone.say(&FromScorer::Copy { game: room.games[1].id });
     let FromDirector::Copy { entries, .. } = phone.hear_until(|m| matches!(m, FromDirector::Copy { .. })) else { unreachable!() };
     assert_eq!(entries, begun.entries);
-    let players = hub.view("reports")["players"].clone();
+    let players = hub.view("reports")[0]["view"]["players"].clone();
     assert_eq!(players.as_array().unwrap().len(), 9, "four a side, and one who came late");
     hub.close();
 

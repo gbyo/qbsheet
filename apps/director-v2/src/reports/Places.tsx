@@ -9,12 +9,21 @@ import { Sheet } from '../ui/Sheet';
 const NONE = -1;
 
 /** Trade two teams' final places, for a reason the games do not show. */
-export function Places({ view, onClose }: { view: ReportView; onClose: () => void }) {
+export function Places({
+  view,
+  others,
+  onClose,
+}: {
+  view: ReportView;
+  /** Trades in other divisions, which stay. */
+  others: PlaceSwap[];
+  onClose: () => void;
+}) {
   const { go } = useGo(true);
   const [teams, setTeams] = useState([NONE, NONE]);
   const [reason, setReason] = useState('');
   const name = (id: number) => view.teams.find((t) => t.line.team === id)?.line.name ?? '';
-  const set = (swaps: PlaceSwap[]) => go({ do: 'set-swaps', swaps });
+  const set = (swaps: PlaceSwap[]) => go({ do: 'set-swaps', swaps: [...others, ...swaps] });
   const add = async (e: FormEvent) => {
     e.preventDefault();
     if (await set([...view.swaps, { teams: [teams[0], teams[1]], reason }])) onClose();

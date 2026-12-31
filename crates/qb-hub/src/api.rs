@@ -373,11 +373,20 @@ async fn answer_heir(State(hub): State<Arc<Hub>>, Json(Answered { yes }): Json<A
     answer(hub.ask(|reply| Msg::AnswerHeir { yes, reply }).await)
 }
 
-async fn export(State(hub): State<Arc<Hub>>, extract::Path(kind): extract::Path<crate::core::Export>) -> Response {
+#[derive(Deserialize)]
+struct Of {
+    division: Option<u32>,
+}
+
+async fn export(
+    State(hub): State<Arc<Hub>>,
+    extract::Path(kind): extract::Path<crate::core::Export>,
+    Query(Of { division }): Query<Of>,
+) -> Response {
     let (reply, file) = oneshot::channel();
     match hub.session.lock().await.as_ref() {
         Some(s) => {
-            let _ = s.core.send(Msg::Export { kind, reply });
+            let _ = s.core.send(Msg::Export { kind, division, reply });
         }
         None => return answer(Err(Refusal::new("No tournament is open."))),
     }

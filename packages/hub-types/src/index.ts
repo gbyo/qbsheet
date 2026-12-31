@@ -1362,6 +1362,7 @@ export type RoundPart = { division: DivisionName, stage: string,
  */
 packet: string, byes: Array<string>, };
 export type Decision = { division: DivisionName | null, step: NextStep, };
+export type DivisionReport = { division: DivisionName | null, view: ReportView, };
 export type Awards = { 
 /**
  * How many places get one.
