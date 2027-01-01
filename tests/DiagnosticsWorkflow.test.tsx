@@ -157,6 +157,6 @@ describe('the file it produces', () => {
     await openReadiness();
     await pressDownload();
 
-    expect(screen.getByText(/^✓ Saved qbsheet-diagnostics-/)).toBeInTheDocument();
+    expect(screen.getByText(/^Saved qbsheet-diagnostics-/)).toBeInTheDocument();
   });
 });

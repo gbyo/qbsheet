@@ -240,8 +240,7 @@ describe('Device Readiness recovery reporting', () => {
       onReconnectExternalBackup: onReconnect,
     });
 
-    expect(screen.getByText('External backup support')).toBeInTheDocument();
-    expect(screen.getByText(/supports the optional external \.qbsheet backup folder/i)).toBeInTheDocument();
+    expect(screen.getByText('External backup')).toBeInTheDocument();
     expect(screen.getByText(/QBSheet Backups · Saved just now/i)).toBeInTheDocument();
     expect(picker).not.toHaveBeenCalled();
     expect(requestPermission).not.toHaveBeenCalled();
@@ -251,9 +250,8 @@ describe('Device Readiness recovery reporting', () => {
   test('reports an unsupported browser as informational, not a core failure', async () => {
     await openReadiness();
 
-    expect(screen.getByText('External backup support')).toBeInTheDocument();
-    expect(screen.getByText(/does not support optional external backup folders/i)).toBeInTheDocument();
-    expect(screen.getByText(/optional layer, not a failure of local QBSheet recovery/i)).toBeInTheDocument();
+    expect(screen.getByText('External backup')).toBeInTheDocument();
+    expect(screen.getByText(/not available in this browser\. games are still saved/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /external backup|reconnect/i })).toBeNull();
   });
 
