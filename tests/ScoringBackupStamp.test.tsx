@@ -5,7 +5,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import ScoringScreen from '../src/app/ScoringScreen';
-import type { ResultDeliveryService } from '../src/app/ResultDelivery';
 import { memoryGameStore, type IStoredGameRecord } from '../src/game/GameStore';
 import { validPackage } from './packages';
 import { downloadQbj } from '../src/integrations/file/QbjDownload';
@@ -43,19 +42,16 @@ describe('the in-game QBJ backup', () => {
       <ScoringScreen
         record={record}
         store={store}
-        resultDelivery={{} as unknown as ResultDeliveryService}
-        connection={null}
         durable
         onComplete={() => undefined}
         onRecordChanged={() => undefined}
-        onConnectionRepaired={() => undefined}
-        onConnectionLost={() => undefined}
+        onLeave={() => undefined}
       />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Game' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Export / backup…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ backup' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Save a copy…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download a backup' }));
 
     expect(downloadQbj).toHaveBeenCalledTimes(1);
     // The lifeboat records a backup stamp — never the completion gate field.
@@ -73,7 +69,7 @@ describe('the in-game QBJ backup', () => {
     const stored = await store.get(record.id);
     expect(stored?.qbjBackupDownloadedAt).toEqual(expect.any(String));
     // The completion gate reads qbjDownloadedAt only (CompletionScreen: `downloaded =
-    // record.qbjDownloadedAt !== undefined`), so leaving it unset keeps Download QBJ primary
+    // record.qbjDownloadedAt !== undefined`), so leaving it unset keeps Download game file primary
     // when this game finishes. needsHandoff is the wrong oracle here: an unfinished game
     // owes nobody anything yet.
     expect(stored?.qbjDownloadedAt).toBeUndefined();

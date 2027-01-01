@@ -1,0 +1,98 @@
+{
+  "gameId": "game-1",
+  "tossups": 20,
+  "overtime": false,
+  "tables": [
+    {
+      "id": "teams",
+      "title": "Teams",
+      "scope": "overall",
+      "columns": [
+        {
+          "id": "team",
+          "label": "Team",
+          "kind": "team"
+        },
+        {
+          "id": "points",
+          "label": "Pts",
+          "kind": "score"
+        },
+        {
+          "id": "ppb",
+          "label": "PPB",
+          "kind": "decimal"
+        }
+      ],
+      "rows": [
+        {
+          "id": "team-1",
+          "teamId": "team-1",
+          "cells": [
+            {
+              "value": "Ninety Six A",
+              "entityId": "team-1"
+            },
+            {
+              "value": 210
+            },
+            {
+              "value": 16.25,
+              "display": "16.25"
+            }
+          ]
+        },
+        {
+          "id": "team-2",
+          "teamId": "team-2",
+          "cells": [
+            {
+              "value": "Dorman B",
+              "entityId": "team-2"
+            },
+            {
+              "value": 0
+            },
+            {
+              "value": null,
+              "display": "–"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "players-0",
+      "title": "Ninety Six A",
+      "scope": "overall",
+      "columns": [
+        {
+          "id": "player",
+          "label": "Player",
+          "kind": "player"
+        },
+        {
+          "id": "value-10",
+          "label": "10",
+          "kind": "integer"
+        }
+      ],
+      "rows": [
+        {
+          "id": "player-1",
+          "playerId": "player-1",
+          "teamId": "team-1",
+          "cells": [
+            {
+              "value": "Dana Cruz",
+              "entityId": "player-1"
+            },
+            {
+              "value": 8
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

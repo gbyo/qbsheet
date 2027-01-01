@@ -49,11 +49,11 @@ test('practice requires its named starters, keeps mistakes editable, and advance
 
   expect(screen.getByText(/Start Gibson, Jeremy, Owen and Lachlan for Ninety Six/)).toBeTruthy();
   expect(screen.queryByText(/Tick|untick|Reorder starters/i)).toBeNull();
-  expect(within(prompt).getByText('8 more starters needed')).toBeTruthy();
+  expect(within(prompt).getByText('Choose players for Ninety Six and players for Greenwood')).toBeTruthy();
 
   fireEvent.click(within(left).getByRole('button', { name: 'Start Gibson' }));
   fireEvent.click(within(right).getByRole('button', { name: 'Start Tucker' }));
-  expect(within(prompt).getByText('6 more starters needed')).toBeTruthy();
+  expect(within(prompt).getByText('Choose 3 more for Ninety Six and 3 more for Greenwood')).toBeTruthy();
   expect(start.hasAttribute('disabled')).toBe(true);
 
   for (const name of ['Jeremy', 'Owen', 'Olivia'])
@@ -78,13 +78,13 @@ test('practice requires its named starters, keeps mistakes editable, and advance
   // Named as the button it is. Keyboard scoring is off here, as it is for everybody who has not asked
   // for it, and a first-lesson instruction reading "press 1, then P" was teaching a keyboard layout to
   // somebody holding a mouse.
-  expect(screen.getByText('Press P on Gibson’s row, on the Ninety Six side.')).toBeTruthy();
+  expect(screen.getByText('Press +15 on Gibson’s row, on the Ninety Six side.')).toBeTruthy();
   expect(screen.queryByText(/Keyboard:/)).toBeNull();
   // The hint is the extra — which control, and what the neighbouring ones would have meant instead —
   // and it stays folded away until somebody asks for it.
   const hint = screen.getByText('Show me where').closest('details') as HTMLDetailsElement;
   expect(hint.open).toBe(false);
-  expect(within(hint).getByText(/P is a power/)).toBeTruthy();
+  expect(within(hint).getByText(/\+15 is a power/)).toBeTruthy();
   expect(screen.queryByLabelText('Starting lineups')).toBeNull();
 });
 
@@ -137,7 +137,7 @@ test('practice restores the guide checkpoint after the screen is remounted', asy
 
   expect(screen.queryByLabelText('Starting lineups')).toBeNull();
   expect(screen.getByText('Reader: “Power, Gibson on Ninety Six.”')).toBeTruthy();
-  expect(screen.getByText('Press P on Gibson’s row, on the Ninety Six side.')).toBeTruthy();
+  expect(screen.getByText('Press +15 on Gibson’s row, on the Ninety Six side.')).toBeTruthy();
   expect(screen.getByText('Show me where')).toBeTruthy();
 });
 
@@ -171,14 +171,14 @@ test('the keystroke appears beside the button instruction only once keyboard sco
 
   // Both halves of the same ruling: the button the instruction names, and the key that presses it.
   await vi.waitFor(() =>
-    expect(screen.getByText('Press P on Gibson’s row, on the Ninety Six side.')).toBeTruthy(),
+    expect(screen.getByText('Press +15 on Gibson’s row, on the Ninety Six side.')).toBeTruthy(),
   );
   expect(screen.getByText('1 then P')).toBeTruthy();
 
   // Turning it back off takes the key away and leaves the instruction alone.
   act(() => setKeyboardEnabled(false));
   await vi.waitFor(() => expect(screen.queryByText('1 then P')).toBeNull());
-  expect(screen.getByText('Press P on Gibson’s row, on the Ninety Six side.')).toBeTruthy();
+  expect(screen.getByText('Press +15 on Gibson’s row, on the Ninety Six side.')).toBeTruthy();
 });
 
 test('the one word of status says Practice, and no banner repeats what the title says', () => {

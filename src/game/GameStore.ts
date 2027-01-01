@@ -113,6 +113,15 @@ export interface IServerDeliveryLedger {
   outcome?: ServerDeliveryLedgerOutcome;
 }
 
+/** A game left this device as a file or as text. Whether anyone received it is not known here. */
+export interface IFileSent {
+  how: 'shared' | 'downloaded' | 'copied' | 'filled' | 'scanned';
+  /** The ways the director asked for that have been used. */
+  to?: ('form' | 'email' | 'folder')[];
+  /** ISO 8601 */
+  at: string;
+}
+
 export interface IStoredGameRecord {
   version: number;
   /** Storage key. Identity plus the attempt, so a deliberate re-score is a separate record. */
@@ -143,6 +152,8 @@ export interface IStoredGameRecord {
   completedAt?: string;
   /** The portable QBJ, exactly as it would be downloaded. No recovery layer, no credentials. */
   finalQbj?: object;
+  /** True when a finished game was reopened and changed, and the change was not submitted. */
+  unsubmittedChange?: boolean;
   /** For the recent list, so it does not have to re-derive a finished game to show a score. */
   finalScore?: { left: number; right: number };
   serverDelivery: ServerDeliveryState;
@@ -163,6 +174,8 @@ export interface IStoredGameRecord {
   qbjBackupDownloadedAt?: string;
   /** ISO 8601. When somebody said they had handed the file over. Our workflow state, not proof. */
   handoffAcknowledgedAt?: string;
+  /** The last time a scorekeeper sent this Director game as a file. */
+  fileSent?: IFileSent;
 }
 
 export interface IGameStore {
@@ -254,7 +267,7 @@ export function isActive(record: IStoredGameRecord): boolean {
 export function needsHandoff(record: IStoredGameRecord): boolean {
   if (isActive(record)) return false;
   // Accepted by tournament control, with nothing else asked for. The copy on this device stays,
-  // and `Download QBJ again` stays with it; neither is an outstanding task.
+  // and `Download again` stays with it; neither is an outstanding task.
   if (isDelivered(record)) return false;
   if (!gameRequiresHandoff(record)) return false;
   if (record.qbjDownloadedAt === undefined) return true;

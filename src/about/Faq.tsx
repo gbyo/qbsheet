@@ -47,67 +47,52 @@ interface IQuestion {
 interface IGroup {
   id: string;
   heading: string;
-  kicker: string;
   questions: IQuestion[];
 }
 
 const groups: IGroup[] = [
   {
     id: 'devices',
-    kicker: 'Hardware',
     heading: 'Devices and browsers',
     questions: [
       {
         question: 'What has to be installed?',
         answer: (
           <>
-            Nothing. QBSheet runs in a browser. It can also be installed from the browser as an app, which is
-            useful on a device that will be scoring all day, but this is optional.
+            Only Director, on the computer running the tournament. Scorer and Live run in a browser. Scorer
+            can also be installed as a web app.
           </>
         ),
       },
       {
         question: 'Does it work on Chromebooks, iPads, and phones?',
-        answer: (
-          <>
-            Yes. The scoresheet is dense on a phone-sized screen. A physical keyboard makes scoring faster but
-            is not required.
-          </>
-        ),
+        answer: <>Yes. Phones scroll between teams; a tablet or laptop shows both.</>,
       },
       {
         question: 'Which browsers are supported?',
         answer: (
           <>
-            Current versions of Chrome, Edge, Safari, and Firefox. QBSheet includes a device check that tests
-            local storage, file downloads, and service-worker registration on the device that will be used, so
-            a room can be verified before the tournament.
+            Current Chrome, Edge, Safari and Firefox. Scorer’s device check covers storage, downloads and
+            offline use.
           </>
         ),
       },
       {
         question: 'Do rooms have to stay online?',
-        answer: (
-          <>
-            No. Once a game is open, scoring does not require a network connection. A reload restores the game
-            from the device.
-          </>
-        ),
+        answer: <>No. Once a game is open it scores offline and syncs on reconnect.</>,
       },
     ],
   },
   {
     id: 'formats',
-    kicker: 'Rules',
     heading: 'Formats and scoring',
     questions: [
       {
-        question: 'Does QBSheet support our format?',
+        question: 'Does it support our format?',
         answer: (
           <>
-            QBSheet defines no format of its own. Tossup values, the available outcomes, whether bonuses are
-            used and how they are structured, the number of active players, and overtime all come from the
-            tournament&apos;s scoring rules. QBSheet does not infer rules from the name of a rule set.
+            Powers, negs, bonuses, bouncebacks, lightning, overtime, timed rounds and lineup size are all
+            configurable. Relay rounds, three-team games and individual events aren’t supported.
           </>
         ),
       },
@@ -115,22 +100,50 @@ const groups: IGroup[] = [
         question: 'Can rules differ between games?',
         answer: (
           <>
-            Scoring rules belong to the game, so a game configured with different rules is scored by those
-            rules. Room procedure — where the round breaks, whether a clock is shown, when lineups may change
-            — is configured separately, because it varies by room and event rather than by rule set.
+            Yes. Scoring rules are set per game. Breaks, the clock and substitution rules are separate
+            settings.
           </>
         ),
       },
       {
         question: 'How are protests recorded?',
-        answer: <>A room can mark a question as under protest and continue scoring.</>,
-      },
-      {
-        question: 'Can a scorekeeper correct an earlier question?',
         answer: (
           <>
-            Yes, at any point in the round. The scoresheet recalculates from the correction.{' '}
-            <a href={pageUrl(slug, 'scoring')}>What scoring a game involves</a>.
+            The room flags the question and keeps scoring. Director shows who protested, the question and the
+            reason.
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    id: 'tournaments',
+    heading: 'Running a tournament',
+    questions: [
+      {
+        question: 'What does Director run on?',
+        answer: (
+          <>
+            Mac, Windows or Linux. Rooms only need a browser.{' '}
+            <a href={pageUrl(slug, 'director')}>About Director</a>.
+          </>
+        ),
+      },
+      {
+        question: 'Can it use our YellowFruit or SQBS file?',
+        answer: (
+          <>
+            Yes. Teams import from YellowFruit, SQBS and QBJ files, or paste a list, and a YellowFruit
+            tournament can be picked up mid-event. Exports to YellowFruit, SQBS, QBJ and HTML.
+          </>
+        ),
+      },
+      {
+        question: 'What if the venue has no internet?',
+        answer: (
+          <>
+            Run rooms over local Wi-Fi. With no network at all, results transfer by file, QR code or manual
+            entry.
           </>
         ),
       },
@@ -138,25 +151,19 @@ const groups: IGroup[] = [
   },
   {
     id: 'data',
-    kicker: 'Data',
     heading: 'Files and storage',
     questions: [
       {
         question: 'What happens if the tab is closed during a game?',
-        answer: (
-          <>
-            Reopening QBSheet restores the game. Each accepted question is written to the device as it is
-            scored, so the restored game is current as of the last recorded operation.
-          </>
-        ),
+        answer: <>Reopen Scorer and it resumes. Every question is saved on the device.</>,
       },
       {
-        question: 'What if the browser cannot store data?',
+        question: 'What if the browser can’t store data?',
         answer: (
           <>
-            QBSheet reports it. A restricted profile, private browsing, or an exhausted storage quota can all
-            prevent durable storage. Scoring continues, and the scoresheet states that local recovery is
-            unavailable so the room can move to another device or export as it goes.
+            Scorer warns you. Restricted profiles, private browsing and full disks can all block storage.
+            Scoring still works, but closing the tab loses the game, so switch devices or save a copy as you
+            go.
           </>
         ),
       },
@@ -164,8 +171,7 @@ const groups: IGroup[] = [
         question: 'What format are results in?',
         answer: (
           <>
-            QBJ, the interchange format for quiz bowl game data, which is not specific to QBSheet. Older{' '}
-            <code>.qbg</code> files can be read for compatibility. <a href={qbjDocsUrl}>Read the profile</a>.
+            QBJ. Older <code>.qbg</code> files still open. <a href={qbjDocsUrl}>QBJ documentation</a>.
           </>
         ),
       },
@@ -173,9 +179,9 @@ const groups: IGroup[] = [
         question: 'Where is game data sent?',
         answer: (
           <>
-            Games are stored on the device that scored them. There are no accounts and no analytics. QBSheet
-            does not send them anywhere. <a href={pageUrl(slug, 'privacy')}>What is stored and transmitted</a>
-            .
+            To the tournament’s computer, directly or through an encrypted mailbox this project runs and can’t
+            read. Standalone games stay on the device. If Live is on, scores are public.{' '}
+            <a href={pageUrl(slug, 'privacy')}>What is stored and transmitted</a>.
           </>
         ),
       },
@@ -183,15 +189,13 @@ const groups: IGroup[] = [
   },
   {
     id: 'project',
-    kicker: 'Project',
     heading: 'Licensing and support',
     questions: [
       {
         question: 'What does QBSheet cost?',
         answer: (
           <>
-            Nothing. QBSheet is free software under the GNU AGPL, version 3 or later. There is no paid tier
-            and no per-room charge. <a href={licenseUrl}>Read the license</a>.
+            Nothing. It’s AGPL-3.0-or-later, with no paid tier. <a href={licenseUrl}>License</a>.
           </>
         ),
       },
@@ -199,27 +203,15 @@ const groups: IGroup[] = [
         question: 'Can we host our own copy?',
         answer: (
           <>
-            Yes. The build produces a folder of static files that any web host can serve, with no application
-            server behind it. <a href={pageUrl(slug, 'self-host')}>Self-hosting guide</a>.
+            Yes. Scorer is a static site. <a href={pageUrl(slug, 'self-host')}>Self-hosting guide</a>.
           </>
         ),
       },
       {
-        question: 'How are problems reported?',
+        question: 'Where do I report a bug?',
         answer: (
           <>
-            On the issue tracker. During a tournament the room continues scoring from local state and the
-            result remains downloadable, so a report can wait until afterwards.{' '}
-            <a href={githubUrl}>The repository</a>.
-          </>
-        ),
-      },
-      {
-        question: 'Does QBSheet replace tournament-control software?',
-        answer: (
-          <>
-            No. QBSheet scores one room. The schedule, the room assignments, and the statistics belong to
-            tournament software. QBSheet Director V2 is coming soon.
+            <a href={githubUrl}>Open an issue on GitHub</a>.
           </>
         ),
       },
@@ -238,7 +230,6 @@ function QuestionGroup({ group }: { group: IGroup }) {
   return (
     <section className="about-section about-faq" aria-labelledby={`${group.id}-heading`}>
       <div className="about-section-heading about-section-heading-narrow about-reveal">
-        <p className="about-kicker">{group.kicker}</p>
         <h2 id={`${group.id}-heading`}>{group.heading}</h2>
       </div>
       <dl className="about-definition-list about-faq-list">
@@ -261,9 +252,7 @@ export default function Faq() {
       <main>
         <section className="about-hero" aria-labelledby="faq-title">
           <h1 id="faq-title">Frequently asked questions</h1>
-          <p className="about-hero-copy">
-            Answers about devices and browsers, formats and scoring, files and storage, and licensing.
-          </p>
+          <p className="about-hero-copy">Devices, scoring rules, tournaments, files and licensing.</p>
           <ActionLinks slug={slug} />
         </section>
 
@@ -272,8 +261,8 @@ export default function Faq() {
         ))}
 
         <section className="about-final" aria-labelledby="faq-cta-heading">
-          <h2 id="faq-cta-heading">Open QBSheet</h2>
-          <p>The guided practice game runs in the browser and does not require a tournament.</p>
+          <h2 id="faq-cta-heading">Open Scorer</h2>
+          <p>There’s a practice game on the first screen.</p>
           <ActionLinks slug={slug} />
         </section>
       </main>

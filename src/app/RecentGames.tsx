@@ -3,17 +3,17 @@
  *
  * # Three claims, kept separate
  *
- * A finished game has up to three independent copies: the one this device is holding, the one
- * tournament control received, and the file somebody handed over. The list says which of the three
- * are true, individually, because they fail independently and a summary that collapsed them would
- * hide exactly the case that matters — a result the server accepted whose file never reached the
- * folder it was supposed to.
+ * A finished game has up to three independent copies: the one this device is holding, the one the
+ * director received, and the file somebody handed over. The list says which of the three are true,
+ * individually, because they fail independently and a summary that collapsed them would hide exactly
+ * the case that matters.
  *
- * Nothing here deletes a game. `Download QBJ` stays available for as long as the record does,
+ * Nothing here deletes a game. `Download game file` stays available for as long as the record does,
  * because the second most common thing that goes wrong with a downloads folder is that somebody
  * cleared it. It is a repeat action on a list, so it is drawn quietly; the screen's own primary
  * actions are the ones above this section.
  */
+import { scorePair } from '../scoring/signedPoints';
 import { IStoredGameRecord, isDelivered, retentionMsFor } from '../game/GameStore';
 import { gamePackageLabel, gamePackageMatchup } from '../game/GamePackage';
 import { isManualGame } from '../game/GameDefinition';
@@ -55,13 +55,10 @@ function completedLabel(iso: string | undefined): string {
   return sameDay ? `today at ${time}` : `${monthDayLabel(at, [today])} at ${time}`;
 }
 
-function attemptText(count: number): string {
-  return `${count} attempt${count === 1 ? '' : 's'}`;
-}
-
 function primaryState(record: IStoredGameRecord): { label: string; tone: 'success' | 'warning' | 'local' } {
+  if (record.unsubmittedChange) return { label: 'Changed since it was finished', tone: 'warning' };
   if (record.serverDelivery === 'none' || isManualGame(record.package)) {
-    return { label: 'Local only', tone: 'local' };
+    return { label: 'Saved on this device', tone: 'local' };
   }
   if (isDelivered(record)) return { label: 'Delivered', tone: 'success' };
   return { label: 'Needs attention', tone: 'warning' };
@@ -76,49 +73,13 @@ function retentionDate(record: IStoredGameRecord): string {
   return monthDayLabel(deadline, [completed, new Date()]);
 }
 
-function serverStatus(record: IStoredGameRecord): { title: string; detail?: string; secondary?: string } {
-  const ledger = record.serverDeliveryLedger;
-  if (record.serverDelivery === 'none') return { title: 'Not connected' };
-  if (record.serverDelivery === 'sent') {
-    const title = ledger?.reviewRequired
-      ? 'Received · Review needed'
-      : ledger?.acceptedAsDuplicate
-        ? 'Already received'
-        : 'Accepted';
-    const acceptedAt = timeOfDay(ledger?.acceptedAt);
-    const secondary = ledger
-      ? [attemptText(ledger.attemptCount), ledger.matchId ? `Match ${ledger.matchId}` : undefined]
-          .filter(Boolean)
-          .join(' · ')
-      : undefined;
-    return { title: acceptedAt ? `${title} · ${acceptedAt}` : title, secondary };
-  }
-  if (record.serverDelivery === 'pending') {
-    const lastTried = timeOfDay(ledger?.lastAttemptedAt);
-    const secondary = ledger
-      ? [attemptText(ledger.attemptCount), ledger.lastFailureDetail].filter(Boolean).join(' · ')
-      : undefined;
-    return {
-      title: lastTried ? `Not delivered yet · Last tried ${lastTried}` : 'Not delivered yet',
-      secondary,
-    };
-  }
-  const detail = ledger?.lastFailureDetail ?? record.serverDeliveryDetail ?? 'This result was refused.';
-  const secondary = ledger
-    ? [attemptText(ledger.attemptCount), ledger.matchId ? `Match ${ledger.matchId}` : undefined]
-        .filter(Boolean)
-        .join(' · ')
-    : undefined;
-  return { title: 'Rejected', detail, secondary };
-}
-
 export function ScoreLine(props: { record: IStoredGameRecord }) {
   const { record } = props;
   const { finalScore, package: gamePackage } = record;
   if (!finalScore) return <span className="recent-matchup">{gamePackageMatchup(gamePackage)}</span>;
   return (
     <span className="recent-matchup">
-      {gamePackage.left.name} {finalScore.left}–{finalScore.right} {gamePackage.right.name}
+      {gamePackage.left.name} {scorePair(finalScore.left, finalScore.right)} {gamePackage.right.name}
     </span>
   );
 }
@@ -126,22 +87,14 @@ export function ScoreLine(props: { record: IStoredGameRecord }) {
 export default function RecentGames(props: {
   records: IStoredGameRecord[];
   onDownload?: (record: IStoredGameRecord) => boolean;
-  /** Compatibility for callers that only need to open a record; new callers should download directly. */
+  /** Look at the finished game, and fix it from there. */
   onOpen?: (record: IStoredGameRecord) => void;
-  onRetry?: (record: IStoredGameRecord) => void | Promise<void>;
-  canRetry?: (record: IStoredGameRecord) => boolean;
 }) {
-  const { records, onDownload, onOpen, onRetry, canRetry } = props;
+  const { records, onDownload, onOpen } = props;
   const download = (record: IStoredGameRecord) => {
     if (onDownload) return onDownload(record);
-    if (onOpen) {
-      onOpen(record);
-      return true;
-    }
     return downloadStoredGameQbj(record);
   };
-  const [retrying, setRetrying] = useState<ReadonlySet<string>>(() => new Set());
-  const [retryErrors, setRetryErrors] = useState<Readonly<Record<string, string>>>({});
   const [downloadErrors, setDownloadErrors] = useState<Readonly<Record<string, string>>>({});
   if (records.length === 0) return null;
 
@@ -166,31 +119,14 @@ export default function RecentGames(props: {
               </p>
             </div>
             <details className="recent-details">
-              <summary>Receipts and attempts</summary>
+              <summary>Details</summary>
               <dl className="recent-status">
-                <div>
-                  <dt>Server</dt>
-                  <dd>
-                    {(() => {
-                      const status = serverStatus(record);
-                      return (
-                        <>
-                          <span>{status.title}</span>
-                          {status.detail && <small className="recent-status-detail">{status.detail}</small>}
-                          {status.secondary && (
-                            <small className="recent-status-secondary">{status.secondary}</small>
-                          )}
-                          {record.serverDeliveryLedger?.fingerprint && (
-                            <details className="recent-receipt">
-                              <summary>Receipt details</summary>
-                              <span>Fingerprint {record.serverDeliveryLedger.fingerprint}</span>
-                            </details>
-                          )}
-                        </>
-                      );
-                    })()}
-                  </dd>
-                </div>
+                {record.serverDelivery === 'sent' && (
+                  <div>
+                    <dt>Director</dt>
+                    <dd>Received</dd>
+                  </div>
+                )}
                 <div>
                   <dt>QBJ</dt>
                   <dd>
@@ -212,47 +148,15 @@ export default function RecentGames(props: {
               </dl>
             </details>
             <div className="recent-actions">
-              {onRetry && canRetry?.(record) && (
+              {onOpen && (
                 <button
                   type="button"
-                  className="shell-button is-primary"
-                  disabled={retrying.has(record.id)}
-                  onClick={async () => {
-                    setRetryErrors((prev) => {
-                      if (!(record.id in prev)) return prev;
-                      const next = { ...prev };
-                      delete next[record.id];
-                      return next;
-                    });
-                    setRetrying((prev) => new Set(prev).add(record.id));
-                    try {
-                      await onRetry(record);
-                    } catch {
-                      setRetryErrors((prev) => ({
-                        ...prev,
-                        [record.id]: 'That result could not be retried. Check the connection and try again.',
-                      }));
-                    } finally {
-                      setRetrying((prev) => {
-                        if (!prev.has(record.id)) return prev;
-                        const next = new Set(prev);
-                        next.delete(record.id);
-                        return next;
-                      });
-                    }
-                  }}
+                  className="shell-button"
+                  aria-label={`Open ${gamePackageMatchup(record.package)}`}
+                  onClick={() => onOpen(record)}
                 >
-                  {retrying.has(record.id)
-                    ? 'Trying…'
-                    : record.serverDelivery === 'pending'
-                      ? 'Retry sending result'
-                      : 'Try again'}
+                  Open
                 </button>
-              )}
-              {retryErrors[record.id] && (
-                <p className="recent-status-detail" role="alert">
-                  {retryErrors[record.id]}
-                </p>
               )}
               <button
                 type="button"
@@ -271,13 +175,13 @@ export default function RecentGames(props: {
                       delete next[record.id];
                       return next;
                     }
-                    if (prev[record.id] === 'That QBJ file could not be produced.') return prev;
-                    return { ...prev, [record.id]: 'That QBJ file could not be produced.' };
+                    if (prev[record.id] === 'That game file could not be made.') return prev;
+                    return { ...prev, [record.id]: 'That game file could not be made.' };
                   });
                 }}
               >
                 <ControlIcon name="download" />
-                Download QBJ
+                Download game file
               </button>
               {downloadErrors[record.id] && (
                 <p className="recent-status-detail" role="alert">

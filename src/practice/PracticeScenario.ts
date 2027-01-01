@@ -202,7 +202,7 @@ export const practiceSteps: IPracticeStep[] = [
     instruction:
       'Start Gibson, Jeremy, Owen and Lachlan for Ninety Six, and Tucker, Phillip, Efren and Valerie for Greenwood — in that order — then choose Start game.',
     hint: 'Only four of each five may start, so leave Olivia and Bella unselected. Each tap adds the player to the next starting position; tap a selected player again to remove them and close up the order. Start game stays disabled until both teams have four starters.',
-    success: 'Good. The scorer now knows who should receive tossups heard from question 1.',
+    success: 'Good. Both lineups are set, so every tossup counts for the right players.',
     section: 'Get ready',
     expectation: { kind: 'lineup' },
   },
@@ -442,7 +442,7 @@ export const practiceSteps: IPracticeStep[] = [
     title: 'Finish the game',
     call: 'The round is over and the scoresheet is complete.',
     instruction: 'Read the finish review, then press the submit button at the bottom of it.',
-    hint: 'The review lists anything worth a second look before a result leaves the room, and refuses to send while a real blocker is outstanding. Nothing is uploaded or saved here — this is practice.',
+    hint: 'The review lists anything worth a second look before a result leaves the room, and refuses to send while a real blocker is outstanding. This practice game is not sent.',
     success: 'Practice complete.',
     section: 'Finish safely',
     expectation: { kind: 'submit' },

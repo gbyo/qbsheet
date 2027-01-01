@@ -10,34 +10,16 @@
  *
  *   1. This device's own ScoreEvent history, read synchronously before the first render.
  *   2. This device's durable game record, when the fast journal has gone away.
- *   3. The authenticated server snapshot for this same session, fetched afterwards.
- *
- * The local copy wins, always, and the server is never consulted while it exists. Two reasons: the
- * local history is the scorer's own event model, so it restores editing, undo and per-question
- * correction exactly, and it is by definition at least as new as anything the server has — the
- * server's copy is a throttled echo of it.
  *
  * The durable record is deliberately second: it preserves the event list and frozen setup, while
- * only the fast journal preserves per-action undo/redo metadata. The server's copy is a real final
- * fallback rather than a formality because our own snapshots carry the same event list inside them
- * (see `attachScorerRecovery`), so a Chromebook whose localStorage was wiped can be handed its game
- * back intact. A snapshot with no such layer — one MODAQ produced, or one from a build that did not
- * attach it — is not reconstructed: no events are invented, and the room is told plainly that the
- * file has to come back through the QBJ recovery workflow instead.
+ * only the fast journal preserves per-action undo/redo metadata.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IRoomProcedure } from '../scoring/RoomProcedure';
 import { ITeamRoster } from '../game/Roster';
-import {
-  ControlRequestState,
-  HelpClearResult,
-  HelpRequestCategory,
-  HelpRequestResult,
-} from '../app/HelpRequests';
 import { IDerivedGame, IGameSetup } from '../scoring/deriveGame';
 import { ScoreEvent } from '../scoring/ScoreEvents';
-import { RoomConnectionState } from '../app/ConnectionState';
 import { LeftOrRight } from '../scoring/types';
 import { IQbjMatchMeta } from '../scoring/toQbjMatch';
 import { IGameDefinition } from '../game/GameDefinition';
@@ -47,16 +29,11 @@ import Scorer, { IScorerAlert, IScorerRecoveryStatus, IScorerSubmitResult } from
 import { IGameCorrection } from '../scoring/gameCorrection';
 import useGameEvents from './useGameEvents';
 import { IGameSessionHistory, loadGame } from './GameSession';
-import { readScorerRecovery, scorerRecoveryIdentity } from './ScorerRecovery';
+import { scorerRecoveryIdentity } from './ScorerRecovery';
 import { IQbsheetBackup } from './QBSheetBackup';
-import type {
-  IRosterAddResult,
-  IRosterAmendment,
-  ISessionRecovery,
-} from '../integrations/fruity/FruityServerClient';
 
 export interface IScorerHostProps {
-  /** The session or emergency game id. Also what the saved game is filed under. */
+  /** The game's id. Also what the saved game is filed under. */
   gameKey: string;
   format: IScorekeeperFormat;
   requiredStarterCount?: Partial<Record<LeftOrRight, number>>;
@@ -70,7 +47,7 @@ export interface IScorerHostProps {
   packetName?: string;
   /** Halves, clock and timeouts. Absent means the room runs none of it. */
   procedure?: IRoomProcedure;
-  /** Whoever is signed in to this room browser, recorded on the result as the scorekeeper. */
+  /** Whoever is scoring on this device, recorded on the result as the scorekeeper. */
   operatorName?: string;
   /** Durable package used for the canonical tournament-spreadsheet copy. */
   gamePackage?: IGamePackage | IGameDefinition;
@@ -89,24 +66,19 @@ export interface IScorerHostProps {
    */
   durableSetup?: IGameSetup;
   durableEvents?: ScoreEvent[];
-  connection: RoomConnectionState;
-  /** Overrides the word in the header when the game's standing is not a network fact. See `Scorer`. */
+  /** The word in the header for where this game stands. See `Scorer`. */
   statusLabel?: string;
-  degradedMessage?: string;
-  /**
-   * Which path serves the game, in troubleshooting words for the connection dialog.
-   * Passed straight through to `Scorer`. Absent for games with no tournament control.
-   */
-  scoringPath?: string;
   onSubmit: (qbj: object) => Promise<IScorerSubmitResult>;
   onDownload: (qbj: object) => void;
+  onSendFile?: () => void;
+  onGetDirector?: () => void;
   /** Passed through for an exact, credential-free QBSheet recovery export. */
   onDownloadQbsheetBackup?: (backup: IQbsheetBackup) => void;
   /** Passed straight through to the scorer's menu. See `Scorer`. */
   onDownloadForm?: (game: IDerivedGame, form: 'partial' | 'legacy-match') => void;
   /** Passed straight through to Game details. See `Scorer` and `gameCorrection`. */
   onCorrectGame?: (correction: IGameCorrection) => void | Promise<void>;
-  onProgress?: (qbj: object, questionsPlayed: number) => void;
+  onLeave?: () => void;
   /** Asynchronously mirrors the exact QBSheet state into the recovery service. */
   onRecoverySnapshot?: (backup: IQbsheetBackup) => void;
   /** The tournament's player ids, so a name correction re-keys them rather than dropping them. */
@@ -122,42 +94,11 @@ export interface IScorerHostProps {
    */
   onEventsChanged?: (events: ScoreEvent[], setup: IGameSetup, history: IGameSessionHistory) => void;
   qbjMeta?: IQbjMatchMeta;
-  onRequestControl?: (category: HelpRequestCategory, message: string) => Promise<HelpRequestResult>;
-  controlRequest?: ControlRequestState;
-  onRetryControlRequest?: () => Promise<HelpRequestResult | null>;
-  onCancelControlRequest?: () => Promise<HelpClearResult | null>;
-  /** Latest assignment rosters, used only to confirm roster synchronization. */
-  authoritativeLeftTeam?: ITeamRoster;
-  authoritativeRightTeam?: ITeamRoster;
-  /** Stable team ids let a canonical roster response update the right side without fuzzy matching. */
-  teamIds?: Partial<Record<LeftOrRight, string>>;
-  onSyncRosterPlayer?: (
-    teamName: string,
-    playerName: string,
-    teamId?: string,
-    questionNumber?: number,
-  ) => Promise<{ ok: boolean; error?: string; rejected?: boolean; canonical?: IRosterAddResult }>;
-  /** Persist the server's canonical identity in the package used by future QBJ snapshots. */
-  onRosterIdentity?: (
-    requestedTeamName: string,
-    requestedPlayerName: string,
-    canonical: IRosterAddResult,
-  ) => void | Promise<void>;
-  /** Persist a complete recovery amendment set before the recovered events are applied. */
-  onRosterAmendments?: (amendments: IRosterAmendment[]) => void | Promise<void>;
-  /**
-   * Fetch this session's own latest server snapshot.
-   *
-   * Consulted only when the device has no local copy of the game. Returning null — because the
-   * server is unreachable, because it has nothing, or because the room is not assigned — simply
-   * means there is nothing to recover from, which is not an error.
-   */
-  onRecoverFromServer?: () => Promise<ISessionRecovery | null>;
   /** Passed through to replace the opening banner. See `Scorer`. */
   openingNotice?: string;
-  /** Room-level warnings about the connection, credentials or assignment. */
+  /** Warnings from whoever is hosting the scoresheet. */
   alerts?: IScorerAlert[];
-  /** Facts for the connection detail. Only claims the room can actually prove. */
+  /** Facts for the connection detail. Only claims the host can actually prove. */
   recovery?: Omit<IScorerRecoveryStatus, 'localSaveOk' | 'localSavedAt'>;
 }
 
@@ -189,31 +130,19 @@ export default function ScorerHost(props: IScorerHostProps) {
     recordDurablyStored = true,
     durableSetup,
     durableEvents,
-    connection,
     statusLabel,
-    degradedMessage,
-    scoringPath,
     onSubmit,
     onDownload,
+    onSendFile,
+    onGetDirector,
     onDownloadQbsheetBackup,
     onDownloadForm,
     onCorrectGame,
-    onProgress,
+    onLeave,
     onRecoverySnapshot,
     qbjPlayerIds,
     onEventsChanged,
     qbjMeta,
-    onRequestControl,
-    controlRequest,
-    onRetryControlRequest,
-    onCancelControlRequest,
-    authoritativeLeftTeam,
-    authoritativeRightTeam,
-    teamIds,
-    onSyncRosterPlayer,
-    onRosterIdentity,
-    onRosterAmendments,
-    onRecoverFromServer,
     alerts,
     openingNotice,
     recovery,
@@ -260,20 +189,6 @@ export default function ScorerHost(props: IScorerHostProps) {
     recovered?.history,
     recoveringFromDurableRecord,
   );
-  const [serverRecoveryNotice, setServerRecoveryNotice] = useState('');
-  const [serverRecoveryError, setServerRecoveryError] = useState('');
-  const [serverRecoveryAttempt, setServerRecoveryAttempt] = useState(0);
-
-  /**
-   * Ask the server for this session's own snapshot, but only when there is nothing local to lose.
-   *
-   * The guard is checked twice — once before asking and again when the answer arrives — because the
-   * scorekeeper is free to keep scoring while the request is in flight, and a snapshot that was
-   * current when it was fetched is stale by the time it would overwrite two more tossups.
-   */
-  const eventCount = events.events.length;
-  const { restore } = events;
-
   // Mirror the history into whatever durable store the host has, after the journal has already
   // taken it. Deliberately keyed on the event list identity rather than its length, so a correction
   // that replaces a question without changing the count is mirrored too.
@@ -282,113 +197,6 @@ export default function ScorerHost(props: IScorerHostProps) {
   useEffect(() => {
     if (onEventsChanged) onEventsChanged(eventList, activeSetup, recoveryHistory());
   }, [onEventsChanged, eventList, activeSetup, recoveryHistory]);
-  const lastServerRecoveryAttempt = useRef(-1);
-  // Mirrored from a committed effect rather than during render: the only reader is the retry button,
-  // which runs long after the commit, and a render that React throws away must not leave a count
-  // behind from a pass that never happened.
-  const localEventCount = useRef(eventCount);
-  useEffect(() => {
-    localEventCount.current = eventCount;
-  }, [eventCount]);
-  const recoveryFailed = useRef(false);
-
-  const retryServerRecovery = useCallback(() => {
-    if (localEventCount.current > 0) return;
-    setServerRecoveryError('');
-    setServerRecoveryAttempt((attempt) => attempt + 1);
-  }, []);
-
-  useEffect(() => {
-    if (!onRecoverFromServer || lastServerRecoveryAttempt.current >= serverRecoveryAttempt) return undefined;
-    if (recovered !== null || eventCount > 0) return undefined;
-    lastServerRecoveryAttempt.current = serverRecoveryAttempt;
-    recoveryFailed.current = false;
-    // The error is not cleared here. The only thing that raises the attempt counter is
-    // `retryServerRecovery`, which clears it before bumping, and the first attempt starts from the
-    // empty initial value — so this had nothing left to clear.
-    let cancelled = false;
-    onRecoverFromServer()
-      .then(async (sessionRecovery) => {
-        if (cancelled || sessionRecovery === null) return undefined;
-        const amendments = sessionRecovery.rosterAmendments ?? [];
-        if (amendments.length > 0) {
-          // The package write is one awaited transition. Parsing or restoring between two
-          // individual writes can leave a replacement device with only half the canonical roster.
-          await onRosterAmendments?.(amendments);
-        }
-        const qbj = sessionRecovery.latestQbj;
-        if (qbj === null) return undefined;
-        // Anything scored while the request was in flight is newer than what came back.
-        if (events.events.length > 0) return undefined;
-        // This is an authenticated snapshot for the session already assigned to this room. Keep
-        // the pre-identity fallback for old server snapshots, while still rejecting an explicit
-        // identity mismatch rather than trusting a stale payload.
-        const payload = readScorerRecovery(qbj, recoveryIdentity, { allowLegacy: true });
-        if (!payload) {
-          setServerRecoveryNotice(
-            'Tournament control is holding a snapshot of this game, but it cannot be reopened here automatically. Use Recover from QBJ in the Game menu, or score from the paper scoresheet.',
-          );
-          return undefined;
-        }
-        // An all-undone v2 snapshot legitimately has no current events but still carries a redo
-        // frame. Do not throw that exact recovery state away merely because the event list is empty.
-        if (payload.events.length === 0 && (payload.history?.redo.length ?? 0) === 0) return undefined;
-        restore(payload.events, payload.history);
-        setServerRecoveryNotice('Recovered this game from the copy tournament control was holding.');
-        return undefined;
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        recoveryFailed.current = true;
-        setServerRecoveryError(
-          error instanceof Error && error.message !== ''
-            ? error.message
-            : 'Tournament control could not be reached right now.',
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-    // `events.events` is read inside the callback deliberately and must not re-run this effect merely
-    // because a local event list was replaced. The event-count guard above still cancels recovery as
-    // soon as somebody scores locally.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    onRecoverFromServer,
-    onRosterAmendments,
-    recovered,
-    eventCount,
-    restore,
-    activeSetup,
-    recoveryIdentity,
-    serverRecoveryAttempt,
-  ]);
-
-  // A failed first check is exactly the case where a browser coming back online should get another
-  // chance. The event-count ref prevents that retry from overwriting a game that started locally in
-  // the meantime.
-  useEffect(() => {
-    const retryWhenOnline = () => {
-      if (localEventCount.current === 0 && recoveryFailed.current) retryServerRecovery();
-    };
-    window.addEventListener('online', retryWhenOnline);
-    return () => window.removeEventListener('online', retryWhenOnline);
-  }, [retryServerRecovery]);
-
-  const recoveryAlerts = useMemo<IScorerAlert[]>(() => {
-    if (serverRecoveryError === '') return [];
-    return [
-      {
-        id: 'server-recovery',
-        tone: 'warning',
-        title: "Couldn't check tournament control for recovery",
-        body: serverRecoveryError,
-        actions: eventCount === 0 ? [{ label: 'Retry', onSelect: retryServerRecovery }] : undefined,
-      },
-    ];
-  }, [eventCount, retryServerRecovery, serverRecoveryError]);
-  const allAlerts = useMemo(() => [...(alerts ?? []), ...recoveryAlerts], [alerts, recoveryAlerts]);
-
   return (
     <Scorer
       gameKey={gameKey}
@@ -406,40 +214,23 @@ export default function ScorerHost(props: IScorerHostProps) {
       gamePackage={gamePackage}
       stableGameId={stableGameId}
       spreadsheetMetadata={spreadsheetMetadata}
-      connection={connection}
       statusLabel={statusLabel}
-      degradedMessage={degradedMessage}
-      scoringPath={scoringPath}
       saved={events.saved}
       onSubmit={onSubmit}
       onDownload={onDownload}
+      onSendFile={onSendFile}
+      onGetDirector={onGetDirector}
       onDownloadQbsheetBackup={onDownloadQbsheetBackup}
       onDownloadForm={onDownloadForm}
       onCorrectGame={onCorrectGame}
-      onProgress={onProgress}
+      onLeave={onLeave}
       onRecoverySnapshot={onRecoverySnapshot}
       qbjMeta={qbjMeta}
       recoveryIdentity={recoveryIdentity}
       qbjPlayerIds={qbjPlayerIds}
-      onRequestControl={onRequestControl}
-      controlRequest={controlRequest}
-      onRetryControlRequest={onRetryControlRequest}
-      onCancelControlRequest={onCancelControlRequest}
-      authoritativeRosters={
-        authoritativeLeftTeam && authoritativeRightTeam
-          ? {
-              left: authoritativeLeftTeam.players.map((player) => player.name),
-              right: authoritativeRightTeam.players.map((player) => player.name),
-            }
-          : undefined
-      }
-      teamIds={teamIds}
-      onSyncRosterPlayer={onSyncRosterPlayer}
-      onRosterIdentity={onRosterIdentity}
       recovered={(recovered !== null && recovered.events.length > 0) || recoveringFromDurableRecord}
       openingNotice={openingNotice}
-      recoveryNotice={serverRecoveryNotice}
-      alerts={allAlerts}
+      alerts={alerts}
       recovery={{
         ...(recovery ?? {}),
         localSaveOk: events.saved,

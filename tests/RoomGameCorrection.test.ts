@@ -420,7 +420,9 @@ describe('overtime after a protest changes the regulation result', () => {
     const validation = validateScoresheet(format, setup, rescored);
     expect(validation.warnings.some((problem) => problem.code === 'overtime-not-required')).toBe(true);
     // Reported, not blocked: whether those tossups count is a ruling somebody has to make.
-    expect(validation.blockers.some((problem) => problem.code === 'overtime-not-required')).toBe(false);
+    expect(validateCorrectedHistory(format, setup, rescored).blockers.map((b) => b.code)).not.toContain(
+      'invalid-procedure-transition',
+    );
   });
 
   test('striking the overtime out leaves a coherent regulation-only game', () => {

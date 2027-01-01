@@ -35,7 +35,9 @@ type ClaimMessage =
   | { kind: 'who-holds'; gameId: string; from: string }
   | { kind: 'candidate'; gameId: string; from: string }
   | { kind: 'claim'; gameId: string; from: string }
-  | { kind: 'holding'; gameId: string; from: string };
+  | { kind: 'holding'; gameId: string; from: string }
+  /** The scorekeeper chose to score in the sending tab instead. */
+  | { kind: 'take'; gameId: string; from: string };
 
 export interface IChannelLike {
   postMessage(message: unknown): void;
@@ -57,7 +59,7 @@ function defaultChannel(): IChannelLike | null {
  * Prefer the browser's actual writer lock. The promise returned by `locks.request` stays pending for
  * the lifetime of the claim, so acquisition and release are deliberately split into two promises.
  */
-async function claimWithWebLock(gameId: string): Promise<IGameClaim | null> {
+async function claimWithWebLock(gameId: string, take: boolean): Promise<IGameClaim | null> {
   if (typeof navigator === 'undefined' || !('locks' in navigator) || !navigator.locks) return null;
 
   let resolveAcquired: (held: boolean) => void = () => undefined;
@@ -66,10 +68,11 @@ async function claimWithWebLock(gameId: string): Promise<IGameClaim | null> {
   });
   let releaseLock: () => void = () => undefined;
   let released = false;
+  const lost = new AbortController();
 
   try {
     void navigator.locks
-      .request(`qbsheet.game.${gameId}`, { ifAvailable: true }, async (lock) => {
+      .request(`qbsheet.game.${gameId}`, take ? { steal: true } : { ifAvailable: true }, async (lock) => {
         if (!lock) {
           resolveAcquired(false);
           return undefined;
@@ -81,7 +84,11 @@ async function claimWithWebLock(gameId: string): Promise<IGameClaim | null> {
         await heldUntilReleased;
         return undefined;
       })
-      .catch(() => resolveAcquired(false));
+      .catch(() => {
+        resolveAcquired(false);
+        // Held until now, so another tab took the game over.
+        if (!released) lost.abort();
+      });
   } catch {
     // A partial Web Locks implementation is no better than no Web Locks. The caller can use the
     // BroadcastChannel election below instead.
@@ -89,7 +96,6 @@ async function claimWithWebLock(gameId: string): Promise<IGameClaim | null> {
   }
 
   const held = await acquired;
-  const lost = new AbortController();
   if (!held) return { held: false, lost: lost.signal, release: () => undefined };
   return {
     held: true,
@@ -122,8 +128,10 @@ export async function claimGame(
   tabId: string,
   channel?: IChannelLike | null,
   timeoutMs: number = claimResponseTimeoutMs,
+  /** Take the game from the tab that has it. That tab stands down as soon as it hears. */
+  take = false,
 ): Promise<IGameClaim> {
-  const webLockClaim = await claimWithWebLock(gameId);
+  const webLockClaim = await claimWithWebLock(gameId, take);
   if (webLockClaim) return webLockClaim;
 
   const claimChannel = channel === undefined ? defaultChannel() : channel;
@@ -166,6 +174,11 @@ export async function claimGame(
   const listener = (event: MessageEvent) => {
     const message = event.data as ClaimMessage | undefined;
     if (!message || message.gameId !== gameId || message.from === tabId) return;
+    if (message.kind === 'take') {
+      lose();
+      return;
+    }
+    if (take && !claimed) return;
     if (message.kind === 'candidate') {
       candidates.add(message.from);
       if (!claimed && message.from < tabId) lostElection = true;
@@ -200,6 +213,7 @@ export async function claimGame(
 
   claimChannel.addEventListener('message', listener);
 
+  if (take) post({ kind: 'take', gameId, from: tabId });
   post({ kind: 'who-holds', gameId, from: tabId });
   // Every contender announces itself before waiting. If two tabs start in the same response window,
   // both hear the other candidate and the lexical tab id chooses one of them before either writes.

@@ -3,7 +3,7 @@
 Use this workflow when tournament control software runs on the network. The scoresheet receives the
 assignment for your room. The scoresheet sends the result back.
 
-Fruity is one tournament control implementation. Other software can implement the same protocol.
+Director is one tournament control implementation. Other software can implement the same protocol.
 Read [QBTCP for implementers](QBTCP-for-implementers).
 
 ## Before you start

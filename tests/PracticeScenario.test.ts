@@ -65,7 +65,7 @@ describe('guided practice scenario', () => {
   it('tells the guided game what to press on screen, not what to type', () => {
     // The first section teaches what a scoresheet records. Naming a seat number and a ruling letter
     // there taught the keyboard layout instead — to a scorekeeper who, by default, does not have it
-    // switched on and is looking at buttons that say P and +10.
+    // switched on and is looking at buttons that say +15 and +10.
     const keySequence = /\d\s*,?\s+then\s+[CPN0]\b/i;
     practiceSteps.forEach((step) => {
       expect(step.instruction, `${step.id} instruction`).not.toMatch(keySequence);
@@ -73,9 +73,9 @@ describe('guided practice scenario', () => {
     });
 
     const instruction = (id: string) => practiceSteps.find((step) => step.id === id)?.instruction;
-    expect(instruction('q1-power')).toBe('Press P on Gibson’s row, on the Ninety Six side.');
+    expect(instruction('q1-power')).toBe('Press +15 on Gibson’s row, on the Ninety Six side.');
     expect(instruction('q2-ten')).toBe('Press +10 on Tucker’s row, on the Greenwood side.');
-    expect(instruction('q3-neg')).toBe('Press N on Jeremy’s row.');
+    expect(instruction('q3-neg')).toBe('Press −5 on Jeremy’s row.');
     expect(instruction('q4-wrong-no-penalty')).toContain('0 button');
     // The exception, because this shortcut works whether or not keyboard scoring is on.
     expect(instruction('q6-undo')).toContain('Ctrl/⌘ + Z');

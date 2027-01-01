@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { chooseScoringLayout } from './support/scoringLayout';
 
 test.use({ viewport: { width: 1366, height: 768 } });
 
@@ -7,7 +6,6 @@ async function startPracticeGame(page: import('@playwright/test').Page): Promise
   await page.goto('/');
   await page.getByRole('button', { name: 'Practice scoring' }).click();
 
-  await chooseScoringLayout(page);
   await expect(page.getByRole('heading', { name: 'Starting lineup', exact: true })).toBeVisible();
   const prompt = page.getByLabel('Starting lineups');
   const left = prompt.getByLabel('Ninety Six starters');
@@ -71,7 +69,7 @@ test('a completed game renders the review without live scorer chrome', async ({ 
 
   const completion = page.locator('.scorer-completion');
   await expect(completion).toBeVisible();
-  await expect(completion.locator('.scorer-complete-title')).toHaveText('Final score — game ended early');
+  await expect(completion.locator('.scorer-review-score-detail')).toContainText('Ended early');
   await expect(page.locator('.scorer-teams')).toHaveCount(0);
   await expect(page.locator('.scorer-stage')).toHaveCount(0);
   await expect(page.locator('.scorer-keymap')).toHaveCount(0);

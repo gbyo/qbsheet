@@ -48,22 +48,8 @@ export async function openGameFile(file: File = gameFile()): Promise<void> {
       setTimeout(resolve, claimResponseTimeoutMs + 50);
     });
   });
-  await chooseScoringLayout();
-}
-
-/**
- * Answer the scoring-layout question a new game opens with.
- *
- * Every genuinely new game asks it once — see `scoringLayoutPrompt` — and almost nothing in these
- * suites is about which layout is on screen, so `openGameFile` answers it with the scoresheet and
- * gets out of the way. A test that wants the table calls this itself with `'Table'`.
- */
-export async function chooseScoringLayout(layout: 'Scoresheet' | 'Table' = 'Scoresheet'): Promise<void> {
-  const chooser = screen.queryByRole('dialog', { name: 'Choose a scoring layout' });
-  if (!chooser) return;
-  await act(async () => {
-    fireEvent.click(within(chooser).getByRole('radio', { name: layout }));
-  });
+  // The scoresheet loads on demand. A file that was turned away, or already saved, never shows one.
+  await waitFor(() => expect(document.querySelector('.scorer')).toBeTruthy()).catch(() => undefined);
 }
 
 /**
@@ -73,6 +59,12 @@ export async function chooseScoringLayout(layout: 'Scoresheet' | 'Table' = 'Scor
  * chose. Tests that are about something else confirm whoever the prompt already has selected.
  */
 export async function startLineups(): Promise<void> {
+  // The scoresheet arrives in its own file, so give it time to before deciding there is no prompt.
+  await waitFor(() =>
+    expect(
+      document.querySelector('.scorer-player') ?? screen.queryByLabelText('Starting lineups'),
+    ).not.toBeNull(),
+  );
   const start = screen.queryByRole('button', { name: 'Start game' });
   if (!start) return;
   await act(async () => {
@@ -102,6 +94,7 @@ export async function startLineups(): Promise<void> {
     const ready = screen.queryByRole('button', { name: 'Start game' });
     if (ready && !ready.hasAttribute('disabled')) fireEvent.click(ready);
   });
+  await waitFor(() => expect(document.querySelector('.scorer-player')).not.toBeNull());
 }
 
 /**
@@ -133,7 +126,10 @@ export function buttonsFor(playerName: string): HTMLElement[] {
   const row = Array.from(document.querySelectorAll('.scorer-player')).find(
     (candidate) => candidate.querySelector('.scorer-player-name')?.textContent === playerName,
   );
-  if (!row) throw new Error(`No roster row for ${playerName}`);
+  if (!row) {
+    const shown = [...document.querySelectorAll('.scorer-player-name')].map((name) => name.textContent);
+    throw new Error(`No roster row for ${playerName}. On the sheet: ${shown.join(', ') || 'nobody'}`);
+  }
   return within(row as HTMLElement).getAllByRole('button');
 }
 

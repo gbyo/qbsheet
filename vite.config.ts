@@ -11,9 +11,9 @@
  * The consequence is that the application must never rely on path-based routing: there is no server
  * to rewrite `/repository/game/42` back onto `index.html`, and a reload of such a URL is a Pages
  * 404. So there are no route paths, and no screen, game or connection is addressable — which screen
- * is on is decided from local storage. The one thing the URL ever carries is a QBTCP pairing launch
- * fragment, which is a bootstrap message consumed and removed before the application renders rather
- * than state anything reloads into. See `PairingLaunch`.
+ * is on is decided from local storage. The one thing the URL ever carries is a room card or room link
+ * in the fragment, which is a bootstrap message consumed and removed before the application renders
+ * rather than state anything reloads into. See `useRoomLink`.
  */
 import { defineConfig, type Plugin, type Rollup } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -24,7 +24,7 @@ import { execFileSync } from 'node:child_process';
 // Build-time only. Nothing in the client graph imports these, so neither the wiki content nor the
 // Markdown renderer reaches any bundle. See the note at the top of `wikiContent`.
 import { editUrlFor, readWikiPage, readWikiSections, slugFor, wikiPageNames } from './src/about/wikiContent';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { posix, resolve, sep } from 'node:path';
 
 /**
@@ -86,21 +86,20 @@ export function isScorerPrecacheAsset(fileName: string): boolean {
 /** The element in `about/index.html` that the rendered page is placed inside, and the only edit made to it. */
 const aboutRootDiv = '<div id="about-root"></div>';
 
-/** The product page's own copy of the screenshot, which nothing in the client bundle imports any more. */
-const aboutScreenshot = 'src/assets/about-qbsheet-practice.webp';
-
 /**
  * The assets the rendered markup names by their development URL.
  *
- * An ordinary Vite asset import inside a component — the screenshot in `About` — produces
- * `/src/assets/…` in a server-side render, and the build has to swap in the content-hashed file it
- * actually emitted.
+ * An ordinary Vite asset import inside a component — a screenshot — produces `/src/assets/…` in a
+ * server-side render, and the build has to swap in the content-hashed file it actually emitted.
+ * Nothing in the client bundle imports these pictures, so the build emits every `about-*.webp`.
  *
  * The wordmark used to be the other member of this list. It is now inline SVG in `BrandLogo` so that
  * it can take `currentColor` and follow the dark appearance, which means it is no longer an emitted
  * asset and no longer has a URL to rewrite.
  */
-const aboutAssetSources = [aboutScreenshot];
+const aboutAssetSources = readdirSync(new URL('src/assets', import.meta.url))
+  .filter((name) => /^about-.*\.webp$/.test(name))
+  .map((name) => `src/assets/${name}`);
 
 /**
  * The documents rendered to static HTML at build time, and the component each one is.
@@ -140,6 +139,7 @@ function wikiPages(): IPrerenderedPage[] {
 const prerenderedPages: IPrerenderedPage[] = [
   { html: 'about/index.html', module: '/src/about/About.tsx' },
   { html: 'about/scoring/index.html', module: '/src/about/Scoring.tsx' },
+  { html: 'about/director/index.html', module: '/src/about/Director.tsx' },
   { html: 'about/qblive/index.html', module: '/src/about/QbLive.tsx' },
   { html: 'about/self-host/index.html', module: '/src/about/SelfHost.tsx' },
   { html: 'about/faq/index.html', module: '/src/about/Faq.tsx' },
@@ -278,15 +278,17 @@ function aboutPrerenderPlugin(): Plugin {
     },
     async buildStart() {
       if (!building) return;
-      // Nothing in the client graph imports the screenshot now that no React reaches the browser, so
-      // the asset is emitted here. `originalFileName` is what routes it below `about/` and what lets
-      // the markup's development URL be matched to it.
-      this.emitFile({
-        type: 'asset',
-        name: 'about-qbsheet-practice.webp',
-        originalFileName: aboutScreenshot,
-        source: readFileSync(new URL(aboutScreenshot, import.meta.url)),
-      });
+      // Nothing in the client graph imports the screenshots now that no React reaches the browser, so
+      // the assets are emitted here. `originalFileName` is what routes them below `about/` and what
+      // lets the markup's development URLs be matched to them.
+      for (const source of aboutAssetSources) {
+        this.emitFile({
+          type: 'asset',
+          name: posix.basename(source),
+          originalFileName: source,
+          source: readFileSync(new URL(source, import.meta.url)),
+        });
+      }
       const { createServer } = await import('vite');
       const server = await createServer({
         configFile: false,
@@ -467,16 +469,18 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() =>
           caches
-            .match(new URL('index.html', self.registration.scope))
+            .match(new URL('index.html', self.registration.scope), { ignoreVary: true })
             .then((cached) => cached ?? Response.error()),
         ),
     );
     return;
   }
 
-  // Built assets are content-hashed, so a hit is the right file by construction.
+  // Built assets are content-hashed, so a hit is the right file by construction. That is also why
+  // Vary is ignored: a host that sends "Vary: Origin" would otherwise make every stored file miss,
+  // and an offline reload would be a blank page.
   event.respondWith(
-    caches.match(request).then((cached) => {
+    caches.match(request, { ignoreVary: true }).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
         if (response.ok && response.type === 'basic') {
@@ -503,13 +507,13 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        // The scorer, and then the marketing pages. There is deliberately no Director entry: the
-        // Director application is `apps/director`, built by its own Vite config into its Tauri
-        // shell, and the only Director this site serves is the page describing it.
+        // The scorer, and then the marketing pages. There is deliberately no Director entry: Director
+        // is a desktop application, built from `apps/director-v2`.
         scorer: resolve(import.meta.dirname, 'index.html'),
         'game-package-creator': resolve(import.meta.dirname, 'game-package-creator/index.html'),
         about: resolve(import.meta.dirname, 'about/index.html'),
         'about-scoring': resolve(import.meta.dirname, 'about/scoring/index.html'),
+        'about-director': resolve(import.meta.dirname, 'about/director/index.html'),
         'about-qblive': resolve(import.meta.dirname, 'about/qblive/index.html'),
         'about-self-host': resolve(import.meta.dirname, 'about/self-host/index.html'),
         'about-faq': resolve(import.meta.dirname, 'about/faq/index.html'),
@@ -549,7 +553,10 @@ export default defineConfig({
           const belongsToAbout =
             // The extracted stylesheet, which has no sources to be recognised by. See `aboutChunkName`.
             asset.name === `${aboutChunkName}.css` ||
-            sourceNames.some((name) => isAboutSource(name) || toPosix(name).endsWith(aboutScreenshot));
+            sourceNames.some(
+              (name) =>
+                isAboutSource(name) || aboutAssetSources.some((source) => toPosix(name).endsWith(source)),
+            );
           return belongsToAbout
             ? 'about/assets/[name]-[hash][extname]'
             : asset.name === 'game-package-creator.css' ||

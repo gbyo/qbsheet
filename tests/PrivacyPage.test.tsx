@@ -36,15 +36,17 @@ describe('the privacy page', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Privacy' })).toBeInTheDocument();
     const hero = words(container.querySelector('.about-hero'));
-    expect(hero).toContain('no user accounts, no analytics, and no application server');
-    expect(hero).toContain('what the software stores on a device');
+    expect(hero).toContain('no user accounts and no analytics');
+    expect(hero).toContain(
+      'what the software stores on a device, what a connected room transmits, and what is public',
+    );
   });
 
   test('lists the absences, each checkable against the source', () => {
     const { container } = render(<Privacy />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Data not collected' })).toBeInTheDocument();
-    for (const title of ['No accounts', 'No analytics', 'No application server', 'No cookies']) {
+    for (const title of ['No accounts', 'No analytics', 'No private game data', 'No cookies']) {
       expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
     }
 
@@ -53,8 +55,11 @@ describe('the privacy page', () => {
     const said = words(bands[0] ?? null);
     // The webfont clause matters: a page fetching a font from a CDN would be issuing a third-party
     // request on every load while claiming it issued none.
-    expect(said).toContain('the webfont is served with the site rather than from a CDN');
+    expect(said).toContain('the webfont is served with the site');
     expect(said).toContain('Standalone scoring makes no network requests');
+    // Two services, and only one of them carries something private.
+    expect(said).toContain('passes encrypted messages it cannot read');
+    expect(said).toContain('Live pages are public, and are off until a director turns them on');
   });
 
   test('states what is stored on the device and for how long', () => {
@@ -73,6 +78,29 @@ describe('the privacy page', () => {
     expect(said).toContain(
       "Clearing the browser's data for the site removes the local copy from that browser",
     );
+    expect(said).toContain("The tournament's computer keeps what rooms sent to it");
+  });
+
+  test('discloses what a connected room sends and who receives it', () => {
+    const { container } = render(<Privacy />);
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Data sent by a connected room' }),
+    ).toBeInTheDocument();
+
+    const connected = words(container.querySelector('.about-connected'));
+    // The disclosure. A page listing only absences would be incomplete here.
+    expect(connected).toContain('what kind of device and browser it is');
+    expect(connected).toContain('a random identifier for the device');
+    // The recipient, which is the tournament's own computer.
+    expect(connected).toContain('That computer is not run by this project');
+    // The mailbox, which this project does run: what it holds, what it can see, and when it is erased.
+    expect(connected).toContain('This project runs that mailbox');
+    expect(connected).toContain('The mailbox does see network addresses');
+    expect(connected).toContain('30 days after Director last used it');
+    expect(connected).toContain('A room that is not connected transmits none of this');
+    // A game file from a joined room is not only the scoresheet, and the page says what else is in it.
+    expect(connected).toContain("the device's identifier, and a signature");
   });
 
   test('does not overreach about the web server that serves the site', () => {
@@ -91,7 +119,7 @@ describe('the privacy page', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Verifying this page' })).toBeInTheDocument();
     const verify = words(container.querySelector('.about-verify'));
-    expect(verify).toContain('the single module that makes network requests at all');
+    expect(verify).toContain('the few modules that make network requests at all');
     expect(verify).toContain('Report anything on this page that the code does not support');
     expect(screen.getByRole('link', { name: 'Read the source' })).toHaveAttribute(
       'href',
@@ -102,11 +130,11 @@ describe('the privacy page', () => {
   test('links out from two directories deep', () => {
     const { container } = render(<Privacy />);
 
-    for (const link of screen.getAllByRole('link', { name: 'Open QBSheet' })) {
+    for (const link of screen.getAllByRole('link', { name: 'Open Scorer' })) {
       expect(link).toHaveAttribute('href', '../../');
     }
     // The wordmark returns to this site's front page, which is the product page one level up,
-    // not the scorer two levels up. "Open QBSheet" is the way into the application.
+    // not the scorer two levels up. "Open Scorer" is the way into the application.
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../');
     for (const link of screen.getAllByRole('link', { name: 'About' })) {
       expect(link).toHaveAttribute('href', '../');

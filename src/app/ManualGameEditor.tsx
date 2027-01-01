@@ -9,11 +9,10 @@ import {
   defaultManualGameLabel,
   defineManualGame,
   manualRoomProcedure,
-  manualRoundOptionDefaults,
   newManualBreak,
 } from '../game/ManualGame';
 import { readRosterLines } from '../game/Roster';
-import { IScoringRulesInput, scoringRulesInputDefaults } from '../qbj/ScoringRulesInput';
+import { IScoringRulesInput } from '../qbj/ScoringRulesInput';
 import {
   SubstitutionPolicy,
   maximumRoomBreakLabelLength,
@@ -26,7 +25,6 @@ import {
 } from '../scoring/RoomProcedure';
 import { gameFormatSummary } from '../scoring/gameFormatSummary';
 import { numberValue } from './BasicScoringRulesEditor';
-import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
 import ScoringRulesEditor from './ScoringRulesEditor';
 import HelpTooltip from './HelpTooltip';
 
@@ -35,28 +33,12 @@ import {
   IManualGamePreset,
   builtInManualRulePresets,
   cloneRules,
-  emptyInput,
   hasMeaningfulAdvancedOptions,
 } from './ManualGameDraft';
 
-/**
- * The mark beside a section heading.
- *
- * This screen is one long form, and its section headings are the small uppercase grey the rest of
- * the application uses — legible when you are reading, invisible when you are scrolling past four
- * of them looking for the rosters. A glyph gives each section a shape to aim at without adding a
- * word to a screen that already has plenty.
- *
- * Decorative, and deliberately so: it is `aria-hidden` inside `ControlIcon`, and every heading it
- * sits beside still says its own name. Nothing here is the only way to know what a section is.
- */
-function SectionIcon(props: { name: ControlIconName }) {
-  return (
-    <span className="manual-section-icon">
-      <ControlIcon name={props.name} />
-    </span>
-  );
-}
+/** What the rules menu says once somebody has changed a rule by hand. */
+const ownRules = 'own';
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export default function ManualGameEditor(props: {
   input: IManualGameInput;
@@ -91,8 +73,7 @@ export default function ManualGameEditor(props: {
   const [startError, setStartError] = useState('');
   const [starting, setStarting] = useState(false);
   const startInFlight = useRef(false);
-  const [rosterPresetId, setRosterPresetId] = useState('');
-  const [rulePresetId, setRulePresetId] = useState('defaults');
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [advancedSetupOpen, setAdvancedSetupOpen] = useState(() =>
     hasMeaningfulAdvancedOptions(input.options),
   );
@@ -114,31 +95,18 @@ export default function ManualGameEditor(props: {
     [result],
   );
   const problems = useMemo(() => (result.ok ? [] : result.problems), [result]);
-  const rulePresets = useMemo(
-    () => [
-      {
-        id: 'defaults',
-        label: 'QBSheet defaults',
-        rules: scoringRulesInputDefaults(),
-        options: { ...manualRoundOptionDefaults },
-      },
-      // Common rule sets, above this device's own history: on the morning something has gone wrong
-      // they are what a room is most likely to want, and they are the same shape as every other row.
-      ...builtInManualRulePresets().map((preset) => ({
-        id: preset.id,
-        label: preset.label,
-        rules: cloneRules(preset.rules),
-        options: { ...preset.options },
-      })),
-      ...presets.map((preset) => ({
-        id: preset.id,
-        label: preset.label,
-        rules: cloneRules(preset.rules),
-        options: { ...preset.options },
-      })),
-    ],
-    [presets],
-  );
+  const rulePresets = useMemo(() => {
+    const all = [...builtInManualRulePresets(), ...presets].map((preset) => ({
+      id: preset.id,
+      label: preset.label,
+      rules: cloneRules(preset.rules),
+      options: { ...preset.options },
+    }));
+    // An earlier game played by one of the common rule sets has nothing to add to the menu.
+    return all.filter(
+      (p, i) => all.findIndex((o) => same(o.rules, p.rules) && same(o.options, p.options)) === i,
+    );
+  }, [presets]);
   const problemsIn = (section: ManualGameSection) =>
     problems.filter((problem) => problem.section === section).map((problem) => problem.message);
 
@@ -170,8 +138,9 @@ export default function ManualGameEditor(props: {
     setStartError('');
     const defined = defineManualGame(input);
     if (!defined.ok) {
-      // An invalid option can be hidden inside the closed advanced disclosure. Open it in the
-      // submission handler so the following focus effect lands on an error the operator can see.
+      // A problem can be hidden inside a closed disclosure. Open it in the submission handler so the
+      // following focus effect lands on an error the operator can see.
+      if (defined.problems.some((problem) => problem.section !== 'teams')) setRulesOpen(true);
       if (defined.problems.some((problem) => problem.section === 'options')) setAdvancedSetupOpen(true);
       return;
     }
@@ -189,26 +158,21 @@ export default function ManualGameEditor(props: {
 
   const showErrors = submissions > 0;
 
-  const loadRosters = () => {
-    const preset = presets.find((candidate) => candidate.id === rosterPresetId);
+  const loadRosters = (id: string) => {
+    const preset = presets.find((candidate) => candidate.id === id);
     if (!preset) return;
-    const hasRosterDraft =
-      input.left.name.trim() !== '' ||
-      input.left.players.trim() !== '' ||
-      input.right.name.trim() !== '' ||
-      input.right.players.trim() !== '';
-    if (hasRosterDraft && !window.confirm('Replace the teams and rosters in this draft?')) return;
+    const typed = [input.left, input.right].some((t) => t.name.trim() !== '' || t.players.trim() !== '');
+    if (typed && !window.confirm('Replace the teams and players you have typed?')) return;
     setInput((current) => ({ ...current, left: { ...preset.left }, right: { ...preset.right } }));
   };
 
-  const loadRules = () => {
-    const preset = rulePresets.find((candidate) => candidate.id === rulePresetId);
+  /** Which ready-made rules are in the fields below. Changing any field makes them the room's own. */
+  const rulePresetId =
+    rulePresets.find((p) => same(p.rules, input.rules) && same(p.options, input.options))?.id ?? ownRules;
+  const loadRules = (id: string) => {
+    const preset = rulePresets.find((candidate) => candidate.id === id);
     if (!preset) return;
-    const defaults = emptyInput();
-    const hasRuleDraft =
-      JSON.stringify(input.rules) !== JSON.stringify(defaults.rules) ||
-      JSON.stringify(input.options) !== JSON.stringify(defaults.options);
-    if (hasRuleDraft && !window.confirm('Replace the scoring rules and round options in this draft?')) return;
+    if (rulePresetId === ownRules && !window.confirm('Replace the rules you have changed?')) return;
     setInput((current) => ({ ...current, rules: cloneRules(preset.rules), options: { ...preset.options } }));
     if (hasMeaningfulAdvancedOptions(preset.options)) setAdvancedSetupOpen(true);
   };
@@ -238,7 +202,7 @@ export default function ManualGameEditor(props: {
           Players
         </label>
         <p className="shell-hint manual-roster-hint" id={`manual-players-${side}-hint`}>
-          One player per line. Spreadsheet rows with tabs use the first column.
+          One per line. You can paste from a spreadsheet.
         </p>
         <textarea
           id={`manual-players-${side}`}
@@ -257,77 +221,31 @@ export default function ManualGameEditor(props: {
 
   return (
     <>
-      <section className="shell-section manual-presets" aria-labelledby="manual-presets-heading">
-        <details>
-          <summary id="manual-presets-heading" className="shell-heading">
-            <SectionIcon name="clock" />
-            Use recent teams &amp; rosters
-          </summary>
-          <p className="shell-hint">
-            Successful setups stay on this device as a convenience. Loading one changes this draft; it does
-            not start a game.
-          </p>
-          <div className="manual-preset-row">
-            <div className="manual-preset-field">
+      <form aria-label="Create a game" noValidate onSubmit={submit}>
+        <section className="shell-section" aria-labelledby="manual-teams-heading">
+          <h2 id="manual-teams-heading" className="shell-heading">
+            Teams
+          </h2>
+          {presets.length > 0 && (
+            <div className="manual-field">
               <label className="shell-label" htmlFor="manual-roster-preset">
-                Recent teams &amp; rosters
+                Use teams from an earlier game
               </label>
               <select
                 id="manual-roster-preset"
                 className="shell-input"
-                value={rosterPresetId}
-                onChange={(event) => setRosterPresetId(event.target.value)}
-                disabled={presets.length === 0}
+                value=""
+                onChange={(event) => loadRosters(event.target.value)}
               >
-                <option value="">Choose a recent setup…</option>
+                <option value="">Choose…</option>
                 {presets.map((preset) => (
                   <option key={preset.id} value={preset.id}>
                     {preset.label}
                   </option>
                 ))}
               </select>
-              <button type="button" className="shell-button" disabled={!rosterPresetId} onClick={loadRosters}>
-                Load rosters
-              </button>
             </div>
-          </div>
-          {presets.length === 0 && (
-            <p className="shell-hint">Your first successful setup will appear here.</p>
           )}
-        </details>
-      </section>
-
-      <form aria-label="Create a game" noValidate onSubmit={submit}>
-        <section className="shell-section">
-          <h2 className="shell-heading">
-            <SectionIcon name="note" />
-            This game
-          </h2>
-          <div className="manual-field">
-            <label className="shell-label" htmlFor="manual-label">
-              Game label
-            </label>
-            <input
-              id="manual-label"
-              className="shell-input"
-              type="text"
-              autoComplete="off"
-              placeholder={defaultManualGameLabel}
-              value={input.gameLabel}
-              onChange={(event) => set({ gameLabel: event.target.value })}
-            />
-            <p className="shell-hint">
-              What this game is called in headers, in Recent Games, and in an exported copy. Blank means “
-              {defaultManualGameLabel}”.
-            </p>
-          </div>
-        </section>
-
-        <section className="shell-section" aria-labelledby="manual-teams-heading">
-          <h2 id="manual-teams-heading" className="shell-heading">
-            <SectionIcon name="players" />
-            Teams &amp; players
-          </h2>
           <div className="manual-teams">
             {teamSide('left')}
             {teamSide('right')}
@@ -340,228 +258,220 @@ export default function ManualGameEditor(props: {
 
         <section className="shell-section" aria-labelledby="manual-rules-heading">
           <h2 id="manual-rules-heading" className="shell-heading">
-            <SectionIcon name="lightning" />
-            Scoring rules
+            Rules
           </h2>
-          {/*
-            The common formats, in the section they are about.
-
-            Rule presets used to sit beside the roster history inside a closed "recent setup"
-            disclosure, which is the wrong place for them twice over: they are not recent, and a room
-            whose tournament software has just gone down should not have to open a disclosure about
-            this device's history to say 15/10 with no negs. Loading one fills the fields below,
-            which stay editable, and nothing is committed until Start game.
-          */}
-          <div className="manual-preset-field manual-rule-preset">
+          <div className="manual-field">
             <label className="shell-label" htmlFor="manual-rule-preset">
-              Start from a preset
+              How this game is scored
             </label>
             <select
               id="manual-rule-preset"
               className="shell-input"
               value={rulePresetId}
-              onChange={(event) => setRulePresetId(event.target.value)}
+              onChange={(event) => loadRules(event.target.value)}
             >
               {rulePresets.map((preset) => (
                 <option key={preset.id} value={preset.id}>
                   {preset.label}
                 </option>
               ))}
+              {rulePresetId === ownRules && <option value={ownRules}>Your own rules</option>}
             </select>
-            <button type="button" className="shell-button" onClick={loadRules}>
-              Load rules and round options
-            </button>
           </div>
-          <ScoringRulesEditor
-            idPrefix="manual-rules"
-            basicVariant="full"
-            value={input.rules}
-            onChange={(rules: IScoringRulesInput) => set({ rules })}
-            timedHint="A timed round ends when the moderator calls time rather than after a fixed count. QBSheet can show a clock for each play segment if breaks are configured below; otherwise the moderator keeps time."
-          />
-          <SectionErrors problems={problemsIn('rules')} show={showErrors} anchor={rulesErrors} />
-        </section>
-
-        <section className="shell-section manual-advanced-section" aria-labelledby="manual-options-heading">
+          {parsedSummary && rulePresetId === ownRules && (
+            <div className="manual-format-summary">
+              <p>{parsedSummary.format}</p>
+              <p>{parsedSummary.procedure}</p>
+            </div>
+          )}
           <details
-            className="manual-advanced-setup"
-            open={advancedSetupOpen}
-            onToggle={(event) => setAdvancedSetupOpen(event.currentTarget.open)}
+            className="manual-rules"
+            open={rulesOpen}
+            onToggle={(event) => setRulesOpen(event.currentTarget.open)}
           >
-            <summary id="manual-options-heading" className="shell-heading manual-advanced-summary">
-              <SectionIcon name="adjust" />
-              Advanced round setup
-            </summary>
-            <div className="manual-advanced-content">
-              <p className="shell-hint manual-options-intro">
-                Breaks, clocks, timeouts, substitutions, and other room-procedure options. None of this
-                changes what a tossup or bonus is worth.
-              </p>
+            <summary>Change the rules</summary>
+            <ScoringRulesEditor
+              idPrefix="manual-rules"
+              basicVariant="full"
+              value={input.rules}
+              onChange={(rules: IScoringRulesInput) => set({ rules })}
+              timedHint="A timed round ends when the moderator calls time rather than after a fixed count. QBSheet can show a clock for each play segment if breaks are configured below; otherwise the moderator keeps time."
+            />
+            <SectionErrors problems={problemsIn('rules')} show={showErrors} anchor={rulesErrors} />
+            <details
+              className="manual-advanced-setup"
+              open={advancedSetupOpen}
+              onToggle={(event) => setAdvancedSetupOpen(event.currentTarget.open)}
+            >
+              <summary id="manual-options-heading" className="manual-advanced-summary">
+                Breaks, timeouts and substitutions
+              </summary>
+              <div className="manual-advanced-content">
+                <fieldset className="field-group">
+                  <legend className="field-group-legend">Breaks</legend>
+                  <label className="rules-setup-check" htmlFor="manual-halves">
+                    <input
+                      id="manual-halves"
+                      type="checkbox"
+                      checked={input.options.halves}
+                      onChange={(event) =>
+                        // Turning breaks off takes the settings that only exist because they were on with it.
+                        // A hidden break list would otherwise reach the procedure from a screen that had stopped
+                        // showing it, which is the one way a room gets a rule nobody can see they configured.
+                        setOptions(
+                          event.target.checked
+                            ? { halves: true }
+                            : { halves: false, halfLengthMinutes: undefined, breaks: undefined },
+                        )
+                      }
+                    />
+                    The round has breaks
+                  </label>
 
-              <fieldset className="field-group">
-                <legend className="field-group-legend">Breaks</legend>
-                <label className="rules-setup-check" htmlFor="manual-halves">
-                  <input
-                    id="manual-halves"
-                    type="checkbox"
-                    checked={input.options.halves}
-                    onChange={(event) =>
-                      // Turning breaks off takes the settings that only exist because they were on with it.
-                      // A hidden break list would otherwise reach the procedure from a screen that had stopped
-                      // showing it, which is the one way a room gets a rule nobody can see they configured.
-                      setOptions(
-                        event.target.checked
-                          ? { halves: true }
-                          : { halves: false, halfLengthMinutes: undefined, breaks: undefined },
-                      )
-                    }
-                  />
-                  The round has breaks
-                </label>
+                  {input.options.halves && (
+                    <div className="manual-field-inset">
+                      <div className="manual-field">
+                        <label className="shell-label" htmlFor="manual-half-length">
+                          Minutes of play between breaks
+                        </label>
+                        <input
+                          id="manual-half-length"
+                          className="shell-input manual-number"
+                          type="number"
+                          min={1}
+                          max={maximumHalfLengthMinutes}
+                          step={1}
+                          value={
+                            input.options.halfLengthMinutes === undefined
+                              ? ''
+                              : String(input.options.halfLengthMinutes)
+                          }
+                          onChange={(event) =>
+                            setOptions({ halfLengthMinutes: numberValue(event.target.value) })
+                          }
+                        />
+                        <p className="shell-hint">Blank means QBSheet does not run the clock.</p>
+                      </div>
 
-                {input.options.halves && (
-                  <div className="manual-field-inset">
-                    <div className="manual-field">
-                      <label className="shell-label" htmlFor="manual-half-length">
-                        Minutes of play between breaks
+                      <ManualBreaksEditor
+                        breaks={input.options.breaks ?? []}
+                        substitutionPolicy={input.options.substitutionPolicy}
+                        onChange={(breaks) => setOptions({ breaks })}
+                      />
+                    </div>
+                  )}
+                </fieldset>
+
+                <fieldset className="field-group">
+                  <legend className="field-group-legend">Timeouts</legend>
+                  <div className="manual-field">
+                    <label className="shell-label" htmlFor="manual-timeouts">
+                      Timeouts per team
+                    </label>
+                    <input
+                      id="manual-timeouts"
+                      className="shell-input manual-number"
+                      type="number"
+                      min={0}
+                      max={maximumTimeoutsPerTeam}
+                      step={1}
+                      value={String(input.options.timeoutsPerTeam)}
+                      onChange={(event) =>
+                        setOptions({ timeoutsPerTeam: numberValue(event.target.value) ?? 0 })
+                      }
+                    />
+                  </div>
+
+                  {input.options.timeoutsPerTeam > 0 && (
+                    <div className="manual-field manual-field-inset">
+                      <label className="shell-label" htmlFor="manual-timeout-length">
+                        Timeout length in seconds
                       </label>
                       <input
-                        id="manual-half-length"
+                        id="manual-timeout-length"
                         className="shell-input manual-number"
                         type="number"
                         min={1}
-                        max={maximumHalfLengthMinutes}
+                        max={maximumTimeoutDurationSeconds}
                         step={1}
                         value={
-                          input.options.halfLengthMinutes === undefined
+                          input.options.timeoutDurationSeconds === undefined
                             ? ''
-                            : String(input.options.halfLengthMinutes)
+                            : String(input.options.timeoutDurationSeconds)
                         }
                         onChange={(event) =>
-                          setOptions({ halfLengthMinutes: numberValue(event.target.value) })
+                          setOptions({ timeoutDurationSeconds: numberValue(event.target.value) })
                         }
                       />
-                      <p className="shell-hint">Blank means QBSheet does not run the clock.</p>
+                      <p className="shell-hint">
+                        Blank means QBSheet records the timeout but does not count it down.
+                      </p>
                     </div>
+                  )}
+                </fieldset>
 
-                    <ManualBreaksEditor
-                      breaks={input.options.breaks ?? []}
-                      substitutionPolicy={input.options.substitutionPolicy}
-                      onChange={(breaks) => setOptions({ breaks })}
-                    />
-                  </div>
-                )}
-              </fieldset>
-
-              <fieldset className="field-group">
-                <legend className="field-group-legend">Timeouts</legend>
-                <div className="manual-field">
-                  <label className="shell-label" htmlFor="manual-timeouts">
-                    Timeouts per team
-                  </label>
-                  <input
-                    id="manual-timeouts"
-                    className="shell-input manual-number"
-                    type="number"
-                    min={0}
-                    max={maximumTimeoutsPerTeam}
-                    step={1}
-                    value={String(input.options.timeoutsPerTeam)}
-                    onChange={(event) =>
-                      setOptions({ timeoutsPerTeam: numberValue(event.target.value) ?? 0 })
-                    }
-                  />
-                </div>
-
-                {input.options.timeoutsPerTeam > 0 && (
-                  <div className="manual-field manual-field-inset">
-                    <label className="shell-label" htmlFor="manual-timeout-length">
-                      Timeout length in seconds
+                <fieldset className="field-group" aria-labelledby="manual-substitutions-legend">
+                  <legend className="field-group-legend">
+                    <span className="label-with-help">
+                      <span id="manual-substitutions-legend">Substitutions</span>
+                      <HelpTooltip label="About substitution timing">
+                        A phase checkpoint is a format-defined pause, such as halftime or the end of
+                        regulation. The stricter option only offers lineup changes at those pauses, configured
+                        breaks, and timeouts.
+                      </HelpTooltip>
+                    </span>
+                  </legend>
+                  {(
+                    [
+                      ['any-boundary', 'Between any tossups'],
+                      ['breaks-timeouts-overtime', 'Only at breaks, timeouts, or phase checkpoints'],
+                    ] as [SubstitutionPolicy, string][]
+                  ).map(([policy, label]) => (
+                    <label key={policy} className="rules-setup-check" htmlFor={`manual-subs-${policy}`}>
+                      <input
+                        id={`manual-subs-${policy}`}
+                        type="radio"
+                        name="manual-subs"
+                        value={policy}
+                        checked={input.options.substitutionPolicy === policy}
+                        onChange={() => setOptions({ substitutionPolicy: policy })}
+                      />
+                      {label}
                     </label>
-                    <input
-                      id="manual-timeout-length"
-                      className="shell-input manual-number"
-                      type="number"
-                      min={1}
-                      max={maximumTimeoutDurationSeconds}
-                      step={1}
-                      value={
-                        input.options.timeoutDurationSeconds === undefined
-                          ? ''
-                          : String(input.options.timeoutDurationSeconds)
-                      }
-                      onChange={(event) =>
-                        setOptions({ timeoutDurationSeconds: numberValue(event.target.value) })
-                      }
-                    />
-                    <p className="shell-hint">
-                      Blank means QBSheet records the timeout but does not count it down.
-                    </p>
-                  </div>
-                )}
-              </fieldset>
-
-              <fieldset className="field-group" aria-labelledby="manual-substitutions-legend">
-                <legend className="field-group-legend">
-                  <span className="label-with-help">
-                    <span id="manual-substitutions-legend">Substitutions</span>
-                    <HelpTooltip label="About substitution timing">
-                      A phase checkpoint is a format-defined pause, such as halftime or the end of regulation.
-                      The stricter option only offers lineup changes at those pauses, configured breaks, and
-                      timeouts.
-                    </HelpTooltip>
-                  </span>
-                </legend>
-                {(
-                  [
-                    ['any-boundary', 'Between any tossups'],
-                    ['breaks-timeouts-overtime', 'Only at breaks, timeouts, or phase checkpoints'],
-                  ] as [SubstitutionPolicy, string][]
-                ).map(([policy, label]) => (
-                  <label key={policy} className="rules-setup-check" htmlFor={`manual-subs-${policy}`}>
-                    <input
-                      id={`manual-subs-${policy}`}
-                      type="radio"
-                      name="manual-subs"
-                      value={policy}
-                      checked={input.options.substitutionPolicy === policy}
-                      onChange={() => setOptions({ substitutionPolicy: policy })}
-                    />
-                    {label}
-                  </label>
-                ))}
-                {/* The restrictive policy is only as precise as the breaks above it, so it says which ones
+                  ))}
+                  {/* The restrictive policy is only as precise as the breaks above it, so it says which ones
               it means rather than leaving the director to work out whether "breaks" covers theirs. */}
-                {input.options.substitutionPolicy === 'breaks-timeouts-overtime' && (
-                  <p className="shell-hint manual-subs-hint">
-                    {`Lineup changes will be available ${substitutionOpportunityPhrase(manualRoomProcedure(input.options))}.`}
-                    {!input.options.halves &&
-                      ' This round has no breaks configured, so only timeouts and checkpoints qualify.'}
-                  </p>
-                )}
-              </fieldset>
+                  {input.options.substitutionPolicy === 'breaks-timeouts-overtime' && (
+                    <p className="shell-hint manual-subs-hint">
+                      {`Lineup changes will be available ${substitutionOpportunityPhrase(manualRoomProcedure(input.options))}.`}
+                      {!input.options.halves &&
+                        ' This round has no breaks configured, so only timeouts and checkpoints qualify.'}
+                    </p>
+                  )}
+                </fieldset>
 
-              <SectionErrors problems={problemsIn('options')} show={showErrors} anchor={optionsErrors} />
-            </div>
+                <SectionErrors problems={problemsIn('options')} show={showErrors} anchor={optionsErrors} />
+              </div>
+            </details>
           </details>
         </section>
 
-        {parsedSummary && (
-          <section
-            className="shell-section manual-format-summary"
-            aria-labelledby="manual-format-summary-heading"
-          >
-            <h2 id="manual-format-summary-heading" className="shell-heading">
-              Game format
-            </h2>
-            <p className="manual-format-summary-line">
-              <strong>Scoring:</strong> {parsedSummary.format}
-            </p>
-            <p className="manual-format-summary-line">
-              <strong>Room:</strong> {parsedSummary.procedure}
-            </p>
-          </section>
-        )}
+        <section className="shell-section">
+          <div className="manual-field">
+            <label className="shell-label" htmlFor="manual-label">
+              Name for this game (optional)
+            </label>
+            <input
+              id="manual-label"
+              className="shell-input"
+              type="text"
+              autoComplete="off"
+              placeholder={defaultManualGameLabel}
+              value={input.gameLabel}
+              onChange={(event) => set({ gameLabel: event.target.value })}
+            />
+          </div>
+        </section>
 
         {startError !== '' && (
           <p className="shell-warning" role="alert">
@@ -707,7 +617,11 @@ function ManualBreaksEditor(props: {
  * without having to be moved. Not rendered at all until something has been submitted, because a
  * form that complains about a team name before anybody has typed one is shouting at the empty room.
  */
-function SectionErrors(props: { problems: string[]; show: boolean; anchor: RefObject<HTMLDivElement> }) {
+function SectionErrors(props: {
+  problems: string[];
+  show: boolean;
+  anchor: RefObject<HTMLDivElement | null>;
+}) {
   const { problems, show, anchor } = props;
   if (!show || problems.length === 0) return null;
   return (

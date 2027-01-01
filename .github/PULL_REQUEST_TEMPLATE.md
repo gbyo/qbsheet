@@ -27,38 +27,33 @@ Extra suites, if they apply:
 - [ ] `npm run test:browser` — scorer UI or app shell changed
 - [ ] `npm run test:property` and `npm run test:state-space` — anything in `src/scoring/` changed
 - [ ] `npm run test:mutation` — `canApplyScoreEvent.ts`, `questionCorrection.ts`, or `bonusOptions.ts` changed
-- [ ] `npm run build:core` — the core barrel or something it exports changed
 
 ## Boundaries touched
 
-<!-- Tick what applies. These are the three things a downstream implementation can break on. -->
+<!-- Tick what applies. These are the things that something already out there can break on. -->
 
-- [ ] **Core export surface** (`src/core/index.ts`) — still free of React, DOM, and persistence imports, so Fruity runs the same engine
-- [ ] **Portable file contents** — still no room token, session token, pairing code, device id, server address, or recovery journal in any QBJ this writes
-- [ ] **Wire surface** (QBTCP) — see the section below
+- [ ] **Scoring engine** (`src/scoring/`, `src/qbj/`) — still free of React, DOM, and persistence imports
+- [ ] **Portable file contents** — still no room code, room key, device id, server address, or recovery journal in any QBJ this writes
+- [ ] **Scorer and Director** — what they say to each other; an older one of either still behaves
 - [ ] None of the above
 
 ## Recovery and offline behavior
 
-<!-- Required if this touches scoring, persistence, the service worker, or the connected session. Write "No exposure" if there is none. -->
+<!-- Required if this touches scoring, persistence, the service worker, or a tournament room. Write "No exposure" if there is none. -->
 
 - [ ] The local event journal is still authoritative for recovery; no work is lost across a reload or a lost connection
 - [ ] Scoring still works with no network at all, and with no backend
 - [ ] The scoresheet still stays usable, and still says so, when IndexedDB is unavailable
-- [ ] The service worker still does not cache tournament-control responses
+- [ ] The service worker still does not cache tournament room responses
 
-## Protocol or format change
+## Format change
 
-<!-- Delete this whole section if the specs and the wire surface are untouched. -->
+<!-- Delete this whole section if the QBJ profile is untouched. -->
 
-- [ ] `docs/QBTCP.md` and/or `docs/QBJ_ASSIGNMENT_PROFILE.md` updated in this PR, not in a follow-up
-- [ ] Additive in protocol v1 — an existing v1 client keeps working and can ignore it
-  <!-- If it is breaking instead, say so here and explain why a v1 client cannot tolerate it. -->
-- [ ] Nothing from QBJ's schema is restated; where the protocol needs it, it carries a QBJ document
-- [ ] No existing wire field is renamed — legacy names are opaque strings deployed clients still read
-- [ ] `/api/v1` aliases still resolve to the same behavior, with no independent implementation
+- [ ] `docs/QBJ_ASSIGNMENT_PROFILE.md` updated in this PR, not in a follow-up
+- [ ] Nothing from QBJ's schema is restated
+- [ ] No existing field is renamed — files already written carry them
 - [ ] Implementable from the spec alone, without reading this repository
-- [ ] The matching [`gbyo/fruity`](https://github.com/gbyo/fruity) PR is open and linked here
 
 ## Screenshots
 

@@ -22,15 +22,16 @@
  * *not* also in here. Two buttons that write the same file, one of them hidden behind a disclosure,
  * is a scorekeeper deciding which one is the real one. The caller decides; see `CompletionScreen`.
  */
+import { showPoints } from '../scoring/signedPoints';
 import { ReactNode } from 'react';
 import NativeDialog from './NativeDialog';
-import { tournamentConnectionEnabled } from './TournamentConnection';
 import { IStoredGameRecord, gameRequiresHandoff } from '../game/GameStore';
 import { IGamePackage, gamePackageMatchup } from '../game/GamePackage';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IDerivedGame } from '../scoring/deriveGame';
 import SpreadsheetCopyPanel from '../scorer/SpreadsheetCopyPanel';
 import TeamStatLines from '../scorer/TeamStatLines';
+import ControlIcon from '../scorer/ControlIcon';
 
 /** "4:31 PM", or nothing at all for a timestamp this build cannot read. */
 export function timeOfDay(iso: string | undefined): string {
@@ -56,36 +57,18 @@ export function dayAndTime(iso: string | undefined): string {
  * for one of them to be wrong on the day it matters.
  */
 export function deliveryHeadline(record: IStoredGameRecord): string {
-  if (record.serverDelivery === 'sent') {
-    if (record.serverDeliveryLedger?.reviewRequired) return 'Result received';
-    if (record.serverDeliveryLedger?.acceptedAsDuplicate) return 'Result already on record';
-    return 'Result sent';
-  }
-  if (record.serverDelivery === 'pending') {
-    return tournamentConnectionEnabled() ? 'Sending result…' : 'Result needs to be handed over';
-  }
-  if (record.serverDelivery === 'rejected') return 'Result was not accepted';
+  if (record.serverDelivery === 'sent') return 'Result sent';
   return gameRequiresHandoff(record) ? 'Result needs to be handed over' : 'Saved on this device';
 }
 
 /**
  * The quieter second line, where there is one worth saying.
  *
- * Absent by design for the states whose headline is the whole story: a duplicate acceptance, a
- * saved practice game. A successful screen should be the quietest one in the application.
+ * Absent by design for the states whose headline is the whole story, such as a saved practice game. A
+ * successful screen should be the quietest one in the application.
  */
 export function deliverySubline(record: IStoredGameRecord): string | undefined {
-  if (record.serverDelivery === 'sent') {
-    if (record.serverDeliveryLedger?.reviewRequired) return 'Tournament control will review it.';
-    if (record.serverDeliveryLedger?.acceptedAsDuplicate) return undefined;
-    return 'Tournament control has this result.';
-  }
-  if (record.serverDelivery === 'pending') {
-    return tournamentConnectionEnabled()
-      ? 'QBSheet is still trying automatically.'
-      : 'Save the tournament result file before leaving.';
-  }
-  if (record.serverDelivery === 'rejected') return 'Your game is still saved on this device.';
+  if (record.serverDelivery === 'sent') return 'The director has this result.';
   if (gameRequiresHandoff(record)) return 'Save the tournament result file before leaving.';
   return undefined;
 }
@@ -150,7 +133,6 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
     onClose,
   } = props;
   const score = record.finalScore;
-  const ledger = record.serverDeliveryLedger;
 
   return (
     <NativeDialog title="Game details" className="completion-details" onClose={onClose}>
@@ -166,7 +148,7 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
             label="Final score"
             value={
               score
-                ? `${record.package.left.name} ${score.left} · ${record.package.right.name} ${score.right}`
+                ? `${record.package.left.name} ${showPoints(score.left)} · ${record.package.right.name} ${showPoints(score.right)}`
                 : 'Not recorded'
             }
           />
@@ -182,12 +164,7 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
           )}
           {stats?.game.endedEarly && <Fact label="Ended early" value={stats.game.endedEarly.reason} />}
           <Fact label="Delivery" value={deliveryHeadline(record)} />
-          {record.serverDeliveryDetail && (
-            <Fact label="Tournament control said" value={record.serverDeliveryDetail} />
-          )}
           {record.completedAt && <Fact label="Finished" value={dayAndTime(record.completedAt)} />}
-          {ledger?.lastAttemptedAt && <Fact label="Last sent" value={dayAndTime(ledger.lastAttemptedAt)} />}
-          {ledger?.acceptedAt && <Fact label="Accepted" value={dayAndTime(ledger.acceptedAt)} />}
           {record.qbjDownloadedAt && (
             <Fact label="QBJ downloaded" value={dayAndTime(record.qbjDownloadedAt)} />
           )}
@@ -224,21 +201,22 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
 
         <div className="completion-detail-action">
           <button type="button" className="shell-button" onClick={onCorrect}>
-            Correct result
+            <ControlIcon name="pencil" />
+            Fix a mistake
           </button>
           <p className="shell-hint">
-            Reopen the scoresheet to correct this result. If it was already sent, submit the corrected result
-            again.
+            Opens the scoresheet to fix a mistake. If the result was already sent, submit it again after.
           </p>
         </div>
 
         {onDownloadQbj && (
           <div className="completion-detail-action">
             <button type="button" className="shell-button" onClick={onDownloadQbj}>
+              <ControlIcon name="download" />
               {qbjLabel}
             </button>
             <p className="shell-hint">
-              The portable QBSheet result. Use it to hand the game over or to recover it on another device.
+              The whole game in one file. Give it to the director, or open it in QBSheet on another device.
             </p>
             {qbjRecovery}
           </div>
@@ -246,9 +224,10 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
 
         <div className="completion-detail-action">
           <button type="button" className="shell-button" onClick={onDownloadExcel}>
+            <ControlIcon name="download" />
             {excelDownloaded ? 'Download Excel again' : 'Download Excel scoresheet'}
           </button>
-          <p className="shell-hint">A human-readable scoresheet, for review rather than for handoff.</p>
+          <p className="shell-hint">A scoresheet to read or print. The director cannot import it.</p>
           {excelDownloaded && (
             <p className="final-ok" role="status">
               ✓ Excel downloaded
@@ -265,6 +244,7 @@ export default function CompletionDetails(props: ICompletionDetailsProps) {
         {onRematch && (
           <div className="completion-detail-action">
             <button type="button" className="shell-button" disabled={rematching} onClick={onRematch}>
+              <ControlIcon name="play" />
               {rematching ? 'Starting…' : 'Start a rematch'}
             </button>
             <p className="shell-hint">Another local game between the same two teams, with the same rules.</p>

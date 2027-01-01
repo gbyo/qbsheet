@@ -5,7 +5,7 @@ import ManualGameSetup from '../src/app/ManualGameSetup';
 afterEach(cleanup);
 
 describe('Create Game format summary', () => {
-  test('shows the parsed scoring and room procedure before Start game', () => {
+  test('shows rules changed by hand before Start game', () => {
     render(<ManualGameSetup onStart={vi.fn()} onCancel={vi.fn()} />);
 
     fireEvent.change(screen.getByLabelText('Left team name'), { target: { value: 'Ninety Six' } });
@@ -15,11 +15,14 @@ describe('Create Game format summary', () => {
     });
     fireEvent.change(screen.getByLabelText('Greenwood players'), { target: { value: 'Nguyen' } });
 
-    const summary = screen.getByRole('heading', { name: 'Game format' }).closest('section');
-    if (!(summary instanceof HTMLElement)) throw new Error('Game format summary is not in a section');
+    // A ready-made format is already named in full by the choice above it.
+    expect(document.querySelector('.manual-format-summary')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Tossups in regulation'), { target: { value: '18' } });
+    expect(screen.getByLabelText('How this game is scored')).toHaveDisplayValue('Your own rules');
+    const summary = document.querySelector('.manual-format-summary') as HTMLElement;
 
-    expect(within(summary).getByText(/20 tossups/)).toBeInTheDocument();
-    expect(within(summary).getByText(/\+10 \/ -5/)).toBeInTheDocument();
+    expect(within(summary).getByText(/18 tossups/)).toBeInTheDocument();
+    expect(within(summary).getByText(/\+10 \/ −5/)).toBeInTheDocument();
     expect(within(summary).getByText(/4 players/)).toBeInTheDocument();
     expect(within(summary).getByText(/30-point bonuses/)).toBeInTheDocument();
     expect(within(summary).getByText(/untimed/)).toBeInTheDocument();

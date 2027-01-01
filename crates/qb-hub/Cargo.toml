@@ -1,0 +1,42 @@
+[package]
+name = "qb-hub"
+description = "The program that runs a tournament. It has no window; the Director app is one way to look at it."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+version.workspace = true
+
+[lib]
+name = "qb_hub"
+
+[[bin]]
+name = "qbsheet-hub"
+path = "src/main.rs"
+
+[features]
+# Describes the types to TypeScript. Only the type export uses it.
+types = ["dep:ts-rs", "qb-engine/types", "qb-link/types"]
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+getrandom = "0.4"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+jiff = "0.2"
+qb-engine = { path = "../qb-engine" }
+qb-link = { path = "../qb-link" }
+qb-store = { path = "../qb-store" }
+serde.workspace = true
+serde_json.workspace = true
+ts-rs = { workspace = true, optional = true }
+sha2 = "0.11"
+tokio = { version = "1", features = ["net", "rt-multi-thread", "macros", "sync", "time", "signal"] }
+tokio-rustls = { version = "0.26", default-features = false }
+tower-http = { version = "0.7", features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_System_Power"] }
+
+[dev-dependencies]
+tempfile = "3"

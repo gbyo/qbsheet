@@ -507,7 +507,9 @@ export function advancedScoringRulesProblems(input: IAdvancedScoringRulesInput):
   const parserProblems = result.ok
     ? []
     : result.problems.filter((problem) => !problem.includes("reuses another answer type's QBJ identity"));
-  return [...fields, ...parserProblems];
+  // The form already said this one, in the words of its own field.
+  const said = fields.some((problem) => problem.startsWith('Players playing at once'));
+  return [...fields, ...parserProblems.filter((p) => !(said && p.startsWith('The maximum active players')))];
 }
 
 /**

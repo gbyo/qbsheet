@@ -31,8 +31,10 @@ const teamsWithRosters: QbliveSnapshot['teams'] = [
 describe('live-web selection restore', () => {
   test('a withdrawn followed team clears both team and player', () => {
     const snapshot = snapshotWithTeams(teamsWithRosters.filter((team) => team.id !== 'team-a'));
-    expect(restoreSelections({ followedTeamId: 'team-a', selectedPlayerId: 'player-a1' }, snapshot)).toEqual({
-      followedTeamId: null,
+    expect(
+      restoreSelections({ followedTeamIds: ['team-a'], selectedPlayerId: 'player-a1' }, snapshot),
+    ).toEqual({
+      followedTeamIds: [],
       selectedPlayerId: null,
     });
   });
@@ -45,8 +47,10 @@ describe('live-web selection restore', () => {
           : team,
       ),
     );
-    expect(restoreSelections({ followedTeamId: 'team-a', selectedPlayerId: 'player-a1' }, snapshot)).toEqual({
-      followedTeamId: 'team-a',
+    expect(
+      restoreSelections({ followedTeamIds: ['team-a'], selectedPlayerId: 'player-a1' }, snapshot),
+    ).toEqual({
+      followedTeamIds: ['team-a'],
       selectedPlayerId: null,
     });
   });
@@ -54,31 +58,33 @@ describe('live-web selection restore', () => {
   test('a player from another team does not belong to the followed team', () => {
     expect(
       restoreSelections(
-        { followedTeamId: 'team-a', selectedPlayerId: 'player-b1' },
+        { followedTeamIds: ['team-a'], selectedPlayerId: 'player-b1' },
         snapshotWithTeams(teamsWithRosters),
       ),
-    ).toEqual({ followedTeamId: 'team-a', selectedPlayerId: null });
+    ).toEqual({ followedTeamIds: ['team-a'], selectedPlayerId: null });
   });
 
   test('a matching team and player survive untouched', () => {
     expect(
       restoreSelections(
-        { followedTeamId: 'team-a', selectedPlayerId: 'player-a1' },
+        { followedTeamIds: ['team-a'], selectedPlayerId: 'player-a1' },
         snapshotWithTeams(teamsWithRosters),
       ),
-    ).toEqual({ followedTeamId: 'team-a', selectedPlayerId: 'player-a1' });
+    ).toEqual({ followedTeamIds: ['team-a'], selectedPlayerId: 'player-a1' });
   });
 
   test('an unpublished roster cannot validate a stale player', () => {
     const snapshot = snapshotWithTeams(teamsWithRosters.map(({ players: _dropped, ...team }) => team));
-    expect(restoreSelections({ followedTeamId: 'team-a', selectedPlayerId: 'player-a1' }, snapshot)).toEqual({
-      followedTeamId: 'team-a',
+    expect(
+      restoreSelections({ followedTeamIds: ['team-a'], selectedPlayerId: 'player-a1' }, snapshot),
+    ).toEqual({
+      followedTeamIds: ['team-a'],
       selectedPlayerId: null,
     });
   });
 
   test('no snapshot leaves the selection alone', () => {
-    const selection = { followedTeamId: 'team-a', selectedPlayerId: 'player-a1' };
+    const selection = { followedTeamIds: ['team-a'], selectedPlayerId: 'player-a1' };
     expect(restoreSelections(selection, null)).toBe(selection);
   });
 });

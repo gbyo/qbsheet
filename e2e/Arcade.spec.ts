@@ -8,8 +8,8 @@
  * pixels, and — the one that matters for a school Chromebook — that nothing is fetched from off this
  * origin, ever.
  */
+import { openRules } from './support/scoringLayout';
 import { expect, test, type Page } from '@playwright/test';
-import { chooseScoringLayout } from './support/scoringLayout';
 
 /**
  * A scoresheet with something on it, which is where the arcade's Game-menu door is.
@@ -17,15 +17,15 @@ import { chooseScoringLayout } from './support/scoringLayout';
  * Factored out because it is six form fields that none of these tests are about.
  */
 async function startGame(page: Page, label = 'Arcade break'): Promise<void> {
-  await page.getByRole('button', { name: 'Create game' }).click();
-  await page.getByLabel('Game label').fill(label);
+  await page.getByRole('button', { name: 'New game' }).click();
+  await page.getByLabel('Name for this game (optional)').fill(label);
   await page.getByLabel('Left team name').fill('Ninety Six');
   await page.getByLabel('Right team name').fill('Greenwood');
   await page.getByLabel('Ninety Six players').fill('Sarah\nJames');
   await page.getByLabel('Greenwood players').fill('Emma\nJordan');
+  await openRules(page);
   await page.getByLabel('Players playing at once').fill('2');
   await page.getByRole('button', { name: 'Start game', exact: true }).click();
-  await chooseScoringLayout(page);
 }
 
 /** Take a break from the scoresheet the way a scorekeeper does, and wait for the chunk to land. */

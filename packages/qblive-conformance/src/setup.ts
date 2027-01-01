@@ -4,8 +4,8 @@
  * The conformance suite itself never creates state: pointed at a live
  * tournament without a management token its management checks skip, so a
  * director learns something without risking anything. Pointed at a fresh
- * backend with a setup secret — Cloudflare's `QBLIVE_SETUP_TOKEN`, QBServer's
- * configured setup secret, or a test stub's — this hook performs the one-time
+ * backend with a setup secret — Cloudflare's `QBLIVE_SETUP_TOKEN`, a
+ * third-party host's, or a test stub's — this hook performs the one-time
  * claim and the first publish, returning the credential the suite needs.
  *
  * Nothing here depends on Durable Object internals, Wrangler bindings,
@@ -36,8 +36,8 @@ export interface SetupBackendResult {
  * The claim/setup exchange is the same on every host: `POST
  * /qblive/v1/manage/claim` with `{ setupToken, publicationId }` answers
  * `{ managementToken }` exactly once. How the deployment supplies its setup
- * secret — Cloudflare environment variable, QBServer config file, test
- * constant — is host-specific and not part of the protocol.
+ * secret — Cloudflare environment variable, config file, test constant — is
+ * host-specific and not part of the protocol.
  */
 export async function setupBackend(options: SetupBackendOptions): Promise<SetupBackendResult> {
   const doFetch = options.fetchImpl ?? fetch;

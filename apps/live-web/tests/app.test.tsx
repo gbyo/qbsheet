@@ -68,7 +68,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete window.__QBSHEET_LIVE_LOCAL__;
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -85,32 +84,13 @@ async function openFollowing(teamName = 'Ninety Six A') {
 }
 
 describe('bootstrapping', () => {
-  test('the embedded local page bootstraps every API request to its local server origin', async () => {
-    window.__QBSHEET_LIVE_LOCAL__ = {
-      publicationId,
-      backendOrigin: 'http://192.168.1.20:49152',
-    };
-    navigateTo(`https://live.qbsheet.com/live/${publicationId}`);
-    const fetchStub = stubBackend(defaultSnapshot);
-    vi.stubGlobal('fetch', fetchStub);
-    render(<App />);
-    await screen.findByText('Saturday Invitational');
-    expect(fetchStub.mock.calls.map((call) => String(call[0]))).toEqual(
-      expect.arrayContaining([
-        `http://192.168.1.20:49152/qblive/v1/tournaments/${publicationId}/manifest`,
-        `http://192.168.1.20:49152/qblive/v1/tournaments/${publicationId}/snapshot`,
-      ]),
-    );
-  });
-
   test('loads the tournament from its own backend, not from live.qbsheet.com', async () => {
     const fetchStub = stubBackend(defaultSnapshot);
     vi.stubGlobal('fetch', fetchStub);
     render(<App />);
     await screen.findByText('Saturday Invitational');
     const requested = fetchStub.mock.calls.map((call) => String(call[0]));
-    expect(requested.every((url) => url.startsWith(backend))).toBe(true);
-    expect(requested.some((url) => url.includes('live.qbsheet.com'))).toBe(false);
+    expect(requested.filter((url) => new URL(url).origin !== new URL(backend).origin)).toEqual([]);
   });
 
   test('a link with no tournament shows a plain problem page', async () => {
@@ -208,6 +188,27 @@ describe('what the page must not invent', () => {
     expect(article.textContent).toContain('<b>bold</b>');
     expect((window as unknown as { __pwned?: boolean }).__pwned).toBeUndefined();
   });
+
+  test('a new announcement is on the first screen, and an old one only under Updates', async () => {
+    const said = (id: string, title: string, minutesAgo: number) => ({
+      id,
+      title,
+      body: '',
+      severity: 'important' as const,
+      publishedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+      updatedAt: null,
+      expiresAt: null,
+      audienceTeamIds: [],
+    });
+    const snapshot = structuredClone(defaultSnapshot) as unknown as QbliveSnapshot;
+    snapshot.announcements = [said('b', 'Lunch is ready', 5), said('a', 'Welcome', 400)];
+    vi.stubGlobal('fetch', stubBackend(snapshot));
+    const user = await openFollowing();
+    expect(await screen.findByText('Lunch is ready')).toBeInTheDocument();
+    expect(screen.queryByText('Welcome')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Updates/ }));
+    expect(await screen.findByText('Welcome')).toBeInTheDocument();
+  });
 });
 
 describe('staleness', () => {
@@ -270,7 +271,10 @@ describe('staleness', () => {
     snapshot.final = true;
     snapshot.tournament.status = 'complete';
     vi.stubGlobal('fetch', stubBackend(snapshot));
-    await openFollowing();
+    const user = await openFollowing();
+    await screen.findByRole('heading', { level: 2, name: 'Final results' });
+    // Elsewhere, a line at the top says so.
+    await user.click(screen.getByRole('button', { name: 'Schedule' }));
     await screen.findByText(/Final results\. This tournament is over\./);
   });
 });

@@ -1,0 +1,1148 @@
+{
+  "version": "2.1.1",
+  "objects": [
+    {
+      "type": "Tournament",
+      "id": "0101010101010101010101010101010101010101010101010101010101010101",
+      "name": "Winter Classic",
+      "scoring_rules": {
+        "$ref": "ScoringRules"
+      },
+      "registrations": [
+        {
+          "$ref": "Registration_Greenwood"
+        },
+        {
+          "$ref": "Registration_Bartholomew-Featherstonehaugh-Cholmondeley-Consolidated-Academy-of-Gr-e-A"
+        }
+      ],
+      "phases": [
+        {
+          "type": "Phase",
+          "id": "Phase_1",
+          "name": "Playoffs",
+          "rounds": [
+            {
+              "type": "Round",
+              "id": "Round_2",
+              "name": "2",
+              "matches": [
+                {
+                  "$ref": "director:0101010101010101010101010101010101010101010101010101010101010101:9:1-2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "ScoringRules",
+      "id": "ScoringRules",
+      "name": "Scoring rules entered in the room",
+      "teams_per_match": 2,
+      "maximum_players_per_team": 4,
+      "regulation_tossup_count": 20,
+      "maximum_regulation_tossup_count": 20,
+      "minimum_overtime_question_count": 1,
+      "overtime_includes_bonuses": false,
+      "total_divisor": 5,
+      "answer_types": [
+        {
+          "type": "AnswerType",
+          "id": "AnswerType_15",
+          "value": 15,
+          "label": "Power",
+          "short_label": "P",
+          "awards_bonus": true
+        },
+        {
+          "type": "AnswerType",
+          "id": "AnswerType_10",
+          "value": 10,
+          "label": "Correct",
+          "short_label": "C",
+          "awards_bonus": true
+        },
+        {
+          "type": "AnswerType",
+          "id": "AnswerType_-5",
+          "value": -5,
+          "label": "Neg",
+          "short_label": "N",
+          "awards_bonus": false
+        }
+      ],
+      "maximum_bonus_score": 30,
+      "bonus_divisor": 10,
+      "minimum_parts_per_bonus": 3,
+      "maximum_parts_per_bonus": 3,
+      "bonuses_bounce_back": false,
+      "points_per_bonus_part": 10
+    },
+    {
+      "type": "Registration",
+      "id": "Registration_Greenwood",
+      "name": "Greenwood",
+      "teams": [
+        {
+          "$ref": "Team_Greenwood"
+        }
+      ]
+    },
+    {
+      "type": "Registration",
+      "id": "Registration_Bartholomew-Featherstonehaugh-Cholmondeley-Consolidated-Academy-of-Gr-e-A",
+      "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A",
+      "teams": [
+        {
+          "$ref": "Team_Bartholomew-Featherstonehaugh-Cholmondeley-Consolidated-Academy-of-Gr-e-A"
+        }
+      ]
+    },
+    {
+      "type": "Team",
+      "id": "Team_Greenwood",
+      "name": "Greenwood",
+      "players": [
+        {
+          "type": "Player",
+          "id": "Player_Greenwood-Ada",
+          "name": "Ada"
+        },
+        {
+          "type": "Player",
+          "id": "Player_Greenwood-Mar-a-Jos-de-la-Cruz-y-Fern-ndez-kubo",
+          "name": "María José de la Cruz y Fernández-Ōkubo"
+        },
+        {
+          "type": "Player",
+          "id": "Player_Greenwood-Cy-Ace-O-Neil",
+          "name": "Cy \"Ace\" O’Neil"
+        },
+        {
+          "type": "Player",
+          "id": "Player_Greenwood-Di",
+          "name": "Di"
+        }
+      ]
+    },
+    {
+      "type": "Team",
+      "id": "Team_Bartholomew-Featherstonehaugh-Cholmondeley-Consolidated-Academy-of-Gr-e-A",
+      "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A",
+      "players": [
+        {
+          "type": "Player",
+          "id": "Player_Bartholomew-Featherstonehaugh-Cholmondeley-Consolidated-Academy-of-Gr-e-A-Bo",
+          "name": "Bo"
+        },
+        {
+          "type": "Player",
+          "id": "Player_Bartholomew-Featherstonehaugh-Cholmondeley-Consolidated-Academy-of-Gr-e-A-Wren",
+          "name": "Wren"
+        },
+        {
+          "type": "Player",
+          "id": "Player_Bartholomew-Featherstonehaugh-Cholmondeley-Consolidated-Academy-of-Gr-e-A-Xi",
+          "name": "Xi"
+        },
+        {
+          "type": "Player",
+          "id": "Player_Bartholomew-Featherstonehaugh-Cholmondeley-Consolidated-Academy-of-Gr-e-A-Yael",
+          "name": "Yael"
+        }
+      ]
+    },
+    {
+      "tossups_read": 21,
+      "overtime_tossups_read": 1,
+      "location": "Room 1",
+      "notes": "PROTEST · Q12 · Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A · upheld · Tossup answer: Said “Größe”\nnot “Grosse” — Accepted\nQ20: Clock stopped: \"fire drill\" \\ 10 min",
+      "match_teams": [
+        {
+          "team": {
+            "name": "Greenwood"
+          },
+          "forfeit_loss": false,
+          "points": 215,
+          "bonuses_heard": 9,
+          "bonus_points": 120,
+          "bonus_bounceback_points": 0,
+          "lightning_points": 0,
+          "correct_tossups_without_bonuses": 0,
+          "match_players": [
+            {
+              "player": {
+                "name": "Ada"
+              },
+              "tossups_heard": 21,
+              "answer_counts": [
+                {
+                  "number": 1,
+                  "answer_type": {
+                    "id": "AnswerType_15",
+                    "value": 15
+                  }
+                },
+                {
+                  "number": 2,
+                  "answer_type": {
+                    "id": "AnswerType_10",
+                    "value": 10
+                  }
+                },
+                {
+                  "number": 1,
+                  "answer_type": {
+                    "id": "AnswerType_-5",
+                    "value": -5
+                  }
+                }
+              ]
+            },
+            {
+              "player": {
+                "name": "María José de la Cruz y Fernández-Ōkubo"
+              },
+              "tossups_heard": 15,
+              "answer_counts": [
+                {
+                  "number": 3,
+                  "answer_type": {
+                    "id": "AnswerType_10",
+                    "value": 10
+                  }
+                }
+              ]
+            },
+            {
+              "player": {
+                "name": "Cy \"Ace\" O’Neil"
+              },
+              "tossups_heard": 15,
+              "answer_counts": [
+                {
+                  "number": 1,
+                  "answer_type": {
+                    "id": "AnswerType_15",
+                    "value": 15
+                  }
+                },
+                {
+                  "number": 2,
+                  "answer_type": {
+                    "id": "AnswerType_10",
+                    "value": 10
+                  }
+                }
+              ]
+            },
+            {
+              "player": {
+                "name": "Di"
+              },
+              "tossups_heard": 15,
+              "answer_counts": [
+                {
+                  "number": 1,
+                  "answer_type": {
+                    "id": "AnswerType_-5",
+                    "value": -5
+                  }
+                }
+              ]
+            },
+            {
+              "player": {
+                "name": "Late Larry"
+              },
+              "tossups_heard": 6,
+              "answer_counts": []
+            }
+          ],
+          "YfData": {
+            "overTimeBuzzes": [
+              {
+                "number": 1,
+                "answer_type": {
+                  "id": "AnswerType_-5",
+                  "value": -5
+                }
+              }
+            ]
+          },
+          "lineups": [
+            {
+              "first_question": 1,
+              "players": [
+                {
+                  "name": "Ada"
+                },
+                {
+                  "name": "María José de la Cruz y Fernández-Ōkubo"
+                },
+                {
+                  "name": "Cy \"Ace\" O’Neil"
+                },
+                {
+                  "name": "Di"
+                }
+              ]
+            },
+            {
+              "first_question": 9,
+              "players": [
+                {
+                  "name": "Ada"
+                },
+                {
+                  "name": "Late Larry"
+                }
+              ]
+            },
+            {
+              "first_question": 15,
+              "players": [
+                {
+                  "name": "Ada"
+                },
+                {
+                  "name": "María José de la Cruz y Fernández-Ōkubo"
+                },
+                {
+                  "name": "Cy \"Ace\" O’Neil"
+                },
+                {
+                  "name": "Di"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "team": {
+            "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+          },
+          "forfeit_loss": false,
+          "points": 235,
+          "bonuses_heard": 9,
+          "bonus_points": 120,
+          "bonus_bounceback_points": 0,
+          "lightning_points": 0,
+          "correct_tossups_without_bonuses": 1,
+          "match_players": [
+            {
+              "player": {
+                "name": "Bo"
+              },
+              "tossups_heard": 21,
+              "answer_counts": [
+                {
+                  "number": 3,
+                  "answer_type": {
+                    "id": "AnswerType_10",
+                    "value": 10
+                  }
+                }
+              ]
+            },
+            {
+              "player": {
+                "name": "Wren"
+              },
+              "tossups_heard": 21,
+              "answer_counts": [
+                {
+                  "number": 1,
+                  "answer_type": {
+                    "id": "AnswerType_15",
+                    "value": 15
+                  }
+                },
+                {
+                  "number": 2,
+                  "answer_type": {
+                    "id": "AnswerType_10",
+                    "value": 10
+                  }
+                }
+              ]
+            },
+            {
+              "player": {
+                "name": "Xi"
+              },
+              "tossups_heard": 21,
+              "answer_counts": [
+                {
+                  "number": 1,
+                  "answer_type": {
+                    "id": "AnswerType_15",
+                    "value": 15
+                  }
+                },
+                {
+                  "number": 2,
+                  "answer_type": {
+                    "id": "AnswerType_10",
+                    "value": 10
+                  }
+                }
+              ]
+            },
+            {
+              "player": {
+                "name": "Yael"
+              },
+              "tossups_heard": 21,
+              "answer_counts": [
+                {
+                  "number": 1,
+                  "answer_type": {
+                    "id": "AnswerType_15",
+                    "value": 15
+                  }
+                }
+              ]
+            }
+          ],
+          "YfData": {
+            "overTimeBuzzes": [
+              {
+                "number": 1,
+                "answer_type": {
+                  "id": "AnswerType_15",
+                  "value": 15
+                }
+              }
+            ]
+          },
+          "lineups": [
+            {
+              "first_question": 1,
+              "players": [
+                {
+                  "name": "Bo"
+                },
+                {
+                  "name": "Wren"
+                },
+                {
+                  "name": "Xi"
+                },
+                {
+                  "name": "Yael"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "match_questions": [
+        {
+          "question_number": 1,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "María José de la Cruz y Fernández-Ōkubo"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 2,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+              },
+              "player": {
+                "name": "Xi"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 3,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "Ada"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 20,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 4,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+              },
+              "player": {
+                "name": "Wren"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 5,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "Cy \"Ace\" O’Neil"
+              },
+              "result": {
+                "id": "AnswerType_15",
+                "value": 15
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 6,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+              },
+              "player": {
+                "name": "Bo"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 20,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 7,
+          "buzzes": []
+        },
+        {
+          "question_number": 8,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+              },
+              "player": {
+                "name": "Xi"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 9,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "Ada"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 20,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 10,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "Ada"
+              },
+              "result": {
+                "id": "AnswerType_-5",
+                "value": -5
+              }
+            },
+            {
+              "team": {
+                "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+              },
+              "player": {
+                "name": "Wren"
+              },
+              "result": {
+                "id": "AnswerType_15",
+                "value": 15
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 11,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "Cy \"Ace\" O’Neil"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 12,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+              },
+              "player": {
+                "name": "Bo"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 20,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 13,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "María José de la Cruz y Fernández-Ōkubo"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 14,
+          "buzzes": []
+        },
+        {
+          "question_number": 15,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "Ada"
+              },
+              "result": {
+                "id": "AnswerType_15",
+                "value": 15
+              }
+            }
+          ],
+          "bonus_points": 20,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 16,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+              },
+              "player": {
+                "name": "Wren"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 17,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "Cy \"Ace\" O’Neil"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 18,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+              },
+              "player": {
+                "name": "Bo"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 20,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 19,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "María José de la Cruz y Fernández-Ōkubo"
+              },
+              "result": {
+                "id": "AnswerType_10",
+                "value": 10
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 20,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+              },
+              "player": {
+                "name": "Xi"
+              },
+              "result": {
+                "id": "AnswerType_15",
+                "value": 15
+              }
+            }
+          ],
+          "bonus_points": 10,
+          "bonus": {
+            "parts": [
+              {
+                "controlled_points": 10
+              },
+              {
+                "controlled_points": 0
+              },
+              {
+                "controlled_points": 0
+              }
+            ]
+          }
+        },
+        {
+          "question_number": 21,
+          "buzzes": [
+            {
+              "team": {
+                "name": "Greenwood"
+              },
+              "player": {
+                "name": "Di"
+              },
+              "result": {
+                "id": "AnswerType_-5",
+                "value": -5
+              }
+            },
+            {
+              "team": {
+                "name": "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+              },
+              "player": {
+                "name": "Yael"
+              },
+              "result": {
+                "id": "AnswerType_15",
+                "value": 15
+              }
+            }
+          ]
+        }
+      ],
+      "_round": 2,
+      "id": "director:0101010101010101010101010101010101010101010101010101010101010101:9:1-2",
+      "type": "Match",
+      "_qbtcp": {
+        "version": 1,
+        "round_revision": 1,
+        "scorekeeper": {
+          "timed": false
+        }
+      }
+    }
+  ],
+  "_qbsheet": {
+    "v": 1,
+    "tournament": "0101010101010101010101010101010101010101010101010101010101010101",
+    "game": 9,
+    "log": "log-of-the-game",
+    "device": "device-1",
+    "tournamentName": "Winter Classic",
+    "room": "Room 1",
+    "round": 2,
+    "teams": [
+      "Greenwood",
+      "Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A"
+    ],
+    "entries": [
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e1\",\"type\":\"tossup-buzz\",\"questionNumber\":1,\"team\":\"left\",\"playerName\":\"María José de la Cruz y Fernández-Ōkubo\",\"answerTypeIndex\":1},\"after\":null},{\"op\":\"summary\",\"points\":[10,0],\"question\":1}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e2\",\"type\":\"bonus\",\"questionNumber\":1,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e1\"},{\"op\":\"summary\",\"points\":[20,0],\"question\":1}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e3\",\"type\":\"tossup-buzz\",\"questionNumber\":2,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":1},\"after\":\"e2\"},{\"op\":\"summary\",\"points\":[20,10],\"question\":2}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e4\",\"type\":\"bonus\",\"questionNumber\":2,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e3\"},{\"op\":\"summary\",\"points\":[20,20],\"question\":2}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e5\",\"type\":\"tossup-buzz\",\"questionNumber\":3,\"team\":\"left\",\"playerName\":\"Ada\",\"answerTypeIndex\":1},\"after\":\"e4\"},{\"op\":\"summary\",\"points\":[30,20],\"question\":3}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"wrong6\",\"type\":\"bonus\",\"questionNumber\":3,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":10},{\"controlledPoints\":0}]},\"after\":\"e5\"},{\"op\":\"summary\",\"points\":[50,20],\"question\":3}]",
+      "[{\"op\":\"remove\",\"id\":\"e3\"},{\"op\":\"remove\",\"id\":\"wrong6\"},{\"op\":\"add\",\"event\":{\"id\":\"e6\",\"type\":\"bonus\",\"questionNumber\":3,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":10},{\"controlledPoints\":0}]},\"after\":\"e5\"},{\"op\":\"summary\",\"points\":[50,10],\"question\":2}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e3\",\"type\":\"tossup-buzz\",\"questionNumber\":2,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":1},\"after\":\"e2\"},{\"op\":\"summary\",\"points\":[50,20],\"question\":3}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e7\",\"type\":\"tossup-buzz\",\"questionNumber\":4,\"team\":\"right\",\"playerName\":\"Wren\",\"answerTypeIndex\":1},\"after\":\"e6\"},{\"op\":\"summary\",\"points\":[50,30],\"question\":4}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e8\",\"type\":\"bonus\",\"questionNumber\":4,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e7\"},{\"op\":\"summary\",\"points\":[50,40],\"question\":4}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e9\",\"type\":\"tossup-buzz\",\"questionNumber\":5,\"team\":\"left\",\"playerName\":\"Cy \\\"Ace\\\" O’Neil\",\"answerTypeIndex\":0},\"after\":\"e8\"},{\"op\":\"summary\",\"points\":[65,40],\"question\":5}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e10\",\"type\":\"bonus\",\"questionNumber\":5,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e9\"},{\"op\":\"summary\",\"points\":[75,40],\"question\":5}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e11\",\"type\":\"tossup-buzz\",\"questionNumber\":6,\"team\":\"right\",\"playerName\":\"Bo\",\"answerTypeIndex\":1},\"after\":\"e10\"},{\"op\":\"summary\",\"points\":[75,50],\"question\":6}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"wrong12\",\"type\":\"bonus\",\"questionNumber\":6,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":10},{\"controlledPoints\":0}]},\"after\":\"e11\"},{\"op\":\"summary\",\"points\":[75,70],\"question\":6}]",
+      "[{\"op\":\"remove\",\"id\":\"e3\"},{\"op\":\"remove\",\"id\":\"wrong12\"},{\"op\":\"add\",\"event\":{\"id\":\"e12\",\"type\":\"bonus\",\"questionNumber\":6,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":10},{\"controlledPoints\":0}]},\"after\":\"e11\"},{\"op\":\"summary\",\"points\":[75,60],\"question\":5}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e3\",\"type\":\"tossup-buzz\",\"questionNumber\":2,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":1},\"after\":\"e2\"},{\"op\":\"summary\",\"points\":[75,70],\"question\":6}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e13\",\"type\":\"tossup-dead\",\"questionNumber\":7},\"after\":\"e12\"},{\"op\":\"summary\",\"points\":[75,70],\"question\":7}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e14\",\"type\":\"roster-add\",\"questionNumber\":8,\"team\":\"left\",\"playerName\":\"Late Larry\"},\"after\":\"e13\"},{\"op\":\"summary\",\"points\":[75,70],\"question\":7}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e15\",\"type\":\"tossup-buzz\",\"questionNumber\":8,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":1},\"after\":\"e14\"},{\"op\":\"summary\",\"points\":[75,80],\"question\":8}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e16\",\"type\":\"bonus\",\"questionNumber\":8,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e15\"},{\"op\":\"summary\",\"points\":[75,90],\"question\":8}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e17\",\"type\":\"substitution\",\"questionNumber\":9,\"team\":\"left\",\"activePlayers\":[\"Ada\",\"Late Larry\"]},\"after\":\"e16\"},{\"op\":\"summary\",\"points\":[75,90],\"question\":8}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"wrong18\",\"type\":\"tossup-buzz\",\"questionNumber\":9,\"team\":\"left\",\"playerName\":\"Ada\",\"answerTypeIndex\":1},\"after\":\"e17\"},{\"op\":\"summary\",\"points\":[85,90],\"question\":9}]",
+      "[{\"op\":\"remove\",\"id\":\"e3\"},{\"op\":\"remove\",\"id\":\"wrong18\"},{\"op\":\"add\",\"event\":{\"id\":\"e18\",\"type\":\"tossup-buzz\",\"questionNumber\":9,\"team\":\"left\",\"playerName\":\"Ada\",\"answerTypeIndex\":1},\"after\":\"e17\"},{\"op\":\"summary\",\"points\":[85,80],\"question\":8}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e3\",\"type\":\"tossup-buzz\",\"questionNumber\":2,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":1},\"after\":\"e2\"},{\"op\":\"summary\",\"points\":[85,90],\"question\":9}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e19\",\"type\":\"bonus\",\"questionNumber\":9,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":10},{\"controlledPoints\":0}]},\"after\":\"e18\"},{\"op\":\"summary\",\"points\":[105,90],\"question\":9}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e20\",\"type\":\"tossup-buzz\",\"questionNumber\":10,\"team\":\"left\",\"playerName\":\"Ada\",\"answerTypeIndex\":2},\"after\":\"e19\"},{\"op\":\"summary\",\"points\":[100,90],\"question\":9}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e21\",\"type\":\"tossup-buzz\",\"questionNumber\":10,\"team\":\"right\",\"playerName\":\"Wren\",\"answerTypeIndex\":0},\"after\":\"e20\"},{\"op\":\"summary\",\"points\":[100,105],\"question\":10}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e22\",\"type\":\"bonus\",\"questionNumber\":10,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e21\"},{\"op\":\"summary\",\"points\":[100,115],\"question\":10}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e23\",\"type\":\"tossup-buzz\",\"questionNumber\":11,\"team\":\"left\",\"playerName\":\"Cy \\\"Ace\\\" O’Neil\",\"answerTypeIndex\":1},\"after\":\"e22\"},{\"op\":\"summary\",\"points\":[110,115],\"question\":11}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"wrong24\",\"type\":\"bonus\",\"questionNumber\":11,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e23\"},{\"op\":\"summary\",\"points\":[120,115],\"question\":11}]",
+      "[{\"op\":\"remove\",\"id\":\"e3\"},{\"op\":\"remove\",\"id\":\"wrong24\"},{\"op\":\"add\",\"event\":{\"id\":\"e24\",\"type\":\"bonus\",\"questionNumber\":11,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e23\"},{\"op\":\"summary\",\"points\":[120,105],\"question\":10}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e3\",\"type\":\"tossup-buzz\",\"questionNumber\":2,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":1},\"after\":\"e2\"},{\"op\":\"summary\",\"points\":[120,115],\"question\":11}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e25\",\"type\":\"tossup-buzz\",\"questionNumber\":12,\"team\":\"right\",\"playerName\":\"Bo\",\"answerTypeIndex\":1},\"after\":\"e24\"},{\"op\":\"summary\",\"points\":[120,125],\"question\":12}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e26\",\"type\":\"bonus\",\"questionNumber\":12,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":10},{\"controlledPoints\":0}]},\"after\":\"e25\"},{\"op\":\"summary\",\"points\":[120,145],\"question\":12}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e27\",\"type\":\"tossup-buzz\",\"questionNumber\":13,\"team\":\"left\",\"playerName\":\"María José de la Cruz y Fernández-Ōkubo\",\"answerTypeIndex\":1},\"after\":\"e26\"},{\"op\":\"summary\",\"points\":[130,145],\"question\":13}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e28\",\"type\":\"bonus\",\"questionNumber\":13,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e27\"},{\"op\":\"summary\",\"points\":[140,145],\"question\":13}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e29\",\"type\":\"tossup-dead\",\"questionNumber\":14},\"after\":\"e28\"},{\"op\":\"summary\",\"points\":[140,145],\"question\":14}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"wrong30\",\"type\":\"substitution\",\"questionNumber\":15,\"team\":\"left\",\"activePlayers\":[\"Ada\",\"María José de la Cruz y Fernández-Ōkubo\",\"Cy \\\"Ace\\\" O’Neil\",\"Di\"]},\"after\":\"e29\"},{\"op\":\"summary\",\"points\":[140,145],\"question\":14}]",
+      "[{\"op\":\"remove\",\"id\":\"e3\"},{\"op\":\"remove\",\"id\":\"wrong30\"},{\"op\":\"add\",\"event\":{\"id\":\"e30\",\"type\":\"substitution\",\"questionNumber\":15,\"team\":\"left\",\"activePlayers\":[\"Ada\",\"María José de la Cruz y Fernández-Ōkubo\",\"Cy \\\"Ace\\\" O’Neil\",\"Di\"]},\"after\":\"e29\"},{\"op\":\"summary\",\"points\":[140,135],\"question\":13}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e3\",\"type\":\"tossup-buzz\",\"questionNumber\":2,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":1},\"after\":\"e2\"},{\"op\":\"summary\",\"points\":[140,145],\"question\":14}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e31\",\"type\":\"tossup-buzz\",\"questionNumber\":15,\"team\":\"left\",\"playerName\":\"Ada\",\"answerTypeIndex\":0},\"after\":\"e30\"},{\"op\":\"summary\",\"points\":[155,145],\"question\":15}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e32\",\"type\":\"bonus\",\"questionNumber\":15,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":10},{\"controlledPoints\":0}]},\"after\":\"e31\"},{\"op\":\"summary\",\"points\":[175,145],\"question\":15}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e33\",\"type\":\"tossup-buzz\",\"questionNumber\":16,\"team\":\"right\",\"playerName\":\"Wren\",\"answerTypeIndex\":1},\"after\":\"e32\"},{\"op\":\"summary\",\"points\":[175,155],\"question\":16}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e34\",\"type\":\"bonus\",\"questionNumber\":16,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e33\"},{\"op\":\"summary\",\"points\":[175,165],\"question\":16}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e35\",\"type\":\"tossup-buzz\",\"questionNumber\":17,\"team\":\"left\",\"playerName\":\"Cy \\\"Ace\\\" O’Neil\",\"answerTypeIndex\":1},\"after\":\"e34\"},{\"op\":\"summary\",\"points\":[185,165],\"question\":17}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"wrong36\",\"type\":\"bonus\",\"questionNumber\":17,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e35\"},{\"op\":\"summary\",\"points\":[195,165],\"question\":17}]",
+      "[{\"op\":\"remove\",\"id\":\"e3\"},{\"op\":\"remove\",\"id\":\"wrong36\"},{\"op\":\"add\",\"event\":{\"id\":\"e36\",\"type\":\"bonus\",\"questionNumber\":17,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e35\"},{\"op\":\"summary\",\"points\":[195,155],\"question\":16}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e3\",\"type\":\"tossup-buzz\",\"questionNumber\":2,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":1},\"after\":\"e2\"},{\"op\":\"summary\",\"points\":[195,165],\"question\":17}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e37\",\"type\":\"tossup-buzz\",\"questionNumber\":18,\"team\":\"right\",\"playerName\":\"Bo\",\"answerTypeIndex\":1},\"after\":\"e36\"},{\"op\":\"summary\",\"points\":[195,175],\"question\":18}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e38\",\"type\":\"bonus\",\"questionNumber\":18,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":10},{\"controlledPoints\":0}]},\"after\":\"e37\"},{\"op\":\"summary\",\"points\":[195,195],\"question\":18}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e39\",\"type\":\"tossup-buzz\",\"questionNumber\":19,\"team\":\"left\",\"playerName\":\"María José de la Cruz y Fernández-Ōkubo\",\"answerTypeIndex\":1},\"after\":\"e38\"},{\"op\":\"summary\",\"points\":[205,195],\"question\":19}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e40\",\"type\":\"bonus\",\"questionNumber\":19,\"team\":\"left\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e39\"},{\"op\":\"summary\",\"points\":[215,195],\"question\":19}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e41\",\"type\":\"tossup-buzz\",\"questionNumber\":20,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":0},\"after\":\"e40\"},{\"op\":\"summary\",\"points\":[215,210],\"question\":20}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"wrong42\",\"type\":\"bonus\",\"questionNumber\":20,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e41\"},{\"op\":\"summary\",\"points\":[215,220],\"question\":20}]",
+      "[{\"op\":\"remove\",\"id\":\"e3\"},{\"op\":\"remove\",\"id\":\"wrong42\"},{\"op\":\"add\",\"event\":{\"id\":\"e42\",\"type\":\"bonus\",\"questionNumber\":20,\"team\":\"right\",\"parts\":[{\"controlledPoints\":10},{\"controlledPoints\":0},{\"controlledPoints\":0}]},\"after\":\"e41\"},{\"op\":\"summary\",\"points\":[215,210],\"question\":19}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e3\",\"type\":\"tossup-buzz\",\"questionNumber\":2,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":1},\"after\":\"e2\"},{\"op\":\"summary\",\"points\":[215,220],\"question\":20}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e43\",\"type\":\"protest\",\"questionNumber\":12,\"team\":\"right\",\"subject\":\"tossup-answer\",\"description\":\"Said “Größe”\\nnot “Grosse”\",\"status\":\"upheld\",\"resolution\":\"Accepted\"},\"after\":\"e42\"},{\"op\":\"summary\",\"points\":[215,220],\"question\":20}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e44\",\"type\":\"adjustment\",\"questionNumber\":20,\"team\":\"left\",\"points\":5,\"reason\":\"Protest on 12\"},\"after\":\"e43\"},{\"op\":\"summary\",\"points\":[220,220],\"question\":20}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e45\",\"type\":\"end-regulation\",\"questionNumber\":20,\"lastRegulationQuestion\":20},\"after\":\"e44\"},{\"op\":\"summary\",\"points\":[220,220],\"question\":20}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e46\",\"type\":\"begin-overtime\",\"questionNumber\":21},\"after\":\"e45\"},{\"op\":\"summary\",\"points\":[220,220],\"question\":20}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e47\",\"type\":\"tossup-buzz\",\"questionNumber\":21,\"team\":\"left\",\"playerName\":\"Di\",\"answerTypeIndex\":2},\"after\":\"e46\"},{\"op\":\"summary\",\"points\":[215,220],\"question\":20}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"wrong48\",\"type\":\"tossup-buzz\",\"questionNumber\":21,\"team\":\"right\",\"playerName\":\"Yael\",\"answerTypeIndex\":0},\"after\":\"e47\"},{\"op\":\"summary\",\"points\":[215,235],\"question\":21}]",
+      "[{\"op\":\"remove\",\"id\":\"e3\"},{\"op\":\"remove\",\"id\":\"wrong48\"},{\"op\":\"add\",\"event\":{\"id\":\"e48\",\"type\":\"tossup-buzz\",\"questionNumber\":21,\"team\":\"right\",\"playerName\":\"Yael\",\"answerTypeIndex\":0},\"after\":\"e47\"},{\"op\":\"summary\",\"points\":[215,225],\"question\":20}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e3\",\"type\":\"tossup-buzz\",\"questionNumber\":2,\"team\":\"right\",\"playerName\":\"Xi\",\"answerTypeIndex\":1},\"after\":\"e2\"},{\"op\":\"summary\",\"points\":[215,235],\"question\":21}]",
+      "[{\"op\":\"add\",\"event\":{\"id\":\"e49\",\"type\":\"note\",\"questionNumber\":20,\"text\":\"Clock stopped: \\\"fire drill\\\" \\\\ 10 min\"},\"after\":\"e48\"},{\"op\":\"summary\",\"points\":[215,235],\"question\":21}]",
+      "[{\"op\":\"final\",\"points\":[215,235],\"tossups\":21,\"protest\":false,\"qbj\":{\"tossups_read\":21,\"overtime_tossups_read\":1,\"location\":\"Room 1\",\"notes\":\"PROTEST · Q12 · Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A · upheld · Tossup answer: Said “Größe”\\nnot “Grosse” — Accepted\\nQ20: Clock stopped: \\\"fire drill\\\" \\\\ 10 min\",\"match_teams\":[{\"team\":{\"name\":\"Greenwood\"},\"forfeit_loss\":false,\"points\":215,\"bonuses_heard\":9,\"bonus_points\":120,\"bonus_bounceback_points\":0,\"lightning_points\":0,\"correct_tossups_without_bonuses\":0,\"match_players\":[{\"player\":{\"name\":\"Ada\"},\"tossups_heard\":21,\"answer_counts\":[{\"number\":1,\"answer_type\":{\"id\":\"AnswerType_15\",\"value\":15}},{\"number\":2,\"answer_type\":{\"id\":\"AnswerType_10\",\"value\":10}},{\"number\":1,\"answer_type\":{\"id\":\"AnswerType_-5\",\"value\":-5}}]},{\"player\":{\"name\":\"María José de la Cruz y Fernández-Ōkubo\"},\"tossups_heard\":15,\"answer_counts\":[{\"number\":3,\"answer_type\":{\"id\":\"AnswerType_10\",\"value\":10}}]},{\"player\":{\"name\":\"Cy \\\"Ace\\\" O’Neil\"},\"tossups_heard\":15,\"answer_counts\":[{\"number\":1,\"answer_type\":{\"id\":\"AnswerType_15\",\"value\":15}},{\"number\":2,\"answer_type\":{\"id\":\"AnswerType_10\",\"value\":10}}]},{\"player\":{\"name\":\"Di\"},\"tossups_heard\":15,\"answer_counts\":[{\"number\":1,\"answer_type\":{\"id\":\"AnswerType_-5\",\"value\":-5}}]},{\"player\":{\"name\":\"Late Larry\"},\"tossups_heard\":6,\"answer_counts\":[]}],\"YfData\":{\"overTimeBuzzes\":[{\"number\":1,\"answer_type\":{\"id\":\"AnswerType_-5\",\"value\":-5}}]},\"lineups\":[{\"first_question\":1,\"players\":[{\"name\":\"Ada\"},{\"name\":\"María José de la Cruz y Fernández-Ōkubo\"},{\"name\":\"Cy \\\"Ace\\\" O’Neil\"},{\"name\":\"Di\"}]},{\"first_question\":9,\"players\":[{\"name\":\"Ada\"},{\"name\":\"Late Larry\"}]},{\"first_question\":15,\"players\":[{\"name\":\"Ada\"},{\"name\":\"María José de la Cruz y Fernández-Ōkubo\"},{\"name\":\"Cy \\\"Ace\\\" O’Neil\"},{\"name\":\"Di\"}]}]},{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"forfeit_loss\":false,\"points\":235,\"bonuses_heard\":9,\"bonus_points\":120,\"bonus_bounceback_points\":0,\"lightning_points\":0,\"correct_tossups_without_bonuses\":1,\"match_players\":[{\"player\":{\"name\":\"Bo\"},\"tossups_heard\":21,\"answer_counts\":[{\"number\":3,\"answer_type\":{\"id\":\"AnswerType_10\",\"value\":10}}]},{\"player\":{\"name\":\"Wren\"},\"tossups_heard\":21,\"answer_counts\":[{\"number\":1,\"answer_type\":{\"id\":\"AnswerType_15\",\"value\":15}},{\"number\":2,\"answer_type\":{\"id\":\"AnswerType_10\",\"value\":10}}]},{\"player\":{\"name\":\"Xi\"},\"tossups_heard\":21,\"answer_counts\":[{\"number\":1,\"answer_type\":{\"id\":\"AnswerType_15\",\"value\":15}},{\"number\":2,\"answer_type\":{\"id\":\"AnswerType_10\",\"value\":10}}]},{\"player\":{\"name\":\"Yael\"},\"tossups_heard\":21,\"answer_counts\":[{\"number\":1,\"answer_type\":{\"id\":\"AnswerType_15\",\"value\":15}}]}],\"YfData\":{\"overTimeBuzzes\":[{\"number\":1,\"answer_type\":{\"id\":\"AnswerType_15\",\"value\":15}}]},\"lineups\":[{\"first_question\":1,\"players\":[{\"name\":\"Bo\"},{\"name\":\"Wren\"},{\"name\":\"Xi\"},{\"name\":\"Yael\"}]}]}],\"match_questions\":[{\"question_number\":1,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"María José de la Cruz y Fernández-Ōkubo\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":2,\"buzzes\":[{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"player\":{\"name\":\"Xi\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":3,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"Ada\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":20,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":10},{\"controlled_points\":0}]}},{\"question_number\":4,\"buzzes\":[{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"player\":{\"name\":\"Wren\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":5,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"Cy \\\"Ace\\\" O’Neil\"},\"result\":{\"id\":\"AnswerType_15\",\"value\":15}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":6,\"buzzes\":[{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"player\":{\"name\":\"Bo\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":20,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":10},{\"controlled_points\":0}]}},{\"question_number\":7,\"buzzes\":[]},{\"question_number\":8,\"buzzes\":[{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"player\":{\"name\":\"Xi\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":9,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"Ada\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":20,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":10},{\"controlled_points\":0}]}},{\"question_number\":10,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"Ada\"},\"result\":{\"id\":\"AnswerType_-5\",\"value\":-5}},{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"player\":{\"name\":\"Wren\"},\"result\":{\"id\":\"AnswerType_15\",\"value\":15}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":11,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"Cy \\\"Ace\\\" O’Neil\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":12,\"buzzes\":[{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"player\":{\"name\":\"Bo\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":20,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":10},{\"controlled_points\":0}]}},{\"question_number\":13,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"María José de la Cruz y Fernández-Ōkubo\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":14,\"buzzes\":[]},{\"question_number\":15,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"Ada\"},\"result\":{\"id\":\"AnswerType_15\",\"value\":15}}],\"bonus_points\":20,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":10},{\"controlled_points\":0}]}},{\"question_number\":16,\"buzzes\":[{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"player\":{\"name\":\"Wren\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":17,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"Cy \\\"Ace\\\" O’Neil\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":18,\"buzzes\":[{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"player\":{\"name\":\"Bo\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":20,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":10},{\"controlled_points\":0}]}},{\"question_number\":19,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"María José de la Cruz y Fernández-Ōkubo\"},\"result\":{\"id\":\"AnswerType_10\",\"value\":10}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":20,\"buzzes\":[{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"player\":{\"name\":\"Xi\"},\"result\":{\"id\":\"AnswerType_15\",\"value\":15}}],\"bonus_points\":10,\"bonus\":{\"parts\":[{\"controlled_points\":10},{\"controlled_points\":0},{\"controlled_points\":0}]}},{\"question_number\":21,\"buzzes\":[{\"team\":{\"name\":\"Greenwood\"},\"player\":{\"name\":\"Di\"},\"result\":{\"id\":\"AnswerType_-5\",\"value\":-5}},{\"team\":{\"name\":\"Bartholomew Featherstonehaugh-Cholmondeley Consolidated Academy of “Größe” 東京 🎓 A\"},\"player\":{\"name\":\"Yael\"},\"result\":{\"id\":\"AnswerType_15\",\"value\":15}}]}],\"_round\":2,\"id\":\"director:0101010101010101010101010101010101010101010101010101010101010101:9:1-2\",\"type\":\"Match\",\"_qbtcp\":{\"version\":1,\"round_revision\":1,\"scorekeeper\":{\"timed\":false}},\"_qbsheet_source\":{\"producer\":\"QBSheet\",\"gamePackageVersion\":1,\"tournamentId\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"tournamentName\":\"Winter Classic\",\"scheduledMatchId\":\"director:0101010101010101010101010101010101010101010101010101010101010101:9:1-2\",\"roundNumber\":2,\"roundRevision\":1,\"roomName\":\"Room 1\",\"resultFingerprint\":\"839bb2f6f397a493\"}}}]"
+    ],
+    "file": "ad2b3b3fb7483dcf3111cb35f8a72e4fc28735cd6e3fcb8b9dcfa3134683b681",
+    "check": "9eb2c6e899ea365a96df680ad286dc61705a63783492ccd0c759e4c94bd86226",
+    "sign": "2cb2c4777160ed29776ddc5beb094b6c8340650d3eca0907332989271ff93ba2"
+  }
+}

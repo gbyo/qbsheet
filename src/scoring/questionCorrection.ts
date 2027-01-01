@@ -163,7 +163,7 @@ export function expectsBonus(
   const answerType =
     converted?.answerTypeIndex === undefined ? undefined : format.answerTypes[converted.answerTypeIndex];
   if (!answerType) return false;
-  return bonusFollows(format, answerType, editedPeriod(game, model));
+  return bonusFollows(format, answerType, editedPeriod(game, model), model.questionNumber);
 }
 
 /**

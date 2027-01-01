@@ -1,0 +1,63 @@
+name: QBSheet Live service
+
+# The container in deploy/live that QBSheet runs for everyone. Pull requests build it and try what its README tells
+# the owner to do. A tag such as `live-v2` also publishes the image. Nothing here installs it on a server.
+
+on:
+  push:
+    branches: [main]
+    tags: ['live-v*']
+    paths: &paths
+      - 'deploy/live/**'
+      - 'apps/qblive-backend-cloudflare/**'
+      - 'packages/qblive-*/**'
+      - '.github/workflows/live-service.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-service-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  container:
+    name: Live container
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: sudo cp deploy/live/qbsheet.slice /etc/systemd/system/ && sudo systemctl daemon-reload
+      - run: deploy/live/test.sh
+
+  publish:
+    name: Publish the image
+    if: startsWith(github.ref, 'refs/tags/live-v')
+    needs: container
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/gbyo/qbsheet-live:${GITHUB_REF_NAME#live-v}"
+          docker build -f deploy/live/Dockerfile --label org.opencontainers.image.source=https://github.com/gbyo/qbsheet -t "$image" .
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"

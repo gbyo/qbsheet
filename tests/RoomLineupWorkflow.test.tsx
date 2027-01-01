@@ -20,8 +20,6 @@ import { IScorekeeperFormat } from '../src/scoring/ScorekeeperFormat';
 import scoringRulesToScorekeeperFormat from './rules';
 import { CommonRuleSets, ScoringRules } from './rules';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { rememberScoringLayoutChoice } from '../src/scorer/scoringLayoutPrompt';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 import { IRoomProcedure, roomProcedureVersion } from '../src/scoring/RoomProcedure';
 import { substitutionSentence } from '../src/scorer/StartingLineupPrompt';
 import { loadGame } from '../src/scorer/GameSession';
@@ -45,17 +43,12 @@ let gameKey = '';
 function renderScorer(
   format: IScorekeeperFormat,
   procedure?: IRoomProcedure,
-  rosterOptions: {
-    authoritative?: boolean;
-    onSyncRosterPlayer?: (teamName: string, playerName: string) => Promise<{ ok: boolean }>;
-  } = {},
   requiredStarterCount?: Partial<Record<'left' | 'right', number>>,
   /** Overridden where a test needs a roster of a particular size against the format's seat count. */
   left: typeof leftTeam = leftTeam,
 ) {
   gameCounter += 1;
   gameKey = `lineup-game-${gameCounter}`;
-  rememberScoringLayoutChoice(gameKey);
   render(
     <ScorerHost
       gameKey={gameKey}
@@ -67,10 +60,6 @@ function renderScorer(
       roundName="Round 4"
       roomName="Room 204"
       procedure={procedure}
-      connection={RoomConnectionState.Connected}
-      authoritativeLeftTeam={rosterOptions.authoritative ? left : undefined}
-      authoritativeRightTeam={rosterOptions.authoritative ? rightTeam : undefined}
-      onSyncRosterPlayer={rosterOptions.onSyncRosterPlayer}
       onDownload={() => undefined}
       onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
     />,
@@ -220,7 +209,7 @@ describe('who is starting', () => {
   });
 
   test('a shorthanded lineup remains valid when the required starter count permits it', () => {
-    renderScorer(formatFor(2), undefined, {}, { left: 1 });
+    renderScorer(formatFor(2), undefined, { left: 1 });
     const prompt = screen.getByLabelText('Starting lineups');
     const team = within(prompt).getByLabelText('Ninety Six starters');
 
@@ -241,8 +230,8 @@ describe('who is starting', () => {
     openPlayers();
     const lineup = screen.getByLabelText('Ninety Six lineup');
     // Sarah started on the bench, so the tossup she was not on the floor for is not hers.
-    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('0 TUH');
-    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('1 TUH');
+    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('0 tossups');
+    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('1 tossup');
   });
 
   test('a newly added player appears immediately, stays unselected, and can then be chosen to start', () => {
@@ -317,17 +306,6 @@ describe('who is starting', () => {
     expect(add.hasAttribute('disabled')).toBe(true);
     expect(within(team).getByText(/already on this roster/)).toBeTruthy();
     expect(savedEvents().some((event) => event.type === 'roster-add')).toBe(false);
-  });
-
-  test('a connected starting-lineup addition uses the ordinary authoritative roster sync', async () => {
-    const sync = vi.fn().mockResolvedValue({ ok: true });
-    renderScorer(formatFor(2), undefined, { authoritative: true, onSyncRosterPlayer: sync });
-    const team = screen.getByLabelText('Ninety Six starters');
-    fireEvent.click(within(team).getByText('+ Add player'));
-    fireEvent.change(within(team).getByLabelText('Player name'), { target: { value: 'Alex Brown' } });
-    fireEvent.click(within(team).getByText('Add'));
-
-    await vi.waitFor(() => expect(sync).toHaveBeenCalledWith('Ninety Six', 'Alex Brown'));
   });
 
   test('selection order is the persisted seat order without writing early score events', () => {
@@ -440,9 +418,9 @@ describe('one player for another', () => {
 
     openPlayers();
     lineup = screen.getByLabelText('Ninety Six lineup');
-    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('1 TUH');
-    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('2 TUH');
-    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('1 TUH');
+    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('1 tossup');
+    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('2 tossups');
+    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('1 tossup');
   });
 
   test('a full team lets a bench player start a replacement flow', () => {
@@ -452,7 +430,7 @@ describe('one player for another', () => {
     openPlayers();
     const lineup = screen.getByLabelText('Ninety Six lineup');
     const benchRow = within(lineup).getByText('Jordan Hall').closest('li') as HTMLElement;
-    fireEvent.click(within(benchRow).getByText('Replace…'));
+    fireEvent.click(within(benchRow).getByText('Put in'));
     expect(within(lineup).getByText('Put Jordan Hall in')).toBeTruthy();
     expect(within(lineup).getByText('Replace:')).toBeTruthy();
     fireEvent.click(within(lineup).getByText('Sarah Jones'));
@@ -591,9 +569,9 @@ describe('the Sub button on a player row', () => {
 
     openPlayers();
     const lineup = screen.getByLabelText('Ninety Six lineup');
-    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('1 TUH');
-    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('2 TUH');
-    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('1 TUH');
+    expect(within(lineup).getByText('Sarah Jones').closest('li')?.textContent).toContain('1 tossup');
+    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('2 tossups');
+    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('1 tossup');
   });
 });
 
@@ -924,7 +902,7 @@ describe('a substitution landing in a seat', () => {
 
     openPlayers();
     const lineup = screen.getByLabelText('Ninety Six lineup');
-    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('1 TUH');
-    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('0 TUH');
+    expect(within(lineup).getByText('Michael Smith').closest('li')?.textContent).toContain('1 tossup');
+    expect(within(lineup).getByText('Jordan Hall').closest('li')?.textContent).toContain('0 tossups');
   });
 });

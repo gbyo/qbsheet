@@ -33,7 +33,7 @@ const siteUrl = 'https://qbsheet.com';
 const notPages = new Set([
   '_Sidebar',
   '_Footer',
-  // Held back until Director V2. The same list as `hiddenPages` in `src/about/wikiContent.ts`.
+  // Held back from the site. The same list as `hiddenPages` in `src/about/wikiContent.ts`.
   'Develop-and-contribute',
   'Files-and-formats',
   'Glossary',

@@ -18,11 +18,11 @@ async function fits(page: Page): Promise<boolean> {
   return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 }
 
-test('the site navigation enters the wiki at its own front page', async ({ page }) => {
+test('the site navigation enters the wiki at Start here', async ({ page }) => {
   await page.goto('/about/');
 
-  // There is no index page above the articles. `Start here` is the front page, so that is what the
-  // navigation entry has to reach — and a link to `about/wiki/` would be served by nothing.
+  // There is no index page above the articles, so the navigation entry has to reach one — a link to
+  // `about/wiki/` would be served by nothing.
   //
   // The entry lives in the footer, which is where every content page hangs; the header is products.
   await page
@@ -31,6 +31,13 @@ test('the site navigation enters the wiki at its own front page', async ({ page 
     .click();
   await expect(page).toHaveURL(/\/about\/wiki\/start-here\/$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Start here' })).toBeVisible();
+
+  await page
+    .getByRole('navigation', { name: 'Wiki navigation' })
+    .getByRole('link', { name: 'Troubleshooting' })
+    .click();
+  await expect(page).toHaveURL(/\/about\/wiki\/troubleshooting\/$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Troubleshooting' })).toBeVisible();
   expect(await fits(page)).toBe(true);
 });
 
@@ -79,26 +86,24 @@ test('the site navigation resolves from three directories deep', async ({ page }
   await expect(page.getByRole('heading', { level: 1, name: 'Frequently asked questions' })).toBeVisible();
 });
 
-test('the product pages resolve from three directories deep', async ({ page }) => {
+test('the product page resolves from three directories deep', async ({ page }) => {
   await page.goto('/about/wiki/start-here/');
 
   // An article is the deepest document on the site, so it is where a product link written against
-  // the wrong depth fails first. It is `../../` from here, not `../` and not the deployment root.
+  // the wrong depth fails first: `../../` from here, not `../` and not the deployment root.
   const nav = page.getByRole('navigation', { name: 'Primary navigation' });
-  await nav.getByRole('link', { name: 'QBLive' }).click();
+  await nav.getByRole('link', { name: 'Live' }).click();
   await expect(page).toHaveURL(/\/about\/qblive\/$/);
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Follow the tournament as it happens.' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Live scores from every room' })).toBeVisible();
 });
 
 test('the scorer is three directories up from a wiki page', async ({ page }) => {
   await page.goto('/about/wiki/start-here/');
 
-  // `Scorer` is the header's way into the application, and this is the deepest page on the site.
+  // `Open Scorer` is the header's way into the application, and this is the deepest page on the site.
   await page
     .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: 'Scorer' })
+    .getByRole('link', { name: 'Open Scorer' })
     .click();
   await expect(page.getByRole('link', { name: 'About QBSheet' })).toBeVisible();
 });
@@ -109,7 +114,7 @@ test.describe('without JavaScript', () => {
   test('a wiki page is served as complete HTML', async ({ page }) => {
     await page.goto('/about/wiki/finish-a-game/');
 
-    // A page with tables and fenced blocks, which a Markdown renderer is most likely to have dropped.
+    // A page with tables and fenced blocks, which are what a Markdown renderer is most likely to drop.
     await expect(page.getByRole('heading', { level: 1, name: 'Finish a game' })).toBeVisible();
     await expect(page.locator('.about-wiki-prose table').first()).toBeVisible();
     await expect(page.locator('.about-wiki-prose pre').first()).toBeVisible();
@@ -120,7 +125,7 @@ test.describe('without JavaScript', () => {
 for (const width of [1280, 900, 820, 768, 680, 390, 320]) {
   test(`the layout fits a ${width}px viewport`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    // A page with tables and code blocks, which is where a documentation layout overflows if it will.
+    // A page with tables and fenced blocks, which is where a documentation layout overflows if it will.
     await page.goto('/about/wiki/finish-a-game/');
 
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

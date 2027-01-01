@@ -19,7 +19,7 @@ test('root Settings fits a phone, stays compact, and restores focus to the cog',
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   await expect(dialog).toBeVisible();
   // The whole row is the button, and it is still where focus lands.
-  await expect(page.getByRole('button', { name: 'Scorekeeper Not set' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Your name Not set' })).toBeFocused();
 
   const layout = await dialog.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
@@ -41,7 +41,7 @@ test('root Settings fits a phone, stays compact, and restores focus to the cog',
   expect(layout.overflowY).toBe('auto');
 
   // Every top-level row is on screen without hunting for it.
-  for (const name of ['Scorekeeper Not set', /^Appearance/, /^Recovery/, 'Check this device', 'Advanced']) {
+  for (const name of ['Your name Not set', /^Appearance/, /^Recovery/, 'Check this device', 'Advanced']) {
     await expect(dialog.getByRole('button', { name })).toBeInViewport();
   }
 

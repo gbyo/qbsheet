@@ -118,8 +118,8 @@ describe('scoring, and getting the result out', () => {
     await score('Emma Chen', '+10');
     await bonus('10');
 
-    await pressControl('Export / backup…');
-    await pressControl('Download QBJ backup');
+    await pressControl('Save a copy…');
+    await pressControl('Download a backup');
 
     expect(downloads.files).toHaveLength(1);
     expect(downloads.files[0].name).toBe('R07_Room-204_Ninety-Six-A_vs_Greenwood.qbj');
@@ -148,7 +148,7 @@ describe('reload', () => {
 
     expect(await screen.findByText('Unfinished game')).toBeInTheDocument();
     expect(screen.getByText('Ninety Six A vs Greenwood')).toBeInTheDocument();
-    expect(screen.getByText('Q1')).toBeInTheDocument();
+    expect(screen.getByText('After tossup 1')).toBeInTheDocument();
 
     await press('Resume');
 
@@ -161,7 +161,7 @@ describe('reload', () => {
     await reload();
 
     expect(screen.queryByText('Unfinished game')).toBeNull();
-    expect(screen.getByText('Connect to tournament control')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Join your tournament' })).toBeInTheDocument();
   });
 });
 
@@ -210,7 +210,7 @@ describe('the status word on a game with no tournament control', () => {
     expect(screen.queryByText('Connected')).toBeNull();
   });
 
-  test('the connection detail reports no server rather than a snapshot that failed to send', async () => {
+  test('the detail behind the status word answers the same way the header does', async () => {
     await openApp();
     await openGameFile();
     await startLineups();
@@ -220,15 +220,8 @@ describe('the status word on a game with no tournament control', () => {
     // The dialog agrees with the header instead of answering the same question a second way.
     const dialog = screen.getByLabelText('Connection');
     expect(within(dialog).getByText('On this device')).toBeInTheDocument();
-    // "Server snapshot — Not yet sent", in the colour this dialog paints problems, is a report of a
-    // failure. Nothing failed: there is no server, and a room sent looking for the fault would be
-    // looking for something that was never there.
-    expect(within(dialog).queryByText('Server snapshot')).toBeNull();
-    expect(within(dialog).queryByText('Not yet sent')).toBeNull();
-    expect(within(dialog).getByText('Tournament control')).toBeInTheDocument();
-    expect(within(dialog).getByText('None for this game')).toBeInTheDocument();
     // The rows that are about this device, and are true, stay.
-    expect(within(dialog).getByText('Game record')).toBeInTheDocument();
-    expect(within(dialog).getByText('Not automatic')).toBeInTheDocument();
+    expect(within(dialog).getByText('Kept if this page closes')).toBeInTheDocument();
+    expect(within(dialog).getByText('Stays on this device')).toBeInTheDocument();
   });
 });

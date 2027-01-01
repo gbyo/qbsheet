@@ -101,7 +101,9 @@ export type GameDefinitionOrigin =
    * outside the engine do read it: the record identity a manual game is filed under, and whether
    * anybody is owed the finished file. See `newManualRecordIdentity` and `gameRequiresHandoff`.
    */
-  | 'manual';
+  | 'manual'
+  /** Sent by Director over QBLink. See src/director-link. */
+  | 'director';
 
 /** A deliberate human decision to continue when automatic procedure enforcement is unavailable. */
 export interface IProcedureEnforcementOverride {
@@ -120,6 +122,8 @@ export interface IGameDefinition extends IGamePackage {
    * scorekeeper who does not know what was assumed is the failure this prevents.
    */
   assumptions?: string[];
+  /** Who the director gave this room for this game. A name typed on the device wins. */
+  officials?: { moderator?: string; scorekeeper?: string };
   /** Present only after an explicit moderator decision; never inferred from an unreadable procedure. */
   procedureOverride?: IProcedureEnforcementOverride;
 }

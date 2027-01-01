@@ -31,7 +31,7 @@ export type TossupChoice =
   | {
       kind: 'answer';
       answerType: IScorekeeperAnswerType;
-      /** "+15" / "−5", or whatever the format called it. From `rulingLabel`. */
+      /** "+15" / "−5". From `rulingLabel`. */
       label: string;
       /** "Power" / "Correct" / "Neg", or the format's own name. Empty when there is nothing to add. */
       name: string;
@@ -73,7 +73,7 @@ export default function tossupChoices(format: IScorekeeperFormat, negsAvailable:
   const answers: TossupChoice[] = availableAnswerTypes(format, negsAvailable).map((answerType) => ({
     kind: 'answer',
     answerType,
-    label: rulingLabel(answerType),
+    label: rulingLabel(answerType, format),
     name: choiceName(format, answerType),
   }));
   return [...answers, { kind: 'wrong', label: '0', name: wrongNoPenaltyName }];

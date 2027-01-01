@@ -26,11 +26,13 @@
  * an entry it has to read past every time. `disabled` is reserved for what is unavailable *now* —
  * chiefly during a submission — which is a different statement and reads as one.
  */
+import { hasTurns } from '../scoring/GamePlan';
 import { IGameMenuItem, joinMenuGroups } from './GameMenu';
 import { IDerivedGame, ScoringPhase } from '../scoring/deriveGame';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import {
   IRoomProcedure,
+  breakPosition,
   roomBreakDue,
   roomBreakLabel,
   roomBreaksAreScheduled,
@@ -89,13 +91,6 @@ export interface IScorerMenuInput {
   canCorrectGame: boolean;
   /** Whether the phone-only More menu should expose the currently available redo action. */
   canRedo?: boolean;
-  /**
-   * True when this game is served by tournament control (a paired room with a live scoring path).
-   *
-   * Arcade is a between-games diversion, not an operational action during a tournament game, so it
-   * is offered only to standalone games. Absent/undefined means standalone and keeps the entry.
-   */
-  tournamentControlled?: boolean;
 
   openDialog: (dialog: MenuDialog) => void;
   setKeyboardEnabled: (enabled: boolean) => void;
@@ -109,8 +104,12 @@ export interface IScorerMenuInput {
   print: () => void;
   /** Shared redo route; the desktop footer still owns the always-visible button. */
   onRedo?: () => void;
+  /** Goes back to where the game was opened from. The game stays saved. */
+  onLeave?: () => void;
   /** Opens the ordinary export dialog when the scorer host provides it. */
   openExport?: () => void;
+  /** Asks the director to come to this room. */
+  onGetDirector?: () => void;
 }
 
 export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[] {
@@ -137,19 +136,23 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
     downloadLegacyQbj,
     print,
     onRedo,
+    onLeave,
     openExport,
-    tournamentControlled = false,
+    onGetDirector,
   } = input;
 
   const general: IGameMenuItem[] = [
     ...(canRedo && onRedo
       ? [{ label: 'Redo', icon: 'redo' as const, onSelect: onRedo, phoneOnly: true }]
       : []),
+    ...(onGetDirector
+      ? [{ label: 'Get the director', icon: 'message' as const, onSelect: onGetDirector }]
+      : []),
     {
       // Named for what it does rather than for the state it is in, and stating the current state
       // after it, because a menu entry that reads "Keyboard scoring" tells nobody whether it is on.
       label: keyboardEnabled ? 'Keyboard scoring: on' : 'Keyboard scoring: off',
-      icon: 'game',
+      icon: 'settings',
       onSelect: () => setKeyboardEnabled(!keyboardEnabled),
     },
     {
@@ -162,7 +165,7 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
        * changes it, which is the one shape of toggle nobody can read at speed.
        */
       label: 'Scoring layout…',
-      icon: 'game',
+      icon: 'settings',
       onSelect: () => openDialog('scoring-layout'),
     },
     { label: 'Notes', icon: 'note', onSelect: () => openDialog('notes'), disabled: submitting },
@@ -171,7 +174,8 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
 
   /** Things that move the round along. Only ever what this format and this moment actually allow. */
   const round: IGameMenuItem[] = [];
-  if (format.lightning.enabled) {
+  // Points for a part of the game are entered when the game gets to it.
+  if (format.lightning.enabled && !hasTurns(format.plan)) {
     round.push({
       label: 'Lightning / worksheet',
       icon: 'lightning',
@@ -204,8 +208,9 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
     // A scheduled room is only offered the break it actually owes; an unscheduled `halves` room keeps
     // the moderator-chosen break it has always had. Offering "End this half" to a room whose
     // procedure says "after tossup 5, 10 and 15" would be offering it a break nobody scheduled.
-    const due = roomBreakDue(procedure, game.halfBreaks, lastPlayed);
-    if (roomMayBreakNow(procedure, game.halfBreaks, lastPlayed)) {
+    const position = breakPosition(lastPlayed, game.turnPartsDone);
+    const due = roomBreakDue(procedure, game.halfBreaks, position);
+    if (roomMayBreakNow(procedure, game.halfBreaks, position)) {
       round.push({
         label: roomBreaksAreScheduled(procedure)
           ? `${roomBreakLabel(procedure, due)} · after tossup ${due?.afterTossup}`
@@ -253,7 +258,7 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
 
   /** Going back over what is already written. */
   const review: IGameMenuItem[] = [
-    { label: 'Full scoresheet review', icon: 'review', onSelect: openReview, disabled: submitting },
+    { label: 'Review every question', icon: 'review', onSelect: openReview, disabled: submitting },
   ];
   if (phase.kind === 'tossup' || phase.kind === 'bonus') {
     review.push({
@@ -272,18 +277,22 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
 
   /** Getting the game off this device, or back on to it. */
   const file: IGameMenuItem[] = openExport
-    ? [{ label: 'Export / backup…', icon: 'download', onSelect: openExport }]
-    : [{ label: 'Download QBJ backup', icon: 'download', onSelect: downloadQbjBackup }];
+    ? [{ label: 'Save a copy…', icon: 'download', onSelect: openExport }]
+    : [{ label: 'Download a backup', icon: 'download', onSelect: downloadQbjBackup }];
   // Keep the direct entries as a compatibility fallback for hosts that have not yet adopted the
   // export dialog. Once `openExport` is supplied, all forms live behind that one deliberate action.
   if (canDownloadForms && !openExport) {
     // The mid-game portable copy. Not a substitute for local recovery, which keeps the event
     // history this cannot represent; see `docs/QBJ_ASSIGNMENT_PROFILE.md`.
-    file.push({ label: 'Download current QBJ', icon: 'download', onSelect: downloadPartialQbj });
-    file.push({ label: 'Download legacy match-only QBJ', icon: 'download', onSelect: downloadLegacyQbj });
+    file.push({ label: 'Download for another app (QBJ)', icon: 'download', onSelect: downloadPartialQbj });
+    file.push({
+      label: 'Download for older apps (match-only QBJ)',
+      icon: 'download',
+      onSelect: downloadLegacyQbj,
+    });
   }
   file.push({
-    label: 'Recover from QBJ',
+    label: 'Restore from a saved file',
     icon: 'upload',
     onSelect: () => openDialog('recovery'),
     disabled: submitting,
@@ -297,20 +306,9 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
    */
   file.push({ label: 'Print scoresheet', icon: 'review', onSelect: print });
 
-  /**
-   * The one entry that is not about this game at all.
-   *
-   * Its own group, because it belongs to none of the others and filing it under GAME would be
-   * claiming it is a property of the scoresheet. Offered in every phase and never disabled — not
-   * during a submission either, alongside the backup and the paper copy, because like them it cannot
-   * change anything.
-   *
-   * Standalone games only: a room scoring under tournament control is there to complete its
-   * assigned game, and Arcade is not an operational action during a tournament game (#832).
-   */
-  const between: IGameMenuItem[] = tournamentControlled
-    ? []
-    : [{ label: 'Take a break…', icon: 'arcade', onSelect: () => openDialog('arcade') }];
+  const between: IGameMenuItem[] = [
+    { label: 'Take a break…', icon: 'arcade', onSelect: () => openDialog('arcade') },
+  ];
 
   /** The two that end a game. Last, and behind their own rule. */
   const ending: IGameMenuItem[] = [];
@@ -333,8 +331,12 @@ export default function scorerMenuItems(input: IScorerMenuInput): IGameMenuItem[
     });
   }
 
+  const leaving: IGameMenuItem[] = onLeave
+    ? [{ label: 'Leave and finish later', icon: 'leave', onSelect: onLeave, disabled: submitting }]
+    : [];
+
   return joinMenuGroups(
-    [general, round, review, file, between, ending],
-    ['GAME', 'ROUND', 'REVIEW', 'FILES', 'BREAK', 'END GAME'],
+    [general, round, review, file, between, leaving, ending],
+    ['This game', 'Round', 'Review', 'Files', 'Break', 'Leave', 'End the game'],
   );
 }

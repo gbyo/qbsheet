@@ -29,6 +29,10 @@
   --about-border-strong: #c2c5ca;
   --about-surface: #ffffff;
   --about-sunken: #f6f7f8;
+  /* Behind the devices at the top of a page. */
+  --about-stage: #e6ebf1;
+  /* The school wall is a bright picture, and is turned down on a dark page. */
+  --about-wall: none;
   --about-accent: #1565c0;
   --about-accent-hover: #10529c;
   --about-on-accent: #ffffff;
@@ -48,6 +52,8 @@
     --about-border-strong: #4a4f57;
     --about-surface: #16171a;
     --about-sunken: #1f2125;
+    --about-stage: #22272f;
+    --about-wall: brightness(0.78);
     --about-accent: #7ab3ee;
     --about-accent-hover: #9ac9f8;
     --about-on-accent: #10151c;
@@ -64,6 +70,8 @@
   --about-border-strong: #4a4f57;
   --about-surface: #16171a;
   --about-sunken: #1f2125;
+  --about-stage: #22272f;
+  --about-wall: brightness(0.78);
   --about-accent: #7ab3ee;
   --about-accent-hover: #9ac9f8;
   --about-on-accent: #10151c;
@@ -106,8 +114,10 @@ a {
   text-underline-offset: 0.18em;
 }
 
-a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  a:hover {
+    color: var(--about-accent);
+  }
 }
 
 a:focus-visible {
@@ -138,9 +148,8 @@ a:focus-visible {
 
 .about-header-inner,
 .about-footer,
-.about-section,
-.about-product-visual {
-  width: min(1120px, calc(100% - 48px));
+.about-section {
+  width: min(1200px, calc(100% - 48px));
   margin-right: auto;
   margin-left: auto;
 }
@@ -183,13 +192,16 @@ a:focus-visible {
   text-decoration: none;
 }
 
-.about-nav a:first-child {
+.about-nav a[aria-current='page'] {
   color: var(--about-text);
+  font-weight: 600;
 }
 
-.about-nav a:hover,
-.about-footer a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-nav a:hover,
+  .about-footer a:hover {
+    color: var(--about-accent);
+  }
 }
 
 /*
@@ -211,46 +223,207 @@ a:focus-visible {
   flex: none;
 }
 
+/*
+ * The top of a page. The heading is on the left and what it means is on the right, level with its last line.
+ * Without devices under it (the FAQ, Privacy and Self-host) it is the same thing on the plain background.
+ */
 .about-hero {
-  width: min(800px, calc(100% - 48px));
+  display: grid;
+  width: min(1200px, calc(100% - 48px));
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 24px 72px;
   margin: 0 auto;
-  padding: 96px 0 48px;
-  text-align: center;
-}
-
-.about-kicker {
-  margin: 0 0 12px;
-  color: var(--about-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  line-height: 1.4;
-  text-transform: uppercase;
+  padding: 72px 0 56px;
 }
 
 .about-hero h1 {
-  max-width: 760px;
-  margin: 0 auto;
-  font-size: clamp(2.625rem, 6vw, 3.75rem);
+  margin: 0;
+  font-size: clamp(2.5rem, 5.2vw, 4.25rem);
   font-weight: 600;
   letter-spacing: -0.035em;
-  line-height: 1.06;
+  line-height: 1.03;
+  text-wrap: balance;
 }
 
 .about-hero-copy {
-  max-width: 640px;
-  margin: 24px auto 0;
-  color: var(--about-muted);
+  margin: 0;
   font-size: 1.1875rem;
   line-height: 1.5;
+}
+
+.about-hero > .about-hero-copy,
+.about-hero > .about-actions {
+  grid-column: 1;
+}
+
+.about-kicker {
+  margin: 0 0 10px;
+  color: var(--about-accent);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/*
+ * The devices.
+ *
+ * The stage runs from the header to the feet of the laptop, in one flat colour with the header on it. Behind
+ * the devices is only that colour, and each one has a shadow, so they stand apart where they overlap.
+ */
+/* `flow-root`, so that the colour ends where the scene's negative margin says. */
+.about-stage {
+  display: flow-root;
+  background: var(--about-stage);
+}
+
+.about-page:has(.about-stage) .about-header {
+  border-bottom-color: transparent;
+  background: var(--about-stage);
+}
+
+.about-stage .about-button:not(.is-primary) {
+  border-color: transparent;
+}
+
+.about-scene {
+  --about-scene-width: min(1440px, 100vw);
+
+  position: relative;
+  display: flex;
+  width: var(--about-scene-width);
+  justify-content: center;
+  margin: 0 auto;
+}
+
+.about-scene img,
+.about-phones img,
+.about-wall-phones img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 18px 28px rgb(18 26 40 / 0.24));
+}
+
+.about-scene picture {
+  position: relative;
+  flex: none;
+}
+
+/* The laptop, with a tablet and a phone in front of it. All three stand on the same line. */
+.about-scene.is-system {
+  height: calc(var(--about-scene-width) * 0.475);
+  margin-bottom: -56px;
+}
+
+.about-scene.is-system picture {
+  position: absolute;
+}
+
+.about-scene.is-system picture:nth-child(1) {
+  top: 0;
+  left: 15.5%;
+  width: 69%;
+}
+
+.about-scene.is-system picture:nth-child(2) {
+  bottom: 0;
+  left: 2.4%;
+  width: 37%;
+}
+
+.about-scene.is-system picture:nth-child(3) {
+  right: 5.5%;
+  bottom: 0;
+  width: 14.2%;
+}
+
+.about-scene.is-director {
+  height: calc(var(--about-scene-width) * 0.475);
+  margin-bottom: -56px;
+}
+
+.about-scene.is-director picture {
+  position: absolute;
+}
+
+.about-scene.is-director picture:nth-child(1) {
+  top: 0;
+  left: 11%;
+  width: 72%;
+}
+
+.about-scene.is-director picture:nth-child(2) {
+  right: 8.5%;
+  bottom: 0;
+  width: 15.6%;
+}
+
+.about-scene.is-scorer {
+  height: calc(var(--about-scene-width) * 0.47);
+  margin-bottom: -56px;
+}
+
+.about-scene.is-scorer picture {
+  position: absolute;
+}
+
+.about-scene.is-scorer picture:nth-child(1) {
+  top: 0;
+  left: 14%;
+  width: 60%;
+}
+
+.about-scene.is-scorer picture:nth-child(2) {
+  right: 12%;
+  bottom: 0;
+  width: 16.6%;
+}
+
+/* The wall runs from one side of the window to the other, and the phone is held up in front of it. */
+.about-scene.is-live {
+  width: 100%;
+  margin-bottom: -72px;
+  padding-bottom: 72px;
+}
+
+.about-scene.is-live picture:nth-child(1) {
+  width: 100%;
+}
+
+.about-scene.is-live picture:nth-child(1) img {
+  height: min(74vh, 52vw);
+  min-height: 380px;
+  filter: var(--about-wall);
+  object-fit: cover;
+  object-position: 50% 46%;
+}
+
+.about-scene.is-live picture:nth-child(2) {
+  position: absolute;
+  bottom: 0;
+  right: max(24px, calc(50% - 640px));
+  width: clamp(130px, 17vw, 236px);
+}
+
+/* What follows starts below the devices that stand past the end of the stage. */
+.about-stage + * {
+  margin-top: 56px;
+}
+
+.about-stage + .about-section {
+  border-top: 0;
+}
+
+.about-stage:has(.is-live) + * {
+  margin-top: 72px;
 }
 
 .about-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 8px;
-  margin-top: 28px;
+  margin-top: 24px;
 }
 
 .about-button {
@@ -269,9 +442,11 @@ a:focus-visible {
   text-decoration: none;
 }
 
-.about-button:hover {
-  background: var(--about-sunken);
-  color: var(--about-text);
+@media (hover: hover) {
+  .about-button:hover {
+    background: var(--about-sunken);
+    color: var(--about-text);
+  }
 }
 
 .about-button.is-primary {
@@ -280,27 +455,12 @@ a:focus-visible {
   color: var(--about-on-accent);
 }
 
-.about-button.is-primary:hover {
-  border-color: var(--about-accent-hover);
-  background: var(--about-accent-hover);
-  color: var(--about-on-accent);
-}
-
-.about-product-visual {
-  margin-bottom: 48px;
-}
-
-.about-product-visual img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.about-product-visual figcaption {
-  margin-top: 8px;
-  color: var(--about-muted);
-  font-size: 0.8125rem;
-  text-align: center;
+@media (hover: hover) {
+  .about-button.is-primary:hover {
+    border-color: var(--about-accent-hover);
+    background: var(--about-accent-hover);
+    color: var(--about-on-accent);
+  }
 }
 
 .about-section {
@@ -357,34 +517,6 @@ a:focus-visible {
   list-style: none;
 }
 
-/*
- * The four-stage variant, which only the tournaments page uses.
- *
- * A connected round has a step before scoring — the room has to become a room the tournament knows
- * about — so that sequence is four rather than three, and four of these at 1120px is about 250px of
- * measure each, which a two-line stage detail still reads at.
- *
- * It does not stay four all the way down. Between the full width and the point where every sequence
- * on the site goes vertical, four columns would be under 190px each, which is a column of two-word
- * lines. Two by two is the honest arrangement in that range, and the arrowheads come off there because
- * the one after the second stage would be pointing at the right-hand edge rather than at stage three.
- */
-.about-stages-wide {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 32px;
-}
-
-@media (max-width: 1100px) and (min-width: 821px) {
-  .about-stages-wide {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 40px 56px;
-  }
-
-  .about-stages-wide li:not(:last-child)::after {
-    display: none;
-  }
-}
-
 .about-stages li {
   position: relative;
   min-width: 0;
@@ -420,12 +552,9 @@ a:focus-visible {
   display: flex;
   gap: 10px;
   margin: 0;
-  color: var(--about-muted);
-  font-size: 0.8125rem;
+  font-size: 1.1875rem;
   font-weight: 600;
-  letter-spacing: 0.07em;
-  line-height: 1.4;
-  text-transform: uppercase;
+  line-height: 1.35;
 }
 
 .about-stage-number {
@@ -434,11 +563,9 @@ a:focus-visible {
 }
 
 .about-stage-idea {
-  margin: 14px 0 0;
-  font-size: 1.1875rem;
+  margin: 8px 0 0;
   font-weight: 500;
-  letter-spacing: -0.01em;
-  line-height: 1.35;
+  line-height: 1.45;
 }
 
 .about-stage-detail {
@@ -526,8 +653,10 @@ a:focus-visible {
   color: var(--about-text);
 }
 
-.about-definition-list a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-definition-list a:hover {
+    color: var(--about-accent);
+  }
 }
 
 /*
@@ -780,8 +909,10 @@ a:focus-visible {
   text-decoration: none;
 }
 
-.about-wiki-nav a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-wiki-nav a:hover {
+    color: var(--about-accent);
+  }
 }
 
 /* The page you are on, marked by weight and colour rather than by a rule down the side, because the
@@ -817,8 +948,10 @@ a:focus-visible {
   text-decoration: none;
 }
 
-.about-wiki-heading .about-kicker a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-wiki-heading .about-kicker a:hover {
+    color: var(--about-accent);
+  }
 }
 
 /* Set as a control rather than a link, because it does something rather than continuing the reading. */
@@ -837,10 +970,12 @@ a:focus-visible {
   text-decoration: none;
 }
 
-.about-wiki-edit:hover {
-  border-color: var(--about-accent);
-  background: var(--about-sunken);
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-wiki-edit:hover {
+    border-color: var(--about-accent);
+    background: var(--about-sunken);
+    color: var(--about-accent);
+  }
 }
 
 /* The measure is the point of this column: documentation read at the full 1120px is documentation
@@ -880,8 +1015,10 @@ a:focus-visible {
   color: var(--about-text);
 }
 
-.about-wiki-prose a:hover {
-  color: var(--about-accent);
+@media (hover: hover) {
+  .about-wiki-prose a:hover {
+    color: var(--about-accent);
+  }
 }
 
 .about-wiki-prose strong {
@@ -964,14 +1101,13 @@ a:focus-visible {
 }
 
 .about-final {
-  width: min(680px, calc(100% - 48px));
+  width: min(1200px, calc(100% - 48px));
   margin: 0 auto;
-  padding: 104px 0 112px;
-  border-top: 1px solid var(--about-border);
-  text-align: center;
+  padding: 96px 0 104px;
 }
 
 .about-final p {
+  max-width: 620px;
   margin: 16px 0 0;
   color: var(--about-muted);
 }
@@ -1057,7 +1193,6 @@ a:focus-visible {
   .about-header-inner,
   .about-footer,
   .about-section,
-  .about-product-visual,
   .about-hero,
   .about-final,
   .about-wiki-inner {
@@ -1094,17 +1229,9 @@ a:focus-visible {
     font-size: 1.0625rem;
   }
 
-  .about-product-visual {
-    margin-bottom: 24px;
-  }
-
   .about-assurance-grid {
     grid-template-columns: 1fr;
     gap: 32px;
-  }
-
-  .about-stage-idea {
-    font-size: 1.125rem;
   }
 
   .about-definition-list > div {
@@ -1173,8 +1300,14 @@ a:focus-visible {
   }
 }
 
+@keyframes about-nearer {
+  to {
+    transform: translateY(-36px);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  /* Headline, copy, actions, screenshot: one pass, finished inside 530ms, and then the hero is exactly
+  /* Headline, copy, actions, devices: one pass, finished inside 800ms, and then the hero is exactly
      the hero. Deliberately short — a first-load animation that is still going when somebody reaches
      for a button has become an obstacle. */
   /* The pages that open on a kicker rise it with the headline rather than leaving one line of the
@@ -1194,8 +1327,25 @@ a:focus-visible {
     animation: about-rise 340ms var(--about-ease) 130ms both;
   }
 
-  .about-product-visual {
-    animation: about-visual-rise 340ms var(--about-ease) 190ms both;
+  .about-scene picture {
+    animation: about-visual-rise 520ms var(--about-ease) 120ms both;
+  }
+
+  .about-scene picture:nth-child(2) {
+    animation-delay: 200ms;
+  }
+
+  .about-scene picture:nth-child(3) {
+    animation-delay: 280ms;
+  }
+
+  /* The devices in front move a little faster than the page, so they look nearer. */
+  @supports (animation-timeline: scroll()) {
+    .about-scene:not(.is-live) picture + picture > img {
+      animation: about-nearer linear both;
+      animation-range: 0 900px;
+      animation-timeline: scroll();
+    }
   }
 
   /*
@@ -1284,21 +1434,6 @@ a:focus-visible {
     transition-delay: 420ms;
   }
 
-  /* The fourth stage exists only on the tournaments page. Without these it would have no delay at
-     all, arrive first, and break the left-to-right reading the sequence is drawn for. The arrowhead
-     after stage three lands as stage four's rule starts, exactly as the earlier pairs do. */
-  .about-stages li:nth-child(3)::after {
-    transition-delay: 500ms;
-  }
-
-  .about-stages li:nth-child(4)::before {
-    transition-delay: 510ms;
-  }
-
-  .about-stages li:nth-child(4) > * {
-    transition-delay: 590ms;
-  }
-
   /* A press should feel like a press. One pixel, and it comes back down on the way in. */
   .about-button {
     transition:
@@ -1307,8 +1442,10 @@ a:focus-visible {
       border-color 110ms linear;
   }
 
-  .about-button:hover {
-    transform: translateY(-1px);
+  @media (hover: hover) {
+    .about-button:hover {
+      transform: translateY(-1px);
+    }
   }
 
   .about-button:active {
@@ -1322,4 +1459,339 @@ a:focus-visible {
   border: 1px solid currentcolor;
   border-radius: 3px;
   font-size: 0.875rem;
+}
+
+/* One screen of a program, with a thin border. */
+.about-shot {
+  min-width: 0;
+}
+
+.about-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--about-border-strong);
+  border-radius: 8px;
+}
+
+/* Words beside a screen. `is-flipped` puts the screen on the left. */
+.about-section.about-feature {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr);
+  align-items: center;
+  gap: 64px;
+  padding: 56px 0;
+  border-top: 0;
+}
+
+.about-section.about-feature.is-flipped {
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+}
+
+.about-feature.is-flipped .about-shot {
+  order: -1;
+}
+
+.about-feature + .about-band {
+  margin-top: 56px;
+}
+
+.about-feature .about-section-heading > p {
+  margin: 16px 0 0;
+  color: var(--about-muted);
+}
+
+.about-section-heading > .about-part-needs {
+  color: var(--about-text);
+}
+
+.about-section-heading > a {
+  display: inline-block;
+  margin-top: 16px;
+  color: var(--about-accent);
+  font-weight: 500;
+}
+
+/* The front page's part about Live: the wall across the window, and phones that stand in front of it. */
+.about-wall {
+  margin-top: 40px;
+}
+
+.about-wall > picture > img {
+  display: block;
+  width: 100%;
+  height: min(78vh, 50vw);
+  min-height: 340px;
+  filter: var(--about-wall);
+  object-fit: cover;
+  object-position: 50% 46%;
+}
+
+.about-wall-inner {
+  display: grid;
+  width: min(1200px, calc(100% - 48px));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 72px;
+  margin: 0 auto;
+  padding-bottom: 96px;
+}
+
+.about-wall-inner .about-section-heading {
+  padding-top: 56px;
+}
+
+.about-wall-inner .about-section-heading > p {
+  margin: 16px 0 0;
+  color: var(--about-muted);
+}
+
+.about-wall-inner .about-section-heading > .about-part-needs {
+  color: var(--about-text);
+}
+
+.about-wall-phones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 28px;
+  margin-top: -150px;
+}
+
+.about-wall-phones picture {
+  position: relative;
+  width: min(244px, 46%);
+}
+
+.about-wall-phones picture:last-child {
+  margin-top: 56px;
+}
+
+.about-points {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about-points li {
+  position: relative;
+  padding-left: 18px;
+  font-size: 0.9375rem;
+}
+
+.about-points li + li {
+  margin-top: 8px;
+}
+
+.about-points li::before {
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--about-accent);
+  content: '';
+}
+
+.about-phones {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+  gap: 28px;
+}
+
+.about-phones figure {
+  width: min(260px, 100%);
+  min-width: 0;
+  margin: 0;
+  flex: 0 1 260px;
+}
+
+.about-phones figcaption {
+  margin-top: 14px;
+  color: var(--about-muted);
+  font-size: 0.9375rem;
+}
+
+.about-phones strong {
+  display: block;
+  color: var(--about-text);
+  font-weight: 600;
+}
+
+/* Several pictures of one thing, in a row. */
+.about-screens {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px;
+  border-top: 0;
+}
+
+.about-screen-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about-nav .about-nav-open {
+  padding: 7px 14px;
+  border: 1px solid var(--about-border-strong);
+  border-radius: 3px;
+  color: var(--about-text);
+}
+
+@media (max-width: 820px) {
+  .about-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .about-section.about-feature,
+  .about-section.about-feature.is-flipped {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding: 48px 0;
+  }
+
+  .about-feature.is-flipped .about-shot {
+    order: 0;
+  }
+
+  .about-wall-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+
+  .about-wall-inner .about-section-heading {
+    padding-top: 40px;
+  }
+
+  .about-wall-phones {
+    justify-content: flex-start;
+    margin-top: 0;
+  }
+}
+
+/* On a phone the devices are larger than the window, and stand below one another more than side by side. */
+@media (max-width: 700px) {
+  .about-wall-inner {
+    width: min(100% - 32px, 1200px);
+  }
+
+  .about-scene.is-system {
+    height: 128vw;
+  }
+
+  .about-scene.is-system picture:nth-child(1) {
+    left: 4%;
+    width: 142%;
+  }
+
+  .about-scene.is-system picture:nth-child(2) {
+    left: 4%;
+    width: 76%;
+  }
+
+  .about-scene.is-system picture:nth-child(3) {
+    right: 5%;
+    width: 33%;
+  }
+
+  .about-scene.is-director {
+    height: 112vw;
+  }
+
+  .about-scene.is-director picture:nth-child(1) {
+    left: 4%;
+    width: 142%;
+  }
+
+  .about-scene.is-director picture:nth-child(2) {
+    right: 6%;
+    width: 38%;
+  }
+
+  .about-scene.is-scorer {
+    height: 116vw;
+  }
+
+  .about-scene.is-scorer picture:nth-child(1) {
+    left: 4%;
+    width: 124%;
+  }
+
+  .about-scene.is-scorer picture:nth-child(2) {
+    right: 6%;
+    width: 38%;
+  }
+
+  .about-scene.is-live picture:nth-child(1) img {
+    height: 96vw;
+    min-height: 0;
+  }
+
+  .about-scene.is-live picture:nth-child(2) {
+    right: 16px;
+    width: 33%;
+  }
+
+  .about-wall > picture > img {
+    height: 72vw;
+    min-height: 0;
+  }
+
+  .about-screen-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .about-phones {
+    justify-content: flex-start;
+    gap: 20px;
+    /* To the edges of the window, with room for the shadows, which a scrolling box cuts off. */
+    margin: -24px -16px 0;
+    padding: 24px 16px 48px;
+    overflow-x: auto;
+    scroll-padding: 16px;
+    scroll-snap-type: x proximity;
+  }
+
+  .about-phones figure {
+    width: 230px;
+    flex: none;
+    scroll-snap-align: start;
+  }
+}
+
+.about-screen-row h3 {
+  margin: 16px 0 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.about-screen-row p,
+.about-aside {
+  margin: 4px 0 0;
+  color: var(--about-muted);
+  font-size: 1rem;
+}
+
+/* No single word on a line of its own, where the browser can do that. */
+.about-hero h1,
+.about-hero .about-hero-copy,
+.about-section-heading h2,
+.about-final h2,
+.about-final p {
+  text-wrap: balance;
+}
+
+.about-page p,
+.about-page dd,
+.about-page li {
+  text-wrap: pretty;
+}
+
+@media (max-width: 700px) {
+  .about-nav .about-nav-open {
+    padding: 5px 10px;
+  }
 }

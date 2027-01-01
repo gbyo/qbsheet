@@ -108,7 +108,7 @@ The tossup button reads **Resolve protest before play**. The room procedure stop
 is open.
 
 1. Select **Flag** in the footer.
-2. Select **Protest / disputed ruling**.
+2. Select **Protest a ruling**.
 3. Resolve the protest.
 
 ## QBSheet refuses an action the room was told to do

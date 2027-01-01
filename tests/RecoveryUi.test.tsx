@@ -23,8 +23,6 @@ function defaultSettingsProps(overrides: Partial<React.ComponentProps<typeof Set
   return {
     operatorName: '',
     onOperatorNameChange: () => undefined,
-    connection: null,
-    onForgetPairing: () => undefined,
     onResetDevicePreferences: () => undefined,
     onReadiness: () => undefined,
     onClose: () => undefined,
@@ -79,9 +77,7 @@ describe('Settings recovery section', () => {
 
     // The root carries one compact, truthful summary and nothing else about recovery.
     const dialog = screen.getByRole('dialog', { name: 'Settings' });
-    expect(
-      within(dialog).getByRole('button', { name: 'Recovery Protected · Not configured' }),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^Recovery\s*Protected$/ })).toBeInTheDocument();
     expect(within(dialog).queryByText('Automatic protection')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Set up external backup…' })).toBeNull();
 
@@ -114,7 +110,9 @@ describe('Settings recovery section', () => {
     );
 
     // The folder is named on the root row, and dated inside the view.
-    expect(screen.getByRole('button', { name: 'Recovery Protected · QBSheet Backups' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Recovery\s*Protected · QBSheet Backups$/ }),
+    ).toBeInTheDocument();
 
     const recoveryDialog = openRecoveryView();
     expect(recoveryDialog).toHaveTextContent('QBSheet Backups');

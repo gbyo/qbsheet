@@ -43,8 +43,8 @@ export const wikiBaseUrl = 'https://github.com/gbyo/qbsheet/wiki';
 const notPages = new Set(['_Sidebar', '_Footer']);
 
 /**
- * Pages held back until Director V2: connected scoring, the protocol, and developer notes.
- * `scripts/generate-wiki-pages.mjs` carries the same list.
+ * Pages the site holds back: they describe connecting to a tournament server over QBTCP, which QBSheet no
+ * longer does, or are developer notes. `scripts/generate-wiki-pages.mjs` carries the same list.
  */
 const hiddenPages = new Set([
   'Develop-and-contribute',

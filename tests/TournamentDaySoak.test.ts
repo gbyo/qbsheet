@@ -6,9 +6,8 @@
  * Everything else here asks whether scoring is correct: the state space, the property tests, the
  * mutation run. Those are about one game, and they are thorough. None of them asks the question a
  * tournament director actually has, which is whether the Chromebook in Room 204 still works at four
- * o'clock having been open since eight — through eleven games, three deploys, a Wi-Fi drop in round
- * five, a server restart over lunch, a lid closed for forty minutes, and a clock that corrected itself
- * backwards at some point nobody noticed.
+ * o'clock having been open since eight — through eleven games, three deploys, a lid closed for forty
+ * minutes, and a clock that corrected itself backwards at some point nobody noticed.
  *
  * That question is about *accumulation and sequence*, not about arithmetic. The failures it catches are
  * the ones where each subsystem is individually correct and the composition is not: a record migrated
@@ -25,7 +24,7 @@
  *   2. **No completed result ever changes.** A score recorded in round three reads the same in round
  *      eleven.
  *   3. **An unfinished game survives a reload with every event intact.**
- *   4. **Nothing unbounded grows.** Not the timeline, not the error log, not the journal.
+ *   4. **Nothing unbounded grows.** Not the error log, not the journal.
  *
  * # Why this is at the store level and not through the screens
  *
@@ -33,13 +32,8 @@
  * being tested are between the store, the journal and the migration reader — none of which the screens
  * contribute to. The hazards that genuinely are about the screens — a reload mid-round, a second tab,
  * a browser that has stopped saving — are in `TournamentDayScreens.test.tsx`.
- *
- * The network hazards are at the bottom of this file, against the connected runtime rather than a
- * server, because what is being tested is the room's response to a morning of failures and not the
- * protocol. `QbtcpContract.spec.ts` covers the protocol against a real one.
  */
-import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { GameStore, IStoredGameRecord, isActive, completedGameRetentionMs } from '../src/game/GameStore';
 import { gameRecordVersion, readStoredRecord } from '../src/game/GameRecordUpgrade';
@@ -49,12 +43,7 @@ import { ScoreEvent } from '../src/scoring/ScoreEvents';
 import deriveGame from '../src/scoring/deriveGame';
 import { IGamePackage } from '../src/game/GamePackage';
 import { setupFromPackage } from '../src/app/App';
-import { ConnectionTimeline, timelineLimit } from '../src/app/ConnectionTimeline';
 import { ErrorLog, errorLogLimit } from '../src/app/ErrorLog';
-import useConnectedRuntime, { assignmentPollIntervalMs } from '../src/app/useConnectedRuntime';
-import { RoomConnectionState } from '../src/app/ConnectionState';
-import FruityServerClient from '../src/integrations/fruity/FruityServerClient';
-import { progressIntervalMs } from '../src/integrations/fruity/FruityResultDestination';
 import { validPackage } from './packages';
 import { event } from './events';
 
@@ -116,8 +105,6 @@ interface IResultLedger {
  */
 class Chromebook {
   store!: GameStore;
-
-  readonly timeline = new ConnectionTimeline();
 
   readonly errors = new ErrorLog();
 
@@ -217,7 +204,6 @@ class Chromebook {
     }
 
     // 4. Nothing unbounded grows.
-    expect(this.timeline.entries().length).toBeLessThanOrEqual(timelineLimit);
     expect(this.errors.entries().length).toBeLessThanOrEqual(errorLogLimit);
     // At most one game is ever unfinished on one device.
     expect(records.filter(isActive).length).toBeLessThanOrEqual(1);
@@ -234,7 +220,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   globalThis.indexedDB = new IDBFactory();
 });
 
@@ -454,20 +439,6 @@ describe('a record from a build this device does not have', () => {
 });
 
 describe('what accumulates over a day', () => {
-  test('the connection timeline stays bounded through a morning of flapping', () => {
-    // Wi-Fi that drops and returns every few minutes for four hours.
-    for (let minute = 0; minute < 240; minute += 1) {
-      device.timeline.record(minute % 7 === 0 ? 'offline' : 'connected');
-      device.timeline.record('progress-sent');
-      if (minute % 23 === 0) device.timeline.record('session-reopened');
-    }
-
-    expect(device.timeline.entries().length).toBeLessThanOrEqual(timelineLimit);
-    // And it is the recent end that survived, which is the end anybody debugging needs.
-    const entries = device.timeline.entries();
-    expect(entries[entries.length - 1].seq).toBeGreaterThan(entries[0].seq);
-  });
-
   test('the error log stays bounded through a component that throws all day', () => {
     for (let index = 0; index < 500; index += 1) {
       device.errors.record('uncaught', new Error('the same broken effect'));
@@ -484,320 +455,5 @@ describe('what accumulates over a day', () => {
     }
 
     expect(device.errors.entries().length).toBeLessThanOrEqual(errorLogLimit);
-  });
-});
-
-/**
- * A tournament server that can be broken on purpose.
- *
- * Built as a switchboard rather than a sequence of canned replies, because the scenarios below are
- * about *transitions* — up, then down, then up again, then refusing one particular call — and a queue
- * of responses would make each test a puzzle about ordering rather than a description of a morning.
- */
-class FakeControl {
-  /** Nothing answers. Dropped Wi-Fi, or a laptop that went to sleep. */
-  offline = false;
-
-  /** Answers, but not usefully. A 500, a proxy, a captive portal. */
-  degraded = false;
-
-  /** The session token is no longer recognized. What a restarted server looks like. */
-  sessionRevoked = false;
-
-  /** The room token is no longer recognized. The pairing really is gone; a new code fixes it. */
-  roomRevoked = false;
-
-  /**
-   * Control accepts the credential and will not act on it — most often this origin is not on the
-   * server's allowlist. A pairing code cannot fix this, and offering one is a task that cannot succeed.
-   */
-  forbidden = false;
-
-  readonly snapshots: object[] = [];
-
-  reopens = 0;
-
-  private answer<T>(value: T) {
-    if (this.offline) return { ok: false as const, status: undefined, error: 'Network unavailable' };
-    if (this.degraded) return { ok: false as const, status: 500, error: 'Server error', detail: 'HTTP 500' };
-    if (this.roomRevoked) return { ok: false as const, status: 401, error: 'Room not recognized' };
-    if (this.forbidden) {
-      return { ok: false as const, status: 403, error: 'Forbidden', detail: 'This origin is not allowed.' };
-    }
-    return { ok: true as const, value };
-  }
-
-  private helpFailure() {
-    if (this.offline) return { kind: 'unreachable' as const, error: 'Network unavailable' };
-    if (this.degraded) return { kind: 'server-error' as const, status: 500, error: 'Server error' };
-    if (this.roomRevoked) {
-      return { kind: 'refused' as const, status: 401, error: 'Room not recognized', retryable: true };
-    }
-    if (this.forbidden) {
-      return {
-        kind: 'refused' as const,
-        status: 403,
-        error: 'This origin is not allowed.',
-        retryable: false,
-      };
-    }
-    return null;
-  }
-
-  asClient(): FruityServerClient {
-    return {
-      ensureDiscovered: async () => null,
-      assignment: async () =>
-        this.answer({
-          state: 'assigned',
-          roomId: 'room-204',
-          roomName: 'Room 204',
-          tournamentName: 'Spring Invitational',
-          definition: null,
-          session: null,
-          scheduledMatchId: 'sched-5',
-        }),
-      putSnapshot: async (_credentials: unknown, qbj: object) => {
-        if (this.offline) return { ok: false as const, status: undefined, error: 'Network unavailable' };
-        if (this.sessionRevoked) return { ok: false as const, status: 401, error: 'Session not recognized' };
-        this.snapshots.push(qbj);
-        return { ok: true as const, value: {} };
-      },
-      openSession: async () => {
-        if (this.offline) return { ok: false as const, status: undefined, error: 'Network unavailable' };
-        this.reopens += 1;
-        // A restarted server reopens the same session with the room capability, which is what makes
-        // this a repair rather than a new game.
-        this.sessionRevoked = false;
-        return { ok: true as const, value: { sessionId: 'session-5', token: 'session-token', writer: true } };
-      },
-      postFinal: async () => this.answer({ duplicate: false }),
-      takeWriter: async () => this.answer({ sessionId: 'session-5', token: 'session-token' }),
-      recover: async () => this.answer({ latestQbj: {} }),
-      addRosterPlayer: async () => this.answer({}),
-      requestHelp: async () => this.answer({}),
-      readHelp: async () => this.helpFailure() ?? { kind: 'idle' as const },
-      cancelHelp: async () => this.helpFailure() ?? { kind: 'cleared' as const },
-    } as unknown as FruityServerClient;
-  }
-}
-
-/** Mount the runtime against a breakable server, with its own history to assert on. */
-function room(control: FakeControl, timeline: ConnectionTimeline) {
-  return renderHook(() =>
-    useConnectedRuntime({
-      client: control.asClient(),
-      identity: { roomId: 'room-204', token: 'room-token', deviceId: 'device-1', roomName: 'Room 204' },
-      credentials: { sessionId: 'session-5', token: 'session-token' },
-      scheduledMatchId: 'sched-5',
-      enabled: true,
-      timeline,
-    }),
-  );
-}
-
-/** Let the poll and the trailing snapshot sender both come round. */
-async function nextPoll(): Promise<void> {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(Math.max(assignmentPollIntervalMs, progressIntervalMs) + 50);
-  });
-}
-
-describe('a morning of network failures', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  test('an outage keeps the one server and its credentials; recovery resumes on both', async () => {
-    const control = new FakeControl();
-    const server = control.asClient();
-    Object.assign(server, { baseUrl: 'https://control.example/tournament' });
-    const serverFinal = vi.spyOn(server, 'postFinal');
-    const identity = {
-      roomId: 'room-204',
-      token: 'room-token',
-      deviceId: 'device-1',
-      roomName: 'Room 204',
-    };
-    const credentials = { sessionId: 'session-5', token: 'session-token' };
-    const hook = renderHook(() =>
-      useConnectedRuntime({
-        client: server,
-        identity,
-        credentials,
-        scheduledMatchId: 'sched-5',
-        enabled: true,
-        timeline: new ConnectionTimeline(),
-      }),
-    );
-
-    control.offline = true;
-    await nextPoll();
-    expect(hook.result.current.connection).toBe(RoomConnectionState.Offline);
-
-    control.offline = false;
-    await nextPoll();
-    await act(async () => {
-      await hook.result.current.submitFinal({ tossups_read: 20 });
-    });
-    expect(serverFinal).toHaveBeenCalledWith(credentials, { tossups_read: 20 });
-    hook.unmount();
-  });
-
-  test('Wi-Fi that drops and returns keeps scoring and resumes sending', async () => {
-    const control = new FakeControl();
-    const timeline = new ConnectionTimeline();
-    const hook = room(control, timeline);
-
-    act(() => hook.result.current.reportProgress({ q: 1 }));
-    await nextPoll();
-    const sentWhileUp = control.snapshots.length;
-    expect(sentWhileUp).toBeGreaterThan(0);
-
-    control.offline = true;
-    act(() => hook.result.current.reportProgress({ q: 2 }));
-    await nextPoll();
-    expect(hook.result.current.connection).toBe(RoomConnectionState.Offline);
-    // Nothing reached control, and nothing pretended to.
-    expect(control.snapshots).toHaveLength(sentWhileUp);
-
-    control.offline = false;
-    // Twice: the poll re-offers the newest state, and the trailing sender's window has to come round
-    // again before it actually goes. Convergence is eventual, and asserting otherwise would be
-    // asserting the throttle away.
-    await nextPoll();
-    await nextPoll();
-
-    expect(hook.result.current.connection).toBe(RoomConnectionState.Connected);
-    // Reconnecting converges on the newest state rather than replaying what it missed.
-    expect(control.snapshots.length).toBeGreaterThan(sentWhileUp);
-    expect(control.snapshots[control.snapshots.length - 1]).toEqual({ q: 2 });
-    hook.unmount();
-  });
-
-  test('the history says what happened, in order, once per transition', async () => {
-    const control = new FakeControl();
-    const timeline = new ConnectionTimeline();
-    const hook = room(control, timeline);
-
-    await nextPoll();
-    control.offline = true;
-    await nextPoll();
-    await nextPoll();
-    await nextPoll();
-    control.offline = false;
-    await nextPoll();
-
-    const kinds = timeline.entries().map((entry) => entry.kind);
-    // The drop and the recovery are each one line however many polls happened inside them. That is what
-    // makes this readable by a person rather than a log.
-    expect(kinds.filter((kind) => kind === 'offline')).toHaveLength(1);
-    expect(kinds.indexOf('offline')).toBeLessThan(kinds.lastIndexOf('connected'));
-    hook.unmount();
-  });
-
-  test('a server restarted over lunch is repaired without anybody pressing anything', async () => {
-    const control = new FakeControl();
-    const timeline = new ConnectionTimeline();
-    const hook = room(control, timeline);
-
-    act(() => hook.result.current.reportProgress({ q: 5 }));
-    await nextPoll();
-
-    control.sessionRevoked = true;
-    act(() => hook.result.current.reportProgress({ q: 6 }));
-    await nextPoll();
-
-    // The one unattended reopen. The scorekeeper saw nothing, which is why the history matters.
-    expect(control.reopens).toBe(1);
-    expect(timeline.entries().map((entry) => entry.kind)).toContain('session-reopened');
-
-    act(() => hook.result.current.reportProgress({ q: 7 }));
-    await nextPoll();
-
-    expect(control.snapshots[control.snapshots.length - 1]).toEqual({ q: 7 });
-    hook.unmount();
-  });
-
-  test('a revoked room token stops writes, offers a code, and never stops the game', async () => {
-    const control = new FakeControl();
-    const timeline = new ConnectionTimeline();
-    const hook = room(control, timeline);
-
-    await nextPoll();
-    control.roomRevoked = true;
-    await nextPoll();
-
-    // Writing stops, because filing snapshots with credentials control has withdrawn is worse than
-    // not filing them.
-    expect(hook.result.current.automaticDelivery).toBe(false);
-    // A 401 is the one refusal a pairing code actually fixes, so that is the task offered.
-    expect(hook.result.current.alerts.map((alert) => alert.id)).toContain('credentials');
-    expect(hook.result.current.alerts.every((alert) => alert.offerDownload === true)).toBe(true);
-    expect(timeline.entries().map((entry) => entry.kind)).toContain('room-refused');
-    hook.unmount();
-  });
-
-  test('a forbidden origin is not mistaken for a lost pairing', async () => {
-    const control = new FakeControl();
-    const timeline = new ConnectionTimeline();
-    const hook = room(control, timeline);
-
-    await nextPoll();
-    control.forbidden = true;
-    await nextPoll();
-
-    // The distinction that matters: handing somebody a pairing code for this sends them to find a slip
-    // of paper that cannot help, and throws away a room capability that was working.
-    const ids = hook.result.current.alerts.map((alert) => alert.id);
-    expect(ids).toContain('forbidden');
-    expect(ids).not.toContain('credentials');
-    expect(hook.result.current.automaticDelivery).toBe(false);
-    hook.unmount();
-  });
-
-  test('a final submitted while the room is barred is refused honestly, not left pending', async () => {
-    const control = new FakeControl();
-    const timeline = new ConnectionTimeline();
-    const hook = room(control, timeline);
-
-    await nextPoll();
-    control.roomRevoked = true;
-    await nextPoll();
-
-    const delivery = await hook.result.current.submitFinal({ final: true });
-
-    // `pending` would tell a scorekeeper to wait for a delivery that is never coming.
-    expect(delivery.delivery).toBe('rejected');
-    hook.unmount();
-  });
-
-  test('four hours of flapping does not grow the history without bound', async () => {
-    const control = new FakeControl();
-    const timeline = new ConnectionTimeline();
-    const hook = room(control, timeline);
-
-    for (let cycle = 0; cycle < 40; cycle += 1) {
-      control.offline = cycle % 2 === 0;
-      await nextPoll();
-    }
-
-    expect(timeline.entries().length).toBeLessThanOrEqual(timelineLimit);
-    hook.unmount();
-  });
-
-  test('a degraded server is not called offline, because the two need different answers', async () => {
-    const control = new FakeControl();
-    const timeline = new ConnectionTimeline();
-    const hook = room(control, timeline);
-
-    control.degraded = true;
-    await nextPoll();
-
-    // "Offline — keep scoring" and "control answered but the room state may be stale" send a
-    // scorekeeper to different places.
-    expect(hook.result.current.connection).toBe(RoomConnectionState.Degraded);
-    expect(hook.result.current.degradedMessage).toBeDefined();
-    hook.unmount();
   });
 });

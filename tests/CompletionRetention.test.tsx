@@ -6,7 +6,7 @@
  * The two things the completion screen must never cost a room, driven through the real application.
  *
  * A correction has to land on the *same* saved game, because the whole reason the completion screen
- * may be left is that the result is on this device: a "Correct result" that opened a fresh
+ * may be left is that the result is on this device: a "Fix a mistake" that opened a fresh
  * scoresheet would quietly discard the game it claimed to be correcting. And the record has to
  * survive everything that looks like an ending — a download, a handoff, walking out of the screen —
  * because those are three independent claims about three independent copies, and the room that
@@ -60,7 +60,7 @@ async function finishGame(): Promise<void> {
 
 /** Take the file game through the download its handoff requires, which is what unlocks the screen. */
 async function handOverTheFile(): Promise<void> {
-  await press('Download QBJ');
+  await press('Download game file');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled());
 }
 
@@ -76,10 +76,10 @@ describe('correcting a finished result', () => {
     expect(screen.getByText('35')).toBeInTheDocument();
 
     await openGameDetails();
-    await press('Correct result');
+    await press('Fix a mistake');
 
     // The scorer, holding the same events rather than a new game at zero.
-    expect(await screen.findByRole('heading', { name: 'Confirm the result' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Check the final score' })).toBeInTheDocument();
     const reopened = screen.getByLabelText('Final score');
     await waitFor(() => expect(within(reopened).getByText('Ninety Six A')).toBeInTheDocument());
     expect(
@@ -103,7 +103,7 @@ describe('what a finished game survives', () => {
     // The download did not consume the record, and the QBJ is still offered for the downloads
     // folder somebody is about to clear.
     const details = await openGameDetails();
-    expect(within(details).getByRole('button', { name: 'Download QBJ again' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'Download again' })).toBeInTheDocument();
     await press('Close dialog');
 
     await press('Done');

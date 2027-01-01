@@ -15,8 +15,8 @@
  * For a fresh backend, use the standard setup/claim hook in `./setup.js`
  * (or `--setup-token` on the CLI) to claim a publication and publish the
  * first snapshot before running the suite. The hook speaks observable QBLive
- * behavior only, so the same flow tests the Cloudflare reference backend, a
- * standalone QBServer, and any third-party host.
+ * behavior only, so the same flow tests the Cloudflare reference backend and any
+ * third-party host.
  *
  * # How it decides
  *
@@ -79,7 +79,7 @@ export interface ConformanceOptions {
   /**
    * The capability profile the server is expected to satisfy.
    *
-   * - `full`: a remote backend (Cloudflare reference, QBServer) with public
+   * - `full`: a remote backend (such as the Cloudflare reference) with public
    *   reads, replay, stream, and an authenticated management API.
    * - `local`: Director local-only mode, which intentionally advertises fewer
    *   capabilities and exposes no management API. Management checks pass when

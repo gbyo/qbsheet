@@ -1,0 +1,13 @@
+[package]
+name = "qbsheet-link-prototype"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+str0m = "0.26.0"
+tokio = { version = "1.55.0", features = ["full"] }
+wtransport = "0.7.2"
+
+# Not part of any other workspace.
+[workspace]

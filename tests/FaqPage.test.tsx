@@ -36,46 +36,44 @@ describe('the questions page', () => {
     expect(headings).toEqual([
       'Devices and browsers',
       'Formats and scoring',
+      'Running a tournament',
       'Files and storage',
       'Licensing and support',
     ]);
 
     // Each question is a term in a definition list rather than a heading, so the heading outline is
-    // the four groups rather than sixteen questions.
-    expect(container.querySelectorAll('.about-faq-list > div')).toHaveLength(16);
+    // the five groups rather than every question.
+    expect(container.querySelectorAll('.about-faq-list > div')).toHaveLength(17);
   });
 
   test('answers the device questions within what is knowable', () => {
     const { container } = render(<Faq />);
 
     const said = words(container.querySelector('.about-faq'));
-    expect(said).toContain('Nothing. QBSheet runs in a browser');
-    // A phone is described by the constraint rather than sold as supported or dismissed.
-    expect(said).toContain('The scoresheet is dense on a phone-sized screen');
+    expect(said).toContain('Scorer and Live run in a browser');
+    expect(said).toContain('Phones scroll between teams');
     // The device check is what makes a room verifiable in advance, so it is named.
     expect(said).toContain('device check');
   });
 
-  test('states that QBSheet defines no format of its own', () => {
+  test('names the scoring settings, and what is not supported', () => {
     render(<Faq />);
 
     expect(screen.getByRole('heading', { level: 2, name: 'Formats and scoring' })).toBeInTheDocument();
-    expect(screen.getByText('Does QBSheet support our format?', { selector: 'dt' })).toBeInTheDocument();
-    expect(screen.getByText(/QBSheet defines no format of its own/)).toBeInTheDocument();
-    expect(screen.getByText(/does not infer rules from the\s+name of a rule set/)).toBeInTheDocument();
+    expect(screen.getByText('Does it support our format?', { selector: 'dt' })).toBeInTheDocument();
+    expect(screen.getByText(/lineup size are all configurable/)).toBeInTheDocument();
+    expect(screen.getByText(/Relay rounds, three-team games/)).toBeInTheDocument();
   });
 
   test('states that storage can fail', () => {
     const { container } = render(<Faq />);
 
-    expect(
-      screen.getByText('What if the browser cannot store data?', { selector: 'dt' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('What if the browser can’t store data?', { selector: 'dt' })).toBeInTheDocument();
 
     // The comfortable version of this answer would be that it cannot happen.
     const said = words(container);
-    expect(said).toContain('A restricted profile, private browsing, or an exhausted storage quota');
-    expect(said).toContain('the scoresheet states that local recovery is unavailable');
+    expect(said).toContain('Restricted profiles, private browsing and full disks can all block storage');
+    expect(said).toContain('closing the tab loses the game');
   });
 
   test('states the cost and the licence', () => {
@@ -83,29 +81,31 @@ describe('the questions page', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Licensing and support' })).toBeInTheDocument();
     const said = words(container);
-    expect(said).toContain('Nothing. QBSheet is free software under the GNU AGPL, version 3 or later');
-    expect(said).toContain('no per-room charge');
-    // And it does not claim to be the tournament software, which this page is the last chance to
-    // prevent a reader assuming.
-    expect(said).toContain('No. QBSheet scores one room');
+    expect(said).toContain('Nothing. It’s AGPL-3.0-or-later');
+    expect(said).toContain('no paid tier');
+  });
+
+  test('says which program runs a tournament, and sends the reader to it', () => {
+    const { container } = render(<Faq />);
+
+    const said = words(container);
+    expect(said).toContain('Only Director, on the computer running the tournament');
+    expect(said).toContain('Mac, Windows or Linux');
+    expect(screen.getByRole('link', { name: 'About Director' })).toHaveAttribute('href', '../director/');
   });
 
   test('links out from two directories deep', () => {
     const { container } = render(<Faq />);
 
-    for (const link of screen.getAllByRole('link', { name: 'Open QBSheet' })) {
+    for (const link of screen.getAllByRole('link', { name: 'Open Scorer' })) {
       expect(link).toHaveAttribute('href', '../../');
     }
     // The wordmark returns to this site's front page, which is the product page one level up,
-    // not the scorer two levels up. "Open QBSheet" is the way into the application.
+    // not the scorer two levels up. "Open Scorer" is the way into the application.
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../');
     for (const link of screen.getAllByRole('link', { name: 'About' })) {
       expect(link).toHaveAttribute('href', '../');
     }
-    expect(screen.getByRole('link', { name: 'What scoring a game involves' })).toHaveAttribute(
-      'href',
-      '../scoring/',
-    );
     expect(screen.getByRole('link', { name: 'What is stored and transmitted' })).toHaveAttribute(
       'href',
       '../privacy/',
@@ -122,17 +122,8 @@ describe('the questions page', () => {
     const { container } = render(<Faq />);
     const said = words(container).toLowerCase();
 
-    // Hardest here of anywhere: this page answers "does it support our format", which is exactly the
-    // question that tempts a list of format names. A list is what would narrow the answer.
-    for (const assumption of [
-      'naqt',
-      'acf',
-      'power',
-      'neg',
-      'bounce',
-      'four players a side',
-      'between tossups',
-    ]) {
+    // The scoring settings are named, because that is the question. One format's name would narrow the answer.
+    for (const assumption of ['naqt', 'acf', 'four players a side', 'between tossups']) {
       expect(said).not.toContain(assumption);
     }
   });

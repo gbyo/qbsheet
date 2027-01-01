@@ -1,18 +1,15 @@
+import { turnPoints, turnProblem } from '../scoring/GamePlan';
+import { showPoints, signedPoints } from '../scoring/signedPoints';
 import { useMemo, useState } from 'react';
-import {
-  ControlRequestState,
-  HelpClearResult,
-  HelpRequestCategory,
-  HelpRequestResult,
-  helpRequestCategoryLabels,
-} from '../app/HelpRequests';
+import { IssueCategory, issueCategoryLabels } from './IssueCategories';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IDerivedGame, IDerivedTeam } from '../scoring/deriveGame';
-import { ScoreEvent } from '../scoring/ScoreEvents';
+import { otherTeam, ScoreEvent } from '../scoring/ScoreEvents';
 import { editableQuestionFromEvents, IEditableQuestion } from '../scoring/questionCorrection';
 import { exceptionFacts, procedureExceptionLine } from '../scoring/ProcedureExceptions';
 import { overtimeQuestionNumbers } from '../scoring/overtimeCorrection';
 import { bonusScoreProblem, lightningTotalProblem } from './bonusOptions';
+import ControlIcon, { type ControlIconName } from './ControlIcon';
 import QuestionEditor from './QuestionEditor';
 import ScorerDialog from './ScorerDialog';
 import PlayingBenchEditor from './PlayingBenchEditor';
@@ -25,10 +22,10 @@ import { DisplaySideMapping, identityDisplaySideMapping } from './DisplaySideMap
  *
  * A protest is not an issue that gets reported and closed — it has a team, a subject, and a decision
  * that may still be pending when the result is submitted, so it lives in the Protests dialog and
- * arrives at tournament control as a structured thing rather than a flagged note. Leaving it here as
- * well would give a scorekeeper two places to record one and control two things to reconcile.
+ * arrives with the result as a structured thing rather than a flagged note. Leaving it here as well
+ * would give a scorekeeper two places to record one and the director two things to reconcile.
  */
-const issueCategories: HelpRequestCategory[] = [
+const issueCategories: IssueCategory[] = [
   'question-packet',
   'roster-change',
   'equipment-technical',
@@ -37,129 +34,27 @@ const issueCategories: HelpRequestCategory[] = [
   'other',
 ];
 
-export function formatControlRequestTime(value: string, source: 'server' | 'device'): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime()))
-    return source === 'device' ? 'requested on this device' : 'requested time unavailable';
-  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return source === 'device' ? `${time} · time from this device` : time;
-}
-
-export function ControlRequestControl(props: {
-  controlRequest: ControlRequestState;
-  checkboxId: string;
-  checkboxLabel: string;
-  unsupportedMessageNoun: string;
-  disabled: boolean;
-  requestControl: boolean;
-  setRequestControl: (value: boolean) => void;
-  onRetryControl?: () => Promise<HelpRequestResult | null>;
-  onCancelControl?: () => Promise<HelpClearResult | null>;
-}) {
-  const {
-    controlRequest,
-    checkboxId,
-    checkboxLabel,
-    unsupportedMessageNoun,
-    disabled,
-    requestControl,
-    setRequestControl,
-    onRetryControl,
-    onCancelControl,
-  } = props;
-
-  return (
-    <div className="scorer-checkbox">
-      {controlRequest.kind === 'idle' || controlRequest.kind === 'unavailable' ? (
-        <label htmlFor={checkboxId}>
-          <input
-            id={checkboxId}
-            type="checkbox"
-            checked={requestControl}
-            disabled={disabled}
-            onChange={(e) => setRequestControl(e.target.checked)}
-          />
-          {checkboxLabel}
-        </label>
-      ) : controlRequest.kind === 'sending' ? (
-        <span>Tournament control request is being sent…</span>
-      ) : controlRequest.kind === 'outstanding' ? (
-        <span>
-          Tournament control has already been requested.
-          <br />
-          {helpRequestCategoryLabels[controlRequest.request.category]} ·{' '}
-          {formatControlRequestTime(controlRequest.requestedAt, controlRequest.requestedAtSource)}
-          {onCancelControl && controlRequest.request.id && controlRequest.canCancel !== false && (
-            <>
-              <br />
-              <button type="button" className="scorer-text-action" onClick={() => void onCancelControl()}>
-                Cancel request for control
-              </button>
-            </>
-          )}
-        </span>
-      ) : controlRequest.kind === 'failed' ? (
-        <span>
-          Tournament control was not reached.
-          {onRetryControl && controlRequest.retryable && (
-            <>
-              <br />
-              <button type="button" className="scorer-text-action" onClick={() => void onRetryControl()}>
-                Try request again
-              </button>
-            </>
-          )}
-        </span>
-      ) : controlRequest.kind === 'refused' ? (
-        <span>
-          Tournament control refused this request.
-          {onRetryControl && controlRequest.retryable && (
-            <>
-              <br />
-              <button type="button" className="scorer-text-action" onClick={() => void onRetryControl()}>
-                Try request again
-              </button>
-            </>
-          )}
-        </span>
-      ) : (
-        <span>
-          This tournament connection does not support remote control requests; the {unsupportedMessageNoun}{' '}
-          will still be saved on the scoresheet.
-        </span>
-      )}
-    </div>
-  );
-}
+const issueIcons: Partial<Record<IssueCategory, ControlIconName>> = {
+  'question-packet': 'file',
+  'roster-change': 'players',
+  'equipment-technical': 'device',
+  'rules-question': 'review',
+  'scoring-problem': 'adjust',
+};
 
 export function IssueDialog(props: {
   questionNumber: number;
-  controlRequest: ControlRequestState;
-  onRetryControl?: () => Promise<HelpRequestResult | null>;
-  onCancelControl?: () => Promise<HelpClearResult | null>;
-  initialCategory?: HelpRequestCategory;
-  onReport: (
-    category: HelpRequestCategory,
-    details: string,
-    requestControl: boolean,
-  ) => Promise<HelpRequestResult | undefined>;
+  initialCategory?: IssueCategory;
+  onReport: (category: IssueCategory, details: string) => void;
   onClose: () => void;
 }) {
-  const {
-    questionNumber,
-    controlRequest,
-    onRetryControl,
-    onCancelControl,
-    initialCategory = 'question-packet',
-    onReport,
-    onClose,
-  } = props;
-  const [category, setCategory] = useState<HelpRequestCategory>(initialCategory);
+  const { questionNumber, initialCategory = 'question-packet', onReport, onClose } = props;
+  const [category, setCategory] = useState<IssueCategory>(initialCategory);
   /**
    * Whether the category chooser is on screen.
    *
    * Closed by default, because Flag has just asked this exact question and the answer arrived with
-   * the dialog. A scorekeeper who pressed "Question / packet issue" and was then shown a list whose
+   * the dialog. A scorekeeper who pressed "Problem with a question" and was then shown a list whose
    * first job is to ask which kind of issue this is reasonably concludes the first press did not
    * take — so they answer again, and the dialog has cost two presses to learn one thing.
    *
@@ -169,35 +64,18 @@ export function IssueDialog(props: {
    */
   const [changingType, setChangingType] = useState(false);
   const [details, setDetails] = useState('');
-  const [requestControl, setRequestControl] = useState(
-    controlRequest.kind === 'idle' || controlRequest.kind === 'unavailable',
-  );
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState('');
-  let submitLabel = 'Save issue';
-  if (sending) submitLabel = 'Saving…';
-  else if (requestControl) submitLabel = 'Save and request control';
 
-  const submit = async () => {
+  const submit = () => {
     if (!details.trim()) return;
-    setSending(true);
-    setError('');
-    try {
-      await onReport(category, details.trim(), requestControl);
-      onClose();
-    } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : 'The issue could not be sent to tournament control.',
-      );
-    } finally {
-      setSending(false);
-    }
+    onReport(category, details.trim());
+    onClose();
   };
 
   return (
-    <ScorerDialog title="Issue / tournament control" onClose={onClose}>
+    <ScorerDialog title="Report a problem" onClose={onClose}>
       <p className="scorer-dialog-note">
-        Saved on this scoresheet at question {questionNumber}. Scoring can continue while control reviews it.
+        Saved on this scoresheet at question {questionNumber}. Scoring can continue while the director looks
+        at it.
       </p>
       <div className="scorer-note-form">
         {changingType ? (
@@ -206,11 +84,11 @@ export function IssueDialog(props: {
             <select
               id="scorer-issue-category"
               value={category}
-              onChange={(e) => setCategory(e.target.value as HelpRequestCategory)}
+              onChange={(e) => setCategory(e.target.value as IssueCategory)}
             >
               {issueCategories.map((value) => (
                 <option key={value} value={value}>
-                  {helpRequestCategoryLabels[value]}
+                  {issueCategoryLabels[value]}
                 </option>
               ))}
             </select>
@@ -219,11 +97,11 @@ export function IssueDialog(props: {
           /*
             What is being reported, stated rather than asked. The escape hatch stays — a category
             chosen by a thumb on the wrong row of the Flag list has to be correctable, and nothing
-            typed below is lost when it is used, because the details and the control request are
-            their own state and changing the category does not touch either.
+            typed below is lost when it is used, because the details are their own state and changing
+            the category does not touch them.
           */
           <p className="scorer-issue-type">
-            <span className="scorer-issue-type-name">{helpRequestCategoryLabels[category]}</span>
+            <span className="scorer-issue-type-name">{issueCategoryLabels[category]}</span>
             <button type="button" className="scorer-text-action" onClick={() => setChangingType(true)}>
               Change type
             </button>
@@ -245,25 +123,8 @@ export function IssueDialog(props: {
             onChange={(e) => setDetails(e.target.value)}
           />
         </label>
-        <ControlRequestControl
-          controlRequest={controlRequest}
-          checkboxId="scorer-request-control"
-          checkboxLabel="Ask tournament control to come"
-          unsupportedMessageNoun="issue"
-          disabled={sending}
-          requestControl={requestControl}
-          setRequestControl={setRequestControl}
-          onRetryControl={onRetryControl}
-          onCancelControl={onCancelControl}
-        />
-        {error && <p className="scorer-problem">{error}</p>}
-        <button
-          type="button"
-          className="scorer-choice"
-          disabled={sending || !details.trim()}
-          onClick={submit}
-        >
-          {submitLabel}
+        <button type="button" className="scorer-choice" disabled={!details.trim()} onClick={submit}>
+          Save issue
         </button>
       </div>
     </ScorerDialog>
@@ -272,23 +133,32 @@ export function IssueDialog(props: {
 
 /** One compact entry point for the things a scorekeeper may need to flag during live play. */
 export function FlagDialog(props: {
+  onGetDirector?: () => void;
   onProtest: () => void;
-  onIssue: (category: HelpRequestCategory) => void;
+  onIssue: (category: IssueCategory) => void;
   onClose: () => void;
 }) {
-  const { onProtest, onIssue, onClose } = props;
+  const { onGetDirector, onProtest, onIssue, onClose } = props;
   return (
     <ScorerDialog title="Flag" onClose={onClose}>
       <p className="scorer-dialog-note">
-        Choose what needs attention. The game can keep going while control reviews it.
+        Choose what needs attention. The game can keep going while the director looks at it.
       </p>
       <div className="scorer-flag-options">
+        {onGetDirector && (
+          <button type="button" className="scorer-choice" onClick={onGetDirector}>
+            <ControlIcon name="message" />
+            Get the director
+          </button>
+        )}
         <button type="button" className="scorer-choice" onClick={onProtest}>
-          Protest / disputed ruling
+          <ControlIcon name="flag" />
+          Protest a ruling
         </button>
         {issueCategories.map((category) => (
           <button key={category} type="button" className="scorer-choice" onClick={() => onIssue(category)}>
-            {helpRequestCategoryLabels[category]}
+            <ControlIcon name={issueIcons[category] ?? 'message'} />
+            {issueCategoryLabels[category]}
           </button>
         ))}
       </div>
@@ -304,41 +174,58 @@ export function FlagDialog(props: {
  * always present because it is the local recovery escape hatch.
  */
 export function ExportDialog(props: {
+  /** For a game Director sent: hand it back with its whole log. */
+  onSendFile?: () => void;
   onDownloadQbjBackup: () => void;
   onDownloadQbsheetBackup?: () => void;
   onDownloadPartialQbj?: () => void;
   onDownloadLegacyQbj?: () => void;
   onClose: () => void;
 }) {
-  const { onDownloadQbjBackup, onDownloadQbsheetBackup, onDownloadPartialQbj, onDownloadLegacyQbj, onClose } =
-    props;
+  const {
+    onSendFile,
+    onDownloadQbjBackup,
+    onDownloadQbsheetBackup,
+    onDownloadPartialQbj,
+    onDownloadLegacyQbj,
+    onClose,
+  } = props;
   const choose = (action: () => void) => {
     action();
     onClose();
   };
 
   return (
-    <ScorerDialog title="Export / backup" onClose={onClose}>
-      <p className="scorer-dialog-note">
-        Save a portable copy of this game. Keep the QBJ backup until the result has been received and checked.
-      </p>
+    <ScorerDialog title="Save a copy" onClose={onClose}>
+      <p className="scorer-dialog-note">Keep the file until the director has the result.</p>
       <div className="scorer-export-options">
+        {onSendFile && (
+          <button type="button" className="shell-button is-primary" onClick={() => choose(onSendFile)}>
+            <ControlIcon name="upload" />
+            Send this game to the director
+          </button>
+        )}
         {onDownloadQbsheetBackup && (
           <button type="button" className="scorer-choice" onClick={() => choose(onDownloadQbsheetBackup)}>
-            Download QBSheet backup
+            <ControlIcon name="download" />
+            Download a copy for QBSheet
           </button>
         )}
         <button type="button" className="scorer-choice" onClick={() => choose(onDownloadQbjBackup)}>
-          Download QBJ backup
+          <ControlIcon name="download" />
+          Download a backup
         </button>
-        {onDownloadPartialQbj && (
+        {/* The director's file already holds both of these. */}
+        {onDownloadPartialQbj && !onSendFile && (
           <button type="button" className="scorer-choice" onClick={() => choose(onDownloadPartialQbj)}>
-            Download current QBJ
+            <ControlIcon name="download" />
+            Download for another app (QBJ)
           </button>
         )}
-        {onDownloadLegacyQbj && (
+        {onDownloadLegacyQbj && !onSendFile && (
           <button type="button" className="scorer-choice" onClick={() => choose(onDownloadLegacyQbj)}>
-            Download legacy match-only QBJ
+            <ControlIcon name="download" />
+            Download for older apps (match-only QBJ)
           </button>
         )}
       </div>
@@ -347,7 +234,7 @@ export function ExportDialog(props: {
 }
 
 function signed(value: number): string {
-  return value > 0 ? `+${value}` : String(value);
+  return signedPoints(value);
 }
 
 export function eventDescription(
@@ -369,9 +256,19 @@ export function eventDescription(
       event.bouncebackPoints ? ` / ${event.bouncebackPoints} bounceback` : ''
     }`;
   if (event.type === 'substitution')
-    return `Before Tossup ${event.questionNumber}, lineup changed: ${event.activePlayers.join(', ')}`;
+    return event.questionNumber === 1
+      ? `${game[event.team].name} starters: ${event.activePlayers.join(', ')}`
+      : `${game[event.team].name} lineup from Tossup ${event.questionNumber}: ${event.activePlayers.join(', ')}`;
   if (event.type === 'roster-add') return `Added player: ${event.playerName}`;
   if (event.type === 'lightning') return `Lightning ${signed(event.points)}`;
+  if (event.type === 'part-turn') {
+    const part = format.plan?.parts[event.part];
+    if (part?.kind !== 'turns') return `${game[event.team].name}: ${event.right} right`;
+    const [own, other] = turnPoints(part, event.right, event.rebound);
+    const bounced = other > 0 ? ` · ${game[otherTeam(event.team)].name} ${signed(other)}` : '';
+    const count = part.each > 1 ? ` ${event.turn + 1}` : '';
+    return `${part.name}${count}: ${game[event.team].name} ${signed(own)}${bounced}`;
+  }
   if (event.type === 'adjustment')
     return `Adjustment ${signed(event.points)}${event.reason ? ` — ${event.reason}` : ''}`;
   if (event.type === 'forfeit') {
@@ -481,6 +378,15 @@ function SubstitutionLineupFields(props: {
   );
 }
 
+/** What the button beside an entry changes, so it cannot be taken for the whole question. */
+const editWords: Partial<Record<ScoreEvent['type'], string>> = {
+  substitution: 'Edit lineup',
+  adjustment: 'Edit adjustment',
+  lightning: 'Edit lightning',
+  'part-turn': 'Edit answers',
+  note: 'Edit note',
+};
+
 /** The events one press produces that are all part of scoring a cycle. */
 const cycleEventTypes = new Set([
   'tossup-buzz',
@@ -561,6 +467,7 @@ function EditableEvent(props: {
   const initialPoints = () => {
     if (event.type === 'bonus') return String(event.controlledPoints ?? 0);
     if (event.type === 'adjustment' || event.type === 'lightning') return String(event.points);
+    if (event.type === 'part-turn') return String(event.right);
     return '';
   };
   const initialText = () => {
@@ -570,7 +477,11 @@ function EditableEvent(props: {
   };
   const [points, setPoints] = useState(initialPoints);
   const [bounceback, setBounceback] = useState(
-    event.type === 'bonus' ? String(event.bouncebackPoints ?? 0) : '0',
+    event.type === 'bonus'
+      ? String(event.bouncebackPoints ?? 0)
+      : event.type === 'part-turn'
+        ? String(event.rebound ?? 0)
+        : '0',
   );
   const [text, setText] = useState(initialText);
   const [flagged, setFlagged] = useState(event.type === 'note' && event.flagged === true);
@@ -587,6 +498,8 @@ function EditableEvent(props: {
     () => new Set(event.type === 'substitution' ? event.activePlayers : []),
   );
 
+  const editedPart = event.type === 'part-turn' ? format.plan?.parts[event.part] : undefined;
+  const turnsPart = editedPart?.kind === 'turns' ? editedPart : undefined;
   const eventTeam =
     event.type === 'tossup-buzz' || event.type === 'substitution' ? game[event.team] : undefined;
   const parsedBoundary = Number(effectiveQuestion);
@@ -692,6 +605,17 @@ function EditableEvent(props: {
       onSave({ ...event, points: Number(points) });
       return;
     }
+    if (event.type === 'part-turn' && turnsPart) {
+      const [right, rebound] = [Number(points), Number(bounceback)];
+      const wrong =
+        points.trim() === '' ? 'Enter how many answers were right.' : turnProblem(turnsPart, right, rebound);
+      if (wrong) {
+        setProblem(wrong);
+        return;
+      }
+      onSave({ ...event, right, ...(rebound > 0 ? { rebound } : { rebound: undefined }) });
+      return;
+    }
     if (event.type === 'note' && text.trim()) {
       onSave({ ...event, text: text.trim(), flagged });
       return;
@@ -781,6 +705,24 @@ function EditableEvent(props: {
           />
         </label>
       )}
+      {event.type === 'part-turn' &&
+        turnsPart &&
+        [
+          { side: event.team, value: points, set: setPoints, words: `right out of ${turnsPart.answers}` },
+          {
+            side: otherTeam(event.team),
+            value: bounceback,
+            set: setBounceback,
+            words: 'missed answers they got',
+          },
+        ]
+          .slice(0, turnsPart.rebound ? 2 : 1)
+          .map(({ side, value, set, words }) => (
+            <label key={side}>
+              {game[side].name}: {words}
+              <input type="number" min={0} value={value} onChange={(e) => set(e.target.value)} />
+            </label>
+          ))}
       {(event.type === 'note' || event.type === 'adjustment') && (
         <label htmlFor={`event-text-${event.id}`}>
           {event.type === 'note' ? 'Note' : 'Reason'}
@@ -809,6 +751,20 @@ function EditableEvent(props: {
       </div>
     </div>
   );
+}
+
+/** Each question's entries, with a part that is not tossups on its own before the question it came before. */
+function reviewGroups(events: readonly ScoreEvent[], questionNumbers: readonly number[]) {
+  return questionNumbers.flatMap((questionNumber) => {
+    const here = events.filter((event) => event.questionNumber === questionNumber);
+    return [true, false]
+      .map((turns) => ({
+        questionNumber,
+        turns,
+        shown: here.filter((event) => (event.type === 'part-turn') === turns),
+      }))
+      .filter((group) => group.shown.length > 0);
+  });
 }
 
 export function ScoresheetReviewDialog(props: {
@@ -873,7 +829,7 @@ export function ScoresheetReviewDialog(props: {
   };
   return (
     <ScorerDialog
-      title={editingQuestion === null ? 'Full scoresheet review' : `Edit Question ${editingQuestion}`}
+      title={editingQuestion === null ? 'Review every question' : `Edit Question ${editingQuestion}`}
       onClose={onClose}
       wide
     >
@@ -890,8 +846,9 @@ export function ScoresheetReviewDialog(props: {
       ) : (
         <>
           <p className="scorer-dialog-note">
-            {displayedTeams.left.name} {displayedTeams.left.points} · {displayedTeams.right.name}{' '}
-            {displayedTeams.right.points}. Corrections recalculate every total and player stat.
+            {displayedTeams.left.name} {showPoints(displayedTeams.left.points)} · {displayedTeams.right.name}{' '}
+            {showPoints(displayedTeams.right.points)}. If you change a question, every total is worked out
+            again.
           </p>
           {game.personnelProblems.map((problem) => (
             <p key={problem.eventId} className="scorer-problem">
@@ -938,12 +895,12 @@ export function ScoresheetReviewDialog(props: {
             <p className="scorer-rail-empty">Nothing has been recorded yet.</p>
           ) : (
             <ol className="scorer-review-list">
-              {questionNumbers.map((questionNumber) => (
+              {reviewGroups(events, questionNumbers).map(({ questionNumber, turns, shown }) => (
                 <li
-                  key={questionNumber}
-                  className={questionNumber === focusQuestion ? 'is-focused' : undefined}
+                  key={`${questionNumber}${turns ? ' turns' : ''}`}
+                  className={!turns && questionNumber === focusQuestion ? 'is-focused' : undefined}
                   ref={
-                    questionNumber === focusQuestion
+                    !turns && questionNumber === focusQuestion
                       ? (element) => {
                           // Guarded because scrolling is a nicety and not every environment has it;
                           // the outline is what actually finds the question.
@@ -954,71 +911,69 @@ export function ScoresheetReviewDialog(props: {
                   }
                 >
                   <ul>
-                    {events
-                      .filter((event) => event.questionNumber === questionNumber)
-                      .map((event, eventIndex) => {
-                        const cycleEvent = cycleEventTypes.has(event.type);
-                        return (
-                          <li key={event.id} className="scorer-review-event">
-                            {eventIndex === 0 ? (
-                              <strong className="scorer-review-question-number">Q{questionNumber}</strong>
-                            ) : (
-                              <span className="scorer-review-question-gutter" aria-hidden="true" />
-                            )}
-                            <span className="scorer-review-event-description">
-                              {eventDescription(event, format, game, displaySides)}
-                            </span>
-                            <span className="scorer-review-actions">
-                              {eventIndex === 0 && (
-                                <button
-                                  type="button"
-                                  className="scorer-text-action scorer-review-question-action"
-                                  onClick={() => {
-                                    setCameFromList(true);
-                                    setEditingQuestion(questionNumber);
-                                  }}
-                                >
-                                  Edit question
-                                </button>
-                              )}
-                              {['substitution', 'adjustment', 'lightning', 'note'].includes(event.type) && (
-                                <button
-                                  type="button"
-                                  className="scorer-text-action"
-                                  onClick={() => setEditing(event.id)}
-                                >
-                                  Edit
-                                </button>
-                              )}
-                              {!cycleEvent && (
-                                <button
-                                  type="button"
-                                  className="scorer-text-action is-destructive"
-                                  onClick={() => {
-                                    if (window.confirm('Remove this event from the scoresheet?'))
-                                      onRemove(event.id);
-                                  }}
-                                >
-                                  Remove
-                                </button>
-                              )}
-                            </span>
-                            {editing === event.id && (
-                              <EditableEvent
-                                event={event}
-                                format={format}
-                                game={game}
-                                events={events}
-                                onSave={(next) => {
-                                  onReplace(event.id, next);
-                                  setEditing(null);
+                    {shown.map((event, eventIndex) => {
+                      const cycleEvent = cycleEventTypes.has(event.type);
+                      return (
+                        <li key={event.id} className="scorer-review-event">
+                          {eventIndex === 0 && !turns ? (
+                            <strong className="scorer-review-question-number">Q{questionNumber}</strong>
+                          ) : (
+                            <span className="scorer-review-question-gutter" aria-hidden="true" />
+                          )}
+                          <span className="scorer-review-event-description">
+                            {eventDescription(event, format, game, displaySides)}
+                          </span>
+                          <span className="scorer-review-actions">
+                            {eventIndex === 0 && !turns && (
+                              <button
+                                type="button"
+                                className="scorer-text-action scorer-review-question-action"
+                                onClick={() => {
+                                  setCameFromList(true);
+                                  setEditingQuestion(questionNumber);
                                 }}
-                                onCancel={() => setEditing(null)}
-                              />
+                              >
+                                Edit question
+                              </button>
                             )}
-                          </li>
-                        );
-                      })}
+                            {event.type in editWords && (
+                              <button
+                                type="button"
+                                className="scorer-text-action"
+                                onClick={() => setEditing(event.id)}
+                              >
+                                {editWords[event.type]}
+                              </button>
+                            )}
+                            {!cycleEvent && (
+                              <button
+                                type="button"
+                                className="scorer-text-action is-destructive"
+                                onClick={() => {
+                                  if (window.confirm('Remove this event from the scoresheet?'))
+                                    onRemove(event.id);
+                                }}
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </span>
+                          {editing === event.id && (
+                            <EditableEvent
+                              event={event}
+                              format={format}
+                              game={game}
+                              events={events}
+                              onSave={(next) => {
+                                onReplace(event.id, next);
+                                setEditing(null);
+                              }}
+                              onCancel={() => setEditing(null)}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </li>
               ))}
@@ -1067,7 +1022,7 @@ export function RecoveryDialog(props: {
   };
 
   return (
-    <ScorerDialog title="Recover from QBJ" onClose={onClose}>
+    <ScorerDialog title="Restore from a saved file" onClose={onClose}>
       {review ? (
         <>
           <p className="scorer-problem" role="alert">

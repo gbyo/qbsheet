@@ -1,12 +1,10 @@
 /**
  * The last few things that went wrong, kept so they can be handed over.
  *
- * # Why this exists separately from the connection timeline
+ * # What goes in it
  *
- * `ConnectionTimeline` records what the *connection* did, which is a closed set of things this
- * application deliberately does. This records what *broke*: an exception nobody caught, a promise
- * nobody handled, an operation the scoresheet refused. Those are open-ended by nature and they are the
- * ones that are impossible to reconstruct afterwards, because by the time a director hears about a
+ * What *broke*: an exception nobody caught, a promise nobody handled, an operation the scoresheet
+ * refused. Those are impossible to reconstruct afterwards, because by the time a director hears about a
  * problem the console has been closed and the tab has been reloaded twice.
  *
  * # It never changes what the room sees
@@ -17,12 +15,12 @@
  * banners are for problems the scorekeeper has to act on, and that is a strictly smaller set than the
  * problems worth writing down.
  *
- * # Same redaction rule as the timeline
+ * # Redaction
  *
  * Everything here ends up in the same downloadable file, so everything here goes through `redact`. A
  * stack trace is exactly the sort of text that quietly contains a URL with a token in its query string.
  */
-import { redact } from './ConnectionTimeline';
+import { redact } from './Redact';
 
 export type ErrorSource =
   /** An exception that reached `window.onerror`. */
@@ -41,7 +39,7 @@ export type ErrorSource =
   | 'rejected-operation';
 
 export interface IErrorEntry {
-  /** Authoritative order, for the same reason as the timeline's: clocks move. */
+  /** Authoritative order, because clocks move. */
   seq: number;
   at: number;
   /** How many times this identical message has happened in a row. */
@@ -56,7 +54,7 @@ export interface IErrorEntry {
 /**
  * How many are kept.
  *
- * Smaller than the connection timeline on purpose. A device throwing the same error four hundred times
+ * Few on purpose. A device throwing the same error four hundred times
  * has one problem, not four hundred, and the collapse below turns that into one line anyway.
  */
 export const errorLogLimit = 50;
@@ -126,7 +124,7 @@ export class ErrorLog {
   }
 }
 
-/** The device's error history, for the same reason the timeline is device-scoped. */
+/** The device's error history. Device-scoped, because a Chromebook's Saturday is what somebody debugs. */
 export const errorLog = new ErrorLog();
 
 /**

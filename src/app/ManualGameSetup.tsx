@@ -31,11 +31,8 @@ export default function ManualGameSetup(props: {
   return (
     <main className="shell manual-shell">
       <header className="shell-header">
-        <h1 className="shell-title">Create a game</h1>
-        <p className="shell-subtitle">
-          For a practice, scrimmage, tryout or pickup game. Once it starts it is an ordinary QBSheet game,
-          saved on this device like any other.
-        </p>
+        <h1 className="shell-title">New game</h1>
+        <p className="shell-subtitle">Type in the two teams, then start. The game is saved on this device.</p>
       </header>
       <ManualGameEditor
         input={input}

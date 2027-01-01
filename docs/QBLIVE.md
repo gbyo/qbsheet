@@ -3,14 +3,13 @@
 **Status:** normative for QBLive v1.
 **Namespace:** `/qblive/v1/`
 **Hosting-neutral contract:** [`QBLIVE_SERVER_CONTRACT.md`](QBLIVE_SERVER_CONTRACT.md).
-**Implementations:** `apps/qblive-backend-cloudflare` (Cloudflare Worker + Durable Object), the native core in `crates/qblive-server` (used by QBServer and Director local mode), Director's local-only server (`apps/director/src-tauri/src/live_server.rs`).
+**Implementations:** `apps/qblive-backend-cloudflare` (Cloudflare Worker + Durable Object).
 **Machine-readable schema:** [`packages/qblive-protocol/schemas/qblive-v1.schema.json`](../packages/qblive-protocol/schemas/qblive-v1.schema.json)
 **Fixtures:** [`packages/qblive-protocol/fixtures/`](../packages/qblive-protocol/fixtures/)
 
 QBLive is the public, read-mostly protocol a quiz bowl tournament uses to publish itself. It is
-deliberately separate from [QBTCP](QBTCP.md), which is private operational infrastructure between
-Director and the scoring devices in rooms. QBTCP is how a tournament is _run_; QBLive is how a
-tournament is _shown_.
+deliberately separate from [QBLink](director-v2/SPEC.md), the private link between Director and the
+scoring devices in rooms. QBLink is how a tournament is _run_; QBLive is how a tournament is _shown_.
 
 QBLive is vendor-neutral. Nothing in this document requires Cloudflare, Apple, or qbsheet.com. A
 static file host serving two JSON documents is a conforming QBLive server.
@@ -21,13 +20,13 @@ static file host serving two JSON documents is a conforming QBLive server.
 
 > **QBSheet Director runs the tournament. QBSheet Live publishes the tournament.**
 
-QBSheet Live is never required for scoring, QBTCP, scheduling, result acceptance, advancement,
+QBSheet Live is never required for scoring, scheduling, result acceptance, advancement,
 statistics, recovery, or persistence. If the internet, the Live backend, the App Clip bootstrap
 site, and QBSheet's push infrastructure all disappear mid-tournament, the tournament continues
 normally and Live catches up afterwards. Everything below is designed backwards from that.
 
-The concrete mechanism is the [durable outbox](#8-the-durable-outbox): Director's local write always
-succeeds first, and publication is a separate, retryable, later thing.
+The concrete mechanism is [publishing](#8-publishing): Director's local write always succeeds first,
+and publication is a separate, retryable, later thing.
 
 ---
 
@@ -36,7 +35,7 @@ succeeds first, and publication is a separate, retryable, later thing.
 ```
 PRIVATE / AUTHORITATIVE                    PUBLIC / OPTIONAL
 
-  Scorers ──QBTCP──▶ Director                  Tournament's QBLive backend
+  Scorers ──QBLink─▶ Director                  Tournament's QBLive backend
                         │                       (the TD's own account)
               canonical state                            │
               SQLite, scheduling,             ┌───────────┴───────────┐
@@ -51,7 +50,7 @@ PRIVATE / AUTHORITATIVE                    PUBLIC / OPTIONAL
                 async publishing ─────────────▶
 ```
 
-QBSheet-operated infrastructure never carries ordinary tournament traffic. `live.qbsheet.com` serves
+A publication lives on one backend: the one QBSheet hosts, or a copy the director runs. `live.qbsheet.com` serves
 static assets and the Apple association files; `push.qbsheet.com` exists only because an APNs
 provider key cannot be handed to arbitrary Directors. See [§13](#13-apple-push).
 
@@ -81,13 +80,14 @@ GET /qblive/v1/tournaments/{publicationId}/manifest
 GET /qblive/v1/tournaments/{publicationId}/snapshot
 GET /qblive/v1/tournaments/{publicationId}/events?after={revision}&limit={n}
 GET /qblive/v1/tournaments/{publicationId}/stream        (WebSocket upgrade)
+GET /qblive/v1/tournaments/{publicationId}/games/{gameId}
 ```
 
 `{publicationId}` is a 20-character identifier drawn from `0123456789bcdfghjkmnpqrstvwxyz`
 (vowel-free, no lookalikes), generated from a CSPRNG. It is public routing information and a
 capability to _read_, never to write.
 
-`npm run qblive:demo` serves these four routes locally from a demo tournament that plays itself,
+`npm run qblive:demo` serves these routes locally from a demo tournament that plays itself,
 which is how a client is exercised without deploying a backend or running a tournament. It is a
 development affordance and not a reference implementation — see
 [`QBLIVE_IOS.md#12-simulating-a-tournament`](QBLIVE_IOS.md#12-simulating-a-tournament).
@@ -137,7 +137,25 @@ A WebSocket. Frames are `hello`, `event`, `resync`, `final`. A client MUST ignor
 `type` it does not recognise. The server sends `hello` immediately with its current revision so a
 client that reconnected can tell whether it has a gap.
 
-### 4.5 Errors
+A page on `live.qbsheet.com` can also be opened as a rotating scoreboard: add `#board` to its link for a projector, or
+`#tv` for a screen that nobody controls, which shows no buttons and waits by itself until the tournament is published.
+
+### 4.5 Box scores
+
+`games/{gameId}` returns how each side of a finished game got its points:
+
+```json
+{ "gameId": "game-12", "tossups": 20, "overtime": false, "tables": [] }
+```
+
+`tables` are [dynamic tables](#10-dynamic-tables): the two teams first, then each team's players if the tournament
+publishes players. Box scores are not a section, because sections go to everyone who is watching, and most people open
+only a few games.
+
+A result with a box score carries a `box` string. It changes whenever the box score does, so a client that has one asks
+again only when `box` is different. A result without `box` has none, and a server that predates box scores never sends it.
+
+### 4.6 Errors
 
 Every error response is `{ "error": <code>, "message": <human string> }` with an appropriate HTTP
 status. `conflict` additionally carries `currentRevision`.
@@ -211,28 +229,14 @@ by software, and a tournament that has not committed to a time has said so by no
 
 ---
 
-## 8. The durable outbox
+## 8. Publishing
 
-Director MUST NOT write synchronously to Live infrastructure from a scoring or result mutation.
+Director MUST NOT write synchronously to Live infrastructure from a scoring or result mutation. It
+saves the tournament first. Publishing happens later, on a thread of its own, from the newest saved
+state, and is retried until it arrives.
 
-```
-local tournament state changes
-        ↓
-save authoritative state locally           ─┐
-derive public projection                    │  one SQLite transaction
-if the projection changed:                  │
-    append the update to the local outbox  ─┘
-        ↓
-local operation reports success
-        ↓
-background worker publishes, later, with retries
-```
-
-The three writes commit atomically. The failure this prevents is specific and bad: Director accepts
-a result, the accept is durable, and the knowledge that the result _needs publishing_ is lost.
-
-Internet availability never affects a local mutation. See
-[`apps/director/src-tauri/src/live.rs`](../apps/director/src-tauri/src/live.rs).
+A snapshot can always be derived again from the saved tournament, so an outage or a restart loses
+nothing and there is nothing to queue. See [`crates/qb-hub/src/live.rs`](../crates/qb-hub/src/live.rs).
 
 ---
 
@@ -256,7 +260,7 @@ combinations** of publication settings.
 
 ### 9.1 Never published
 
-QBTCP pairing codes · QBTCP room tokens · QBTCP session tokens · management credentials · device
+room codes · room tokens · session tokens · management credentials · device
 IDs · client IPs · backend publisher credentials · raw result submissions · result fingerprints ·
 rejected submissions · recovery state · SQLite internals · database paths · backup paths · internal
 audit history · staff private information · equipment inventory · packet security information ·
@@ -302,6 +306,9 @@ Many QBSheet tournaments involve students. Player names and individual statistic
 separate decision from everything else, default off, and Director shows a plain warning when they
 are turned on: _individual player information will become publicly accessible through the
 tournament's Live link._ No accounts, no legal claims — just an accurate sentence before the switch.
+
+Director V2 publishes player names and stats unless the director turns them off. Its Live window says what anyone with
+the link can see, next to that switch.
 
 ---
 
@@ -351,6 +358,32 @@ Scopes are `overall`, `phase:<id>`, `pool:<id>`, or any future string a Director
 
 ---
 
+### 10.1 Divisions
+
+A tournament can have several fields that never play each other, such as Varsity and JV. All of this is optional, and
+absent when there is one field:
+
+- `tournament.divisions` lists them, as `{ id, name }`, in the director's order.
+- `divisionId` on a team, and on a table in `standings` or `statistics`, says which one it belongs to. A game is in the
+  division of its teams.
+
+A client that knows nothing of divisions must still keep them apart, so the publisher also puts them where such a client
+looks. In a table with a `divisionId`:
+
+- `id` and `scope` start with `<divisionId>/`, as in `division-2/overall`.
+- `scopeLabel` starts with the division's name, a colon and a space, as in `JV: Overall`.
+- A game's `poolName` does too, as in `JV: Pool A`, or is only the name when its stage has one pool.
+
+A client that does know removes those again, and shows one division as if it were the whole tournament. `fieldOf` in
+`apps/live-web/src/state/derive.ts` does that. An `overall` scope then means the whole of that division.
+
+Two divisions can give a stage the same name, so whether a bracket is still secret (§9.3) goes by the stage and never by
+its name.
+
+A page takes up to 256 tables in each of the two sections. Services before release 4 take 64, and refuse the whole
+update if there are more. Director then sends 64: it leaves out the records of single parts of the day first, and the
+awards and whole-day tables last.
+
 ## 11. Management API
 
 Separate namespace, bearer-authenticated, never public.
@@ -358,6 +391,7 @@ Separate namespace, bearer-authenticated, never public.
 ```
 PUT    /qblive/v1/manage/tournaments/{id}/snapshot
 POST   /qblive/v1/manage/tournaments/{id}/sections
+POST   /qblive/v1/manage/tournaments/{id}/games
 POST   /qblive/v1/manage/tournaments/{id}/announcements
 POST   /qblive/v1/manage/tournaments/{id}/finalize
 POST   /qblive/v1/manage/tournaments/{id}/unpublish
@@ -367,6 +401,16 @@ POST   /qblive/v1/manage/claim
 
 `claim` exchanges a **one-time setup token**, minted by a freshly deployed backend, for a long-lived
 management credential. Only the short-lived value ever travels through a browser address bar.
+
+A publisher may bring its own `managementToken` instead: 64 lowercase hexadecimal characters. The publication id then has
+to be the one made from it, which is the first 20 bytes of `SHA-256("qbsheet live v1/" + token)`, each taken modulo 30 as
+a place in `0123456789bcdfghjkmnpqrstvwxyz`. Claiming again with the same token changes nothing, and on a server that has
+lost its data it starts the same publication again. The copy QBSheet hosts needs no setup token, accepts only this kind of
+claim, and answers `429` over its limits and `403 removed` for a page that was taken down.
+
+`games` takes `{ "games": { "game-12": { … }, "game-13": null }, "replace": false }`. `null` takes a box score off, and
+`replace` first takes off all that were there. It has no revision. A publisher sends a box score before the result that
+names it, so that a client can open it as soon as it hears of it.
 
 ### 11.1 Unpublish versus delete
 
@@ -448,17 +492,10 @@ best-effort; QBSheet Live never implies every score tick reaches a Lock Screen.
 
 ---
 
-## 14. Local-only mode
+## 14. Serving on a local network
 
-Director can serve QBLive itself over the LAN with no internet:
-
-```
-http://192.168.1.20:8790/live/<publicationId>
-```
-
-Spectator routes are completely separate from QBTCP's private management routes. The official App
-Clip cannot be invoked offline — the association lookup needs the internet — so local mode uses the
-responsive web client, and Director says so rather than printing a QR that will not work.
+A server MAY serve QBLive over a local network with no internet. The official App Clip cannot be
+invoked there, because the association lookup needs the internet, so spectators use the web client.
 
 ---
 
@@ -473,7 +510,7 @@ npm run conformance --workspace=@qbsheet/qblive-conformance -- \
 ```
 
 Against a fresh backend, claim first via the standard setup/claim hook so the
-same command tests Cloudflare, QBServer, or any third-party host:
+same command tests Cloudflare or any third-party host:
 
 ```bash
 npm run conformance --workspace=@qbsheet/qblive-conformance -- \

@@ -29,54 +29,18 @@
      allowed to illuminate the page, but is not a palette for cards, controls, or other screens. */
   --update-wash-strong: #d7ecff;
   --update-wash-soft: #edf6ff;
-
-  /*
-   * The arcade promotion, and the only place in QBSheet allowed to be this bright.
-   *
-   * Named for the arcade rather than for a state on purpose: these are decoration, and borrowing
-   * `--room-success` or `--room-warning` for a bit of fun would make an advertisement look like a
-   * ruling. The three bands are washes light enough to keep `--room-text` above 4.5:1 on any of
-   * them, because the heading is real text on a moving ground and has to stay readable at every
-   * frame of it.
-   */
-  --arcade-promo-band-a: #f3e6ff;
-  --arcade-promo-band-b: #e2f2ff;
-  --arcade-promo-band-c: #ffeede;
-  --arcade-promo-border: #d3c0ea;
-  --arcade-promo-accent: #6d28a8;
-  --arcade-promo-accent-hover: #571f87;
-  --arcade-promo-on-accent: #ffffff;
-  --arcade-promo-dot: rgb(109 40 168 / 22%);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --update-wash-strong: #102c4a;
     --update-wash-soft: #152231;
-
-    --arcade-promo-band-a: #241a3a;
-    --arcade-promo-band-b: #13273a;
-    --arcade-promo-band-c: #2c2015;
-    --arcade-promo-border: #453564;
-    --arcade-promo-accent: #cfa6f5;
-    --arcade-promo-accent-hover: #e2c6ff;
-    --arcade-promo-on-accent: #1b1024;
-    --arcade-promo-dot: rgb(207 166 245 / 26%);
   }
 }
 
 :root[data-theme='dark'] {
   --update-wash-strong: #102c4a;
   --update-wash-soft: #152231;
-
-  --arcade-promo-band-a: #241a3a;
-  --arcade-promo-band-b: #13273a;
-  --arcade-promo-band-c: #2c2015;
-  --arcade-promo-border: #453564;
-  --arcade-promo-accent: #cfa6f5;
-  --arcade-promo-accent-hover: #e2c6ff;
-  --arcade-promo-on-accent: #1b1024;
-  --arcade-promo-dot: rgb(207 166 245 / 26%);
 }
 
 /*
@@ -149,9 +113,14 @@ body {
   font-family: var(--qbs-font-sans);
   color: var(--room-text);
   background: var(--room-surface);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+}
+
+body:has(.director-room, .completion-result) {
+  min-height: 100vh;
+  background: var(--room-page);
 }
 
 /*
@@ -201,7 +170,7 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .shell-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.625rem;
   font-weight: 600;
 }
 
@@ -218,7 +187,7 @@ body:has(.welcome-shell .update-notice-hero) {
 .shell-subtitle,
 .shell-loading {
   margin: 4px 0 0;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   color: var(--room-muted);
 }
 
@@ -231,14 +200,11 @@ body:has(.welcome-shell .update-notice-hero) {
   border-bottom: none;
 }
 
-/* Sections read as a list of headings, so they are small and quiet rather than large and loud. */
 .shell-heading {
   margin: 0 0 8px;
-  font-size: 0.75rem;
+  color: var(--room-text);
+  font-size: 1.125rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--room-muted);
 }
 
 .shell-hint {
@@ -284,8 +250,9 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .shell-label {
   display: block;
-  font-size: 0.8125rem;
-  color: var(--room-muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--room-text);
   margin-bottom: 4px;
 }
 
@@ -326,15 +293,17 @@ body:has(.welcome-shell .update-notice-hero) {
   background: var(--room-surface);
   color: var(--room-muted);
   font: inherit;
-  font-size: 0.6875rem;
-  font-weight: 700;
+  font-size: 0.8125rem;
+  font-weight: 600;
   line-height: 1;
   cursor: help;
 }
 
-.help-tooltip-trigger:hover {
-  border-color: var(--room-accent);
-  color: var(--room-accent);
+@media (hover: hover) {
+  .help-tooltip-trigger:hover {
+    border-color: var(--room-accent);
+    color: var(--room-accent);
+  }
 }
 
 .help-tooltip-trigger:focus-visible {
@@ -355,7 +324,7 @@ body:has(.welcome-shell .update-notice-hero) {
   background: var(--room-text);
   color: var(--room-surface);
   box-shadow: var(--room-shadow-strong);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 400;
   line-height: 1.4;
   text-align: left;
@@ -368,10 +337,16 @@ body:has(.welcome-shell .update-notice-hero) {
     visibility 120ms ease;
 }
 
-.help-tooltip:not([data-dismissed='true']):hover .help-tooltip-popover,
-.help-tooltip:not([data-dismissed='true']):focus-within .help-tooltip-popover {
+.help-tooltip[data-open='true'] .help-tooltip-popover,
+.help-tooltip:not([data-dismissed='true']) .help-tooltip-trigger:focus-visible + .help-tooltip-popover {
   visibility: visible;
   opacity: 1;
+}
+@media (hover: hover) {
+  .help-tooltip:not([data-dismissed='true']):hover .help-tooltip-popover {
+    visibility: visible;
+    opacity: 1;
+  }
 }
 
 .label-with-help {
@@ -384,7 +359,8 @@ body:has(.welcome-shell .update-notice-hero) {
   margin-bottom: 0;
 }
 
-@media (max-width: 700px) {
+/* Where a box beside the button could run off the screen, it goes along the bottom instead. */
+@media (max-width: 1000px) {
   .help-tooltip-popover {
     position: fixed;
     top: auto;
@@ -400,7 +376,7 @@ body:has(.welcome-shell .update-notice-hero) {
 .shell-button {
   padding: 8px 14px;
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--room-text);
   background: var(--room-surface);
   border: 1px solid var(--room-border-strong);
@@ -408,8 +384,10 @@ body:has(.welcome-shell .update-notice-hero) {
   cursor: pointer;
 }
 
-.shell-button:hover:not(:disabled) {
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .shell-button:hover:not(:disabled) {
+    background: var(--room-surface-sunken);
+  }
 }
 
 .shell-button:disabled {
@@ -423,9 +401,11 @@ body:has(.welcome-shell .update-notice-hero) {
   border-color: var(--room-accent);
 }
 
-.shell-button.is-primary:hover:not(:disabled) {
-  background: var(--room-accent-hover);
-  border-color: var(--room-accent-hover);
+@media (hover: hover) {
+  .shell-button.is-primary:hover:not(:disabled) {
+    background: var(--room-accent-hover);
+    border-color: var(--room-accent-hover);
+  }
 }
 
 .shell-button.is-primary:disabled {
@@ -439,10 +419,12 @@ body:has(.welcome-shell .update-notice-hero) {
   background: transparent;
 }
 
-.shell-button-quiet:hover:not(:disabled) {
-  color: var(--room-text);
-  background: var(--room-surface-sunken);
-  border-color: var(--room-border);
+@media (hover: hover) {
+  .shell-button-quiet:hover:not(:disabled) {
+    color: var(--room-text);
+    background: var(--room-surface-sunken);
+    border-color: var(--room-border);
+  }
 }
 
 /* Header actions carry a text label at the widths where there is room for one. Compact phones keep
@@ -463,208 +445,103 @@ body:has(.welcome-shell .update-notice-hero) {
   margin-top: 16px;
 }
 
-.connect-form {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: 420px;
-}
-
-.connect-form .shell-button {
-  align-self: flex-start;
-  margin-top: 8px;
-}
-
-/* The home screen gives the two ordinary ways into a game equal, explicit names. The shared
- * border reads as one compact choice rather than a pair of promotional cards. */
-/* The 3px the buttons, inputs and resume cards already use: enough to stop the corner reading as a
- * cut edge, not enough to make the block a tile. The card is two elements — this one and
- * `.welcome-create` below it — so the rounding is split across the pair's outer corners. */
-.welcome-start-options {
+/* The ways to start, one per row: what it is on the left, the button that does it on the right. */
+/* Each way to start is a block of its own, joining a tournament first. */
+.welcome-choices {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(210px, 2fr);
-  border: 1px solid var(--room-border-strong);
-  border-radius: 3px 3px 0 0;
-  background: var(--room-surface);
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* With no third row below it, the pair closes its own corners. */
-.welcome-start-options.is-direct {
-  border-radius: 3px;
+.welcome-choice {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--room-border);
+  border-radius: 8px;
 }
 
-.welcome-direct-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: auto;
+.welcome-choice-icon {
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--room-surface-sunken);
+  color: var(--room-accent);
 }
 
-.welcome-v2-notice {
-  margin-bottom: 16px;
+.welcome-choice-icon .scorer-control-icon {
+  width: 22px;
+  height: 22px;
 }
 
-.welcome-v2-notice p {
-  margin: 4px 0 0;
-}
-
-.welcome-start-option {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 14px 16px 16px;
-}
-
-/*
- * The two columns end in a control, and those controls line up along the bottom of the block rather
- * than wherever each column's copy happens to stop. Left of the rule there is a labelled field
- * above the button and right of it a sentence that wraps to a second line at some widths, so
- * stacking from the top alone leaves the two buttons a few pixels out of line — and by a different
- * few pixels at every width. Both columns stretch to the same height, so pushing each column's
- * action down puts the buttons on one line whatever the copy does.
- */
-.welcome-start-option > .welcome-connect-form,
-.welcome-start-option > .file-open {
-  margin-top: auto;
-}
-
-.welcome-start-option + .welcome-start-option {
-  border-left: 1px solid var(--room-border);
-}
-
-.welcome-option-heading {
+.welcome-choice h3 {
   margin: 0;
   font-size: 0.9375rem;
   font-weight: 600;
 }
 
-.welcome-option-copy,
-.welcome-option-note,
-.welcome-practice-copy {
-  margin: 4px 0 12px;
-  font-size: 0.8125rem;
+.welcome-choice p {
+  max-width: 56ch;
+  margin: 2px 0 0;
   color: var(--room-muted);
 }
 
-.welcome-option-note {
-  margin: 8px 0 0;
-}
-
-.welcome-connect-form {
-  max-width: none;
-  gap: 4px;
-}
-
-.welcome-connect-fields {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-}
-
-.welcome-connect-fields .shell-input {
-  min-width: 0;
-}
-
-.welcome-connect-fields .shell-button {
-  flex: 0 0 auto;
-  align-self: stretch;
-  margin-top: 0;
-}
-
-.setup-connect-fields {
-  align-items: flex-start;
-}
-
-/*
- * The empty-field state of that same button.
- *
- * Identical to it in every respect a layout notices — same class, same padding, same height, same
- * place — and different only in that it carries a glyph. `inline-flex` rather than the default so
- * the icon sits on the text's own baseline row instead of pushing the label off centre.
- */
-.welcome-scan-button {
+.welcome-choice-action .shell-button {
   display: inline-flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
   justify-content: center;
-}
-
-/*
- * The third way into a game.
- *
- * Attached to the bottom of the two-column block rather than beside it: it shares that block's
- * border, drops its own top edge so the join is one rule rather than two, and gets a button instead
- * of a column. Nothing about it is promoted — no shadow, no tile, no accent — because it is a third
- * practical entry path and not a feature.
- */
-.welcome-create {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 12px 16px;
-  border: 1px solid var(--room-border-strong);
-  border-top: 0;
-  border-radius: 0 0 3px 3px;
-  background: var(--room-surface);
-}
-
-.welcome-create-copy {
-  min-width: 0;
-}
-
-.welcome-create .welcome-option-copy {
-  margin: 4px 0 0;
-}
-
-.welcome-create .shell-button {
-  flex: 0 0 auto;
-}
-
-.welcome-other-scoring-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-}
-
-.welcome-other-scoring-actions .file-open {
+  min-width: 152px;
   margin: 0;
 }
 
-.welcome-practice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-}
-
-.welcome-practice .shell-heading {
-  margin-bottom: 4px;
-}
-
-.welcome-practice-copy {
+.welcome-choice-action .file-open {
   margin: 0;
 }
 
-.welcome-practice .shell-button {
-  flex: 0 0 auto;
+/* A file can come back with a question or a complaint, which needs the whole row to be read in. */
+.welcome-choice:has(.file-open > :not(button, input)) .welcome-choice-action {
+  grid-column: 1 / -1;
+}
+
+.welcome-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  grid-column: 2 / -1;
+  justify-self: start;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--room-accent);
+  font: inherit;
+  cursor: pointer;
 }
 
 .welcome-footer {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
   padding-top: 20px;
-  text-align: center;
 }
 
 .welcome-footer a {
   color: var(--room-muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   text-underline-offset: 2px;
 }
 
-.welcome-footer a:hover {
-  color: var(--room-text);
+@media (hover: hover) {
+  .welcome-footer a:hover {
+    color: var(--room-text);
+  }
 }
 
 .welcome-footer a:focus-visible {
@@ -681,21 +558,18 @@ body:has(.welcome-shell .update-notice-hero) {
   outline-offset: 4px;
 }
 
-@media (max-width: 700px) {
-  .welcome-start-options {
-    grid-template-columns: 1fr;
+@media (max-width: 560px) {
+  .welcome-choice {
+    grid-template-columns: 40px minmax(0, 1fr);
   }
 
-  .welcome-start-option + .welcome-start-option {
-    border-top: 1px solid var(--room-border);
-    border-left: 0;
+  .welcome-choice-action,
+  .welcome-type {
+    grid-column: 1 / -1;
   }
 
-  .welcome-create,
-  .welcome-practice {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 12px;
+  .welcome-choice-action .shell-button {
+    width: 100%;
   }
 }
 
@@ -709,219 +583,11 @@ body:has(.welcome-shell .update-notice-hero) {
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
   }
-
-  .welcome-connect-fields {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .welcome-connect-fields .shell-button {
-    align-self: flex-start;
-  }
 }
 
 /* #endregion */
 
 /* #region Arcade promotion */
-
-/*
- * The waiting room's arcade banner, which is on purpose the least QBSheet-looking thing in QBSheet.
- *
- * Everything else on this page is flat, quiet and grey because it is about a game somebody is
- * responsible for. This is about a bird. It gets a colour wash and a little movement so it reads as
- * an aside rather than as another row of the same list -- and it stays inside the house rules that
- * matter: no shadow, no card stack, the same 3px radius, the same rem type, and no asset fetched
- * from anywhere.
- *
- * The movement is a background and two dots. Nothing here animates a property that can reflow, so a
- * banner mid-animation occupies exactly the box a still one does.
- */
-.arcade-promo {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  overflow: hidden;
-  /*
-   * The same 16px the sections above and below breathe with. `.welcome-shell` zeroes the header's
-   * own bottom margin and lets each section's padding do the spacing, so without a top margin here
-   * the banner butts straight up against the rule under the logo. Ordinary block siblings, so this
-   * collapses against a warning's bottom margin rather than doubling it.
-   */
-  margin: 16px 0;
-  padding: 12px 14px;
-  border: 1px solid var(--arcade-promo-border);
-  border-radius: 3px;
-  /*
-   * Three washes on a ground twice the width of the banner, slid slowly from one end to the other.
-   * `background-position` is not a layout property and not a repaint of anything above it, and at
-   * this duration the change is below the threshold at which it reads as motion at all -- which is
-   * the intent: alive, not animated.
-   */
-  background-image: linear-gradient(
-    100deg,
-    var(--arcade-promo-band-a),
-    var(--arcade-promo-band-b),
-    var(--arcade-promo-band-c),
-    var(--arcade-promo-band-a)
-  );
-  background-size: 220% 100%;
-  background-position: 0% 50%;
-  animation: qbsheet-arcade-promo-drift 38s linear infinite;
-}
-
-@keyframes qbsheet-arcade-promo-drift {
-  to {
-    background-position: 200% 50%;
-  }
-}
-
-/*
- * The arcade, drawn as two dots and nothing else.
- *
- * A radial-gradient pair rather than an image, a sprite or an icon font: the rule the arcade is
- * built under is that it fetches nothing, and a decoration advertising it should not be the one
- * thing on the page that does. They drift a few pixels each, out of phase, on a `transform` -- which
- * composites and cannot move the text beside it.
- */
-.arcade-promo-decoration {
-  position: absolute;
-  top: -14px;
-  right: 96px;
-  width: 120px;
-  height: 120px;
-  pointer-events: none;
-  background-image:
-    radial-gradient(circle at 22% 30%, var(--arcade-promo-dot) 0 7px, transparent 8px),
-    radial-gradient(circle at 74% 66%, var(--arcade-promo-dot) 0 4px, transparent 5px),
-    radial-gradient(circle at 46% 88%, var(--arcade-promo-dot) 0 3px, transparent 4px);
-  animation: qbsheet-arcade-promo-float 14s ease-in-out infinite alternate;
-}
-
-@keyframes qbsheet-arcade-promo-float {
-  to {
-    transform: translate3d(-6px, 5px, 0);
-  }
-}
-
-.arcade-promo-copy {
-  position: relative;
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-
-.arcade-promo-heading {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  color: var(--room-text);
-}
-
-.arcade-promo-detail {
-  margin: 2px 0 0;
-  font-size: 0.8125rem;
-  color: var(--room-muted);
-}
-
-/* Wraps to its own line under the copy on a phone, which is what `flex-wrap` above is for. */
-.arcade-promo-controls {
-  position: relative;
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-}
-
-.arcade-promo-action {
-  padding: 8px 14px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--arcade-promo-on-accent);
-  background: var(--arcade-promo-accent);
-  border: 1px solid var(--arcade-promo-accent);
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.arcade-promo-action:hover {
-  background: var(--arcade-promo-accent-hover);
-  border-color: var(--arcade-promo-accent-hover);
-}
-
-.arcade-promo-dismiss {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  font: inherit;
-  font-size: 1.125rem;
-  line-height: 1;
-  color: var(--room-muted);
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-.arcade-promo-dismiss:hover {
-  color: var(--room-text);
-  border-color: var(--arcade-promo-border);
-}
-
-/* Above the decoration, which is absolutely positioned and would otherwise clip the ring. */
-.arcade-promo-action:focus-visible,
-.arcade-promo-dismiss:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid var(--room-text);
-  outline-offset: 2px;
-}
-
-/*
- * Asked for stillness, and given something that was worth looking at while it was still.
- *
- * `motion.css` already reduces every duration to nothing globally, which would leave this banner
- * frozen at whatever frame the gradient happened to be on. Naming it here instead sets the ground
- * back to the position the animation starts from and takes the drifting dots off the page, so what
- * remains is a deliberate picture rather than a paused one.
- */
-@media (prefers-reduced-motion: reduce) {
-  .arcade-promo {
-    background-size: 100% 100%;
-    background-position: 0% 50%;
-    animation: none;
-  }
-
-  .arcade-promo-decoration {
-    animation: none;
-  }
-}
-
-@media (max-width: 520px) {
-  /* The controls take their own line, and the CTA takes the width rather than crowding the ×. */
-  .arcade-promo-controls {
-    flex: 1 0 100%;
-  }
-
-  .arcade-promo-action {
-    flex: 1 1 auto;
-  }
-
-  /*
-   * Out from under the copy, which now runs the full width of the banner -- but not past its right
-   * edge. `overflow: hidden` would clip a bleed, and the page would not scroll either way, but an
-   * absolutely positioned child sticking out still counts towards the banner's own `scrollWidth`,
-   * and "no horizontal overflow at 320px" is a claim worth being able to measure.
-   */
-  .arcade-promo-decoration {
-    top: -20px;
-    right: 8px;
-  }
-}
 
 /* #endregion */
 
@@ -932,14 +598,20 @@ body:has(.welcome-shell .update-notice-hero) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px;
+  padding: 16px 20px;
   border: 1px solid var(--room-border-strong);
-  border-radius: 3px;
+  border-radius: 8px;
   background: var(--room-surface-sunken);
 }
 
 .resume-card > div {
   min-width: 0;
+}
+
+.resume-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
 }
 
 /* More than one interrupted game is unusual, but each one still needs to read as its own target. */
@@ -950,7 +622,7 @@ body:has(.welcome-shell .update-notice-hero) {
 .resume-context,
 .recent-context {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -971,74 +643,6 @@ body:has(.welcome-shell .update-notice-hero) {
 .resume-context,
 .resume-matchup {
   overflow-wrap: anywhere;
-}
-
-.room-title-line {
-  margin: 18px 0 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.connected-room-shell .shell-header {
-  margin-bottom: 16px;
-}
-
-.room-assignment,
-.room-resume {
-  padding-top: 20px;
-}
-
-.assignment-context {
-  margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--room-muted);
-}
-
-.assignment-team {
-  margin: 12px 0 0;
-  font-size: 1.5rem;
-  line-height: 1.2;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.assignment-team + .assignment-vs {
-  margin-top: 2px;
-}
-
-.assignment-vs {
-  margin: 8px 0 0;
-  color: var(--room-muted);
-  font-size: 0.875rem;
-}
-
-.room-primary-actions {
-  margin-top: 24px;
-}
-
-.room-recovery {
-  border-bottom: 1px solid var(--room-border);
-}
-
-.room-recovery .shell-warning {
-  margin-bottom: 8px;
-}
-
-.room-repair-dialog,
-.assignment-problem-dialog {
-  max-width: 520px;
-}
-
-.assignment-problem-choices {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.assignment-problem-form .shell-heading {
-  margin-top: 0;
 }
 
 /*
@@ -1067,6 +671,81 @@ body:has(.welcome-shell .update-notice-hero) {
  */
 .welcome-shell .shell-header {
   margin-bottom: 0;
+  border-bottom: 0;
+}
+
+/* The choices are blocks, so nothing needs a rule between them. */
+.welcome-shell > .shell-section {
+  border: 0;
+}
+
+.welcome-shell .shell-header-actions {
+  margin-right: -10px;
+}
+
+.shell-button-quiet:has(> .scorer-control-icon),
+.resume-card .shell-button:has(> .scorer-control-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.shell-button-quiet .shell-button-label {
+  margin-left: 0;
+}
+
+/* On a phone: the logo on the left edge, the two buttons on the right one, the greeting on one line under them. */
+@media (max-width: 720px) {
+  .welcome-shell .shell-header-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0;
+  }
+
+  .welcome-shell .shell-header-row > div:first-child {
+    display: contents;
+  }
+
+  .welcome-shell .shell-header-actions {
+    grid-area: 1 / 2;
+  }
+
+  .welcome-shell .shell-brand-logo {
+    width: 132px;
+  }
+
+  .welcome-greeting {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .welcome-greeting-link {
+    margin-top: 0;
+  }
+
+  .resume-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .resume-actions > .shell-button {
+    flex: 1;
+  }
+
+  .resume-actions > .shell-button-quiet {
+    border-color: var(--room-border-strong);
+    color: var(--room-text);
+  }
+
+  .resume-card > .shell-button {
+    width: 100%;
+  }
 }
 
 .welcome-greeting-line {
@@ -1088,9 +767,11 @@ body:has(.welcome-shell .update-notice-hero) {
   cursor: pointer;
 }
 
-.welcome-greeting-link:hover {
-  color: var(--room-text);
-  text-decoration: underline;
+@media (hover: hover) {
+  .welcome-greeting-link:hover {
+    color: var(--room-text);
+    text-decoration: underline;
+  }
 }
 
 /*
@@ -1107,10 +788,6 @@ body:has(.welcome-shell .update-notice-hero) {
   width: 100%;
 }
 
-.operator-identity-form .welcome-option-copy {
-  margin: 0 0 12px;
-}
-
 /*
  * Device Settings uses the scorer's native dialog shell and the homepage's compact type rhythm.
  * Rows stay flat: this is one short system panel, not a collection of dashboard cards.
@@ -1120,8 +797,7 @@ body:has(.welcome-shell .update-notice-hero) {
 }
 
 .settings-section {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--room-border);
+  padding: 12px 0;
 }
 
 .settings-section:first-of-type {
@@ -1130,10 +806,8 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .settings-section-title {
   margin: 0 0 4px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -1147,26 +821,19 @@ body:has(.welcome-shell .update-notice-hero) {
   padding: 6px 0;
 }
 
-.settings-row + .settings-row,
-.settings-row + .settings-navigation-row,
-.settings-navigation-row + .settings-row,
-.settings-navigation-row + .settings-navigation-row {
-  border-top: 1px solid var(--room-surface-sunken);
-}
-
 .settings-row-label,
 .settings-row-detail {
   display: block;
 }
 
 .settings-row-label {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .settings-row-detail {
   margin-top: 1px;
   color: var(--room-muted);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .settings-row-status {
@@ -1199,9 +866,11 @@ body:has(.welcome-shell .update-notice-hero) {
   cursor: pointer;
 }
 
-.settings-action:hover,
-.settings-inline-action:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .settings-action:hover,
+  .settings-inline-action:hover {
+    text-decoration: underline;
+  }
 }
 
 .settings-inline-action:disabled {
@@ -1285,12 +954,6 @@ body:has(.welcome-shell .update-notice-hero) {
   margin: 0;
 }
 
-.settings-address {
-  overflow-wrap: anywhere;
-  font-family: var(--qbs-font-mono);
-  font-size: 0.75rem;
-}
-
 /*
  * A full-width row that is entirely the target: label on the left, the current value quietly on the
  * right, and the chevron that says there is more behind it. The value wraps under the label on a
@@ -1301,7 +964,7 @@ body:has(.welcome-shell .update-notice-hero) {
   flex-wrap: wrap;
   padding-right: 2px;
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--room-text);
   background: none;
   border: 0;
@@ -1309,7 +972,18 @@ body:has(.welcome-shell .update-notice-hero) {
   text-align: left;
 }
 
+:is(.settings-row, .settings-navigation-row) > .scorer-control-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--room-muted);
+}
+
+.settings-row > .scorer-control-icon + div {
+  flex: 1;
+}
+
 .settings-navigation-label {
+  margin-right: auto;
   flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1329,14 +1003,14 @@ body:has(.welcome-shell .update-notice-hero) {
 .settings-navigation-chevron {
   flex: 0 0 auto;
   color: var(--room-muted);
-  font-size: 1.375rem;
+  font-size: 1.125rem;
   line-height: 1;
 }
 
 .settings-build {
   padding-top: 14px;
   font-family: var(--qbs-font-mono);
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   color: var(--room-faint);
   text-align: center;
 }
@@ -1453,7 +1127,7 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .recent-when {
   margin: 2px 0 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -1461,13 +1135,13 @@ body:has(.welcome-shell .update-notice-hero) {
   display: grid;
   gap: 2px;
   margin: 8px 0 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .recent-details {
   grid-area: details;
   min-width: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .recent-details summary {
@@ -1495,32 +1169,20 @@ body:has(.welcome-shell .update-notice-hero) {
 }
 
 .recent-status dd,
-.recent-status-detail,
-.recent-status-secondary,
-.recent-receipt {
+.recent-status-detail {
   display: block;
 }
 
-.recent-status-detail,
-.recent-status-secondary,
-.recent-receipt {
+.recent-status-detail {
   margin-top: 2px;
   color: var(--room-muted);
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-variant-numeric: normal;
 }
 
 .recent-status-detail {
   max-width: 260px;
   white-space: normal;
-}
-
-.recent-receipt summary {
-  cursor: pointer;
-}
-
-.recent-receipt span {
-  overflow-wrap: anywhere;
 }
 
 /*
@@ -1556,9 +1218,11 @@ body:has(.welcome-shell .update-notice-hero) {
   cursor: pointer;
 }
 
-.recent-download:hover {
-  color: var(--room-text);
-  text-decoration: underline;
+@media (hover: hover) {
+  .recent-download:hover {
+    color: var(--room-text);
+    text-decoration: underline;
+  }
 }
 
 .recent-download:focus-visible {
@@ -1605,7 +1269,7 @@ body:has(.welcome-shell .update-notice-hero) {
 }
 
 .final-team {
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
@@ -1621,14 +1285,13 @@ body:has(.welcome-shell .update-notice-hero) {
 .final-ok {
   margin: 0;
   color: var(--room-success);
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.final-accepted {
+.completion-headline.final-ok {
   display: flex;
   align-items: center;
   gap: 7px;
-  transform-origin: left center;
 }
 
 .final-accepted-mark {
@@ -1697,23 +1360,73 @@ body:has(.welcome-shell .update-notice-hero) {
  * and the only coloured text is a status that earned it. Everything else — the player lines, the
  * exports, the correction, the rematch — is in the dialog and styled as flat sections in it.
  */
-.completion-result {
-  padding-bottom: 0;
+/* The same column, blocks and buttons as the room screens: the score with what happened to it attached. */
+.shell:has(> .completion-result) {
+  max-width: 592px;
+}
+
+.completion-result,
+.shell-section.completion-result:last-of-type {
+  padding: 20px;
+  border: 1px solid var(--room-border);
+  border-radius: 8px;
+  background: var(--room-block);
+}
+
+.completion-result .shell-title {
+  font-size: 1.125rem;
+}
+
+.completion-result .final-score {
+  margin-top: 12px;
   border-bottom: none;
 }
 
-/* The final score is the visual anchor: given room above it and a rule under it, nothing else. */
-.completion-result .final-score {
-  margin-top: 16px;
-  border-bottom: none;
+.completion-result .final-row {
+  padding: 0;
+}
+
+.completion-result .final-team {
+  min-width: 0;
+  font-size: 1.25rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .completion-result .final-points {
+  font-weight: 400;
   font-size: 2.25rem;
+  line-height: 1.25;
+}
+
+.completion-result .final-row.is-ahead > span {
+  font-weight: 600;
+}
+
+.completion-primary > .shell-button {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 6px;
+}
+
+:is(.completion-primary, .completion-secondary, .completion-details) .shell-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+:is(.completion-primary, .completion-secondary) .scorer-control-icon {
+  width: 20px;
+  height: 20px;
 }
 
 .completion-status {
-  margin-top: 16px;
+  margin: 16px -20px -20px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--room-border);
+  border-radius: 0 0 7px 7px;
+  background: var(--room-block-foot);
 }
 
 .completion-status .shell-hint {
@@ -1726,28 +1439,12 @@ body:has(.welcome-shell .update-notice-hero) {
   align-items: center;
   gap: 7px;
   margin: 0;
-  font-weight: 500;
-}
-
-/*
- * A refusal, said once and in ordinary text.
- *
- * Not the boxed `.shell-warning`: this line already sits under the score with tournament control's
- * own sentence beneath it, and wrapping an explanation the room has to read aloud in a coloured
- * panel makes it look like a system error rather than a fact about round 6.
- */
-.completion-rejected {
-  margin: 0;
-  color: var(--room-error);
   font-weight: 600;
 }
 
-.completion-status-detail {
-  margin: 6px 0 0;
-}
-
 .completion-handoff {
-  margin-top: 16px;
+  margin-top: 24px;
+  padding-inline: 20px;
 }
 
 .completion-handoff > * + * {
@@ -1762,10 +1459,6 @@ body:has(.welcome-shell .update-notice-hero) {
   margin-top: 20px;
 }
 
-.completion-primary > .shell-button.is-primary {
-  min-width: min(100%, 300px);
-}
-
 /*
  * One quiet door, and no separator line above it.
  *
@@ -1777,7 +1470,7 @@ body:has(.welcome-shell .update-notice-hero) {
   margin-top: 12px;
 }
 
-.completion-details-open {
+.shell-button.completion-details-open {
   padding-right: 0;
   padding-left: 0;
   text-decoration: underline;
@@ -1799,10 +1492,8 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .completion-detail-heading {
   margin: 0 0 12px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -1854,98 +1545,6 @@ body:has(.welcome-shell .update-notice-hero) {
   }
 }
 
-.assignment-matchup {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-/*
- * The room's situation, and whether the software is still asking about it.
- *
- * The state block moves and the line under it does not, which is the whole arrangement: a matchup
- * arriving after ten minutes of Waiting is a change worth a few pixels of rise, and the timestamp
- * beneath it changing every ten seconds is not worth anything at all. So the animation is on the
- * keyed block only — see `assignmentStateKey` — and the status line is ordinary quiet text that
- * simply reads differently the next time somebody looks at it.
- *
- * Nothing here pulses, spins or counts. A room between rounds should be able to be ignored.
- */
-.assignment-state {
-  margin: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .assignment-state-body {
-    animation: qbsheet-rise-in var(--room-motion-standard) var(--room-ease-out) both;
-  }
-}
-
-.assignment-check {
-  margin: 6px 0 0;
-  font-size: 0.8125rem;
-  color: var(--room-faint);
-}
-
-.assignment-next {
-  display: flex;
-  gap: 8px;
-  margin: 14px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--room-border);
-  color: var(--room-muted);
-}
-
-.assignment-next-label {
-  flex: none;
-  color: var(--room-faint);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.room-connection-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 4px 0 0;
-  font-size: 0.75rem;
-  color: var(--room-success);
-}
-
-.room-connection-indicator::before {
-  width: 7px;
-  height: 7px;
-  content: '';
-  background: currentcolor;
-  border-radius: 50%;
-}
-
-.room-secondary-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: center;
-  margin-top: 12px;
-}
-
-.assignment-details {
-  margin-top: 14px;
-  border-top: 1px solid var(--room-border);
-}
-
-.assignment-details summary {
-  padding-top: 10px;
-  color: var(--room-muted);
-  font-size: 0.8125rem;
-  cursor: pointer;
-}
-
-.assignment-details .shell-hint {
-  margin-top: 8px;
-}
-
 /* #endregion */
 
 /* #region Modal */
@@ -1970,7 +1569,7 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .shell-modal-body h2 {
   margin: 0 0 8px;
-  font-size: 1rem;
+  font-size: 1.125rem;
 }
 
 .shell-modal-actions {
@@ -1991,6 +1590,10 @@ body:has(.welcome-shell .update-notice-hero) {
  */
 .qr-dialog {
   max-width: 420px;
+}
+
+.qr-preview[hidden] {
+  display: none;
 }
 
 .qr-preview {
@@ -2036,7 +1639,7 @@ body:has(.welcome-shell .update-notice-hero) {
   margin: 0;
   padding: 8px 12px;
   border-bottom: 1px solid var(--room-border);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--room-text);
 }
@@ -2046,10 +1649,8 @@ body:has(.welcome-shell .update-notice-hero) {
   padding: 6px 12px;
   background: var(--room-surface-sunken);
   border-bottom: 1px solid var(--room-border);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--room-muted);
 }
 
@@ -2072,14 +1673,16 @@ body:has(.welcome-shell .update-notice-hero) {
   border: 0;
   background: none;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   color: var(--room-text);
   text-align: left;
   cursor: pointer;
 }
 
-.game-picker-entry:hover {
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .game-picker-entry:hover {
+    background: var(--room-surface-sunken);
+  }
 }
 
 .game-picker-room {
@@ -2095,7 +1698,7 @@ body:has(.welcome-shell .update-notice-hero) {
 /* A game that already carries a result. Stated, not hidden, and never offered first. */
 .game-picker-state {
   flex: 0 0 auto;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-warning);
 }
 
@@ -2129,7 +1732,7 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .rules-setup-title {
   margin: 0 0 6px;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
@@ -2175,7 +1778,7 @@ body:has(.welcome-shell .update-notice-hero) {
   width: 100%;
   padding: 0;
   margin-bottom: 8px;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--room-text);
 }
@@ -2232,8 +1835,8 @@ body:has(.welcome-shell .update-notice-hero) {
   min-width: 0;
   flex-direction: column;
   gap: 4px;
-  font-size: 0.8125rem;
-  color: var(--room-muted);
+  font-size: 0.9375rem;
+  color: var(--room-text);
 }
 
 .rules-setup-grid .label-with-help label {
@@ -2242,8 +1845,8 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .rules-setup-grid .label-with-help {
   min-height: 18px;
-  color: var(--room-muted);
-  font-size: 0.8125rem;
+  color: var(--room-text);
+  font-size: 0.9375rem;
 }
 
 /*
@@ -2276,7 +1879,7 @@ body:has(.welcome-shell .update-notice-hero) {
   align-items: center;
   gap: 6px;
   margin: 8px 0;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   color: var(--room-text);
 }
 
@@ -2321,7 +1924,7 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .roster-setup-title {
   margin: 0 0 6px;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
@@ -2355,14 +1958,14 @@ body:has(.welcome-shell .update-notice-hero) {
   border: 1px solid var(--room-border-strong);
   background: var(--room-surface);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 1rem;
   line-height: 1.4;
   color: var(--room-text);
   resize: vertical;
 }
 
 .roster-setup-count {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-faint);
 }
 
@@ -2394,28 +1997,8 @@ body:has(.welcome-shell .update-notice-hero) {
   --manual-actions-foot: max(10px, env(safe-area-inset-bottom, 0px));
 }
 
-.manual-presets details > summary {
-  cursor: pointer;
-  list-style-position: inside;
-}
-
-.manual-advanced-section {
-  padding-top: 12px;
-}
-
 .manual-advanced-setup {
   min-width: 0;
-}
-
-.manual-advanced-summary {
-  display: list-item;
-  margin-bottom: 0;
-  padding: 2px 0;
-  color: var(--room-text);
-  font-size: 0.875rem;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  cursor: pointer;
 }
 
 .manual-advanced-setup[open] > .manual-advanced-summary {
@@ -2426,60 +2009,25 @@ body:has(.welcome-shell .update-notice-hero) {
   padding-top: 2px;
 }
 
-.manual-format-summary-line {
-  margin: 5px 0 0;
-  font-size: 0.8125rem;
+.manual-rules {
+  margin-top: 16px;
+}
+
+.manual-rules > summary,
+.manual-advanced-summary {
+  width: max-content;
+  padding: 4px 0;
+  color: var(--room-accent);
+  cursor: pointer;
+}
+
+.manual-format-summary {
+  margin-top: 8px;
   color: var(--room-muted);
 }
 
-.manual-format-summary-line:first-of-type {
-  margin-top: 0;
-}
-
-.manual-presets .shell-heading {
-  display: list-item;
-}
-
-/*
- * The glyph in front of a Create-a-game section heading. See `SectionIcon` in `ManualGameSetup`.
- *
- * Inline rather than a flex row, because two of the five headings are `<summary>` elements carrying
- * a `display: list-item` disclosure marker, and flex would take the marker with it. An inline-flex
- * box sits in the text the same way in both, so all five marks line up.
- *
- * Accent-coloured against the muted heading text: this is the one place on the screen a small piece
- * of colour is doing work, marking where each section starts for an eye that is scrolling rather
- * than reading. Sized a little under the 16px the scorer's controls use, so it reads as part of the
- * heading rather than as a button that lost its label.
- */
-.manual-section-icon {
-  display: inline-flex;
-  margin-right: 7px;
-  color: var(--room-accent);
-  vertical-align: -0.2em;
-}
-
-.manual-section-icon .scorer-control-icon {
-  width: 15px;
-  height: 15px;
-}
-
-.manual-preset-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 20px;
-  margin-top: 12px;
-}
-
-.manual-preset-field {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.manual-preset-field .shell-input {
-  width: 100%;
+.manual-format-summary p {
+  margin: 0;
 }
 
 /* Keep the decision to start or cancel reachable while a long setup is being filled in. */
@@ -2566,7 +2114,7 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .manual-roster-count {
   margin-top: 4px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-faint);
 }
 
@@ -2758,7 +2306,7 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .update-notice-title {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
@@ -2794,7 +2342,7 @@ body:has(.welcome-shell .update-notice-hero) {
 .update-notice-hero .update-notice-copy {
   max-width: 36rem;
   margin-top: 8px;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 
 .update-notice-hero .update-notice-actions {
@@ -2812,7 +2360,7 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .update-notice-quiet-copy {
   margin-right: auto;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -2855,8 +2403,6 @@ body:has(.welcome-shell .update-notice-hero) {
   margin: 0;
   font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -2867,41 +2413,18 @@ body:has(.welcome-shell .update-notice-hero) {
   font-weight: 600;
 }
 
-.pregame-packet {
-  margin: 12px 0 0;
-  font-size: 1.25rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* A round with no packet named is not an error, but it is the case where a wrong packet cannot be
-   caught by reading the screen, so it does not get to look like a confirmed fact. */
-.pregame-packet.is-missing {
-  font-size: 0.9375rem;
-  font-weight: 400;
-  color: var(--room-muted);
-}
-
-.pregame-tournament {
-  margin: 4px 0 0;
-  font-size: 0.8125rem;
-  color: var(--room-muted);
-}
-
 .pregame-confirm {
   display: block;
   width: 100%;
   margin: 24px 0 0;
   padding: 14px 16px;
-  font-size: 1rem;
+  font-size: 0.9375rem;
 }
 
 .pregame-problem-heading {
   margin: 24px 0 8px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -2915,11 +2438,6 @@ body:has(.welcome-shell .update-notice-hero) {
 .pregame-report {
   margin-top: 16px;
   text-align: left;
-}
-
-.pregame-note {
-  width: 100%;
-  resize: vertical;
 }
 
 .pregame-back {
@@ -2956,13 +2474,13 @@ body:has(.welcome-shell .update-notice-hero) {
 
 .crash-title {
   margin: 0 0 12px;
-  font-size: 1.25rem;
+  font-size: 1.625rem;
   font-weight: 600;
 }
 
 .crash-lead {
   margin: 0 0 8px;
-  font-size: 1rem;
+  font-size: 0.9375rem;
 }
 
 .crash-body {
@@ -2987,8 +2505,10 @@ body:has(.welcome-shell .update-notice-hero) {
   cursor: pointer;
 }
 
-.crash-button:hover {
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .crash-button:hover {
+    background: var(--room-surface-sunken);
+  }
 }
 
 .crash-button.is-primary {
@@ -2997,9 +2517,11 @@ body:has(.welcome-shell .update-notice-hero) {
   border-color: var(--room-accent);
 }
 
-.crash-button.is-primary:hover {
-  background: var(--room-accent-hover);
-  border-color: var(--room-accent-hover);
+@media (hover: hover) {
+  .crash-button.is-primary:hover {
+    background: var(--room-accent-hover);
+    border-color: var(--room-accent-hover);
+  }
 }
 
 .crash-button:focus-visible {
@@ -3028,7 +2550,7 @@ body:has(.welcome-shell .update-notice-hero) {
 .crash-thrown {
   margin: 8px 0 0;
   font-family: var(--qbs-font-mono);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
 
@@ -3070,8 +2592,10 @@ body:has(.welcome-shell .update-notice-hero) {
   border-left: 1px solid var(--room-border-strong);
 }
 
-.settings-choice:hover {
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .settings-choice:hover {
+    background: var(--room-surface-sunken);
+  }
 }
 
 .settings-choice.is-selected {

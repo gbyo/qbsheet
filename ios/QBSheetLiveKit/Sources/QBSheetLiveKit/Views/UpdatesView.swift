@@ -45,9 +45,11 @@ struct AnnouncementCard: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 4) {
                 // Plain text. `.pre-wrap` equivalent: line breaks survive, markup does not.
-                Text(announcement.body)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !announcement.body.isEmpty {
+                    Text(announcement.body)
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !compact {
                     Text(footer)
                         .font(.caption)

@@ -1,0 +1,35 @@
+{
+  "name": "@qbsheet/director-v2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QBSheet Director: the window onto a tournament that qbsheet-hub is running",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1430",
+    "build": "tsc --noEmit && vite build && vite build --mode away",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri",
+    "app:build": "tauri build",
+    "app:zip": "node zip-app.mjs"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans": "^5.2.5",
+    "@qbsheet/hub-types": "0.1.0",
+    "@qbsheet/link-client": "0.1.0",
+    "@qbsheet/tournament-formats": "0.1.0",
+    "@qbsheet/ui": "0.1.0",
+    "fflate": "^0.8.3",
+    "react": "^19.3.1",
+    "react-aria-components": "^1.21.1",
+    "react-dom": "^19.3.1",
+    "uqr": "0.1.3"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.11.4",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0"
+  }
+}

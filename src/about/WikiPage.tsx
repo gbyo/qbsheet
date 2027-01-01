@@ -115,8 +115,8 @@ export default function WikiPage({
               <EditLink href={editUrl} />
             </div>
             <p className="about-wiki-notice">
-              <strong>Director V2 is coming soon.</strong> Tournament connection is off until then, so skip
-              any steps for connected rooms.
+              <strong>Connecting a room has changed.</strong> Scan the room’s card or enter its code at
+              qbsheet.com/join, and skip any server or pairing steps here.
             </p>
             <div className="about-wiki-prose" dangerouslySetInnerHTML={{ __html: page.bodyHtml }} />
           </article>

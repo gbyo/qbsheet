@@ -3,13 +3,15 @@ dist/
 *.local
 .DS_Store
 playwright-report/
-playwright-report-director/
 test-results/
-test-results-director/
 .stryker-tmp/
-# Generated report output at the repo root. Anchored: source lives under
-# src/director/reports/ and must stay committable.
+# Generated report output at the repo root. Anchored: apps/director-v2/src/reports/ is source
+# and must stay committable.
 /reports/
 # Generated build/runtime state.
 **/.build/
 **/.wrangler/
+dist-internet/
+
+# The hosted Live service keeps its secrets here.
+/deploy/live/.env

@@ -13,6 +13,7 @@
  * in the DOM unless a print is actually happening, which is the constraint that shapes the whole
  * feature; see `usePrinting`.
  */
+import { showPoints } from '../src/scoring/signedPoints';
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import PrintableScoresheet, { continuationRows } from '../src/scorer/PrintableScoresheet';
@@ -87,8 +88,8 @@ describe('what the printed sheet says', () => {
   test('agrees with the game it was rendered from', () => {
     const game = printed();
     const score = screen.getByText(/after \d+ tossups/);
-    expect(score).toHaveTextContent(String(game.left.points));
-    expect(score).toHaveTextContent(String(game.right.points));
+    expect(score).toHaveTextContent(showPoints(game.left.points));
+    expect(score).toHaveTextContent(showPoints(game.right.points));
   });
 
   test('shows who answered what, question by question', () => {
@@ -97,7 +98,7 @@ describe('what the printed sheet says', () => {
     const rows = within(grid).getAllByRole('row', { hidden: true });
     // Header, then two played questions, then the blanks.
     expect(within(rows[1]).getByText('Sarah Mitchell +15')).toBeInTheDocument();
-    expect(within(rows[2]).getByText('Emma Turner -5')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('Emma Turner −5')).toBeInTheDocument();
     expect(within(rows[2]).getByText('James Robinson +10')).toBeInTheDocument();
   });
 
@@ -108,7 +109,7 @@ describe('what the printed sheet says', () => {
     // 15 + 20 after one; then 10 + 10 for the left team and -5 for the right. Slash-separated,
     // because a running total can be negative and `55–-5` is not a score anybody can read.
     expect(within(rows[1]).getByText('35 / 0')).toBeInTheDocument();
-    expect(within(rows[2]).getByText('55 / -5')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('55 / −5')).toBeInTheDocument();
   });
 
   test('leaves ruled rows to finish the game by hand, numbered where the device stopped', () => {

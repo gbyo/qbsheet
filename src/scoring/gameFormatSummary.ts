@@ -6,6 +6,8 @@
  * familiar three-answer-type/three-part shape. Keeping the wording here also makes it harder for a
  * component to accidentally describe what it assumes instead of what QBSheet parsed.
  */
+import { hasTurns } from './GamePlan';
+import { signedPoints } from './signedPoints';
 import {
   IRoomProcedure,
   protestCheckpointPolicy,
@@ -23,7 +25,7 @@ function listWithAnd(values: readonly string[]): string {
 }
 
 function formatPointValue(value: number): string {
-  return value > 0 ? `+${value}` : String(value);
+  return signedPoints(value);
 }
 
 function bonusSummary(format: IScorekeeperFormat): string {
@@ -46,6 +48,8 @@ function overtimeSummary(format: IScorekeeperFormat): string | undefined {
 }
 
 function lightningSummary(format: IScorekeeperFormat): string | undefined {
+  if (hasTurns(format.plan))
+    return format.plan!.parts.flatMap((p) => (p.kind === 'turns' ? [p.name] : [])).join(', ');
   if (!format.lightning.enabled) return undefined;
   const count = format.lightning.countPerTeam;
   const rounds = `${count} lightning round${count === 1 ? '' : 's'} per team`;

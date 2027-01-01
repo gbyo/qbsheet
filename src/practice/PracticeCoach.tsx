@@ -21,7 +21,7 @@ const helpTopics = [
   {
     title: 'I found an older mistake',
     answer:
-      'Select that question in Recent, or open Game → Full scoresheet review. Edit the whole question and save; QBSheet recalculates the totals and player stats.',
+      'Select that question in Recent, or open Game → Review every question. Edit the whole question and save; QBSheet recalculates the totals and player stats.',
   },
   {
     title: 'What is the question editor showing me?',
@@ -46,7 +46,7 @@ const helpTopics = [
   {
     title: 'The scorekeeper loses connection',
     answer:
-      'Keep scoring. QBSheet saves the event history on this device. Select the connection status for exact save and delivery details, and download a QBJ backup before leaving the page if anything looks uncertain.',
+      'Keep scoring. QBSheet saves the event history on this device. Select the connection status for exact save and delivery details, and download a backup before leaving the page if anything looks uncertain.',
   },
   {
     title: 'The final submit button is blocked',
@@ -61,7 +61,7 @@ const helpTopics = [
   {
     title: 'I need a portable backup',
     answer:
-      'Open Game → Download QBJ backup. The file can be carried to tournament control or used to recover the scoresheet on another device.',
+      'Open Game → Download a backup. The file can be given to the tournament director or used to recover the scoresheet on another device.',
   },
 ];
 
@@ -71,12 +71,12 @@ export default function PracticeCoach(props: IPracticeCoachProps) {
   const keyboardEnabled = useKeyboardEnabled();
   const keystroke = practiceKeystroke(step.id);
   /*
-   * Open where the panel gets its full two-column width — the same 1050px the stylesheet gives up the
+   * Open where the panel gets its full two-column width — the same 1000px the stylesheet gives up the
    * second column below. Narrower than that it reads down the page like the old panel did, tall enough
    * to reach the rulings a step is describing, so it waits behind Open guide instead.
    */
   const [open, setOpen] = useState(() =>
-    typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1051px)').matches : true,
+    typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1001px)').matches : true,
   );
   const [view, setView] = useState<'guide' | 'help'>('guide');
   const [confirming, setConfirming] = useState<'restart' | 'leave' | null>(null);
@@ -152,7 +152,7 @@ export default function PracticeCoach(props: IPracticeCoachProps) {
             Current step
           </button>
           <button type="button" aria-pressed={view === 'help'} onClick={() => setView('help')}>
-            Common situations
+            Common questions
           </button>
         </div>
         <button
@@ -232,9 +232,9 @@ export default function PracticeCoach(props: IPracticeCoachProps) {
           </div>
         ) : (
           <div className="practice-help">
-            <h2>Quick answers for the room</h2>
+            <h2>Common questions</h2>
             <p className="practice-help-intro">
-              These apply to the real scoresheet too. Tournament-specific procedure always wins.
+              These work on the real scoresheet too. Your tournament’s own rules come first.
             </p>
             <div className="practice-help-topics">
               {helpTopics.map((topic) => (

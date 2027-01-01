@@ -1,0 +1,20 @@
+# Director.
+[workspace]
+resolver = "2"
+members = ["qb-engine", "qb-store", "qb-link", "qb-hub"]
+
+[workspace.package]
+edition = "2021"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/gbyo/qbsheet"
+version = "0.1.0"
+
+[workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+# `float_roundtrip` so a file's numbers read back exactly as they were written.
+serde_json = { version = "1.0.145", features = ["float_roundtrip"] }
+ts-rs = { version = "12", features = ["serde-json-impl"] }
+
+[profile.release]
+strip = true
+lto = "thin"

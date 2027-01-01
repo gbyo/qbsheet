@@ -11,21 +11,22 @@
  * the joins. A correction that applies in memory and does not survive a reload is a working feature
  * in every unit test and a lost game in the gym.
  */
+import { openRules } from './support/scoringLayout';
 import { expect, test, type Page } from '@playwright/test';
-import { chooseScoringLayout } from './support/scoringLayout';
 
 test.use({ viewport: { width: 1366, height: 768 } });
 
 /** A practice game with one timeout per team and a four-tossup regulation. */
 async function createGame(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Create game' }).click();
-  await expect(page.getByRole('heading', { name: 'Create a game' })).toBeVisible();
+  await page.getByRole('button', { name: 'New game' }).click();
+  await expect(page.getByRole('heading', { name: 'New game' })).toBeVisible();
 
-  await page.getByLabel('Game label').fill('Correction practice');
+  await page.getByLabel('Name for this game (optional)').fill('Correction practice');
   await page.getByLabel('Left team name').fill('Ninety Six');
   await page.getByLabel('Right team name').fill('Greenwood');
   await page.getByLabel('Ninety Six players').fill('Sarah\nJames');
   await page.getByLabel('Greenwood players').fill('Emma\nJordan');
+  await openRules(page);
   await page.getByLabel('Tossups in regulation').fill('4');
   await page.getByLabel('Players playing at once').fill('2');
 
@@ -35,7 +36,6 @@ async function createGame(page: Page): Promise<void> {
   await page.getByLabel('Timeouts per team').fill('1');
 
   await page.getByRole('button', { name: 'Start game' }).click();
-  await chooseScoringLayout(page);
 }
 
 /** Open a control wherever it lives — the footer, or the Game menu. */

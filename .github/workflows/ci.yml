@@ -51,12 +51,9 @@ jobs:
       quality: ${{ steps.impact.outputs.quality }}
       scorer: ${{ steps.impact.outputs.scorer }}
       scorer-browser: ${{ steps.impact.outputs.scorer-browser }}
-      director-ui: ${{ steps.impact.outputs.director-ui }}
       tournament-js: ${{ steps.impact.outputs.tournament-js }}
       qblive-js: ${{ steps.impact.outputs.qblive-js }}
-      rust-director: ${{ steps.impact.outputs.rust-director }}
-      rust-tournament-store: ${{ steps.impact.outputs.rust-tournament-store }}
-      rust-qbtcp: ${{ steps.impact.outputs.rust-qbtcp }}
+      rust-hub: ${{ steps.impact.outputs.rust-hub }}
       docs-only: ${{ steps.impact.outputs.docs-only }}
       affected: ${{ steps.impact.outputs.affected }}
       file-count: ${{ steps.impact.outputs.file-count }}
@@ -73,7 +70,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
 
       # No `npm ci`: the classifier is dependency-free so that the job that decides whether to
       # install anything does not have to install anything.
@@ -100,7 +97,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
 
@@ -134,7 +131,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
 
@@ -172,7 +169,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
 
@@ -199,75 +196,7 @@ jobs:
           if-no-files-found: ignore
 
   # -----------------------------------------------------------------------------------------------
-  # Director's user interface. `apps/director` is a thin Vite/Tauri shell whose entry imports
-  # `src/director`, so its build is the real compile of the Director application. Nothing outside
-  # `src/director` imports `src/director`, which is why a Director change owes the scorer nothing.
-  #
-  # Director is a desktop application. It uses web technology inside its Tauri window and the
-  # website emits no Director entry at all, which is what this job's name says — it was
-  # `director-web` while a browser build of tournament control was deployed beside the scorer.
-  # -----------------------------------------------------------------------------------------------
-  director-ui:
-    name: Director UI
-    needs: changes
-    if: needs.changes.outputs.director-ui == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      # Director's tokens are aliases onto `@qbsheet/ui`, so the shared layer is part of its build.
-      - name: Test QBSheet UI primitives
-        run: npm run ui:test
-
-      - name: Build Director frontend
-        run: npm run director:build
-
-      - name: Test Director shell
-        run: npm run director:test
-
-      # The Director suites in the root project: `src/director/**` and `tests/DirectorIntegration`.
-      - name: Test Director
-        run: npm run test:director
-
-      - name: Verify runner Chrome
-        run: google-chrome --version
-
-      - name: Install Playwright video helper
-        run: npx playwright install ffmpeg
-
-      # `e2e/director/Director.spec.ts` drives the Director application's own Vite dev server on
-      # port 1420 in a real browser, through `playwright.director.config.ts`. Director keeps its
-      # browser coverage; what it no longer runs is the scorer's torture suite, and what it no
-      # longer drives is a website entry.
-      - name: Run Director browser test
-        run: npm run test:browser:director
-
-      - name: Upload browser failure artifacts
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report-director
-          path: |
-            playwright-report-director/
-            test-results-director/
-          if-no-files-found: ignore
-
-  # -----------------------------------------------------------------------------------------------
-  # The tournament packages. Consumed by Director and by nothing in the scorer.
+  # The tournament packages. Consumed by Director, QBSheet Live and the game-file reports.
   # -----------------------------------------------------------------------------------------------
   tournament-js:
     name: Tournament packages
@@ -284,15 +213,15 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Test tournament-core
-        run: npm run director:core:test
+      - name: Test QBSheet UI primitives
+        run: npm run ui:test
 
       - name: Test tournament-formats
         run: npm run director:formats:test
@@ -324,7 +253,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
 
@@ -341,20 +270,12 @@ jobs:
         run: npm run live:build
 
   # -----------------------------------------------------------------------------------------------
-  # Rust, one job per crate.
-  #
-  # There is no Cargo workspace: each crate has its own `Cargo.toml` and `Cargo.lock`, so a change
-  # to one is genuinely nothing to do with the others. The exception is recorded in Cargo itself —
-  # `apps/director/src-tauri` path-depends on `crates/qbtcp-server` — so a QBTCP change runs the
-  # Director crate too. `impact.mjs` encodes that.
-  #
-  # The caches are keyed on the crate's own lockfile now rather than on every `Cargo.lock` in the
-  # repository, so a tournament-store bump no longer invalidates the Director crate's cache.
+  # Director's Rust: the Cargo workspace in `crates/`.
   # -----------------------------------------------------------------------------------------------
-  rust-director:
-    name: Rust - Director native crate
+  rust-hub:
+    name: Rust - Director V2
     needs: changes
-    if: needs.changes.outputs.rust-director == 'true'
+    if: needs.changes.outputs.rust-hub == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -365,23 +286,6 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Install Director Linux dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y \
-            build-essential \
-            curl \
-            file \
-            libayatana-appindicator3-dev \
-            libgtk-3-dev \
-            libssl-dev \
-            librsvg2-dev \
-            libwebkit2gtk-4.1-dev \
-            libxdo-dev \
-            wget
 
       - name: Cache Cargo dependencies and target
         uses: actions/cache@v6
@@ -389,102 +293,18 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            apps/director/src-tauri/target
-          key: ${{ runner.os }}-cargo-director-${{ hashFiles('apps/director/src-tauri/Cargo.lock', 'crates/qbtcp-server/Cargo.lock') }}
+            crates/target
+          key: ${{ runner.os }}-cargo-hub-${{ hashFiles('crates/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-director-
-
-      - name: Check Rust formatting
-        working-directory: apps/director/src-tauri
-        run: cargo fmt --all -- --check
-
-      - name: Run Clippy
-        working-directory: apps/director/src-tauri
-        run: cargo clippy --all-targets --all-features -- -D warnings
+            ${{ runner.os }}-cargo-hub-
 
       - name: Run Rust tests
-        working-directory: apps/director/src-tauri
-        run: cargo test --all-targets --all-features
+        working-directory: crates
+        run: cargo test --workspace
 
-  rust-tournament-store:
-    name: Rust - Tournament store
-    needs: changes
-    if: needs.changes.outputs.rust-tournament-store == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Cache Cargo dependencies and target
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            crates/tournament-store/target
-          key: ${{ runner.os }}-cargo-tournament-store-${{ hashFiles('crates/tournament-store/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-tournament-store-
-
-      - name: Check Rust formatting
-        working-directory: crates/tournament-store
-        run: cargo fmt --all -- --check
-
-      - name: Run Clippy
-        working-directory: crates/tournament-store
-        run: cargo clippy --all-targets --all-features -- -D warnings
-
-      - name: Run Rust tests
-        working-directory: crates/tournament-store
-        run: cargo test --all-targets --all-features
-
-  rust-qbtcp:
-    name: Rust - QBTCP server
-    needs: changes
-    if: needs.changes.outputs.rust-qbtcp == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Cache Cargo dependencies and target
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            crates/qbtcp-server/target
-          key: ${{ runner.os }}-cargo-qbtcp-server-${{ hashFiles('crates/qbtcp-server/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-qbtcp-server-
-
-      - name: Check Rust formatting
-        working-directory: crates/qbtcp-server
-        run: cargo fmt --all -- --check
-
-      - name: Run Clippy
-        working-directory: crates/qbtcp-server
-        run: cargo clippy --all-targets --all-features -- -D warnings
-
-      - name: Run Rust tests
-        working-directory: crates/qbtcp-server
-        run: cargo test --all-targets --all-features
+      - name: Check the generated TypeScript types
+        working-directory: crates
+        run: cargo test -p qb-hub --features types --test types
 
   # -----------------------------------------------------------------------------------------------
   # The aggregate status check.
@@ -501,12 +321,9 @@ jobs:
       - quality
       - scorer
       - scorer-browser
-      - director-ui
       - tournament-js
       - qblive-js
-      - rust-director
-      - rust-tournament-store
-      - rust-qbtcp
+      - rust-hub
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -23,6 +23,18 @@ struct QBLiveFixtureTests {
         }
     }
 
+    @Test("a team in the second division has a place in that division's own table")
+    func divisionsDecode() throws {
+        let snapshot = try QBLiveCoding.decoder.decode(QBLiveSnapshot.self, from: Self.fixture("snapshot-divisions"))
+        #expect(snapshot.tournament.divisions?.map(\.name) == ["Varsity", "JV"])
+        #expect(snapshot.teams.last?.divisionId == "division-2")
+        #expect(snapshot.standings.first?.divisionId == "division-1")
+        let place = try #require(snapshot.placement(for: "team-7"))
+        #expect(place.rank == 1)
+        #expect(place.of == 2)
+        #expect(place.tableTitle == "JV: Prelims: Pool B")
+    }
+
     @Test("the manifest and event page decode")
     func manifestAndEventsDecode() throws {
         let manifest = try QBLiveCoding.decoder.decode(QBLiveManifest.self, from: Self.fixture("manifest"))

@@ -37,7 +37,8 @@ import { networkInterfaces } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 import { changedSections, pickSections, projectLiveSnapshot } from '@qbsheet/qblive-projection';
-import { parseManifest, parseSnapshot } from '@qbsheet/qblive-protocol';
+import { parseGameBox, parseManifest, parseSnapshot } from '@qbsheet/qblive-protocol';
+import { acceptedGameRecords } from '@qbsheet/tournament-domain';
 
 import { createDemoTournament, demoSettings, demoTimeZone, todayIn } from './tournament.mjs';
 
@@ -55,6 +56,89 @@ const defaults = {
   /** How many events to keep for replay. A reconnecting client older than this is told to resync. */
   eventHistory: 200,
 };
+
+/** Each finished game's box score, by the game's id, as Director would send it. */
+function boxScores(state) {
+  const teams = new Map(state.teams.map((team) => [team.id, team.displayName]));
+  const players = new Map(state.players.map((player) => [player.id, player]));
+  const values = [
+    ['15', 'powers'],
+    ['10', 'gets'],
+    ['−5', 'negs'],
+  ];
+  const column = (id, label, kind, description) => ({ id, label, kind, description });
+  const table = (id, title, columns, rows) => ({ id, title, scope: 'overall', columns, rows });
+  const answers = values.map(([label, id]) => column(id, label, 'integer', `Answers worth ${label}`));
+  const boxes = new Map();
+  for (const game of acceptedGameRecords(state)) {
+    const lines = game.playerStats.map((line) => ({
+      ...line,
+      teamId: line.teamId ?? players.get(line.playerId)?.teamId,
+      points: line.powers * 15 + line.gets * 10 - line.negs * 5,
+    }));
+    const of = (teamId) => lines.filter((line) => line.teamId === teamId);
+    const sum = (rows, key) => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
+    const box = {
+      gameId: game.scheduledGameId,
+      tossups: game.tossupsRead ?? game.playerStats[0]?.tossupsHeard ?? null,
+      overtime: (game.overtimeTossupsRead ?? 0) > 0,
+      tables: [
+        table(
+          'teams',
+          'Teams',
+          [
+            column('team', 'Team', 'team', 'Team'),
+            column('points', 'Pts', 'score', 'Points'),
+            ...answers,
+            column('bonuses', 'BHrd', 'integer', 'Bonuses heard'),
+            column('bonus-points', 'BPts', 'integer', 'Bonus points'),
+            column('ppb', 'PPB', 'decimal', 'Points per bonus'),
+          ],
+          game.scores.map(({ teamId, score, bonuses, bonusPoints }) => ({
+            id: teamId,
+            teamId,
+            cells: [
+              { value: teams.get(teamId), entityId: teamId },
+              { value: score },
+              ...values.map(([, key]) => ({ value: sum(of(teamId), key) })),
+              { value: bonuses ?? 0 },
+              { value: bonusPoints ?? 0 },
+              {
+                value: bonusPoints ?? 0,
+                display: ((bonusPoints ?? 0) / Math.max(bonuses ?? 0, 1)).toFixed(2),
+              },
+            ],
+          })),
+        ),
+        ...game.scores.map(({ teamId }, index) =>
+          table(
+            `players-${index}`,
+            teams.get(teamId),
+            [
+              column('player', 'Player', 'player', 'Player'),
+              column('heard', 'TUH', 'integer', 'Tossups heard'),
+              ...answers,
+              column('points', 'Pts', 'integer', 'Tossup points'),
+            ],
+            of(teamId).map((line) => ({
+              id: line.playerId,
+              playerId: line.playerId,
+              teamId,
+              cells: [
+                { value: players.get(line.playerId)?.name ?? 'Player', entityId: line.playerId },
+                { value: line.tossupsHeard ?? game.tossupsRead ?? 0 },
+                ...values.map(([, key]) => ({ value: line[key] ?? 0 })),
+                { value: line.points },
+              ],
+            })),
+          ),
+        ),
+      ],
+    };
+    boxes.set(box.gameId, parseGameBox(box));
+  }
+  return boxes;
+}
 
 /** `-45m`, `2h`, `1h30m`, `90s`, or `0`. Minutes when a bare number. */
 function parseOffset(value) {
@@ -269,6 +353,7 @@ export function createDemoBackend(options = {}) {
 
   let revision = 0;
   let snapshot = null;
+  let boxes = new Map();
   const events = [];
   const sockets = new Set();
 
@@ -279,8 +364,11 @@ export function createDemoBackend(options = {}) {
   }
 
   function project(at) {
-    return projectLiveSnapshot({
-      state: tournament.documentAt(at),
+    const state = tournament.documentAt(at);
+    // They name players, so they go with the setting that does.
+    boxes = publicationSettings.playerStatistics ? boxScores(state) : new Map();
+    const page = projectLiveSnapshot({
+      state,
       settings: publicationSettings,
       publicationId: tournament.publicationId,
       revision: revision + 1,
@@ -288,6 +376,11 @@ export function createDemoBackend(options = {}) {
       capabilities,
       final: at >= tournament.closesAt,
     });
+    for (const result of page.results) {
+      const box = boxes.get(result.gameId);
+      if (box) result.box = createHash('sha256').update(JSON.stringify(box)).digest('hex').slice(0, 12);
+    }
+    return page;
   }
 
   /**
@@ -359,7 +452,9 @@ export function createDemoBackend(options = {}) {
   parseSnapshot(snapshot);
   parseManifest(manifest());
 
-  const routes = new RegExp(`^/qblive/v1/tournaments/([^/]+)/(manifest|snapshot|events|stream)$`);
+  const routes = new RegExp(
+    `^/qblive/v1/tournaments/([^/]+)/(manifest|snapshot|events|stream|games/([^/]+))$`,
+  );
 
   const server = createServer((request, response) => {
     const url = new URL(request.url, `http://${request.headers.host ?? 'localhost'}`);
@@ -399,12 +494,23 @@ export function createDemoBackend(options = {}) {
       json(response, 404, { error: 'not-found', message: 'No such QBLive route.' });
       return;
     }
-    const [, publicationId, document] = match;
+    const [, publicationId, document, gameId] = match;
     if (publicationId !== snapshot.publicationId) {
       json(response, 404, {
         error: 'not-found',
         message: `This demo serves ${snapshot.publicationId} and nothing else.`,
       });
+      return;
+    }
+    if (gameId) {
+      let box;
+      try {
+        box = boxes.get(decodeURIComponent(gameId));
+      } catch {
+        // A broken escape, such as a lone %, names no game.
+      }
+      if (box) json(response, 200, box);
+      else json(response, 404, { error: 'not-found', message: 'That game has no box score.' });
       return;
     }
     switch (document) {

@@ -242,11 +242,14 @@ export default function StartingLineupPrompt(props: IStartingLineupPromptProps) 
     setChosen((current) => ({ ...current, [side]: [] }));
   };
 
-  const remaining = needed.reduce(
-    (total, side) => total + Math.max(0, (requiredStarterCount[side] ?? 1) - chosen[side].length),
-    0,
-  );
-  const ready = remaining === 0;
+  const missing = needed
+    .map((side) => ({
+      name: (side === 'left' ? left : right).name,
+      count: Math.max(0, (requiredStarterCount[side] ?? 1) - chosen[side].length),
+      first: chosen[side].length === 0,
+    }))
+    .filter((side) => side.count > 0);
+  const ready = missing.length === 0;
 
   return (
     <section className="scorer-starters" aria-label="Starting lineups">
@@ -280,7 +283,9 @@ export default function StartingLineupPrompt(props: IStartingLineupPromptProps) 
       <div className="scorer-starters-footer">
         <div className="scorer-starters-status">
           <p className={ready ? 'is-ready' : undefined} aria-live="polite">
-            {ready ? 'Ready to start' : `${remaining} more starter${remaining === 1 ? '' : 's'} needed`}
+            {ready
+              ? 'Ready to start'
+              : `Choose ${missing.map((m) => (m.first ? `players for ${m.name}` : `${m.count} more for ${m.name}`)).join(' and ')}`}
           </p>
           {confirmationProblem && (
             <p className="scorer-lineup-problem" role="alert">

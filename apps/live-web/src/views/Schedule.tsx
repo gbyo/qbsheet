@@ -1,222 +1,159 @@
 /**
  * Schedule.
  *
- * Defaults to the followed team, because that is what somebody standing in a hallway wants. The
- * whole public schedule is one tap away.
+ * Each followed team's day is one list, in order. Every game, by round, is one tap away.
  *
- * Only released rounds reach the client at all — that filtering happens in Director's projection,
- * not here — so there is nothing on this screen to hide.
+ * Only what the director shows reaches the client at all. That filtering happens in Director, not here, so there is
+ * nothing on this screen to hide.
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { QbliveScheduledGame, QbliveSnapshot } from '@qbsheet/qblive-protocol';
+import { Scoreboard } from '../components/Games';
 import {
   compareOptionalSequence,
-  gamesForTeam,
+  dayOfTeam,
   opponentOf,
   resultFor,
   roomName,
   teamName,
+  type DayEntry,
 } from '../state/derive';
 import { formatTime } from '../state/format';
+import { gameLink } from '../state/route';
+import { Outcome } from './Home';
 
 export function Schedule({
   snapshot,
-  followedTeamId,
-  now,
+  field,
+  picker,
+  followedTeamIds,
 }: {
   snapshot: QbliveSnapshot;
-  followedTeamId: string | null;
-  now: Date;
+  /** One division of it, if there are several, for the list of every game. */
+  field: QbliveSnapshot;
+  /** The switch between them. */
+  picker: ReactNode;
+  followedTeamIds: string[];
 }) {
-  const [scope, setScope] = useState<'team' | 'all'>(followedTeamId ? 'team' : 'all');
-  const zone = snapshot.tournament.timeZone;
-
-  const games = useMemo(
-    () => (scope === 'team' && followedTeamId ? gamesForTeam(snapshot, followedTeamId) : snapshot.schedule),
-    [scope, followedTeamId, snapshot],
-  );
-
-  const grouped = useMemo(() => {
-    // Group by round+pool so simultaneous pools do not collapse under one label.
-    const bySection = new Map<string, QbliveScheduledGame[]>();
-    for (const game of games) {
-      const key = `${game.roundId}::${game.poolId ?? ''}`;
-      const list = bySection.get(key) ?? [];
-      list.push(game);
-      bySection.set(key, list);
-    }
-    return [...bySection.entries()].sort((left, right) => {
-      const leftGame = left[1][0];
-      const rightGame = right[1][0];
-      const sequence = compareOptionalSequence(leftGame.sequence, rightGame.sequence);
-      if (sequence !== 0) return sequence;
-      const leftNumber = leftGame.roundNumber ?? Number.MAX_SAFE_INTEGER;
-      const rightNumber = rightGame.roundNumber ?? Number.MAX_SAFE_INTEGER;
-      if (leftNumber !== rightNumber) return leftNumber - rightNumber;
-      return (leftGame.poolName ?? '').localeCompare(rightGame.poolName ?? '');
-    });
-  }, [games]);
-
-  function calendarDateInZone(date: Date, timeZone: string): string {
-    try {
-      const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).formatToParts(date);
-      const y = parts.find((p) => p.type === 'year')?.value ?? '0000';
-      const m = parts.find((p) => p.type === 'month')?.value ?? '00';
-      const d = parts.find((p) => p.type === 'day')?.value ?? '00';
-      return `${y}-${m}-${d}`;
-    } catch {
-      return date.toISOString().slice(0, 10);
-    }
-  }
-
-  const todayKey = calendarDateInZone(now, zone);
-  const upcomingEvents = snapshot.timeline.filter((event) => {
-    if (!event.scheduledStart) return false;
-    const instant = new Date(event.scheduledStart);
-    if (Number.isNaN(instant.getTime())) return false;
-    return calendarDateInZone(instant, zone) === todayKey;
-  });
-
+  /** A team, or null for every game. */
+  const [chosen, setChosen] = useState<string | null>(followedTeamIds[0] ?? null);
+  const team = chosen !== null && followedTeamIds.includes(chosen) ? chosen : null;
   return (
     <>
-      <h2 className="skip-link">Schedule</h2>
-      {followedTeamId && (
-        <div className="scopes" role="group" aria-label="Schedule scope">
-          <button type="button" aria-pressed={scope === 'team'} onClick={() => setScope('team')}>
-            {teamName(snapshot, followedTeamId)}
-          </button>
-          <button type="button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
-            All games
-          </button>
-        </div>
-      )}
-
-      {upcomingEvents.length > 0 && scope === 'team' && (
-        <section aria-label="Tournament events">
-          <h2>Today</h2>
-          <div className="rows">
-            {upcomingEvents.map((event) => (
-              <div className="row" key={event.id}>
-                <div className="row-main">
-                  <div className="row-title">{event.title}</div>
-                  {(event.location || event.description) && (
-                    <div className="row-sub">{event.location ?? event.description}</div>
-                  )}
-                </div>
-                <div className="row-trailing muted">{formatTime(event.scheduledStart, zone) ?? ''}</div>
-              </div>
+      <header className="page-head">
+        <h2>Schedule</h2>
+        {followedTeamIds.length > 0 && (
+          <div className="scopes" role="group" aria-label="Whose games">
+            {followedTeamIds.map((id) => (
+              <button key={id} type="button" aria-pressed={team === id} onClick={() => setChosen(id)}>
+                {teamName(snapshot, id)}
+              </button>
             ))}
+            <button type="button" aria-pressed={team === null} onClick={() => setChosen(null)}>
+              All games
+            </button>
           </div>
-        </section>
-      )}
-
-      {grouped.length === 0 ? (
-        <p className="empty">No games have been released yet.</p>
+        )}
+        {team === null && picker}
+      </header>
+      {team === null ? (
+        <Rounds snapshot={field} followedTeamIds={followedTeamIds} />
       ) : (
-        grouped.map(([sectionKey, roundGames]) => (
-          <section
-            key={sectionKey}
-            aria-label={`${roundGames[0].roundName}${
-              roundGames[0].poolName && scope === 'all' ? ` · ${roundGames[0].poolName}` : ''
-            }`}
-          >
-            <h2>
-              {roundGames[0].roundName}
-              {roundGames[0].poolName && scope === 'all' ? ` · ${roundGames[0].poolName}` : ''}
-            </h2>
-            <div className="rows">
-              {roundGames.map((game) => (
-                <ScheduleRow
-                  key={game.id}
-                  snapshot={snapshot}
-                  game={game}
-                  followedTeamId={scope === 'team' ? followedTeamId : null}
-                  zone={zone}
-                />
-              ))}
-            </div>
-          </section>
-        ))
+        <TeamDay snapshot={snapshot} teamId={team} />
       )}
     </>
   );
 }
 
-function ScheduleRow({
-  snapshot,
-  game,
-  followedTeamId,
-  zone,
-}: {
-  snapshot: QbliveSnapshot;
-  game: QbliveScheduledGame;
-  followedTeamId: string | null;
-  zone: string;
-}) {
-  const result = resultFor(snapshot, game.id);
-  const time = formatTime(game.scheduledStart, zone);
-  const room = roomName(snapshot, game.roomId);
+const Nothing = () => <p className="empty">No games to show yet.</p>;
 
-  if (game.state === 'bye') {
+function Rounds({ snapshot, followedTeamIds }: { snapshot: QbliveSnapshot; followedTeamIds: string[] }) {
+  const sections = useMemo(() => {
+    // Round and pool together, so that pools playing at the same time do not run into each other.
+    const found = new Map<string, QbliveScheduledGame[]>();
+    for (const game of snapshot.schedule) {
+      const key = `${game.roundId}::${game.poolId ?? ''}`;
+      found.set(key, [...(found.get(key) ?? []), game]);
+    }
+    return [...found.entries()].sort(([, [left]], [, [right]]) => {
+      const sequence = compareOptionalSequence(left.sequence, right.sequence);
+      if (sequence !== 0) return sequence;
+      const number = compareOptionalSequence(left.roundNumber, right.roundNumber);
+      return number || (left.poolName ?? '').localeCompare(right.poolName ?? '');
+    });
+  }, [snapshot.schedule]);
+  if (sections.length === 0) return <Nothing />;
+  return sections.map(([key, games]) => {
+    const title = [games[0].roundName, games[0].poolName].filter(Boolean).join(' · ');
     return (
-      <div className="row">
+      <section key={key} aria-label={title}>
+        <h3>{title}</h3>
+        <Scoreboard snapshot={snapshot} games={games} followedTeamIds={followedTeamIds} />
+      </section>
+    );
+  });
+}
+
+function TeamDay({ snapshot, teamId }: { snapshot: QbliveSnapshot; teamId: string }) {
+  const day = dayOfTeam(snapshot, teamId);
+  if (day.length === 0) return <Nothing />;
+  return (
+    <div className="rows">
+      {day.map((entry) => (
+        <DayRow key={(entry.game ?? entry.event).id} snapshot={snapshot} teamId={teamId} entry={entry} />
+      ))}
+    </div>
+  );
+}
+
+function DayRow({ snapshot, teamId, entry }: { snapshot: QbliveSnapshot; teamId: string; entry: DayEntry }) {
+  const zone = snapshot.tournament.timeZone;
+  if (entry.event) {
+    const { title, location, description, roomId, scheduledStart } = entry.event;
+    const about = location ?? roomName(snapshot, roomId) ?? description;
+    return (
+      <div className="row" data-event>
         <div className="row-main">
-          <div className="row-title">Bye</div>
-          <div className="row-sub">{game.roundName}</div>
+          <div className="row-title">{title}</div>
+          {about && <div className="row-sub">{about}</div>}
+        </div>
+        <div className="row-time">{formatTime(scheduledStart, zone)}</div>
+      </div>
+    );
+  }
+  const { game } = entry;
+  const result = resultFor(snapshot, game.id);
+  const scores = result?.scores ?? snapshot.liveGames.find((live) => live.gameId === game.id)?.scores;
+  const ours = scores?.find((score) => score.teamId === teamId)?.score ?? 0;
+  const theirs = scores?.find((score) => score.teamId !== teamId)?.score ?? 0;
+  return (
+    <a className="row plain" href={gameLink(game.id)} aria-current={game.state === 'live' || undefined}>
+      <div className="row-main">
+        <div className="row-title">
+          {game.state === 'bye' ? 'Bye' : `vs ${teamName(snapshot, opponentOf(game, teamId))}`}
+        </div>
+        <div className="row-sub">
+          {[game.roundName, roomName(snapshot, game.roomId)].filter(Boolean).join(' · ')}
         </div>
       </div>
-    );
-  }
-
-  const title = followedTeamId
-    ? `vs ${teamName(snapshot, opponentOf(game, followedTeamId))}`
-    : `${teamName(snapshot, game.teamIds[0])} · ${teamName(snapshot, game.teamIds[1])}`;
-
-  let trailing: React.ReactNode;
-  if (game.state === 'cancelled') {
-    trailing = <span className="muted">Cancelled</span>;
-  } else if (result) {
-    const scores = followedTeamId
-      ? [
-          result.scores.find((score) => score.teamId === followedTeamId)?.score ?? 0,
-          result.scores.find((score) => score.teamId !== followedTeamId)?.score ?? 0,
-        ]
-      : result.scores.map((score) => score.score);
-    trailing = (
-      <>
-        {followedTeamId && <strong>{scores[0] > scores[1] ? 'W ' : 'L '}</strong>}
-        <span className="muted">
-          {scores[0]}–{scores[1]}
-        </span>
-      </>
-    );
-  } else if (game.state === 'live') {
-    const live = snapshot.liveGames.find((entry) => entry.gameId === game.id);
-    trailing = live?.scores ? (
-      <span className="live-badge">
-        {live.scores[0]?.score ?? 0}–{live.scores[1]?.score ?? 0}
-      </span>
-    ) : (
-      <span className="live-badge">Live</span>
-    );
-  } else {
-    // Upcoming. A time only if the tournament stated one.
-    trailing = <span className="muted">{time ?? ''}</span>;
-  }
-
-  return (
-    <div className="row">
-      <div className="row-main">
-        <div className="row-title">{title}</div>
-        <div className="row-sub">{[game.roundName, room].filter(Boolean).join(' · ')}</div>
-      </div>
-      <div className="row-trailing">{trailing}</div>
-    </div>
+      {game.state === 'cancelled' ? (
+        <div className="row-time">Cancelled</div>
+      ) : game.state === 'live' && !result ? (
+        <div className="playing">
+          {scores ? <span className="row-score">{`${ours}–${theirs}`}</span> : 'Playing'}
+        </div>
+      ) : result ? (
+        <>
+          <div className="row-score">
+            {ours}–{theirs}
+          </div>
+          <Outcome ours={ours} theirs={theirs} forfeit={result.outcome === 'forfeit'} />
+        </>
+      ) : (
+        // A time only if the tournament stated one.
+        <div className="row-time">{formatTime(game.scheduledStart, zone)}</div>
+      )}
+    </a>
   );
 }

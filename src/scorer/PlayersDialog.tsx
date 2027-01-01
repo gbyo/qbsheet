@@ -84,8 +84,8 @@ export interface IPlayersDialogProps {
    * already at capacity joins the bench, and `activePlayers` simply comes back unchanged.
    */
   onAddPlayer: (team: LeftOrRight, playerName: string, activePlayers: string[]) => void;
-  rosterSyncStatus?: Record<string, 'synced' | 'waiting' | 'local' | 'rejected'>;
-  onRequestControl?: (team: LeftOrRight, playerName: string) => void;
+  /** Players added during this game, keyed by `rosterAddKey`. */
+  addedPlayers?: ReadonlySet<string>;
   /**
    * The order the room wants to see each team in, and how to change it.
    *
@@ -99,16 +99,8 @@ export interface IPlayersDialogProps {
   onClose: () => void;
 }
 
-export function rosterSyncKey(team: LeftOrRight, playerName: string): string {
+export function rosterAddKey(team: LeftOrRight, playerName: string): string {
   return `${team}\u0000${playerName.toLocaleLowerCase()}`;
-}
-
-function syncLabelFor(status: string | undefined): string {
-  if (status === 'synced') return 'Synced';
-  if (status === 'waiting') return 'Waiting to sync';
-  if (status === 'local') return 'Saved in this game';
-  if (status === 'rejected') return 'Needs tournament control';
-  return '';
 }
 
 /**
@@ -177,7 +169,9 @@ function FullLineupEditor(props: {
         order={shownOrder}
         playing={playing}
         maximumActive={maximumActive}
-        detailFor={(name) => `${tossupsHeard.get(name) ?? 0} TUH`}
+        detailFor={(name) =>
+          `${tossupsHeard.get(name) ?? 0} tossup${tossupsHeard.get(name) === 1 ? '' : 's'}`
+        }
         onBench={bench}
         onPutIn={putIn}
       />
@@ -208,7 +202,7 @@ function TeamLineup(props: {
   questionNumber: number;
   onSubstitute: (team: LeftOrRight, activePlayers: string[]) => void;
   onAddPlayer: (team: LeftOrRight, playerName: string, activePlayers: string[]) => void;
-  rosterSyncStatus: Record<string, 'synced' | 'waiting' | 'local' | 'rejected'>;
+  addedPlayers: ReadonlySet<string>;
   timeoutsUsed: number;
   timeoutsPerTeam: number;
   lineupChangeAllowed: boolean;
@@ -216,7 +210,6 @@ function TeamLineup(props: {
   lineupChangeAuthorized: boolean;
   rosterAdditionAllowed: boolean;
   seatOrder: readonly string[];
-  onRequestControl?: (team: LeftOrRight, playerName: string) => void;
   onMovePlayer?: (team: LeftOrRight, visibleNames: string[], playerName: string, direction: -1 | 1) => void;
   onSeatSubstitute?: (team: LeftOrRight, outgoing: string, incoming: string) => void;
 }) {
@@ -227,14 +220,13 @@ function TeamLineup(props: {
     questionNumber,
     onSubstitute,
     onAddPlayer,
-    rosterSyncStatus,
+    addedPlayers,
     timeoutsUsed,
     timeoutsPerTeam,
     lineupChangeAllowed: procedureAllowsChange,
     lineupChangeAuthorized,
     rosterAdditionAllowed,
     seatOrder,
-    onRequestControl,
     onMovePlayer,
     onSeatSubstitute,
   } = props;
@@ -309,8 +301,6 @@ function TeamLineup(props: {
     seat: number,
     reordering = false,
   ) => {
-    const sync = rosterSyncStatus[rosterSyncKey(side, player.name)];
-    const syncLabel = syncLabelFor(sync);
     const canMove = reordering && active && onMovePlayer !== undefined && playing.length > 1;
     const move = (direction: -1 | 1) => {
       // Measure immediately before the actual seating state changes. LineupMotion owns the
@@ -362,18 +352,13 @@ function TeamLineup(props: {
         </span>
         <span className="scorer-lineup-player">
           <span className="scorer-lineup-name">{player.name}</span>
-          {syncLabel && <span className="scorer-lineup-sync">{syncLabel}</span>}
-          {sync === 'rejected' && onRequestControl && (
-            <button
-              type="button"
-              className="scorer-sync-action"
-              onClick={() => onRequestControl(side, player.name)}
-            >
-              Request tournament control
-            </button>
+          {addedPlayers.has(rosterAddKey(side, player.name)) && (
+            <span className="scorer-lineup-sync">Saved in this game</span>
           )}
         </span>
-        <span className="scorer-lineup-tuh">{player.tossupsHeard} TUH</span>
+        <span className="scorer-lineup-tuh">
+          {player.tossupsHeard} {player.tossupsHeard === 1 ? 'tossup' : 'tossups'}
+        </span>
         {!reordering && active ? (
           <button
             type="button"
@@ -397,7 +382,7 @@ function TeamLineup(props: {
               )
             }
           >
-            {atCapacity ? 'Replace…' : 'Put in'}
+            Put in
           </button>
         ) : null}
       </li>
@@ -562,7 +547,9 @@ function TeamLineup(props: {
                     onClick={() => setMode({ kind: 'confirm', out: mode.out, incoming: player.name })}
                   >
                     <span>{player.name}</span>
-                    <span className="scorer-lineup-tuh">{player.tossupsHeard} TUH</span>
+                    <span className="scorer-lineup-tuh">
+                      {player.tossupsHeard} {player.tossupsHeard === 1 ? 'tossup' : 'tossups'}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -592,7 +579,9 @@ function TeamLineup(props: {
                   onClick={() => setMode({ kind: 'confirm', out: player.name, incoming: mode.incoming })}
                 >
                   <span>{player.name}</span>
-                  <span className="scorer-lineup-tuh">{player.tossupsHeard} TUH</span>
+                  <span className="scorer-lineup-tuh">
+                    {player.tossupsHeard} {player.tossupsHeard === 1 ? 'tossup' : 'tossups'}
+                  </span>
                 </button>
               </li>
             ))}
@@ -651,7 +640,7 @@ export default function PlayersDialog(props: IPlayersDialogProps) {
     questionNumber,
     onSubstitute,
     onAddPlayer,
-    rosterSyncStatus = {},
+    addedPlayers = new Set<string>(),
     timeouts = { left: 0, right: 0 },
     timeoutsPerTeam = 0,
     lineupChangeAllowed = true,
@@ -659,7 +648,6 @@ export default function PlayersDialog(props: IPlayersDialogProps) {
     rosterAdditionAllowed = true,
     lineupChangeReason,
     onProcedureQuery,
-    onRequestControl,
     seating = { left: [], right: [] },
     onMovePlayer,
     onSeatSubstitute,
@@ -691,14 +679,13 @@ export default function PlayersDialog(props: IPlayersDialogProps) {
           questionNumber={questionNumber}
           onSubstitute={onSubstitute}
           onAddPlayer={onAddPlayer}
-          rosterSyncStatus={rosterSyncStatus}
+          addedPlayers={addedPlayers}
           timeoutsUsed={timeouts.left}
           timeoutsPerTeam={timeoutsPerTeam}
           lineupChangeAllowed={lineupChangeAllowed}
           lineupChangeAuthorized={lineupChangeAuthorized.left}
           rosterAdditionAllowed={rosterAdditionAllowed}
           seatOrder={seating.left}
-          onRequestControl={onRequestControl}
           onMovePlayer={onMovePlayer}
           onSeatSubstitute={onSeatSubstitute}
         />
@@ -709,14 +696,13 @@ export default function PlayersDialog(props: IPlayersDialogProps) {
           questionNumber={questionNumber}
           onSubstitute={onSubstitute}
           onAddPlayer={onAddPlayer}
-          rosterSyncStatus={rosterSyncStatus}
+          addedPlayers={addedPlayers}
           timeoutsUsed={timeouts.right}
           timeoutsPerTeam={timeoutsPerTeam}
           lineupChangeAllowed={lineupChangeAllowed}
           lineupChangeAuthorized={lineupChangeAuthorized.right}
           rosterAdditionAllowed={rosterAdditionAllowed}
           seatOrder={seating.right}
-          onRequestControl={onRequestControl}
           onMovePlayer={onMovePlayer}
           onSeatSubstitute={onSeatSubstitute}
         />

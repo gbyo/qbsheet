@@ -76,10 +76,10 @@ describe('what every game gets', () => {
       expect.arrayContaining([
         'Notes',
         'Game details',
-        'Full scoresheet review',
+        'Review every question',
         'Adjust score',
-        'Download QBJ backup',
-        'Recover from QBJ',
+        'Download a backup',
+        'Restore from a saved file',
         'Print scoresheet',
       ]),
     );
@@ -145,9 +145,9 @@ describe('what depends on the format', () => {
 
 describe('what depends on the host, and is absent rather than disabled', () => {
   test('the mid-game QBJ forms belong to a host that can deliver them', () => {
-    expect(menu({ canDownloadForms: false })).not.toContain('Download current QBJ');
-    expect(menu({ canDownloadForms: true })).toContain('Download current QBJ');
-    expect(menu({ canDownloadForms: true })).toContain('Download legacy match-only QBJ');
+    expect(menu({ canDownloadForms: false })).not.toContain('Download for another app (QBJ)');
+    expect(menu({ canDownloadForms: true })).toContain('Download for another app (QBJ)');
+    expect(menu({ canDownloadForms: true })).toContain('Download for older apps (match-only QBJ)');
   });
 
   /*
@@ -210,11 +210,19 @@ describe('while a result is being submitted', () => {
 
     expect(by('Adjust score')?.disabled).toBe(true);
     expect(by('Notes')?.disabled).toBe(true);
-    expect(by('Full scoresheet review')?.disabled).toBe(true);
+    expect(by('Review every question')?.disabled).toBe(true);
     // Getting a copy off the device is never the dangerous operation.
-    expect(by('Download QBJ backup')?.disabled).toBeUndefined();
+    expect(by('Download a backup')?.disabled).toBeUndefined();
     expect(by('Print scoresheet')?.disabled).toBeUndefined();
     // Nor is going away for ten minutes. A room waiting on control is who this is for.
     expect(by('Take a break…')?.disabled).toBeUndefined();
   });
+});
+
+test('a game can always be left, wherever there is somewhere to go back to', () => {
+  const onLeave = vi.fn();
+  const leave = items({ onLeave }).find((item) => item.label === 'Leave and finish later');
+  leave?.onSelect();
+  expect(onLeave).toHaveBeenCalled();
+  expect(menu()).not.toContain('Leave and finish later');
 });

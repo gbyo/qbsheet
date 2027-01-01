@@ -16,15 +16,13 @@ async function fits(page: Page): Promise<boolean> {
 test('the self-hosting page explains what hosting QBSheet involves', async ({ page }) => {
   await page.goto('/about/self-host/');
 
-  await expect(page).toHaveTitle('Host QBSheet yourself | QBSheet');
-  await expect(page.getByRole('heading', { level: 1, name: 'Host QBSheet yourself' })).toBeVisible();
-  await expect(
-    page.getByRole('heading', { name: 'Three steps, and then the same three steps again' }),
-  ).toBeVisible();
+  await expect(page).toHaveTitle('Host QBSheet yourself');
+  await expect(page.getByRole('heading', { level: 1, name: 'Run your own QBSheet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Building and updating' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'What you don’t have to run' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Somewhere to put it' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Where to host it' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Serve it over HTTPS' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Ready to host it?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Build steps' })).toBeVisible();
 
   expect(await fits(page)).toBe(true);
 });
@@ -38,15 +36,15 @@ test('the product page links to it from the footer', async ({ page }) => {
     .getByRole('link', { name: 'Self-host' })
     .click();
   await expect(page).toHaveURL(/\/about\/self-host\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Host QBSheet yourself' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Run your own QBSheet' })).toBeVisible();
 });
 
 test('the product page links to it and it links back', async ({ page }) => {
   await page.goto('/about/');
 
-  await page.getByRole('link', { name: 'Read the self-hosting guide' }).click();
+  await page.getByRole('link', { name: 'Self-hosting guide' }).click();
   await expect(page).toHaveURL(/\/about\/self-host\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Host QBSheet yourself' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Run your own QBSheet' })).toBeVisible();
 
   // Back up one directory, not two. This is the assertion that catches a path written from `about/`.
   await page
@@ -54,16 +52,18 @@ test('the product page links to it and it links back', async ({ page }) => {
     .getByRole('link', { name: 'About' })
     .click();
   await expect(page).toHaveURL(/\/about\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'The simpler way to keep score.' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Quiz bowl tournaments, start to finish' }),
+  ).toBeVisible();
 });
 
 test('the scorer is two directories up from the self-hosting page', async ({ page }) => {
   await page.goto('/about/self-host/');
 
-  // `Scorer` is the header's way into the application, and from here it has to climb two directories.
+  // `Open Scorer` is the header's way into the application, and from here it has to climb two directories.
   await page
     .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: 'Scorer' })
+    .getByRole('link', { name: 'Open Scorer' })
     .click();
   await expect(page.getByRole('link', { name: 'About QBSheet' })).toBeVisible();
 });
@@ -75,10 +75,10 @@ test.describe('without JavaScript', () => {
     await page.goto('/about/self-host/');
 
     // Every section, from a document that ran no script.
-    await expect(page.getByRole('heading', { level: 1, name: 'Host QBSheet yourself' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Run your own QBSheet' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 3, name: 'Build' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'What you don’t have to run' })).toBeVisible();
-    await expect(page.getByText('browsers only install one on a secure origin')).toBeVisible();
+    await expect(page.getByText('which browsers only install over HTTPS')).toBeVisible();
     await expect(page.getByRole('link', { name: 'GNU AGPL, version 3 or later' })).toHaveAttribute(
       'href',
       'https://github.com/gbyo/qbsheet/blob/main/LICENSE',

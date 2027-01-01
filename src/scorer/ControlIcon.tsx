@@ -1,4 +1,5 @@
 export type ControlIconName =
+  | 'link'
   | 'undo'
   | 'redo'
   | 'players'
@@ -14,6 +15,7 @@ export type ControlIconName =
   | 'pause'
   | 'replace'
   | 'stop'
+  | 'leave'
   | 'download'
   | 'upload'
   | 'adjust'
@@ -21,9 +23,76 @@ export type ControlIconName =
   | 'settings'
   | 'qr'
   | 'swap'
-  | 'arcade';
+  | 'arcade'
+  | 'check'
+  | 'pencil'
+  | 'next'
+  | 'mail'
+  | 'folder'
+  | 'form'
+  | 'copy'
+  | 'device'
+  | 'wifi'
+  | 'wifi-off'
+  | 'keyboard'
+  | 'message'
+  | 'reload'
+  | 'file'
+  | 'display';
 
 const paths: Record<ControlIconName, React.ReactNode> = {
+  link: (
+    <path d="M10 14a4 4 0 0 0 5.7 0l3.6-3.6a4 4 0 0 0-5.7-5.7l-1.4 1.4M14 10a4 4 0 0 0-5.7 0l-3.6 3.6a4 4 0 0 0 5.7 5.7l1.4-1.4" />
+  ),
+  check: <path d="m4.5 12.5 5 5 10-11" />,
+  pencil: <path d="m4 20 1-4.5L16 4.5 19.5 8l-11 11zM13.5 7l3.5 3.5" />,
+  next: <path d="M4.5 12h15M13.5 6l6 6-6 6" />,
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="1.5" />
+      <path d="m3.5 6.5 8.5 7 8.5-7" />
+    </>
+  ),
+  folder: <path d="M3 18.5v-13h6l2 2.5h10v10.5z" />,
+  form: (
+    <>
+      <rect x="4.5" y="3.5" width="15" height="17" rx="1.5" />
+      <path d="M8 8.5h.01M11 8.5h5M8 12h.01M11 12h5M8 15.5h.01M11 15.5h5" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11.5" height="12" rx="1.5" />
+      <path d="M15.5 5.5V3.5H4v12h2" />
+    </>
+  ),
+  device: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M10.5 17.5h3" />
+    </>
+  ),
+  wifi: (
+    <path d="M3 9.5a13 13 0 0 1 18 0M6.2 13a8.3 8.3 0 0 1 11.6 0M9.3 16.3a3.9 3.9 0 0 1 5.4 0M12 19.5v.01" />
+  ),
+  'wifi-off': (
+    <path d="M4 4l16 16M3 9.5a13 13 0 0 1 4-2.7M11 5.9a13 13 0 0 1 10 3.6M6.2 13a8.3 8.3 0 0 1 4-2.2M9.3 16.3a3.9 3.9 0 0 1 5.4 0M12 19.5v.01" />
+  ),
+  keyboard: (
+    <>
+      <rect x="2.5" y="6" width="19" height="12" rx="1.5" />
+      <path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8.5 14h7" />
+    </>
+  ),
+  message: <path d="M4 4.5h16v11.5h-9L6.5 20v-4H4z" />,
+  reload: <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15" />,
+  display: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" />
+    </>
+  ),
+  file: <path d="M6 3.5h8l4 4v13H6zM14 3.5v4h4" />,
   undo: (
     <>
       <path d="M9 6 5 10l4 4" />
@@ -100,6 +169,7 @@ const paths: Record<ControlIconName, React.ReactNode> = {
       <path d="M20 19v-4h-4" />
     </>
   ),
+  leave: <path d="M14 5H6v14h8M11 12h9M17 9l3 3-3 3" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="1.5" />,
   download: (
     <>

@@ -1,3 +1,4 @@
+import { showPoints } from '../../scoring/signedPoints';
 import { useState } from 'react';
 import { IDerivedTeam } from '../../scoring/deriveGame';
 
@@ -40,7 +41,7 @@ export default function ScoreValue({ team, reaction }: { team: IDerivedTeam; rea
         key={reaction?.token ?? team.points}
         className={`scorer-team-score-value${ordinaryMotion ? ` ${motion.direction}` : ''}`}
       >
-        {team.points}
+        {showPoints(team.points)}
       </span>
       {reaction?.power && (
         <svg

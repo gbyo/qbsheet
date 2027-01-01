@@ -6,9 +6,6 @@ const browserChannel = process.env.CI ? 'chrome' : undefined;
 
 export default defineConfig({
   testDir: './e2e',
-  // Director is a separate application on a separate port, and its spec drives its own dev server
-  // rather than this one. See `playwright.director.config.ts`.
-  testIgnore: ['director/**'],
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -18,17 +15,6 @@ export default defineConfig({
   outputDir: 'test-results',
   use: {
     baseURL: 'http://127.0.0.1:4173',
-    // The browser suite exercises scoring workflows, not the one-time device setup prompt.
-    // Seed the acknowledgement so each isolated test context starts at the scoresheet entry point.
-    storageState: {
-      cookies: [],
-      origins: [
-        {
-          origin: 'http://127.0.0.1:4173',
-          localStorage: [{ name: 'qbsheet.operator-name-asked.v1', value: '1' }],
-        },
-      ],
-    },
     serviceWorkers: 'block',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
@@ -49,7 +35,5 @@ export default defineConfig({
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,
-    // The connected screens are off in a released build until Director V2. See `TournamentConnection`.
-    env: { VITE_TOURNAMENT_CONNECTION: 'on' },
   },
 });

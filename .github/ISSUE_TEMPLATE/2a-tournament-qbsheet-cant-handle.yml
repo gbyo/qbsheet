@@ -8,8 +8,8 @@ body:
         Tell us what your tournament actually does. You do **not** need to figure out which control,
         data model, or protocol field QBSheet should change.
 
-        If you already know this requires a normative change to QBTCP, the QBJ assignment profile,
-        or the core export surface, use the **Protocol or format change** form instead.
+        If you already know this requires a change to the QBJ assignment profile, use the
+        **Format change** form instead.
 
   - type: checkboxes
     id: prerequisites
@@ -84,7 +84,7 @@ body:
       options:
         - Manual game setup
         - Opening a QBJ assignment
-        - Connected tournament control (QBTCP)
+        - A Director tournament room
         - Practice mode
         - More than one of these
         - Not sure

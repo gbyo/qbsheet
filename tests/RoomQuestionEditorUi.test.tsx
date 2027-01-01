@@ -19,8 +19,6 @@ import scoringRulesToScorekeeperFormat from './rules';
 import { CommonRuleSets, ScoringRules } from './rules';
 import AnswerType from './AnswerType';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { rememberScoringLayoutChoice } from '../src/scorer/scoringLayoutPrompt';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 
 const leftTeam = { name: 'Ninety Six', players: [{ name: 'Sarah Mitchell' }, { name: 'James Robinson' }] };
 const rightTeam = { name: 'Greenwood', players: [{ name: 'Emma Turner' }, { name: 'Jordan Lee' }] };
@@ -37,7 +35,6 @@ let gameCounter = 0;
 function renderScorer(format: IScorekeeperFormat) {
   gameCounter += 1;
   const gameKey = `question-editor-${gameCounter}`;
-  rememberScoringLayoutChoice(gameKey);
   render(
     <ScorerHost
       gameKey={gameKey}
@@ -46,7 +43,6 @@ function renderScorer(format: IScorekeeperFormat) {
       rightTeam={rightTeam}
       tournamentName="Ninety Six Invitational"
       roundName="Round 4"
-      connection={RoomConnectionState.Connected}
       onDownload={() => undefined}
       onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
     />,
@@ -66,7 +62,7 @@ function scoreOf(team: string): string {
 /** Open the editor the long way: the Game menu, the review list, then one question. */
 function openEditor() {
   fireEvent.click(screen.getByText('Game'));
-  fireEvent.click(screen.getByText('Full scoresheet review'));
+  fireEvent.click(screen.getByText('Review every question'));
   fireEvent.click(screen.getByText('Edit question'));
 }
 
@@ -207,8 +203,8 @@ describe('what the editor leads with', () => {
     expect(screen.getByRole('heading', { name: 'Edit Question 1' })).toBeTruthy();
     expect(screen.getByText('Score impact')).toBeTruthy();
     const score = screen.getByRole('table', { name: 'Question 1 score impact' });
-    chooseRuling('Neg (-5)');
-    expect(within(score).getByRole('row', { name: /Ninety Six: \+15 -5 20-point change/ })).toBeTruthy();
+    chooseRuling('Neg (−5)');
+    expect(within(score).getByRole('row', { name: /Ninety Six: \+15\s*−5\s*20-point change/ })).toBeTruthy();
   });
 
   test('the lineup and the technical explanation wait behind Correction details', () => {
@@ -242,7 +238,7 @@ describe('what the editor leads with', () => {
 
     chooseRuling('Power (+15)');
 
-    expect(within(score).getByRole('row', { name: /Ninety Six: \+30 \+35 5-point change/ })).toBeTruthy();
+    expect(within(score).getByRole('row', { name: /Ninety Six: \+30\s*\+35\s*5-point change/ })).toBeTruthy();
   });
 
   test('a completed tossup does not offer an impossible second attempt', () => {
@@ -253,7 +249,7 @@ describe('what the editor leads with', () => {
 
     expect(screen.queryByText('+ Add attempt')).toBeNull();
 
-    chooseRuling('Neg (-5)');
+    chooseRuling('Neg (−5)');
 
     expect(
       within(screen.getByRole('region', { name: 'Tossup attempts' })).getByRole('button', {
@@ -282,7 +278,7 @@ describe('what the editor leads with', () => {
     expect(screen.getByText(/Ninety Six converted this tossup/)).toBeTruthy();
 
     // Taking the conversion away is the ruling control's job, one row up, where the ruling is.
-    chooseRuling('Neg (-5)');
+    chooseRuling('Neg (−5)');
 
     expect(outcome().disabled).toBe(false);
     fireEvent.click(outcome());
@@ -331,7 +327,7 @@ describe('leaving the editor', () => {
 
     expect(screen.queryByText('Question 1')).toBeNull();
     // Not the review list, which is somewhere this scorekeeper never asked to be.
-    expect(screen.queryByText('Full scoresheet review')).toBeNull();
+    expect(screen.queryByText('Review every question')).toBeNull();
     expect(screen.getByLabelText('Ninety Six score')).toBeTruthy();
   });
 
@@ -342,7 +338,7 @@ describe('leaving the editor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    expect(screen.getByText('Full scoresheet review')).toBeTruthy();
+    expect(screen.getByText('Review every question')).toBeTruthy();
     expect(screen.getByText('Edit question')).toBeTruthy();
   });
 
@@ -413,7 +409,7 @@ describe('the ruling is one dropdown', () => {
     expect(Array.from(rulingSelect().options, (option) => option.textContent)).toEqual([
       'Power (+15)',
       'Correct (+10)',
-      'Neg (-5)',
+      'Neg (−5)',
       'Wrong, no penalty (0)',
     ]);
   });
@@ -429,7 +425,7 @@ describe('the ruling is one dropdown', () => {
 
     expect(Array.from(rulingSelect().options, (option) => option.textContent)).toEqual([
       'Correct (+7)',
-      'Neg (-3)',
+      'Neg (−3)',
       'Wrong, no penalty (0)',
     ]);
   });
@@ -452,7 +448,7 @@ describe('the ruling is one dropdown', () => {
     openEditor();
 
     const labels = Array.from(rulingSelect().options, (option) => option.textContent);
-    expect(labels).toEqual(['Correct (+10)', 'No points (0)', 'Neg (-5)', 'Wrong, no penalty (0)']);
+    expect(labels).toEqual(['Correct (+10)', 'No points (0)', 'Neg (−5)', 'Wrong, no penalty (0)']);
     expect(new Set(labels).size).toBe(labels.length);
   });
 
@@ -511,7 +507,7 @@ describe('two attempts', () => {
     fireEvent.click(buttonsFor('Sarah Mitchell')[2]); // -5 for Ninety Six
     fireEvent.click(buttonsFor('Emma Turner')[1]); // +10 for Greenwood
     fireEvent.click(screen.getByText('30'));
-    expect(scoreOf('Ninety Six')).toBe('-5');
+    expect(scoreOf('Ninety Six')).toBe('−5');
     expect(scoreOf('Greenwood')).toBe('40');
 
     openEditor();
@@ -599,13 +595,13 @@ describe('the bonus', () => {
     fireEvent.click(screen.getByText('20'));
     openEditor();
 
-    chooseRuling('Neg (-5)');
+    chooseRuling('Neg (−5)');
 
     expect(screen.queryByRole('group', { name: 'Bonus points' })).toBeNull();
     expect(screen.getByText(/The bonus recorded here will be removed when you save/)).toBeTruthy();
     fireEvent.click(screen.getByText('Save changes'));
 
-    expect(scoreOf('Ninety Six')).toBe('-5');
+    expect(scoreOf('Ninety Six')).toBe('−5');
   });
 
   test('the quick totals are generated from the configured bonus structure', () => {
@@ -878,7 +874,9 @@ describe('who got each bonus part', () => {
 
     expect(within(editor()).getByText('Ninety Six +20 · Greenwood +10 bounceback')).toBeTruthy();
     const score = screen.getByRole('table', { name: 'Question 1 score impact' });
-    expect(within(score).getByRole('row', { name: /Ninety Six: \+20 \+30 10-point change/ })).toBeTruthy();
+    expect(
+      within(score).getByRole('row', { name: /Ninety Six: \+20\s*\+30\s*10-point change/ }),
+    ).toBeTruthy();
     expect(within(score).getByRole('row', { name: /Greenwood: unchanged at \+10/ })).toBeTruthy();
 
     fireEvent.click(screen.getByText('Save changes'));

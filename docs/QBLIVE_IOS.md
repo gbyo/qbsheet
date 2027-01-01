@@ -2,13 +2,13 @@
 
 Two shipping products and two extensions, sharing one Swift package.
 
-| Target | Kind | Bundle ID |
-| --- | --- | --- |
-| `QBSheetLive` | App Store application | `com.qbsheet.live` |
-| `QBSheetLiveClip` | App Clip | `com.qbsheet.live.Clip` |
-| `QBSheetLiveActivity` | Widget extension (full app) | `com.qbsheet.live.Activity` |
+| Target                    | Kind                        | Bundle ID                        |
+| ------------------------- | --------------------------- | -------------------------------- |
+| `QBSheetLive`             | App Store application       | `com.qbsheet.live`               |
+| `QBSheetLiveClip`         | App Clip                    | `com.qbsheet.live.Clip`          |
+| `QBSheetLiveActivity`     | Widget extension (full app) | `com.qbsheet.live.Activity`      |
 | `QBSheetLiveClipActivity` | Widget extension (App Clip) | `com.qbsheet.live.Clip.Activity` |
-| `QBSheetLiveKit` | Swift package | — |
+| `QBSheetLiveKit`          | Swift package               | —                                |
 
 **Minimum: iOS 18.0.** QBSheet Live uses ActivityKit broadcast push channels, which are iOS 18 and
 later. No pre-18 compatibility is carried for Live alone.
@@ -62,16 +62,16 @@ One code per tournament:
 https://live.qbsheet.com/t/<publicationId>?b=<backend origin>&v=1
 ```
 
-| Device | Result |
-| --- | --- |
-| iPhone without the app | App Clip card → App Clip |
-| iPhone with the app | Full app, via universal link |
-| Android | QBSheet Live Web |
-| Desktop, Chromebook | QBSheet Live Web |
+| Device                 | Result                       |
+| ---------------------- | ---------------------------- |
+| iPhone without the app | App Clip card → App Clip     |
+| iPhone with the app    | Full app, via universal link |
+| Android                | QBSheet Live Web             |
+| Desktop, Chromebook    | QBSheet Live Web             |
 
-`live.qbsheet.com` is a *bootstrap*. It says where the tournament's own backend is and then gets out
+`live.qbsheet.com` is a _bootstrap_. It says where the tournament's own backend is and then gets out
 of the way; every byte of tournament data is fetched from `b`. The QR contains public routing
-information and nothing else — no management token, no QBTCP credential, no APNs secret. A QR code
+information and nothing else — no management token, no room credential, no APNs secret. A QR code
 gets photographed and reposted, and treating one as a bearer credential cannot be walked back once
 it is printed.
 
@@ -79,7 +79,7 @@ it is printed.
 invocation, notification tap, saved bootstrap). Four parsers would be four chances to accept
 something the others reject. It refuses `javascript:`, `data:`, `file:`, embedded userinfo, a path,
 a query, a fragment, an over-long value, and plain HTTP anywhere but the private ranges — the last
-being Director's local-only LAN mode.
+being for a server on the local network.
 
 ## 4. Associated domains
 

@@ -63,14 +63,13 @@ describe('a wiki article', () => {
     // is the assertion that fails if a wiki article is ever treated as an ordinary section page.
     expect(container.querySelector('.about-brand')).toHaveAttribute('href', '../../');
     const nav = container.querySelector('.about-nav') as HTMLElement;
-    expect(within(nav).getByRole('link', { name: 'Scorer' })).toHaveAttribute('href', '../../../');
-    // The two product pages are pages on this site, two directories up from an article rather than
+    expect(within(nav).getByRole('link', { name: 'Open Scorer' })).toHaveAttribute('href', '../../../');
+    // The product page is a page on this site, two directories up from an article rather than
     // beside the scorer. A wiki article is the deepest document here, so it is where a product link
     // written against the wrong depth shows up first.
-    expect(within(nav).getByRole('link', { name: 'QBLive' })).toHaveAttribute('href', '../../qblive/');
+    expect(within(nav).getByRole('link', { name: 'Live' })).toHaveAttribute('href', '../../qblive/');
 
-    // The wiki has no index page: its own `Home` is the front page, so that is where the navigation
-    // entry goes. It must not be written as `./`, the shortcut every other page takes for itself.
+    // The wiki has no index page, so the navigation entry goes to `Start-here`. It must not be written as `./`, the shortcut every other page takes for itself.
     const footer = container.querySelector('.about-footer nav') as HTMLElement;
     expect(within(footer).getByRole('link', { name: 'About' })).toHaveAttribute('href', '../../');
     expect(within(footer).getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '../../faq/');

@@ -59,7 +59,8 @@ export function slugId(prefix: string, ...parts: string[]): string {
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^A-Za-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    // The line above leaves no two dashes together.
+    .replace(/^-|-$/g, '')
     .toLowerCase();
   return `${prefix}_${slug || 'unnamed'}`;
 }

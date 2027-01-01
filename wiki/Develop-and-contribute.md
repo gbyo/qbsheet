@@ -12,19 +12,17 @@ a vulnerability.
 
 | Change | Repository |
 | --- | --- |
-| The scoresheet, the scorer core, QBJ parsing, practice mode, hosting | `gbyo/qbsheet` |
+| The scoresheet, the scoring engine, QBJ parsing, practice mode, hosting | `gbyo/qbsheet` |
+| Director, the room host, reports, `.yft`, SQBS | `gbyo/qbsheet` |
 | The QBTCP specification or the QBJ profile | `gbyo/qbsheet`, in `docs/` |
-| Desktop statkeeping, Match Plan, Tournament Control, reports, `.yft`, SQBS, the room host | `gbyo/fruity` |
 
-QBSheet is one scoresheet implementation. Fruity is one tournament control implementation. Neither
-owns the protocol. A change to the wire surface usually needs a pull request in both repositories, and
-each one links to the other.
+QBSheet is one scoresheet implementation. Director is one tournament control implementation. Neither
+owns the protocol. A change to the wire surface usually changes both, in the same pull request.
 
 ## Four boundaries that shape every review
 
-1. **The core is browser-independent.** `src/core/index.ts` is the package entry point that Fruity
-   consumes. It must stay free of React, DOM, and persistence imports. Anything that you export there
-   becomes the dependency of another project.
+1. **The scoring engine is browser-independent.** `src/scoring/` and `src/qbj/` must stay free
+   of React, DOM, and persistence imports.
 
 2. **A portable file carries no operational secret.** A QBJ document from QBSheet never holds a room
    token, a session token, a pairing code, a device identifier, a server address, or the local
@@ -48,13 +46,12 @@ git clone https://github.com/gbyo/qbsheet.git
 cd qbsheet && npm ci && npm start
 ```
 
-CI runs Node 22. Develop against that version.
+CI runs Node 24. Develop against that version.
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `src/core/` | The package entry point, a barrel over the browser-independent modules |
 | `src/scoring/` | Score events, the guard that decides what applies, and the reducers |
 | `src/scorer/` | The scoring interface over those reducers |
 | `src/qbj/` | QBJ serialisation, assignment parsing, scoring rules, the `_qbtcp` extension |
@@ -91,7 +88,6 @@ BASE_PATH=/qbsheet/ npm run build
 | The scorer interface or the shell | `npm run test:browser` |
 | Anything in `src/scoring/` | `npm run test:property` and `npm run test:state-space` |
 | `canApplyScoreEvent.ts`, `questionCorrection.ts`, or `bonusOptions.ts` | `npm run test:mutation` |
-| The core barrel or anything that it exports | `npm run build:core` |
 
 The browser test needs Playwright once:
 
@@ -135,12 +131,11 @@ New behaviour needs a test. A bug fix needs a test that fails without the fix.
   additive, or whether it breaks a version-1 client.
 - An `/api/v1` alias must still work, and it must never have its own logic.
 - A legacy name is an opaque string. Do not rename a wire field for tidiness.
-- Change the specification and the implementation in one pull request. Open the related Fruity pull
-  request, so both sides land together.
+- Change the specification and the implementation in one pull request, on both sides.
 
 ## Code style
 
-- TypeScript throughout. `.tsx` for a component. React 18 with hooks. No class components.
+- TypeScript throughout. `.tsx` for a component. React 19 with hooks. No class components.
 - `npm run lint` must be clean. The configuration includes `react-hooks` and `jsx-a11y`.
 - Volunteers use this scoresheet on Chromebooks and phones under time pressure. Keep the touch
   targets large, keep the keyboard paths intact, and keep the labels legible. Accessibility here is

@@ -1,178 +1,112 @@
 /**
- * What the product page must still say, and what it must never start saying.
+ * What the front page must say, and what it must never start saying.
  *
- * Two different claims are protected here and they fail for different reasons.
+ * It is prerendered to static HTML by `aboutPrerenderPlugin`, so the component has to render completely from
+ * nothing: no state, no effects, no browser.
  *
- * The first is structural: the page is prerendered to static HTML by `aboutPrerenderPlugin`, so the
- * component has to render completely from nothing — no state, no effects, no observer, no browser. A
- * component that grew a `useEffect` to fill in half its content would still look right in a dev server
- * and would ship a half-empty page. Rendering it here with no environment at all is what catches that.
- *
- * The second is editorial, and it is the one worth the file. QBSheet is a generic scoresheet, and the
- * way a generic scoresheet quietly stops being one is a marketing page that assumes a format: powers,
- * negs, a bonus shape, four players a side, substitutions between tossups, NAQT. `IScorekeeperFormat`
- * assumes none of them, and a tournament whose format this page silently excluded is a tournament that
- * reads it and leaves. So the assumptions are asserted absent by name.
+ * It introduces three programs, so it also has to say that a reader can use only one of them. And it may not
+ * assume a format. `IScorekeeperFormat` assumes none, and a director whose format this page leaves out would
+ * think QBSheet is not for them. So those words are checked by name.
  */
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import About from '../src/about/About';
 
-describe('the product page', () => {
-  test('keeps the hero exactly as it is', () => {
-    render(<About />);
+const words = (element: Element | null) => (element?.textContent ?? '').replace(/\s+/g, ' ');
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'The simpler way to keep score.' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/QBSheet keeps quiz bowl scoring fast, flexible, and out of your way/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('img', {
-        name: /QBSheet scoring a tied practice game between Ninety Six and Greenwood/,
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/The real QBSheet scoring interface/)).toBeInTheDocument();
-  });
-
-  test('explains the tournament workflow as three ordered stages', () => {
-    render(<About />);
-
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Built around how you actually score' }),
-    ).toBeInTheDocument();
-
-    // The stage numerals are decoration next to the name, so the heading a screen reader reaches is the
-    // stage itself. A numeral that stopped being `aria-hidden` would fail this by name.
-    const stages = ['Start', 'Score', 'Finish'].map((name) =>
-      screen.getByRole('heading', { level: 3, name }),
-    );
-    expect(stages).toHaveLength(3);
-
-    expect(screen.getByText('Start with a game.')).toBeInTheDocument();
-    expect(screen.getByText('Score the game.')).toBeInTheDocument();
-    expect(screen.getByText('Keep the finished result.')).toBeInTheDocument();
-  });
-
-  test('ends the workflow section at the three stages', () => {
+describe('the front page', () => {
+  test('introduces QBSheet as the whole system, and shows all three programs', () => {
     const { container } = render(<About />);
 
-    // The four assurances used to live in this section, and a reader arriving at them directly below
-    // three numbered stages had to work out that they were not a fourth stage.
-    const flow = container.querySelector('.about-flow');
-    expect(flow).not.toBeNull();
-    expect(flow?.querySelectorAll('.about-stages > li')).toHaveLength(3);
-    expect(flow?.textContent).not.toContain('No internet required');
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Quiz bowl tournaments, start to finish' }),
+    ).toBeInTheDocument();
+    const pictures = within(container.querySelector('.about-scene') as HTMLElement).getAllByRole('img');
+    expect(pictures.map((picture) => picture.getAttribute('alt')?.split(' on a ')[0])).toEqual([
+      'Director',
+      'Scorer',
+      'Live',
+    ]);
   });
 
-  test('offers a file or a game of your own, and no connection yet', () => {
+  test('says what each program does and what it runs on, and links to its page', () => {
     render(<About />);
 
-    expect(screen.getByText(/Open a QBJ assignment, or create a game yourself/)).toBeInTheDocument();
-    expect(screen.getByText(/Any game can be downloaded as QBJ/)).toBeInTheDocument();
-    expect(screen.queryByText(/QBTCP/)).toBeNull();
-  });
-
-  test('answers the four things a director asks in a section of their own', () => {
-    const { container } = render(<About />);
-
-    expect(screen.getByRole('heading', { level: 2, name: 'Made for tournament day' })).toBeInTheDocument();
-    for (const title of [
-      'No internet required',
-      'Less setup at the table',
-      'Your format, not ours',
-      'Recovery built in',
-    ]) {
-      expect(screen.getByRole('heading', { level: 3, name: title })).toBeInTheDocument();
+    for (const [name, href, needs] of [
+      ['Director', './director/', 'Mac, Windows and Linux'],
+      ['Scorer', './scoring/', 'Any current browser'],
+      ['Live', './qblive/', 'Phone and TV views'],
+    ] as const) {
+      const part = screen.getByRole('region', { name });
+      expect(within(part).getByRole('link', { name: `About ${name}` })).toHaveAttribute('href', href);
+      expect(words(part)).toContain(needs);
+      for (const picture of within(part).getAllByRole('img')) {
+        expect(picture).toHaveAccessibleName(/.{20}/);
+      }
     }
+  });
 
-    // The tint is the section break, and there is exactly one of it on the page.
+  test('says that a reader can use only part of it', () => {
+    const { container } = render(<About />);
+
     const bands = container.querySelectorAll('.about-band');
     expect(bands).toHaveLength(1);
-    expect(bands[0].querySelector('.about-assurance-grid')).not.toBeNull();
+    const said = words(bands[0]);
+    expect(said).toContain('No Director, no account');
+    expect(said).toContain('Print scoresheets, then enter results');
+    expect(said).toContain('anything that exports QBJ');
+    expect(said).toContain('Off by default');
   });
 
-  test('says Director V2 is coming soon and QBLive is waiting for it', () => {
+  test('links to the file format, the source and the self-hosting guide', () => {
     render(<About />);
 
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Director V2 is coming soon.' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Waiting for Director V2\./)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'About QBLive' })).toHaveAttribute('href', './qblive/');
-    expect(screen.queryByRole('link', { name: 'About Director' })).toBeNull();
-  });
-
-  test('explains the open-by-design promise and keeps its documentation links', () => {
-    render(<About />);
-
-    expect(screen.getByText('OPEN BY DESIGN')).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { level: 2, name: "Your games aren't locked into QBSheet." }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'QBSheet uses open formats, so tournament data can move between the scoresheet and compatible tournament software.',
-      ),
-    ).toBeInTheDocument();
-    // Still a definition list, which is the presentation this section is kept for.
-    for (const term of ['QBJ', 'Open source', 'Self-hosting']) {
-      expect(screen.getByText(term, { selector: 'dt' })).toBeInTheDocument();
-    }
-    expect(screen.getByText(/Portable files for assignments, games, and results\./)).toBeInTheDocument();
-    expect(screen.getByText(/QBSheet is licensed under the GNU AGPL\./)).toBeInTheDocument();
-
-    expect(screen.getByRole('link', { name: 'Read the QBJ documentation' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'QBJ documentation' })).toHaveAttribute(
       'href',
       'https://github.com/gbyo/qbsheet/blob/main/docs/QBJ_ASSIGNMENT_PROFILE.md',
     );
-    expect(screen.getByRole('link', { name: 'View the source on GitHub' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'GitHub repository' })).toHaveAttribute(
       'href',
       'https://github.com/gbyo/qbsheet',
     );
-    // Relative, because this page does not know which directory the deployment served it from.
-    expect(screen.getByRole('link', { name: 'Read the self-hosting guide' })).toHaveAttribute(
-      'href',
-      './self-host/',
-    );
+    expect(screen.getByRole('link', { name: 'Self-hosting guide' })).toHaveAttribute('href', './self-host/');
   });
 
-  test('keeps self-hosting in the About navigation', () => {
-    const { container } = render(<About />);
-
-    const footer = container.querySelector('.about-footer nav');
-    expect(within(footer as HTMLElement).getByRole('link', { name: 'Self-host' })).toHaveAttribute(
-      'href',
-      './self-host/',
-    );
-  });
-
-  test('keeps the closing call to action and both ways into the application', () => {
+  test('opens and closes on the download and on Scorer', () => {
     render(<About />);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Ready to score?' })).toBeInTheDocument();
-    const open = screen.getAllByRole('link', { name: 'Open QBSheet' });
-    expect(open).toHaveLength(2);
-    for (const link of open) expect(link).toHaveAttribute('href', '../');
-
-    const github = screen.getAllByRole('link', { name: /^View on GitHub/ });
-    expect(github).toHaveLength(2);
-    for (const link of github) {
+    const main = within(screen.getByRole('main'));
+    const downloads = main.getAllByRole('link', { name: /^Download Director/ });
+    expect(downloads).toHaveLength(2);
+    for (const link of downloads) {
+      expect(link).toHaveAttribute('href', 'https://github.com/gbyo/qbsheet/releases');
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-      expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
       expect(link.textContent).toContain('(opens in a new tab)');
     }
+    const open = main.getAllByRole('link', { name: 'Open Scorer' });
+    expect(open).toHaveLength(2);
+    for (const link of open) expect(link).toHaveAttribute('href', '../');
+  });
+
+  test('the header names the programs and the footer names everything', () => {
+    const { container } = render(<About />);
+
+    const names = (selector: string) =>
+      [...container.querySelectorAll(`${selector} a`)].map((link) =>
+        (link.textContent ?? '').replace(' (opens in a new tab)', ''),
+      );
+    expect(names('.about-nav')).toEqual(['Director', 'Scorer', 'Live', 'Open Scorer']);
+    expect(names('.about-footer nav')).toEqual([
+      ...['About', 'Director', 'Scorer', 'Live', 'Self-host', 'FAQ', 'Wiki', 'Privacy'],
+      ...['Documentation', 'GitHub', 'Status'],
+    ]);
   });
 
   test('assumes no quiz bowl format', () => {
     const { container } = render(<About />);
-    const words = (container.textContent ?? '').toLowerCase();
+    const said = words(container).toLowerCase();
 
-    // Each of these would narrow the page to somebody else's tournament. Powers, negs and bounce-backs
-    // are optional structures in `IScorekeeperFormat`; the active-player count is configurable; and
-    // when substitutions are allowed is whatever the tournament's `IRoomProcedure` says it is.
     for (const assumption of [
       'naqt',
       'acf',
@@ -182,7 +116,7 @@ describe('the product page', () => {
       'four players a side',
       'between tossups',
     ]) {
-      expect(words).not.toContain(assumption);
+      expect(said).not.toContain(assumption);
     }
   });
 });

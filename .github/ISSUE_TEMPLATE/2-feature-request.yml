@@ -8,9 +8,8 @@ body:
         The most useful requests describe what a scorekeeper was trying to do in a room and what got in
         the way, rather than a specific control to add.
 
-        Two things to check first: a change to the **QBTCP protocol or the QBJ profile** should use the
-        *Protocol or format change* form instead, and desktop statkeeping, Match Plan, Tournament
-        Control, and reports belong in [`gbyo/fruity`](https://github.com/gbyo/fruity/issues).
+        A change to the **QBJ profile** should use the *Format change*
+        form instead.
 
   - type: dropdown
     id: area
@@ -19,7 +18,7 @@ body:
       options:
         - Opening a QBJ or game file
         - Scoring a game (buzzes, bonuses, lineups, clock)
-        - Connected tournament-control workflow
+        - Tournament room workflow
         - Recovery and offline persistence
         - Practice mode
         - PWA install and static hosting
@@ -52,8 +51,8 @@ body:
     id: context
     attributes:
       label: Room context
-      description: Optional, but helps. The devices your rooms use, and whether they score connected or from files.
-      placeholder: 12 rooms of school Chromebooks, connected, one moderator scoring alone.
+      description: Optional, but helps. The devices your rooms use, and whether they score in tournament rooms or from files.
+      placeholder: 12 rooms of school Chromebooks, joined to Director, one moderator scoring alone.
 
   - type: checkboxes
     id: constraints

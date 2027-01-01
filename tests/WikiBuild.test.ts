@@ -86,9 +86,9 @@ describe('production wiki output', () => {
   test('uses relative links and assets from a deeply nested article', () => {
     const html = readFileSync(startHerePath, 'utf8');
 
-    expect(html).toContain('<a href="../../../">Scorer</a>');
-    expect(html).not.toContain('<a href="../../director/">');
-    expect(html).toContain('<a href="../../qblive/">QBLive</a>');
+    expect(html).toContain('<a class="about-nav-open" href="../../../">Open Scorer</a>');
+    expect(html).toContain('<a href="../../director/">Director</a>');
+    expect(html).toContain('<a href="../../qblive/">Live</a>');
     // The website no longer has a Director application entry to link at, at any depth.
     expect(html).not.toContain('director.html');
     // The brand mark is inlined into the markup rather than fetched, so the header draws on the
@@ -163,11 +163,9 @@ describe('production client output', () => {
 /**
  * The product boundary, asserted against the thing that gets deployed.
  *
- * Director is a desktop application. It used to be emitted here as well, as a browser build at
- * `/director.html`, and a reader who found that URL could plan a tournament in something that could
- * not run one: the QBTCP listener rooms pair with is a native service and the tournament's storage is
- * a local database. Nothing in a unit test of a page can see that entry come back — only the bundle
- * can — so the check lives here, where `dist/` already exists.
+ * Director is a desktop application, and this website serves none of it. Nothing in a unit test of a
+ * page can see an application entry appear in the deployment — only the bundle can — so the check
+ * lives here, where `dist/` already exists.
  */
 describe('production product surfaces', () => {
   test('emits no Director application entry, bundle, or asset directory', () => {
@@ -175,17 +173,25 @@ describe('production product surfaces', () => {
 
     expect(files).not.toContain('director.html');
     expect(files.filter((file) => file.startsWith('director/'))).toEqual([]);
-    expect(files.filter((file) => file.includes('director'))).toEqual([]);
+    // The page about Director and its pictures are all there is.
+    expect(
+      files.filter(
+        (file) =>
+          file.includes('director') &&
+          file !== 'about/director/index.html' &&
+          file !== 'share/director.jpg' &&
+          !/^about\/assets\/about-(?:phone-)?director-?[\w-]+\.webp$/.test(file),
+      ),
+    ).toEqual([]);
   });
 
-  test('emits the QBLive page, and none of the pages held back for Director V2', () => {
-    for (const held of ['director', 'tournaments', 'wiki/qbtcp-for-implementers']) {
+  test('emits the product pages, and none of the removed or held-back pages', () => {
+    for (const held of ['tournaments', 'wiki/qbtcp-for-implementers']) {
       expect(emittedFiles(dist)).not.toContain(`about/${held}/index.html`);
     }
 
     const qblive = readFileSync(join(dist, 'about', 'qblive', 'index.html'), 'utf8');
     expect(qblive).toContain('<header class="about-header">');
-    expect(qblive).toContain('QBLive is waiting for Director V2');
     expect(qblive).toContain('https://live.qbsheet.com/');
   });
 
@@ -194,8 +200,7 @@ describe('production product surfaces', () => {
       .map((path) => readFileSync(path, 'utf8'))
       .join('\n');
 
-    // `director-root` is the mount point the deleted browser entry looked for, and the Director
-    // navigation labels are strings only the Director UI contains.
+    // Strings only a Director UI contains.
     expect(javascript).not.toContain('director-root');
     expect(javascript).not.toContain('Create or open a tournament');
     expect(javascript).not.toContain('Opening local tournament storage');

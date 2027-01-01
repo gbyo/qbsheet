@@ -1,569 +1,806 @@
 /*
  * QBSheet Live Web.
  *
- * Restrained, legible, and deliberately not an imitation of SwiftUI. A Chromebook in a school
- * library and an Android phone in a hallway are the two devices this is really for, so the
- * priorities are: readable at arm's length, usable with a thumb, and small enough to load on
- * congested WiFi.
- *
- * Colour is carried by CSS custom properties with a dark scheme defined once. No framework.
+ * Every color, and the font, come from `@qbsheet/ui/tokens.css`, as in Scorer and Director. What is here is the layout,
+ * for a phone in a hallway first and a computer second.
  */
 
 :root {
-  color-scheme: light dark;
-
-  --ink: #14181d;
-  --ink-muted: #5b6672;
-  --ink-faint: #8a94a0;
-  --surface: #ffffff;
-  --surface-sunken: #f4f6f8;
-  --surface-raised: #ffffff;
-  --line: #dde3e9;
-  --line-strong: #c3ccd6;
-  --accent: #1f5fa8;
-  --accent-ink: #ffffff;
-  --live: #b3261e;
-  --urgent-surface: #fdf0ef;
-  --urgent-line: #e8b4b0;
-  --important-surface: #fdf7ea;
-  --important-line: #e6d3a8;
-  --followed: #eaf1fa;
-
-  --radius: 10px;
-  --shadow: 0 1px 2px rgb(20 24 29 / 8%);
   --tap: 44px;
-
-  --font:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'IBM Plex Sans', Roboto, 'Helvetica Neue', Arial,
-    sans-serif;
-  --numeric: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, monospace;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #e8ecf1;
-    --ink-muted: #9aa5b1;
-    --ink-faint: #6f7a86;
-    --surface: #14181d;
-    --surface-sunken: #0e1216;
-    --surface-raised: #1c2229;
-    --line: #2a323b;
-    --line-strong: #3a444f;
-    --accent: #74a9e8;
-    --accent-ink: #0e1216;
-    --live: #f2857d;
-    --urgent-surface: #2c1a19;
-    --urgent-line: #5c3230;
-    --important-surface: #2a2418;
-    --important-line: #55492c;
-    --followed: #1b2530;
-    --shadow: none;
-  }
+  --wide: 1080px;
+  --gap: 16px;
 }
 
 * {
   box-sizing: border-box;
 }
 
-html,
 body {
+  margin: 0;
+  /* The sections are fixed to the bottom of a phone. Keep content clear of them. */
+  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  background: var(--qbs-page);
+  color: var(--qbs-text);
+  font-family: var(--qbs-font-sans);
+  font-size: 1rem;
+  line-height: var(--qbs-leading-normal);
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
   margin: 0;
   padding: 0;
 }
 
-body {
-  background: var(--surface-sunken);
-  color: var(--ink);
-  font-family: var(--font);
-  font-size: 16px;
-  line-height: 1.45;
-  -webkit-text-size-adjust: 100%;
-  /* The tab bar is fixed; keep content clear of it and of the home indicator. */
-  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+h1,
+h2,
+h3,
+b {
+  font-weight: var(--qbs-weight-semibold);
 }
 
-/* Respect a reduced-motion preference: nothing here is worth an animation somebody didn't want. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+h3 {
+  margin-bottom: 8px;
+  font-size: 1rem;
 }
 
-.app {
-  max-width: 720px;
+section {
+  margin-bottom: 24px;
+}
+
+.muted {
+  color: var(--qbs-text-muted);
+}
+
+/* A link that already looks like something to press. */
+a.plain {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.plain:hover {
+  background: var(--qbs-surface-hover);
+}
+
+td a.plain:hover,
+.side a.plain:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+main:focus {
+  outline: none;
+}
+
+.app,
+.masthead-inner {
+  max-width: var(--wide);
   margin: 0 auto;
-  padding: 0 16px;
+  padding: 0 var(--gap);
 }
 
-/* ---------------------------------------------------------------- header */
+/* ---------------------------------------------------------------- the top, and the sections */
 
 .masthead {
   position: sticky;
   top: 0;
-  z-index: 5;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-  padding: 10px 16px calc(10px + env(safe-area-inset-top, 0px));
-  padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  z-index: var(--qbs-z-sticky);
+  padding-top: env(safe-area-inset-top, 0px);
+  border-bottom: 1px solid var(--qbs-border);
+  background: var(--qbs-surface);
 }
 
 .masthead-inner {
-  max-width: 720px;
-  margin: 0 auto;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 48px;
 }
 
 .masthead h1 {
-  font-size: 17px;
-  font-weight: 600;
-  margin: 0;
   overflow: hidden;
+  font-size: 1rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .status {
-  font-size: 12px;
-  color: var(--ink-muted);
-  white-space: nowrap;
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
+  color: var(--qbs-text-muted);
+  font-size: var(--qbs-text-secondary);
 }
 
 .status-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--ink-faint);
-  flex: none;
+  background: var(--qbs-text-faint);
 }
 
 .status[data-connection='live'] .status-dot {
-  background: #2e7d4f;
+  background: var(--qbs-success-solid);
 }
 
 .status[data-connection='offline'] .status-dot,
-.status[data-connection='error'] .status-dot {
-  background: var(--live);
+.status[data-connection='removed'] .status-dot {
+  background: var(--qbs-danger-solid);
 }
 
-/* ---------------------------------------------------------------- sections */
-
-section {
-  margin: 16px 0;
+.tabbar {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--qbs-border);
+  background: var(--qbs-surface);
 }
 
-h2 {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-  margin: 0 0 8px;
+.tabbar button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--qbs-text-muted);
+  font-size: var(--qbs-text-meta);
 }
 
-.card {
-  background: var(--surface-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 14px 16px;
+.tabbar button[aria-current='page'] {
+  color: var(--qbs-accent);
+  font-weight: var(--qbs-weight-semibold);
 }
 
-.card + .card {
-  margin-top: 8px;
+.tabbar svg {
+  width: 22px;
+  height: 22px;
 }
 
-.card.followed {
-  background: var(--followed);
-  border-color: var(--line-strong);
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 0 16px;
 }
 
-.muted {
-  color: var(--ink-muted);
+.page-head h2 {
+  font-size: var(--qbs-text-display);
+  line-height: var(--qbs-leading-tight);
+  overflow-wrap: anywhere;
 }
 
-.faint {
-  color: var(--ink-faint);
-  font-size: 13px;
+.standing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  font-size: 1.125rem;
 }
 
-/* ---------------------------------------------------------------- next event */
+/* ---------------------------------------------------------------- controls */
 
-.next-kicker {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--accent);
-  margin-bottom: 6px;
+button {
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: 1px solid var(--qbs-border-strong);
+  border-radius: var(--qbs-radius);
+  background: var(--qbs-surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--qbs-surface-hover);
+}
+
+button.primary {
+  border-color: var(--qbs-accent);
+  background: var(--qbs-accent);
+  color: var(--qbs-text-on-accent);
+  font-weight: var(--qbs-weight-semibold);
+}
+
+button.wide {
+  width: 100%;
+  margin-bottom: 16px;
+}
+
+button.link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--qbs-accent);
+  text-decoration: underline;
+}
+
+.page-head button {
+  min-height: 40px;
+}
+
+button.back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 12px 0 -12px -8px;
+  padding: 0 12px 0 4px;
+  border: 0;
+  background: none;
+  color: var(--qbs-accent);
+}
+
+.back svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+/* The button stays beside a title that fits on one line with it, and goes under a longer one. */
+.page-head > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Only the title decides that. These lines wrap instead. */
+.page-head > div:first-child > p {
+  width: 0;
+  min-width: 100%;
+}
+
+.page-head > button {
+  align-self: start;
+}
+
+:focus-visible {
+  outline: var(--qbs-focus-outline);
+  outline-offset: var(--qbs-focus-offset);
+}
+
+.scopes {
+  display: flex;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--qbs-border-strong);
+  border-radius: var(--qbs-radius);
+  background: var(--qbs-surface);
+}
+
+.scopes button {
+  flex: none;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.9375rem;
+}
+
+.scopes button:focus-visible {
+  outline-offset: -2px;
+}
+
+.scopes button[aria-pressed='true'] {
+  background: var(--qbs-accent-soft);
+  color: var(--qbs-accent);
+  font-weight: var(--qbs-weight-semibold);
+}
+
+/* ---------------------------------------------------------------- blocks on the page */
+
+.next,
+.rows,
+.scoreboard > li,
+.table-wrap,
+.announcement,
+.stale,
+.over {
+  border: 1px solid var(--qbs-border);
+  border-radius: var(--qbs-radius-lg);
+  background: var(--qbs-block);
+}
+
+.next {
+  display: block;
+  padding: 16px;
+}
+
+section.next {
+  margin-bottom: 24px;
+}
+
+.kicker {
+  margin-bottom: 4px;
+  color: var(--qbs-text-muted);
 }
 
 .next-title {
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.2;
-  margin: 0 0 6px;
+  font-size: var(--qbs-text-title);
+  font-weight: var(--qbs-weight-semibold);
+  line-height: var(--qbs-leading-tight);
 }
 
 .next-detail {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  font-size: 15px;
-  color: var(--ink-muted);
+  margin-top: 4px;
 }
 
-.directions {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-  color: var(--ink-muted);
+.note {
+  margin-top: 8px;
+  color: var(--qbs-text-muted);
 }
 
-/* ---------------------------------------------------------------- scoreline */
-
-.scoreline {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 12px;
-  align-items: baseline;
-  margin: 10px 0 4px;
+.playing {
+  color: var(--qbs-success-fg);
+  font-weight: var(--qbs-weight-semibold);
 }
 
-.scoreline .team {
-  font-size: 17px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.scoreline .points {
-  font-family: var(--numeric);
-  font-size: 22px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.scoreline .leading {
-  font-weight: 600;
-}
-
-.live-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--live);
-}
-
-.live-badge::before {
+.playing::before {
   content: '';
-  width: 7px;
-  height: 7px;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
   border-radius: 50%;
-  background: var(--live);
+  background: currentcolor;
 }
 
-/* ---------------------------------------------------------------- rows */
+.side {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.side[data-leading='true'] {
+  font-weight: var(--qbs-weight-semibold);
+}
+
+/* A long name takes another line. Cut short, "A" and "B" teams would look the same. */
+.side-name {
+  overflow-wrap: anywhere;
+}
+
+.side-score,
+.row-score {
+  font-variant-numeric: tabular-nums;
+}
+
+.big-score {
+  font-size: var(--qbs-text-title);
+  line-height: 1.35;
+}
+
+.scoreboard {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 8px;
+  list-style: none;
+}
+
+.scoreboard > li {
+  min-width: 0;
+  padding: 10px 14px;
+}
+
+.scoreboard > li > a {
+  display: block;
+  margin: -10px -14px;
+  padding: 10px 14px;
+  border-radius: inherit;
+}
+
+.scoreboard > li[data-followed='true'] {
+  border-color: var(--qbs-accent-border);
+  background: var(--qbs-accent-soft);
+}
+
+.about {
+  display: flex;
+  gap: 10px;
+  margin-top: 2px;
+  color: var(--qbs-text-muted);
+  font-size: var(--qbs-text-subhead);
+}
 
 .row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 11px 16px;
-  border-bottom: 1px solid var(--line);
-  min-height: var(--tap);
+  min-height: 60px;
+  padding: 8px 16px;
 }
 
-.row:last-child {
-  border-bottom: none;
+.row + .row {
+  border-top: 1px solid var(--qbs-border);
 }
 
-.rows {
-  background: var(--surface-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-  box-shadow: var(--shadow);
+.row[aria-current],
+.row[aria-current] + .row {
+  border-color: transparent;
+}
+
+.row[aria-current] {
+  background: var(--qbs-accent-soft);
 }
 
 .row-main {
+  flex: 1;
   min-width: 0;
 }
 
 .row-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.row[data-event] .row-title,
+.row-time {
+  color: var(--qbs-text-muted);
 }
 
 .row-sub {
-  font-size: 13px;
-  color: var(--ink-muted);
+  color: var(--qbs-text-muted);
+  font-size: var(--qbs-text-subhead);
 }
 
-.row-trailing {
-  text-align: right;
+.outcome {
+  display: grid;
   flex: none;
-  font-variant-numeric: tabular-nums;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--qbs-radius);
+  background: var(--qbs-page);
+  color: var(--qbs-text-muted);
+  font-size: var(--qbs-text-subhead);
+  font-weight: var(--qbs-weight-semibold);
+}
+
+.outcome[data-outcome='W'] {
+  background: var(--qbs-success-bg);
+  color: var(--qbs-success-fg);
 }
 
 /* ---------------------------------------------------------------- tables */
 
 .table-wrap {
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  background: var(--surface-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
 }
 
 table {
-  border-collapse: collapse;
   width: 100%;
-  font-size: 14px;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
 }
 
 th,
 td {
-  padding: 9px 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 10px 8px;
+  text-align: left;
   white-space: nowrap;
+}
+
+th:first-child,
+td:first-child {
+  padding-left: 14px;
+}
+
+th:last-child,
+td:last-child {
+  padding-right: 14px;
 }
 
 th {
-  position: sticky;
-  top: 0;
-  background: var(--surface-raised);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-muted);
-  text-align: left;
+  color: var(--qbs-text-muted);
+  font-size: var(--qbs-text-secondary);
+  font-weight: var(--qbs-weight-semibold);
 }
 
-td.numeric,
-th.numeric {
+td {
+  border-top: 1px solid var(--qbs-border);
+}
+
+th.numeric,
+td.numeric {
   text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-family: var(--numeric);
 }
 
-td.center,
-th.center {
+th.center,
+td.center {
   text-align: center;
 }
 
-tbody tr:last-child td {
-  border-bottom: none;
+/* The name stays in view while the numbers scroll under it. A long one takes two lines, so that they still fit. */
+th.sticky-name,
+td.sticky-name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 7.5rem;
+  padding-left: 14px;
+  background: var(--qbs-block);
+  white-space: normal;
 }
 
 tr.is-followed td {
-  background: var(--followed);
-  font-weight: 600;
+  background: var(--qbs-accent-soft);
+  font-weight: var(--qbs-weight-semibold);
 }
 
-/* First column stays put while the rest scrolls: a wide stats table is unreadable otherwise. */
-td.sticky-name,
-th.sticky-name {
-  position: sticky;
-  left: 0;
-  background: var(--surface-raised);
-  z-index: 1;
+/* What the columns mean. */
+.key {
+  margin-bottom: 24px;
+  font-size: var(--qbs-text-subhead);
 }
 
-tr.is-followed td.sticky-name {
-  background: var(--followed);
+.table-wrap + .key {
+  margin-top: 8px;
 }
 
-/* ---------------------------------------------------------------- announcements */
-
-.announcement {
-  border-left: 3px solid var(--line-strong);
-  padding-left: 12px;
-}
-
-.announcement[data-severity='urgent'] {
-  border-left-color: var(--live);
-  background: var(--urgent-surface);
-  border-color: var(--urgent-line);
-}
-
-.announcement[data-severity='important'] {
-  border-left-color: #b98b1d;
-  background: var(--important-surface);
-  border-color: var(--important-line);
-}
-
-.announcement h3 {
-  font-size: 16px;
-  margin: 0 0 4px;
-}
-
-.announcement p {
-  margin: 0;
-  /* Announcements are plain text. Line breaks are the only structure that survives, by design. */
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* ---------------------------------------------------------------- controls */
-
-button,
-.button {
-  font: inherit;
+.key summary {
+  display: inline-flex;
+  align-items: center;
   min-height: var(--tap);
-  padding: 0 16px;
-  border-radius: 8px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface-raised);
-  color: var(--ink);
+  color: var(--qbs-accent);
   cursor: pointer;
 }
 
-button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
+.key dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 4px 24px;
+  margin: 0;
 }
 
-button:focus-visible,
-a:focus-visible,
-[tabindex]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.choice-list button {
+.key dl > div {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  text-align: left;
-  border: none;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: var(--surface-raised);
+  gap: 8px;
+}
+
+.key dt {
+  flex: none;
+  min-width: 5.5em;
+  font-weight: var(--qbs-weight-semibold);
+}
+
+.key dd {
+  margin: 0;
+  color: var(--qbs-text-muted);
+}
+
+/* ---------------------------------------------------------------- announcements and notices */
+
+.announcement {
+  margin-bottom: 16px;
   padding: 12px 16px;
 }
 
-.choice-list .row-sub {
-  flex: none;
+.announcement h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
-.choice-list button:last-child {
-  border-bottom: none;
+.announcement p {
+  /* Announcements are plain text. Line breaks are the only structure that survives, by design. */
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
-.scopes {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  -webkit-overflow-scrolling: touch;
+.announcement .when {
+  color: var(--qbs-text-muted);
+  font-size: var(--qbs-text-subhead);
 }
 
-.scopes button {
-  min-height: 36px;
-  padding: 0 12px;
-  font-size: 14px;
-  white-space: nowrap;
-  border-radius: 18px;
+.announcement[data-severity='important'] {
+  border-color: var(--qbs-info-border);
+  background: var(--qbs-info-bg);
 }
 
-.scopes button[aria-pressed='true'] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+.announcement[data-severity='urgent'] {
+  border-color: var(--qbs-danger-border);
+  background: var(--qbs-danger-bg);
 }
 
-/* ---------------------------------------------------------------- tab bar */
-
-.tabbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 10;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+.stale,
+.over {
+  margin-top: 16px;
+  padding: 10px 16px;
 }
-
-.tabbar button {
-  min-height: 56px;
-  border: none;
-  border-radius: 0;
-  background: none;
-  color: var(--ink-muted);
-  font-size: 11px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 6px 2px;
-}
-
-.tabbar button[aria-current='page'] {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.tabbar svg {
-  width: 22px;
-  height: 22px;
-  flex: none;
-}
-
-/* ---------------------------------------------------------------- states */
 
 .stale {
-  background: var(--important-surface);
-  border: 1px solid var(--important-line);
-  border-radius: var(--radius);
-  padding: 10px 14px;
-  font-size: 14px;
-  margin: 12px 0;
+  border-color: var(--qbs-warning-border);
+  background: var(--qbs-warning-bg);
 }
 
 .empty {
+  padding: 40px 0;
+  color: var(--qbs-text-muted);
   text-align: center;
-  color: var(--ink-muted);
-  padding: 36px 16px;
 }
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 0 24px;
+  font-size: var(--qbs-text-subhead);
+}
+
+.foot a {
+  color: var(--qbs-text-muted);
+}
+
+/* The switch between divisions, by itself above what it changes. */
+.app > .divisions {
+  width: fit-content;
+  margin-bottom: 16px;
+}
+
+.champions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.champion {
+  margin: 0;
+  padding: 24px 16px;
+  text-align: center;
+  border-radius: var(--qbs-radius-lg);
+  background: var(--qbs-surface-selected);
+}
+
+.champion > p {
+  margin: 0;
+  color: var(--qbs-text-muted);
+}
+
+.champion h3 {
+  margin: 4px 0;
+  font-size: var(--qbs-text-display);
+  line-height: var(--qbs-leading-tight);
+}
+
+.champion h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.champion div p {
+  margin: 0;
+}
+
+.board .champion {
+  padding: 2em 1em;
+}
+
+.board .champion h3 {
+  font-size: 2.6em;
+}
+
+.logo {
+  display: block;
+  height: 20px;
+}
+
+.board .logo {
+  height: 1.5em;
+  margin: 0.8em auto 0;
+}
+
+/* ---------------------------------------------------------------- before the first page */
 
 .gate {
   max-width: 480px;
   margin: 0 auto;
-  padding: 24px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  padding: 32px var(--gap) 24px;
 }
 
 .gate h1 {
-  font-size: 24px;
-  margin: 0 0 4px;
+  font-size: var(--qbs-text-display);
+  line-height: var(--qbs-leading-tight);
+  overflow-wrap: anywhere;
 }
 
 .gate .lede {
-  color: var(--ink-muted);
-  margin: 0 0 20px;
+  margin: 6px 0 20px;
+  color: var(--qbs-text-muted);
+}
+
+.search input {
+  width: 100%;
+  min-height: var(--tap);
+  margin-bottom: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--qbs-border-strong);
+  border-radius: var(--qbs-radius);
+  background: var(--qbs-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.choice-list {
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.choice-list button,
+.choice-list label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.choice-list button + button,
+.choice-list label + label {
+  border-top: 1px solid var(--qbs-border);
+}
+
+.choice-list label > .row-title {
+  flex: 1;
+}
+
+.choice-list input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--qbs-accent);
+}
+
+.choice-list button[aria-pressed='true'] {
+  color: var(--qbs-accent);
+  font-weight: var(--qbs-weight-semibold);
+}
+
+/* Always in reach, however long the list is. */
+.done {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--qbs-page);
+}
+
+.done button {
+  width: 100%;
+}
+
+.choice-list button:hover,
+.choice-list label:hover {
+  background: var(--qbs-accent-soft);
+}
+
+.choice-list button:focus-visible {
+  outline-offset: -2px;
+}
+
+.choice-list .row-sub {
+  flex: none;
 }
 
 .skip-link {
@@ -574,8 +811,240 @@ a:focus-visible,
 .skip-link:focus {
   left: 8px;
   top: 8px;
-  z-index: 20;
-  background: var(--surface-raised);
+  z-index: var(--qbs-z-overlay);
   padding: 8px 12px;
-  border-radius: 8px;
+  background: var(--qbs-surface);
+}
+
+/* Several followed teams, side by side where there is room. */
+.teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 0 16px;
+}
+
+.teams h3 {
+  margin: 0;
+  font-size: var(--qbs-text-title);
+  line-height: var(--qbs-leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.teams h3 a {
+  color: inherit;
+  text-decoration-color: var(--qbs-border-strong);
+  text-underline-offset: 4px;
+}
+
+.teams .standing {
+  margin-bottom: 8px;
+}
+
+.wide-only {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- a projector */
+
+/* Everything on it is sized from the screen, so that it fits one and can be read from across a room. */
+.board {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr) auto;
+  gap: 1em 2em;
+  height: 100dvh;
+  margin-bottom: calc(-72px - env(safe-area-inset-bottom, 0px));
+  padding: 1.2em 1.8em 0.8em;
+  overflow: hidden;
+  background: var(--qbs-page);
+  font-size: clamp(14px, min(1.55vw, 2.75vh), 60px);
+}
+
+.board[data-tv] {
+  padding-bottom: 1.2em;
+  cursor: none;
+}
+
+.board header,
+.board footer,
+.board .announcement {
+  grid-column: 1 / -1;
+}
+
+.board header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.board h1,
+.board .announcement h3 {
+  font-size: 1.2em;
+}
+
+.board main {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.board h2 {
+  margin-bottom: 0.5em;
+  font-size: 1.8em;
+  line-height: var(--qbs-leading-tight);
+}
+
+.board .scoreboard {
+  grid-template-columns: repeat(auto-fill, minmax(15em, 1fr));
+  gap: 0.8em;
+}
+
+.board .scoreboard > li {
+  padding: 0.6em 0.9em;
+}
+
+.board .about,
+.board table,
+.board th,
+.board .announcement p {
+  font-size: 1em;
+}
+
+.board th,
+.board td {
+  padding: 0.42em 0.7em;
+}
+
+/* The heading says that they are being played. */
+.board .playing {
+  display: none;
+}
+
+.board td {
+  white-space: nowrap;
+}
+
+/* However much there is to say, the scores keep their room. */
+.board .announcement h3,
+.board .announcement p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board aside {
+  width: 11em;
+  text-align: center;
+}
+
+.board .code {
+  margin-bottom: 0.5em;
+  overflow: hidden;
+  border-radius: var(--qbs-radius-lg);
+  background: #fff;
+}
+
+.board .code svg {
+  display: block;
+  width: 100%;
+}
+
+.board .announcement {
+  margin: 0;
+}
+
+.board footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+}
+
+.board:fullscreen footer {
+  opacity: 0;
+}
+
+.board:fullscreen footer:hover,
+.board:fullscreen footer:focus-within {
+  opacity: 1;
+}
+
+/* Held upright, or on a phone. */
+@media (max-aspect-ratio: 1/1) {
+  .board {
+    grid-template: auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr);
+    font-size: clamp(14px, min(2.4vw, 1.8vh), 60px);
+  }
+
+  .board aside {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    width: auto;
+    text-align: left;
+  }
+
+  .board .logo {
+    margin-left: 0;
+  }
+
+  .board .code {
+    flex: none;
+    width: 9em;
+    margin: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- a computer */
+
+@media (min-width: 820px) {
+  :root {
+    --gap: 24px;
+  }
+
+  body {
+    padding-bottom: 0;
+  }
+
+  .masthead-inner {
+    gap: 28px;
+    min-height: 56px;
+  }
+
+  .tabbar {
+    position: static;
+    flex: 1;
+    align-self: stretch;
+    padding: 0;
+    border: 0;
+  }
+
+  .tabbar button {
+    flex: none;
+    min-height: 0;
+    padding: 2px 14px 0;
+    border-bottom: 2px solid transparent;
+    font-size: 0.9375rem;
+  }
+
+  .tabbar button[aria-current='page'] {
+    border-bottom-color: var(--qbs-accent);
+  }
+
+  .tabbar svg {
+    display: none;
+  }
+
+  .page-head {
+    padding: 28px 0 20px;
+  }
+
+  .wide-only {
+    display: inline;
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+    gap: 24px;
+  }
 }

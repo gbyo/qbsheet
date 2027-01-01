@@ -26,14 +26,16 @@
   color: var(--room-muted);
 }
 
-.scorer-answer-zero:hover:not(:disabled) {
-  border-color: var(--room-muted);
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .scorer-answer-zero:hover:not(:disabled) {
+    border-color: var(--room-muted);
+    background: var(--room-surface-sunken);
+  }
 }
 
 .scorer-team-timeout {
   margin: 0 0 6px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-warning);
 }
 
@@ -48,7 +50,7 @@
 
 .scorer-checkpoint-title {
   margin: 0 0 8px;
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
@@ -72,7 +74,7 @@
 
 .scorer-timeout-clock {
   margin: 4px 0;
-  font-size: 1.5rem;
+  font-size: 1.625rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -105,7 +107,7 @@
 
 .scorer-question-intro-title {
   margin: 0 0 6px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .scorer-question-intro ul {
@@ -132,10 +134,8 @@
 .scorer-question-score caption {
   padding-bottom: 4px;
   text-align: left;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -158,7 +158,7 @@
 }
 
 .scorer-question-score tbody th {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .scorer-question-score-change {
@@ -181,31 +181,29 @@
 }
 
 .scorer-question-score-after {
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
 .scorer-question-score-unchanged {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
 .scorer-question-score-delta {
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
 .scorer-question-score tbody tr.is-unchanged th {
   color: var(--room-muted);
-  font-weight: 450;
+  font-weight: 400;
 }
 
 .scorer-question-heading {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -233,7 +231,7 @@
   padding: 8px 10px;
   border-left: 3px solid var(--room-warning);
   background: var(--room-surface-sunken);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .scorer-question-flags p {
@@ -247,7 +245,7 @@
 
 .scorer-question-section h3 {
   margin: 0 0 8px;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 
 .scorer-question-section-head {
@@ -310,12 +308,12 @@
 
 .scorer-question-remove-bonus {
   margin-left: auto;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 
 .scorer-question-status {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -330,7 +328,7 @@
 .scorer-question-attempt-head {
   margin-top: 10px;
   padding: 0 0 6px;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -431,7 +429,7 @@
  * buttons and a typed field read as the same kind of thing.
  */
 .scorer-question-total-label {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -445,7 +443,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -481,7 +479,7 @@
   grid-template-columns: 48px repeat(3, minmax(0, 1fr));
   gap: 8px;
   align-items: center;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -545,7 +543,7 @@
 
 .scorer-question-part-pending {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -596,8 +594,10 @@
   cursor: pointer;
 }
 
-.scorer-question-disclosure:hover {
-  color: var(--room-accent);
+@media (hover: hover) {
+  .scorer-question-disclosure:hover {
+    color: var(--room-accent);
+  }
 }
 
 .scorer-question-disclosure:focus-visible,
@@ -676,7 +676,7 @@
   .scorer-question-field > span {
     display: block;
     margin-bottom: 3px;
-    font-size: 0.6875rem;
+    font-size: 0.8125rem;
     color: var(--room-muted);
   }
 }
@@ -737,7 +737,7 @@
  */
 .scorer-prompt-switch {
   margin-inline-start: auto;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 /* The format in a sentence, under the title, where a subtitle goes. */
@@ -836,10 +836,15 @@
   border-color: var(--room-border);
 }
 
-.scorer-part-row:not(.is-active):not(.is-answered) .scorer-choice:hover:not(:disabled),
 .scorer-part-row:not(.is-active):not(.is-answered) .scorer-choice:focus-visible {
   color: var(--room-text);
   border-color: var(--room-border-strong);
+}
+@media (hover: hover) {
+  .scorer-part-row:not(.is-active):not(.is-answered) .scorer-choice:hover:not(:disabled) {
+    color: var(--room-text);
+    border-color: var(--room-border-strong);
+  }
 }
 
 /* What the parts come to, and the press that writes them, on one line under the grid. */
@@ -873,79 +878,82 @@
  * the three that answer a part. Pushed to the end of the line, away from what is being aimed at.
  */
 .scorer-part-record {
+  order: 2;
   margin-inline-start: auto;
 }
 
 .scorer-part-progress {
+  order: 1;
   margin: 0;
-  flex-basis: 100%;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
 /*
- * Narrow enough that three columns would be three slivers, but not so narrow that one button per
- * line is affordable.
- *
- * Nine full-width buttons made the panel 756px tall on a phone: it covered the roster it is meant
- * to sit under and pushed its own Record button off the bottom of the screen. So the two teams —
- * the pair that actually has to be told apart — go side by side, and the answer that is neither of
- * them takes the line below. Names wrap here instead of truncating: at half a phone's width an
- * ellipsis is what turns two long school names into the same button.
+ * On a phone the whole panel has to fit above the footer, or its Record button is off the screen. So
+ * each part is one line with all its answers side by side, and a long team name takes up to three lines.
  */
 @media (max-width: 560px) {
-  /*
-   * Stretched, not centred: with a two-line name beside a one-line one, centred buttons sit at
-   * different heights and the pair stops reading as one question. The part number stays centred
-   * against them.
-   */
-  .scorer-part-row,
-  .scorer-part-row.is-two-way {
-    grid-template-columns: 44px repeat(2, minmax(0, 1fr));
+  /* Stretched, so a two-line name and a one-line one still read as one row of buttons. */
+  .scorer-part-row {
+    grid-template-columns: 40px repeat(3, minmax(0, 1fr));
     gap: 6px;
     align-items: stretch;
-    padding-bottom: 8px;
+  }
+
+  .scorer-part-row.is-two-way {
+    grid-template-columns: 40px repeat(2, minmax(0, 1fr));
   }
 
   .scorer-part-row .scorer-part-label {
     align-self: center;
   }
 
-  /* Three answers: the two teams paired, then the one that is neither, across the rest of the row. */
-  .scorer-part-row:not(.is-two-way) .scorer-choice:last-of-type {
-    grid-column: 2 / -1;
-  }
-
-  /*
-   * Two lines, then stop.
-   *
-   * Wrapping is what keeps two long school names apart at this width, but an unbounded wrap sets
-   * the height of the whole row — three lines a part is what made this panel taller than the phone
-   * it was on. Anything past two lines is in `title` and in the accessible name, both of which are
-   * the whole name.
-   */
   .scorer-part-row .scorer-choice {
     display: -webkit-box;
     justify-self: stretch;
-    padding: 12px 10px;
+    padding: 10px 2px;
     overflow: hidden;
     white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    font-size: 0.8125rem;
   }
 
-  /*
-   * Deliberately not given a scroller of its own.
-   *
-   * The contextual row is `position: static` at this width — the whole sheet scrolls rather than
-   * pinning two bars over a quarter of a phone screen — so a nested scroller here would be a
-   * scroll inside a scroll, and the parts are the thing a scorekeeper is actually looking at. What
-   * this layout buys instead is height: pairing the teams and holding each name to two lines took
-   * an ordinary bonus from nine stacked buttons down to three compact blocks.
-   */
   .scorer-part-record {
     padding: 12px 16px;
+  }
+
+  /* The rows already show which parts are answered. */
+  .scorer-part-progress {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .scorer-part-footer {
+    flex-wrap: nowrap;
+  }
+
+  /* The names give way, never the button beside them. */
+  .scorer-part-total {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 0.9375rem;
+  }
+
+  .scorer-part-total-team {
+    white-space: normal;
+  }
+
+  /* Each part already offers both teams, and this space is what keeps Record bonus on screen. */
+  .scorer-prompt-note.is-bounceback {
+    display: none;
   }
 }
 
@@ -971,7 +979,7 @@
 /* Says whose points these are, in the same 12px muted label the typed fields carry. */
 .scorer-bonus-total-label {
   overflow: hidden;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1043,19 +1051,19 @@
 .scorer-starters-team .scorer-lineup-team {
   margin-bottom: 2px;
   overflow: hidden;
-  font-size: 1rem;
+  font-size: 1.125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .scorer-lineup-clear {
   flex: none;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .scorer-starters-team .scorer-lineup-count {
   margin-bottom: 10px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1075,7 +1083,7 @@
   gap: 9px;
   padding: 8px 10px;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   color: var(--room-text);
   text-align: left;
   background: var(--room-surface);
@@ -1088,10 +1096,12 @@ button.scorer-starter-tile,
   cursor: pointer;
 }
 
-button.scorer-starter-tile:hover:not([aria-disabled='true']),
-.scorer-starter-add:hover {
-  border-color: var(--room-accent);
-  background: var(--room-info-bg);
+@media (hover: hover) {
+  button.scorer-starter-tile:hover:not([aria-disabled='true']),
+  .scorer-starter-add:hover {
+    border-color: var(--room-accent);
+    background: var(--room-info-bg);
+  }
 }
 
 .scorer-starter-tile:focus-visible,
@@ -1122,7 +1132,7 @@ button.scorer-starter-tile[aria-disabled='true'] {
   align-items: center;
   justify-content: center;
   color: var(--room-faint);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
   border: 1px solid var(--room-border);
   border-radius: 50%;
@@ -1155,6 +1165,7 @@ button.scorer-starter-tile[aria-disabled='true'] {
 
 .scorer-starters-footer {
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
   justify-content: flex-end;
   gap: 20px;
@@ -1165,7 +1176,6 @@ button.scorer-starter-tile[aria-disabled='true'] {
 
 .scorer-starters-status {
   min-width: 0;
-  text-align: right;
 }
 
 .scorer-starters-status > p {
@@ -1190,7 +1200,7 @@ button.scorer-starter-tile[aria-disabled='true'] {
 
 .scorer-starters-title {
   margin: 0 0 4px;
-  font-size: 1.25rem;
+  font-size: 1.625rem;
 }
 
 @media (max-width: 700px) {
@@ -1230,8 +1240,6 @@ button.scorer-starter-tile[aria-disabled='true'] {
 .scorer-check-heading {
   margin: 0 0 8px;
   font-size: 0.8125rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--room-muted);
 }
 
@@ -1284,7 +1292,7 @@ button.scorer-starter-tile[aria-disabled='true'] {
 
 .scorer-check-table thead th {
   color: var(--room-muted);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .scorer-check-table th:first-child,
@@ -1295,7 +1303,7 @@ button.scorer-starter-tile[aria-disabled='true'] {
 
 .scorer-check-breakdown {
   margin: 6px 0 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -1349,14 +1357,12 @@ button.scorer-starter-tile[aria-disabled='true'] {
   display: flex;
   gap: 10px;
   align-items: baseline;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
 .scorer-protest-status {
   margin-left: auto;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .scorer-protest-what,
@@ -1371,7 +1377,25 @@ button.scorer-starter-tile[aria-disabled='true'] {
 
 .scorer-dialog-subhead {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 
 /* #endregion */
+
+/* A break that is due before the next question. */
+.scorer-break-due {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.scorer-turn-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}

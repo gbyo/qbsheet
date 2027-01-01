@@ -12,7 +12,9 @@ import RenderErrorBoundary from './app/RenderErrorBoundary';
 import { registerServiceWorker } from './pwa/registerServiceWorker';
 import { watchForErrors } from './app/ErrorLog';
 import { startDisplayPreferences } from './app/displayPreference';
-import { capturePairingLaunch } from './app/PairingLaunch';
+import { watchForScannedLinks } from './app/ScannedQbsheetCode';
+import { captureDirectingCode, isDirecting } from './director-link/directing/capture';
+import { captureJoinPage, captureRoomCard } from './director-link/useRoomLink';
 // This is the only stylesheet loaded before the bootstrap chooses a mode. It contains the standalone
 // Recovery Mode and crash fallback rules; the normal shell/scorer styles are loaded only below.
 import './app/recovery.css';
@@ -27,6 +29,7 @@ async function loadNormalApplication() {
   await import('@fontsource/ibm-plex-sans/latin-600.css');
   await import('@fontsource/ibm-plex-sans/latin-700.css');
   await import('./app/app-shell.css');
+  await import('./app/touch.css');
   await import('./app/readiness.css');
   await import('./scorer/scorer.css');
   await import('./scorer/scorer-dialogs.css');
@@ -39,6 +42,7 @@ async function loadNormalApplication() {
   await import('./app/contrast.css');
   await import('./scorer/scorer-interactions.css');
   await import('./scorer/presubmit-review.css');
+  if (directing) return import('./director-link/directing/DirectingPage');
   const [{ default: App }, { default: HomepageSecrets }] = await Promise.all([
     import('./app/App'),
     import('./app/HomepageSecrets'),
@@ -57,13 +61,15 @@ async function loadNormalApplication() {
 
 // First, before anything at all.
 //
-// A QBTCP pairing launch link carries a short pairing code in the URL fragment, and the whole of
-// what makes that acceptable is that it stops being in the URL immediately. Immediately means here:
-// ahead of the error logger, which records the page URL alongside anything thrown on the way up, and
-// ahead of the first render, which is however many milliseconds of the code sitting in the address
-// bar of a device somebody is holding up in a room. Nothing below this line ever sees the fragment.
-// See `PairingLaunch`.
-capturePairingLaunch();
+// A Director room card carries a secret in the URL fragment, and it has to leave the address
+// immediately: ahead of the error logger, which records the page URL alongside anything thrown on the
+// way up, and ahead of the first render, which is however many milliseconds of the secret sitting in
+// the address bar of a device somebody is holding up in a room.
+const scoring = captureRoomCard() || captureJoinPage();
+captureDirectingCode();
+/** A device can do both. A room's code opens the room, and any other visit goes back to directing. */
+const directing = !scoring && isDirecting();
+watchForScannedLinks();
 
 // Installed before the application renders, so an error thrown on the way up is still recorded.
 // This only writes things down; it never changes what the room sees. See `ErrorLog`.

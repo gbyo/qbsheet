@@ -1,18 +1,19 @@
+import { openRules } from './support/scoringLayout';
 import { expect, test, type Page } from '@playwright/test';
-import { chooseScoringLayout } from './support/scoringLayout';
 
 async function startGame(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Create game' }).click();
-  await page.getByLabel('Game label').fill('Quietly peculiar');
+  await page.getByRole('button', { name: 'New game' }).click();
+  await page.getByLabel('Name for this game (optional)').fill('Quietly peculiar');
   await page.getByLabel('Left team name').fill('Ninety Six');
   await page.getByLabel('Right team name').fill('Greenwood');
   await page.getByLabel('Ninety Six players').fill('Sarah Mitchell\nJames Robinson');
   await page.getByLabel('Greenwood players').fill('Emma Turner\nJordan Lee');
+  await openRules(page);
   await page.getByLabel('Players playing at once').fill('2');
   await page.getByLabel('Power (blank for none)').fill('15');
   await page.getByRole('button', { name: 'Start game', exact: true }).click();
-  await chooseScoringLayout(page);
+  await expect(page.locator('.scorer')).toBeVisible();
 }
 
 async function command(page: Page, value: string) {

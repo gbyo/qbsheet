@@ -16,11 +16,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { rememberScoringLayoutChoice } from '../src/scorer/scoringLayoutPrompt';
 import scoringRulesToScorekeeperFormat, { CommonRuleSets, ScoringRules } from './rules';
 import { IScorekeeperFormat } from '../src/scoring/ScorekeeperFormat';
 import { IRoomProcedure } from '../src/scoring/RoomProcedure';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 import { GameCorrectionRefusal, IGameCorrection } from '../src/scoring/gameCorrection';
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
 
@@ -47,7 +45,6 @@ function renderScorer(
 ) {
   gameCounter += 1;
   const gameKey = `correction-ui-${gameCounter}`;
-  rememberScoringLayoutChoice(gameKey);
   render(
     <ScorerHost
       gameKey={gameKey}
@@ -59,7 +56,6 @@ function renderScorer(
       roomName="Room 204"
       packetName="Packet 4"
       procedure={options.procedure}
-      connection={RoomConnectionState.Connected}
       onDownload={() => undefined}
       onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
       onCorrectGame={options.onCorrectGame}
@@ -282,7 +278,8 @@ describe('Game details', () => {
 
       settle();
       await waitFor(() => expect(screen.queryByLabelText('Team name')).toBeNull());
-      expect(screen.getByRole('dialog', { name: 'Game details' })).toBeTruthy();
+      // The summary is a new dialog that opens in an effect, a tick after the editor has gone.
+      expect(await screen.findByRole('dialog', { name: 'Game details' })).toBeTruthy();
     });
 
     /**
@@ -487,61 +484,6 @@ describe('correcting the procedure instead', () => {
     // Still open, still holding the proposal, and the button is pressable again.
     expect(screen.getByRole('dialog', { name: 'Room procedure' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Apply corrected procedure' })).not.toBeDisabled();
-  });
-});
-
-describe('a correction made offline', () => {
-  /**
-   * The scorer's own journal is the copy that decides everything, and the server is consulted only
-   * when the device has nothing. So a room that loses tournament control mid-correction is a room
-   * that finishes its game; a snapshot arriving afterwards cannot take the correction back.
-   */
-  test('survives a reload, with a disconnected room and a server holding a stale snapshot', async () => {
-    gameCounter += 1;
-    const gameKey = `offline-correction-${gameCounter}`;
-    rememberScoringLayoutChoice(gameKey);
-    const recoverFromServer = vi.fn().mockResolvedValue({});
-    const render1 = (
-      <ScorerHost
-        gameKey={gameKey}
-        format={formatFor()}
-        leftTeam={leftTeam}
-        rightTeam={rightTeam}
-        tournamentName="Ninety Six Invitational"
-        roundName="Round 4"
-        procedure={oneTimeout}
-        connection={RoomConnectionState.Offline}
-        onDownload={() => undefined}
-        onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
-        onRecoverFromServer={recoverFromServer}
-      />
-    );
-    const first = render(render1);
-
-    // Spend the timeout, then record the ruling that allows a second one — all with no network.
-    pressControl('Timeout');
-    fireEvent.click(
-      within(screen.getByRole('dialog', { name: 'Timeout' })).getByRole('button', { name: /Ninety Six/ }),
-    );
-    pressControl('Resume play');
-    pressControl('Timeout');
-    fireEvent.click(screen.getByRole('button', { name: /allowed another one/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'We were told we could, this once' }));
-    fireEvent.change(screen.getByLabelText('Why'), { target: { value: 'Director allowed it' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Record this ruling' }));
-    first.unmount();
-
-    // The reload. The local journal wins, and the server is not asked again, because now there is
-    // something local to lose. (It was asked on the first mount, when there was not.)
-    recoverFromServer.mockClear();
-    render(render1);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Game' })).toBeTruthy());
-    expect(recoverFromServer).not.toHaveBeenCalled();
-
-    pressControl('Game details');
-    expect(
-      within(screen.getByRole('dialog', { name: 'Game details' })).getByText(/Director allowed it/),
-    ).toBeTruthy();
   });
 });
 

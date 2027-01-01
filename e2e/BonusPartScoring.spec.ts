@@ -10,7 +10,6 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { validPackage } from '../tests/packages';
-import { chooseScoringLayout } from './support/scoringLayout';
 
 const opponent = 'Greenwood Consolidated Regional';
 
@@ -28,7 +27,6 @@ async function openBounceGame(page: Page): Promise<void> {
     buffer: Buffer.from(JSON.stringify(packageValue)),
   });
 
-  await chooseScoringLayout(page);
   await expect(page.getByRole('heading', { name: 'Starting lineup', exact: true })).toBeVisible();
   const prompt = page.getByLabel('Starting lineups');
   for (const player of ['Sarah Mitchell', 'James Okafor']) {
@@ -81,7 +79,7 @@ async function partLayout(page: Page) {
   });
 }
 
-test('the live part grid is columns on a scorer screen and blocks on a narrow one', async ({ page }) => {
+test('the live part grid keeps each part on one line, down to the smallest phone', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await openBounceGame(page);
 
@@ -101,18 +99,13 @@ test('the live part grid is columns on a scorer screen and blocks on a narrow on
   /*
    * The same prompt in a phone-width window.
    *
-   * The two teams pair up on one line and the answer that is neither takes the line below. One
-   * button per line was the obvious fold and the wrong one: nine stacked buttons made the panel
-   * taller than the phone and pushed its own Record off the bottom of the screen.
+   * Each part is still one line. Stacked buttons made the panel taller than the phone and pushed its
+   * own Record off the bottom of the screen.
    */
   await page.setViewportSize({ width: 360, height: 740 });
   const narrow = await partLayout(page);
   for (const row of narrow.rows) {
-    const [controlling, opponent, noPoints] = row.tops;
-    expect(opponent).toBe(controlling);
-    expect(noPoints).toBeGreaterThan(controlling);
-    // And it spans both of them rather than sitting under one.
-    expect(row.widths[2]).toBeGreaterThan(row.widths[0] + row.widths[1]);
+    expect(new Set(row.tops).size).toBe(1);
     expect(row.buttonRight).toBeLessThanOrEqual(row.right + 1);
     // Still a touch target, not a sliver.
     expect(row.buttonHeight).toBeGreaterThanOrEqual(40);
@@ -120,6 +113,7 @@ test('the live part grid is columns on a scorer screen and blocks on a narrow on
   expect(narrow.scrollWidth).toBeLessThanOrEqual(narrow.clientWidth);
   expect(narrow.left).toBeGreaterThanOrEqual(0);
   expect(narrow.right).toBeLessThanOrEqual(360);
+  await expect(page.getByRole('button', { name: 'Record bonus' })).toBeInViewport({ ratio: 1 });
 
   /*
    * The panel stays inside the contextual row that holds it.

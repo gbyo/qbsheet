@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { validPackage } from '../tests/packages';
-import { chooseScoringLayout } from './support/scoringLayout';
 
 interface IQbjAnswerCount {
   number: number;
@@ -42,7 +41,6 @@ async function openGeneratedGame(page: Page): Promise<void> {
     buffer: Buffer.from(JSON.stringify(packageValue)),
   });
 
-  await chooseScoringLayout(page);
   await expect(page.getByRole('heading', { name: 'Starting lineup', exact: true })).toBeVisible();
   const prompt = page.getByLabel('Starting lineups');
   const left = prompt.getByLabel('Ninety Six A starters');
@@ -104,15 +102,15 @@ async function openReviewWithKeyboard(page: Page): Promise<void> {
   const gameMenu = page.getByRole('button', { name: 'Game', exact: true });
   await gameMenu.focus();
   await gameMenu.press('ArrowDown');
-  const review = page.getByRole('menuitem', { name: 'Full scoresheet review' });
+  const review = page.getByRole('menuitem', { name: 'Review every question' });
   const menuItems = page.getByRole('menuitem');
   const labels = await menuItems.allTextContents();
-  const reviewIndex = labels.findIndex((label) => label.trim() === 'Full scoresheet review');
+  const reviewIndex = labels.findIndex((label) => label.trim() === 'Review every question');
   expect(reviewIndex).toBeGreaterThanOrEqual(0);
   for (let move = 0; move < reviewIndex; move += 1) await page.keyboard.press('ArrowDown');
   await expect(review).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog', { name: 'Full scoresheet review' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Review every question' })).toBeVisible();
 }
 
 test('production keyboard scoring records seat rulings, bonuses, and safe focus boundaries', async ({
@@ -163,15 +161,15 @@ test('production keyboard scoring records seat rulings, bonuses, and safe focus 
   // unanswered remainder and advances to the next tossup.
   await page.keyboard.press('5');
   await page.keyboard.press('n');
-  await expect(page.getByLabel('Greenwood score')).toHaveText('-5');
+  await expect(page.getByLabel('Greenwood score')).toHaveText('−5');
   await page.keyboard.press('Space');
   await expect(page.getByText('Tossup 4 of 20', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Ninety Six A score')).toHaveText('55');
 
   await openReviewWithKeyboard(page);
-  const review = page.getByRole('dialog', { name: 'Full scoresheet review' });
+  const review = page.getByRole('dialog', { name: 'Review every question' });
   await expect(review).toContainText('Ninety Six A 55');
-  await expect(review).toContainText('Greenwood -5');
+  await expect(review).toContainText('Greenwood −5');
 
   const questions = review.locator('.scorer-review-list > li');
   await expect(questions).toHaveCount(3);
@@ -179,7 +177,7 @@ test('production keyboard scoring records seat rulings, bonuses, and safe focus 
   await expect(questions.filter({ hasText: 'Q1' })).toContainText('Bonus 20');
   await expect(questions.filter({ hasText: 'Q2' })).toContainText('James Okafor +15');
   await expect(questions.filter({ hasText: 'Q2' })).toContainText('Bonus 10');
-  await expect(questions.filter({ hasText: 'Q3' })).toContainText('Emma Chen -5');
+  await expect(questions.filter({ hasText: 'Q3' })).toContainText('Emma Chen −5');
   await expect(questions.filter({ hasText: 'Q3' })).toContainText('No buzz');
 });
 
@@ -215,7 +213,7 @@ test('a real scorer session survives fast input, reload, correction, completion,
   // This is a full document reload, not a React remount: IndexedDB and the recovery journal must win.
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Unfinished game' })).toBeVisible();
-  await expect(page.getByText('Q3', { exact: true })).toBeVisible();
+  await expect(page.getByText('After tossup 3', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.getByText('Tossup 4 of 20', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Ninety Six A score')).toHaveText('35');
@@ -230,7 +228,7 @@ test('a real scorer session survives fast input, reload, correction, completion,
   await page.getByRole('group', { name: 'Bonus points' }).getByRole('button', { name: '20' }).click();
   await page.getByRole('button', { name: 'Save changes' }).click();
   await page
-    .getByRole('dialog', { name: 'Full scoresheet review' })
+    .getByRole('dialog', { name: 'Review every question' })
     .getByRole('button', { name: 'Close' })
     .click();
 
@@ -240,14 +238,14 @@ test('a real scorer session survives fast input, reload, correction, completion,
   await page.getByLabel('Why is the game ending early?').fill('Browser torture test completed');
   await page.getByRole('button', { name: 'End the game now' }).click();
 
-  await expect(page.locator('.scorer-complete-title')).toHaveText('Final score — game ended early');
+  await expect(page.locator('.scorer-review-score-detail')).toContainText('Ended early');
   await expect(page.getByLabel('Final score confirmed with both teams')).not.toBeChecked();
   await page.getByLabel('Final score confirmed with both teams').check();
   await page.getByRole('button', { name: 'Submit result' }).click();
   await expect(page.getByRole('heading', { name: 'Final', exact: true })).toBeVisible();
 
   const downloadStarted = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download QBJ' }).click();
+  await page.getByRole('button', { name: 'Download game file' }).click();
   const download = await downloadStarted;
   expect(download.suggestedFilename()).toBe('R07_Room-204_Ninety-Six-A_vs_Greenwood.qbj');
   const downloadedPath = await download.path();

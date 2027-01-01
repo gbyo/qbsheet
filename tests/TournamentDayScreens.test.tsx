@@ -208,10 +208,10 @@ describe('a browser that stops saving mid-game', () => {
     try {
       await scoreOneCycle();
 
-      const banner = await screen.findByText(/Event journal save failed/);
+      const banner = await screen.findByText(/is not being saved/);
       expect(banner).toBeInTheDocument();
       // And a way out that does not need the network or the failed storage.
-      expect(screen.getAllByRole('button', { name: /Download QBJ backup/ }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: /Download a backup/ }).length).toBeGreaterThan(0);
       // Scoring did not stop. The game on screen is still the authority.
       await waitFor(() => expect(screen.getByText('70')).toBeInTheDocument());
     } finally {
@@ -228,12 +228,12 @@ describe('a browser that stops saving mid-game', () => {
       throw new Error('QuotaExceededError');
     });
     await scoreOneCycle();
-    await screen.findByText(/Event journal save failed/);
+    await screen.findByText(/is not being saved/);
     setItem.mockRestore();
 
     await scoreOneCycle();
 
     // A permanent warning is a warning nobody reads by round four.
-    await waitFor(() => expect(screen.queryByText(/Event journal save failed/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/is not being saved/)).toBeNull());
   });
 });

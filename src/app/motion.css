@@ -94,14 +94,16 @@
     box-shadow var(--room-motion-fast) var(--room-ease-standard);
 }
 
-:where(.shell-back, .scorer-text-action, .scorer-sync-action) {
+:where(.shell-back, .scorer-text-action) {
   transition:
     color var(--room-motion-fast) var(--room-ease-standard),
     opacity var(--room-motion-fast) var(--room-ease-standard);
 }
 
-:where(.shell-back, .scorer-text-action, .scorer-sync-action):hover {
-  opacity: 0.78;
+@media (hover: hover) {
+  :where(.shell-back, .scorer-text-action):hover {
+    opacity: 0.78;
+  }
 }
 
 /* Content that appears in response to an action enters from only a few pixels away. */
@@ -549,28 +551,6 @@
   position: relative;
 }
 
-.scorer-conn.is-recovered .scorer-dot::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border: 1px solid currentcolor;
-  border-radius: 50%;
-  pointer-events: none;
-  animation: qbsheet-connection-recovered 300ms var(--room-ease-out) both;
-}
-
-@keyframes qbsheet-connection-recovered {
-  from {
-    opacity: 0.55;
-    transform: scale(0.5);
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(2);
-  }
-}
-
 /* Only the line named by the undo/redo frame moves. */
 .scorer-rail-item.is-undoing {
   animation: qbsheet-recent-undo var(--room-motion-standard) var(--room-ease-standard) both;
@@ -702,35 +682,6 @@
   }
 }
 
-/* The post-submit screen only receives this class from a freshly server-accepted result. */
-.final-accepted.is-newly-accepted {
-  animation: qbsheet-accepted-settle 280ms var(--room-ease-out) both;
-}
-
-.final-accepted.is-newly-accepted .final-accepted-mark path {
-  stroke-dasharray: 18;
-  stroke-dashoffset: 18;
-  animation: qbsheet-accepted-check 240ms var(--room-ease-out) forwards;
-}
-
-@keyframes qbsheet-accepted-settle {
-  from {
-    opacity: 0.72;
-    transform: scale(0.96);
-  }
-
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes qbsheet-accepted-check {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -761,8 +712,7 @@
   .qbsheet-motion-number[data-motion-direction]::before,
   .scorer-no-buzz-sweep,
   .scorer-bonus-exit,
-  .scorer-rail-item.is-motion-ghost,
-  .scorer-conn.is-recovered .scorer-dot::after {
+  .scorer-rail-item.is-motion-ghost {
     display: none;
   }
 
@@ -778,7 +728,6 @@
     .scorer-score-check::before,
     .scorer-presubmit,
     .scorer-complete-score strong,
-    .final-accepted,
     .final-accepted-mark path
   ) {
     transform: none !important;

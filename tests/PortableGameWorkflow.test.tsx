@@ -1,14 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { openApp, press, chooseScoringLayout } from './appHarness';
+import { openApp, press } from './appHarness';
 import { IStoredGameRecord } from '../src/game/GameStore';
 import { openRecordStore } from '../src/persistence/GameDatabase';
 import { encodePortableGameSetup } from '../src/game/PortableGameSetup';
 import { defineManualGame } from '../src/game/ManualGame';
 import { manualDraftStorageKey } from '../src/app/ManualGameDraft';
-import ConnectedSetup from '../src/app/ConnectedSetup';
 import PortableGameReview from '../src/app/PortableGameReview';
-import FruityServerClient from '../src/integrations/fruity/FruityServerClient';
 import { portableInput } from './portableSetupFixtures';
 
 const scanner = vi.hoisted(() => ({ decoded: undefined as undefined | ((text: string) => string | null) }));
@@ -20,7 +18,7 @@ vi.mock('../src/app/QrScannerDialog', () => ({
 }));
 afterEach(cleanup);
 async function scan() {
-  await press('Scan QR');
+  await press('Scan code');
   const encoded = encodePortableGameSetup(portableInput(true));
   if (!encoded.ok) throw new Error(encoded.message);
   await act(async () => {
@@ -73,7 +71,6 @@ test('Start creates exactly one manual game after review, with ordinary identity
   const defined = defineManualGame(portableInput(true));
   expect(defined.ok).toBe(true);
   if (defined.ok) expect(record.package).toMatchObject(defined.definition);
-  await chooseScoringLayout();
   await waitFor(() => expect(screen.getByLabelText('Starting lineups')).toBeInTheDocument());
 });
 
@@ -82,7 +79,7 @@ test('Edit opens the existing editor populated with the scan and only then saves
   await scan();
   expect(localStorage.getItem(manualDraftStorageKey)).toBeNull();
   await press('Edit setup');
-  expect(screen.getByRole('heading', { name: 'Create a game' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'New game' })).toBeInTheDocument();
   expect(screen.getByLabelText('Left team name')).toHaveValue(portableInput().left.name);
   expect(screen.getByLabelText(`${portableInput().left.name} players`)).toHaveValue(
     portableInput().left.players.replace(/\r\n/g, '\n'),
@@ -91,54 +88,6 @@ test('Edit opens the existing editor populated with the scan and only then saves
   await waitFor(() =>
     expect(JSON.parse(localStorage.getItem(manualDraftStorageKey)!)).toEqual(portableInput(true)),
   );
-});
-
-test('ConnectedSetup preserves address, selected room, pairing code, stage and error after canceling a package review', async () => {
-  const onPaired = vi.fn(),
-    onPairingLaunch = vi.fn();
-  const client = new FruityServerClient('http://control.example');
-  const join = vi.spyOn(client, 'join').mockRejectedValue(new Error('offline'));
-  render(
-    <ConnectedSetup
-      initialBaseUrl="http://control.example"
-      initialConnection={{
-        client,
-        tournamentName: 'Saved tournament',
-        rooms: [{ id: '204', name: 'Room 204' }],
-        roomsError: 'Saved room-list warning',
-      }}
-      onPaired={onPaired}
-      onPairingLaunch={onPairingLaunch}
-      onCancel={vi.fn()}
-    />,
-  );
-  fireEvent.change(screen.getByLabelText('Room'), { target: { value: '204' } });
-  fireEvent.change(screen.getByLabelText('Pairing code'), { target: { value: '12345678' } });
-  await press('Pair this room');
-  expect(screen.getByRole('alert')).toHaveTextContent('This room could not be paired');
-  expect(screen.getAllByRole('button', { name: 'Scan QR' })).toHaveLength(1);
-  await scan();
-  await press('Cancel');
-  expect(screen.getByLabelText('Room')).toHaveValue('204');
-  expect(screen.getByLabelText('Pairing code')).toHaveValue('12345678');
-  expect(screen.getByText('Saved tournament')).toBeInTheDocument();
-  expect(screen.getByText('Saved room-list warning')).toBeInTheDocument();
-  expect(screen.getByRole('alert')).toHaveTextContent('This room could not be paired');
-  expect(join).toHaveBeenCalledOnce();
-  expect(onPaired).not.toHaveBeenCalled();
-  expect(onPairingLaunch).not.toHaveBeenCalled();
-  cleanup();
-  render(
-    <ConnectedSetup
-      initialBaseUrl="http://typed-address.example"
-      onPaired={onPaired}
-      onPairingLaunch={onPairingLaunch}
-      onCancel={vi.fn()}
-    />,
-  );
-  await scan();
-  await press('Cancel');
-  expect(screen.getByLabelText('Tournament control address')).toHaveValue('http://typed-address.example');
 });
 
 test('review validates again before starting and blocks duplicate clicks while saving', async () => {

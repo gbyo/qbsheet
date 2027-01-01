@@ -220,7 +220,7 @@ describe('the action keys', () => {
 
     await pressKey('KeyA', { alt: true });
 
-    await waitFor(() => expect(leftScore()).toContain('-5'));
+    await waitFor(() => expect(leftScore()).toContain('−5'));
   });
 
   test('Ctrl plus a number is left to Chrome or ChromeOS', async () => {

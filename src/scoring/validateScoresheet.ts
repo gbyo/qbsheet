@@ -1,6 +1,12 @@
 import { IScorekeeperFormat } from './ScorekeeperFormat';
 import { IRoomProcedure, protestBlocksCheckpoint, protestCheckpointPolicy } from './RoomProcedure';
-import deriveGame, { bonusFollows, IGameSetup, IDerivedGame, IDerivedQuestion } from './deriveGame';
+import deriveGame, {
+  bonusFollows,
+  lastPlayedQuestion,
+  IGameSetup,
+  IDerivedGame,
+  IDerivedQuestion,
+} from './deriveGame';
 import { bonusEventPoints, ProcedureAllowance, ScoreEvent, usesTossupOpportunity } from './ScoreEvents';
 import { exceptionFacts, procedureAllowances, procedureExceptionLine } from './ProcedureExceptions';
 import { bonusPartProblem, bonusScoreProblem } from '../scorer/bonusOptions';
@@ -54,6 +60,7 @@ const knownEventTypes = new Set<ScoreEvent['type']>([
   'tossup-dead',
   'bonus',
   'lightning',
+  'part-turn',
   'substitution',
   'roster-add',
   'end-regulation',
@@ -141,6 +148,13 @@ function isDerivableEvent(value: unknown, format: IScorekeeperFormat): value is 
     }
     case 'lightning':
       return validTeam(event.team) && finiteNumber(event.points);
+    case 'part-turn':
+      return (
+        validTeam(event.team) &&
+        [event.part, event.turn, event.right, event.rebound ?? 0].every(
+          (n) => Number.isInteger(n) && Number(n) >= 0,
+        )
+      );
     case 'adjustment':
       return validTeam(event.team) && Number.isInteger(event.points) && event.points !== 0;
     case 'substitution':
@@ -536,7 +550,8 @@ function validateQuestion(
   // The engine's own rule, not a restatement of it. A question whose period is not yet derived is
   // read as regulation, which is what the three inline clauses here did before.
   const expectedBonus =
-    answerType !== undefined && bonusFollows(format, answerType, question?.period ?? 'regulation');
+    answerType !== undefined &&
+    bonusFollows(format, answerType, question?.period ?? 'regulation', questionNumber);
   const bonus = bonuses[0];
   if (bonus && !conversion) {
     addUnique(
@@ -657,37 +672,64 @@ function validateQuestion(
   }
 }
 
+/**
+ * Overtime and sudden death must each begin where the period before them ended.
+ *
+ * Checked against the questions up to that point as they stand now, wherever in the record a
+ * correction put them. A score that is no longer level there is not an error: a protest upheld after
+ * overtime does exactly that, and refusing it left the room unable to record the ruling. It is
+ * reported instead, and the review offers to strike the extra tossups out.
+ */
 function validateProcedureTransitions(
   format: IScorekeeperFormat,
   setup: IGameSetup,
   events: ScoreEvent[],
   blockers: IScoresheetProblem[],
+  warnings: IScoresheetProblem[],
 ): void {
-  const prior: ScoreEvent[] = [];
-  for (const event of events) {
-    if (event.type === 'begin-overtime' || event.type === 'begin-sudden-death') {
-      const before = deriveGame(format, setup, prior);
-      const expected = event.type === 'begin-overtime' ? 'overtime' : 'sudden-death';
-      if (
-        before.phase.kind !== 'checkpoint' ||
-        before.phase.checkpoint !== expected ||
-        event.questionNumber !== Math.max(1, before.phase.afterQuestion)
-      ) {
-        addUnique(
-          blockers,
-          problem(
-            'blocker',
-            'invalid-procedure-transition',
-            `${
-              event.type === 'begin-overtime' ? 'Begin overtime' : 'Begin sudden death'
-            } must be recorded at its matching checkpoint.`,
-            event.questionNumber,
-          ),
-        );
-      }
+  events.forEach((event, index) => {
+    if (event.type !== 'begin-overtime' && event.type !== 'begin-sudden-death') return;
+    const overtime = event.type === 'begin-overtime';
+    /** Whether the period before was over here, and if so whether it was level. */
+    const reached = (before: IDerivedGame): 'tied' | 'untied' | undefined => {
+      const { phase } = before;
+      if (event.questionNumber !== Math.max(1, lastPlayedQuestion(before))) return undefined;
+      if (phase.kind === 'checkpoint')
+        return phase.checkpoint === (overtime ? 'overtime' : 'sudden-death') ? 'tied' : undefined;
+      if (phase.kind === 'complete')
+        return phase.reason === (overtime ? 'regulation' : 'overtime') ? 'untied' : undefined;
+      return undefined;
+    };
+    const played = events.slice(0, index);
+    const corrected = events.filter(
+      (other, at) =>
+        at < index ||
+        ((isCycleEvent(other) || other.type === 'question-void') &&
+          other.questionNumber <= event.questionNumber),
+    );
+    const found = reached(deriveGame(format, setup, played)) ?? reached(deriveGame(format, setup, corrected));
+    if (found === 'untied' && !overtime) {
+      addUnique(
+        warnings,
+        problem(
+          'warning',
+          'sudden-death-not-required',
+          'Sudden death was played, but overtime was not tied on this scoresheet. Review the questions after it.',
+          event.questionNumber,
+        ),
+      );
     }
-    prior.push(event);
-  }
+    if (found) return;
+    addUnique(
+      blockers,
+      problem(
+        'blocker',
+        'invalid-procedure-transition',
+        `${overtime ? 'Overtime' : 'Sudden death'} starts in the wrong place, after Question ${event.questionNumber}. Open Review every question and remove “${overtime ? 'Begin overtime' : 'Begin sudden death'}”, then start it again.`,
+        event.questionNumber,
+      ),
+    );
+  });
 }
 
 /**
@@ -722,7 +764,7 @@ export default function validateScoresheet(
     );
   }
 
-  validateProcedureTransitions(format, setup, safeEvents, blockers);
+  validateProcedureTransitions(format, setup, safeEvents, blockers, warnings);
 
   for (const questionNumber of questionNumbers(safeEvents, game)) {
     validateQuestion(format, game, safeEvents, questionNumber, blockers);
@@ -771,7 +813,7 @@ export default function validateScoresheet(
       problem(
         'warning',
         'ended-short',
-        `The game ended early after ${game.endedEarly.tossupsRead} tossups: ${game.endedEarly.reason}`,
+        `The game ended early after ${game.endedEarly.tossupsRead} ${game.endedEarly.tossupsRead === 1 ? 'tossup' : 'tossups'}: ${game.endedEarly.reason}`,
       ),
     );
   }

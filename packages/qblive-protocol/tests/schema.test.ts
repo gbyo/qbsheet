@@ -16,6 +16,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import {
   applyEvent,
   parseEventPage,
+  parseGameBox,
   parseManifest,
   parseSnapshot,
   QbliveValidationError,
@@ -43,6 +44,7 @@ const validateSnapshot = validatorFor('snapshot');
 const validateManifest = validatorFor('manifest');
 const validateEventPage = validatorFor('eventPage');
 const validateError = validatorFor('error');
+const validateGame = validatorFor('gameBox');
 
 const snapshotFixtures = readdirSync(fixtures).filter((name) => name.startsWith('snapshot-'));
 
@@ -71,6 +73,21 @@ describe('QBLive fixtures satisfy both descriptions of the protocol', () => {
     expect(validateEventPage.errors ?? []).toEqual([]);
     expect(valid).toBe(true);
     expect(() => parseEventPage(load('events.json'))).not.toThrow();
+  });
+
+  test('the box score fixture validates against both, and nothing in it is lost', () => {
+    const valid = validateGame(load('game.json'));
+    expect(validateGame.errors ?? []).toEqual([]);
+    expect(valid).toBe(true);
+    expect(parseGameBox(load('game.json'))).toEqual(load('game.json'));
+  });
+
+  test('a result can say which box score goes with it', () => {
+    const page = structuredClone(load('snapshot-default.json')) as { results: object[] };
+    page.results = page.results.map((result) => ({ ...result, box: 'a1b2c3' }));
+    expect(page.results.length).toBeGreaterThan(0);
+    expect(validateSnapshot(page)).toBe(true);
+    expect(parseSnapshot(page).results[0].box).toBe('a1b2c3');
   });
 
   test('the error fixture validates against both', () => {

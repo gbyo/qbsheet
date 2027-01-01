@@ -41,7 +41,7 @@ describe('every rule is well formed', () => {
   it('names only domains the workflow knows about', () => {
     // `classify` throws on an unknown domain, so running every rule's own glob proves the whole
     // table. A typo in a rule would otherwise be silent until the domain it meant to set was needed.
-    for (const path of ['src/x.ts', 'docs/x.md', 'crates/tournament-store/src/x.rs']) {
+    for (const path of ['src/x.ts', 'docs/x.md', 'crates/qb-engine/src/x.rs']) {
       expect(() => classify([path])).not.toThrow();
     }
     expect(() => classify(['package.json'])).not.toThrow();
@@ -68,7 +68,7 @@ describe('a scorer change keeps the whole scorer safety net', () => {
   it('runs them for the scoring engine, the app shell, and persistence', () => {
     for (const path of [
       'src/scoring/canApplyScoreEvent.ts',
-      'src/app/useConnectedRuntime.ts',
+      'src/app/ScoringScreen.tsx',
       'src/persistence/GameDatabase.ts',
       'src/pwa/serviceWorker.ts',
       'src/game/GamePackage.ts',
@@ -118,41 +118,6 @@ describe('a scorer change keeps the whole scorer safety net', () => {
   });
 });
 
-describe('a Director-only change does not run the scorer browser torture test', () => {
-  it('routes Director source to the Director job alone', () => {
-    // Nothing outside `src/director/` imports `src/director/`. That is the fact this rests on.
-    expect(affected(['src/director/rooms/RoomsView.tsx'])).toEqual(['quality', 'director-ui']);
-    expect(affected(['src/director/live/publication.ts'])).toEqual(['quality', 'director-ui']);
-  });
-
-  it('routes the Director shell and its build config to the Director job', () => {
-    expect(affected(['apps/director/src/native.ts'])).toEqual(['quality', 'director-ui']);
-    expect(affected(['apps/director/vite.config.ts'])).toEqual(['quality', 'director-ui']);
-  });
-
-  it('runs the Director browser spec, and only it, for a Director browser test change', () => {
-    // The spec lives with the application it drives now, and it has its own Playwright config
-    // because it starts `apps/director`'s dev server rather than the website's.
-    expect(affected(['e2e/director/Director.spec.ts'])).toEqual(['quality', 'director-ui']);
-    expect(affected(['playwright.director.config.ts'])).toEqual(['quality', 'director-ui']);
-  });
-
-  it('owes the scorer nothing, because the website no longer builds Director', () => {
-    // `director.html` was a root build input as well as the Director entry, so a Director entry
-    // change used to have to run the project-path build. There is no such entry any more: the
-    // website's only Director is the marketing page under `about/`, and Director itself is built
-    // by `apps/director`.
-    for (const domains of [
-      affected(['src/director/rooms/RoomsView.tsx']),
-      affected(['apps/director/index.html']),
-      affected(['e2e/director/Director.spec.ts']),
-    ]) {
-      expect(domains).not.toContain('scorer');
-      expect(domains).not.toContain('scorer-browser');
-    }
-  });
-});
-
 describe('a QBLive-only change relies on the dedicated QBLive workflow', () => {
   it('runs no product job for the Cloudflare backend beyond repository lint', () => {
     // `qblive.yml` runs this in workerd. What it does not run is `eslint` and `prettier`, which is
@@ -170,15 +135,12 @@ describe('a QBLive-only change relies on the dedicated QBLive workflow', () => {
     expect(result.any).toBe(false);
     expect(result.domains['scorer-browser']).toBe(false);
     expect(result.domains.scorer).toBe(false);
-    expect(result.domains['rust-director']).toBe(false);
-    expect(result.domains['rust-tournament-store']).toBe(false);
-    expect(result.domains['rust-qbtcp']).toBe(false);
+    expect(result.domains['rust-hub']).toBe(false);
   });
 
-  it('compiles Director for a protocol or projection change, because src/director imports them', () => {
-    expect(affected(['packages/qblive-protocol/src/snapshot.ts'])).toEqual(['quality', 'director-ui']);
-    expect(affected(['packages/qblive-projection/src/project.ts'])).toEqual(['quality', 'director-ui']);
-    expect(affected(['packages/qblive-protocol/src/snapshot.ts'])).not.toContain('scorer-browser');
+  it('runs no product job for a protocol or projection change, which qblive.yml covers', () => {
+    expect(affected(['packages/qblive-protocol/src/snapshot.ts'])).toEqual(['quality']);
+    expect(affected(['packages/qblive-projection/src/project.ts'])).toEqual(['quality']);
   });
 
   it('runs nothing for the QBLive documentation', () => {
@@ -187,20 +149,10 @@ describe('a QBLive-only change relies on the dedicated QBLive workflow', () => {
 });
 
 describe('the tournament packages route by their real consumers', () => {
-  it('runs the package suite and the Director build, and not the scorer', () => {
-    // The scorer imports no `@qbsheet/*` package. Only `src/director/` does.
-    for (const name of ['tournament-core', 'tournament-domain']) {
-      expect(affected([`packages/${name}/src/index.ts`]), name).toEqual([
-        'quality',
-        'director-ui',
-        'tournament-js',
-      ]);
+  it('runs the package suite and not the scorer', () => {
+    for (const name of ['tournament-domain', 'tournament-formats', 'ui']) {
+      expect(affected([`packages/${name}/src/index.ts`]), name).toEqual(['quality', 'tournament-js']);
     }
-    expect(affected(['packages/tournament-formats/src/index.ts'])).toEqual([
-      'quality',
-      'director-ui',
-      'tournament-js',
-    ]);
   });
 
   it('runs every JavaScript domain for a workspace package that has no rule yet', () => {
@@ -208,50 +160,22 @@ describe('the tournament packages route by their real consumers', () => {
       'quality',
       'scorer',
       'scorer-browser',
-      'director-ui',
       'tournament-js',
       'qblive-js',
     ]);
   });
 });
 
-describe('the Rust crates are independent, except where Cargo says otherwise', () => {
-  it('runs only the tournament-store crate for a tournament-store change', () => {
-    expect(affected(['crates/tournament-store/src/lib.rs'])).toEqual(['rust-tournament-store']);
-    expect(affected(['crates/tournament-store/Cargo.toml'])).toEqual(['rust-tournament-store']);
-  });
-
-  it('runs the Director crate for a QBTCP change, because it path-depends on it', () => {
-    // apps/director/src-tauri/Cargo.toml: qbtcp-server = { path = "../../../crates/qbtcp-server" }
-    expect(affected(['crates/qbtcp-server/src/main.rs'])).toEqual(['rust-director', 'rust-qbtcp']);
-  });
-
-  it('runs the Director crate for a qblive-server change, because it path-depends on it', () => {
-    // apps/director/src-tauri/Cargo.toml: qblive-server = { path = "../../../crates/qblive-server" }
-    expect(affected(['crates/qblive-server/src/lib.rs'])).toEqual(['rust-director']);
-    expect(affected(['crates/qblive-server/Cargo.toml'])).toEqual(['rust-director']);
-  });
-
-  it('runs only the Director crate for a Director native change', () => {
-    expect(affected(['apps/director/src-tauri/src/live.rs'])).toEqual(['rust-director']);
-    expect(affected(['apps/director/src-tauri/Cargo.lock'])).toEqual(['rust-director']);
-  });
-
-  it('never runs the browser torture test for a Rust-only change', () => {
-    for (const path of [
-      'crates/tournament-store/src/lib.rs',
-      'crates/qbtcp-server/src/main.rs',
-      'apps/director/src-tauri/src/lib.rs',
-    ]) {
-      expect(affected([path]), path).not.toContain('scorer-browser');
-      expect(affected([path]), path).not.toContain('scorer');
-    }
+describe('a Rust change runs only the Rust job', () => {
+  it('routes the workspace to its own tests, and not to the scorer', () => {
+    expect(affected(['crates/qb-engine/src/plan.rs'])).toEqual(['rust-hub']);
+    expect(affected(['crates/Cargo.lock'])).toEqual(['rust-hub']);
   });
 });
 
 describe('documentation and repository furniture run nothing', () => {
   it('finishes a documentation-only change with no validation job', () => {
-    const result = classify(['README.md', 'docs/QBTCP.md', 'CONTRIBUTING.md']);
+    const result = classify(['README.md', 'docs/QBLIVE.md', 'CONTRIBUTING.md']);
     expect(result.any).toBe(false);
     expect(result['docs-only']).toBe(true);
   });
@@ -264,25 +188,6 @@ describe('documentation and repository furniture run nothing', () => {
     // `qblive.yml` filters on its own paths, itself included. Running the scorer jobs for an edit to
     // it would test nothing about the edit.
     expect(affected(['.github/workflows/qblive.yml'])).toEqual([]);
-  });
-
-  it('runs nothing for the Director release pipeline, which no push can exercise', () => {
-    // It is triggered by a `director-v*` tag, so the push that edits it is never the event that
-    // runs it. A `workflow_dispatch` run is what validates it; the scorer jobs could not.
-    expect(affected(['.github/workflows/director-release.yml'])).toEqual([]);
-  });
-});
-
-describe('the Director release guard is held by the root suite', () => {
-  it('runs the suite that tests it, and not the browser torture test', () => {
-    // `tests/release/director-version.test.ts` is what holds the guard to the manifests, and the
-    // `scorer` job is what runs the root suite. A release script cannot reach the scoresheet.
-    expect(affected(['scripts/release/director-version.mjs'])).toEqual(['quality', 'scorer']);
-    expect(affected(['tests/release/director-version.test.ts'])).toEqual(['quality', 'scorer']);
-  });
-
-  it('runs the Director crate for the updater configuration patch', () => {
-    expect(affected(['apps/director/src-tauri/tauri.updater.conf.json'])).toEqual(['rust-director']);
   });
 });
 
@@ -317,15 +222,14 @@ describe('an unrecognised path fails safe', () => {
 
 describe('shared and global configuration is treated conservatively', () => {
   it('keeps the root Vite config inside the scorer and website domains', () => {
-    // It builds the scorer, prerenders the marketing pages, and emits the service worker. It has
-    // no Director entry, no Director chunking, and no Director service-worker exclusion left.
+    // It builds the scorer, prerenders the marketing pages, and emits the service worker.
     expect(affected(['vite.config.ts'])).toEqual(['quality', 'scorer', 'scorer-browser']);
   });
 
   it('keeps the marketing pages inside the scorer domains', () => {
-    // The Director and QBLive pages are prerendered documents like every other page under
-    // `about/`, so they belong to the website build rather than to the Director application.
-    expect(affected(['about/director/index.html'])).toEqual(['scorer', 'scorer-browser']);
+    // The QBLive page is a prerendered document like every other page under `about/`, so it
+    // belongs to the website build.
+    expect(affected(['about/qblive/index.html'])).toEqual(['scorer', 'scorer-browser']);
     expect(affected(['src/about/QbLive.tsx'])).toEqual(['quality', 'scorer', 'scorer-browser']);
   });
 
@@ -334,7 +238,6 @@ describe('shared and global configuration is treated conservatively', () => {
       'quality',
       'scorer',
       'scorer-browser',
-      'director-ui',
       'tournament-js',
       'qblive-js',
     ]);
@@ -346,7 +249,6 @@ describe('shared and global configuration is treated conservatively', () => {
       'quality',
       'scorer',
       'scorer-browser',
-      'director-ui',
       'tournament-js',
       'qblive-js',
     ]);
@@ -360,8 +262,8 @@ describe('shared and global configuration is treated conservatively', () => {
   it('does not run the quality job for files it cannot inspect', () => {
     // Prettier and ESLint see `.ts`, `.tsx`, `.js`, `.mjs`, `.cjs` and `.css`. Nothing else.
     expect(affected(['ios/Shared/Snapshot.swift'])).toEqual([]);
-    expect(affected(['crates/tournament-store/src/lib.rs'])).not.toContain('quality');
-    expect(affected(['docs/QBTCP.md'])).not.toContain('quality');
+    expect(affected(['crates/qb-engine/src/plan.rs'])).not.toContain('quality');
+    expect(affected(['docs/QBLIVE.md'])).not.toContain('quality');
   });
 });
 
@@ -388,25 +290,6 @@ describe('the root lockfile', () => {
     expect(result.domains['scorer-browser']).toBe(false);
     expect(result.domains.scorer).toBe(false);
     expect(result.domains['qblive-js']).toBe(true);
-  });
-
-  it('does not run the scorer for a desktop-application dependency change', () => {
-    // `@tauri-apps/api` is declared by the Director Tauri application and by nothing else, so
-    // a bump to it is reachable from that workspace alone even though it lives in the hoisted
-    // root tree. It is not the scorer, which is the point.
-    const base = realLockfile();
-    const head = copy(base);
-    const entry = head.packages['node_modules/@tauri-apps/api'] as { version: string };
-    expect(entry).toBeDefined();
-    entry.version = '2.99.0';
-
-    expect(lockfileProjects(base, head)).toEqual({
-      projects: ['apps/director'],
-      unexplained: [],
-    });
-    const result = classify(['package-lock.json'], { base, head });
-    expect(result.domains['scorer-browser']).toBe(false);
-    expect(result.domains['director-ui']).toBe(true);
   });
 
   it('runs the scorer and the browser suite for a root dependency update', () => {
@@ -496,8 +379,10 @@ describe('the root lockfile', () => {
 
 describe('a mixed change is the union of its parts', () => {
   it('runs each domain its own files ask for and nothing else', () => {
-    expect(
-      affected(['src/director/teams/TeamsView.tsx', 'crates/tournament-store/src/lib.rs', 'docs/QBLIVE.md']),
-    ).toEqual(['quality', 'director-ui', 'rust-tournament-store']);
+    expect(affected(['packages/ui/src/index.ts', 'crates/qb-engine/src/plan.rs', 'docs/QBLIVE.md'])).toEqual([
+      'quality',
+      'tournament-js',
+      'rust-hub',
+    ]);
   });
 });

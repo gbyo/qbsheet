@@ -19,9 +19,6 @@ const nodeTestFiles = [
   'tests/PracticeScenario.test.ts',
   'tests/QbjAssignment.test.ts',
   'tests/QbjScoringRulesMalformed.test.ts',
-  'tests/Qbtcp.test.ts',
-  'tests/QbtcpPreferredTransport.test.ts',
-  'tests/QbtcpStream.test.ts',
   'tests/RoomDeriveGame.test.ts',
   'tests/RoomGameCorrection.test.ts',
   'tests/RoomGameProperty.test.ts',
@@ -42,9 +39,6 @@ const nodeTestFiles = [
   'tests/SpreadsheetGame.test.ts',
   // The CI change-impact classifier. Pure path and lockfile analysis, so it wants no browser.
   'tests/ci/impact.test.ts',
-  // The release version guards. They read manifests off disk through `import.meta.url`, which
-  // jsdom would resolve to an `https:` URL that `readFileSync` refuses; nothing browser-shaped.
-  'tests/release/director-version.test.ts',
   // The QBSheet Live demo backend. A Node HTTP server and a projection, so no browser — and `.mjs`
   // because it tests the script as `node` runs it rather than a compiled copy of it.
   'scripts/qblive-demo/*.test.mjs',
@@ -54,8 +48,6 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
-    // The connected screens are off in a released build until Director V2. See `TournamentConnection`.
-    env: { VITE_TOURNAMENT_CONNECTION: 'on' },
     css: false,
     // Worker threads avoid the process-startup cost of Vitest's default fork pool. Vitest gives
     // each file its own module registry and its own jsdom, so anything jsdom defines is per file.

@@ -66,7 +66,6 @@ type Overrides = {
   ) => boolean | void | Promise<boolean | void>;
   onRematch?: () => void | Promise<void>;
   onBackToScorekeeper?: () => void | Promise<void>;
-  continueLabel?: string;
 };
 
 function show(candidate: IStoredGameRecord, overrides: Overrides = {}) {
@@ -79,7 +78,6 @@ function show(candidate: IStoredGameRecord, overrides: Overrides = {}) {
       onBackToScorekeeper={onBackToScorekeeper}
       onHome={vi.fn()}
       onRematch={overrides.onRematch}
-      continueLabel={overrides.continueLabel}
     />
   );
   const view = render(element(candidate));
@@ -110,49 +108,22 @@ afterEach(cleanup);
  * stage where a scorekeeper has to decide which of two things finishing means.
  */
 describe('exactly one primary action, at every stage', () => {
-  // `continueLabel` is what the application would pass for each of these: a connected room goes
-  // back to its room, and everything else is simply done.
-  const stages: {
-    name: string;
-    candidate: IStoredGameRecord;
-    primary: string;
-    continueLabel: string;
-  }[] = [
+  const stages: { name: string; candidate: IStoredGameRecord; primary: string }[] = [
     {
-      name: 'a delivered connected result',
-      candidate: record({ connected: true, serverDelivery: 'sent' }),
-      primary: 'Back to Room 204',
-      continueLabel: 'Back to Room 204',
+      name: 'a delivered result',
+      candidate: record({ serverDelivery: 'sent' }),
+      primary: 'Done',
     },
     {
       name: 'a manual game nobody is waiting for',
       candidate: record({ package: manualPackage() }),
       primary: 'Done',
-      continueLabel: 'Done',
     },
-    {
-      name: 'a file game that owes its result',
-      candidate: record(),
-      primary: 'Download QBJ',
-      continueLabel: 'Done',
-    },
-    {
-      name: 'a pending submission',
-      candidate: record({ connected: true, serverDelivery: 'pending' }),
-      primary: 'Download QBJ',
-      continueLabel: 'Back to Room 204',
-    },
-    {
-      name: 'a refused submission',
-      candidate: record({ connected: true, serverDelivery: 'rejected' }),
-      primary: 'Download QBJ',
-      continueLabel: 'Back to Room 204',
-    },
+    { name: 'a file game that owes its result', candidate: record(), primary: 'Download game file' },
     {
       name: 'a downloaded file awaiting its handoff',
       candidate: record({ connected: true, serverDelivery: 'pending', qbjDownloadedAt: AT }),
       primary: 'I handed off the result',
-      continueLabel: 'Back to Room 204',
     },
     {
       name: 'a completed handoff',
@@ -162,13 +133,12 @@ describe('exactly one primary action, at every stage', () => {
         qbjDownloadedAt: AT,
         handoffAcknowledgedAt: AT,
       }),
-      primary: 'Back to Room 204',
-      continueLabel: 'Back to Room 204',
+      primary: 'Done',
     },
   ];
 
-  test.each(stages)('$name has only $primary', ({ candidate, primary, continueLabel }) => {
-    show(candidate, { continueLabel });
+  test.each(stages)('$name has only $primary', ({ candidate, primary }) => {
+    show(candidate);
 
     const buttons = primaryButtons();
     expect(buttons).toHaveLength(1);
@@ -177,132 +147,43 @@ describe('exactly one primary action, at every stage', () => {
   });
 
   test('a locked gate draws no disabled continuation beside the action that unlocks it', () => {
-    show(record(), { continueLabel: 'Back to Room 204' });
+    show(record());
 
-    expect(screen.queryByRole('button', { name: 'Back to Room 204' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
   });
 });
 
-describe('a connected result tournament control accepted', () => {
-  test('says so, offers the way back, and puts nothing optional on the screen', () => {
-    show(record({ connected: true, serverDelivery: 'sent' }), { continueLabel: 'Back to Room 204' });
+describe('a result the director has', () => {
+  test('says so, offers the way out, and puts nothing optional on the screen', () => {
+    show(record({ serverDelivery: 'sent' }));
 
     expect(screen.getByText(/Result sent/)).toBeInTheDocument();
-    expect(screen.getByText('Tournament control has this result.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Back to Room 204' })).toBeEnabled();
+    expect(screen.getByText('The director has this result.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
 
     // Nothing exportable, nothing corrective, nothing celebratory: one door, and it is closed.
-    expect(screen.queryByRole('button', { name: /Download QBJ/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Download game file/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Excel/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Correct result/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Fix a mistake/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /rematch/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Copy stats/ })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Game details' })).toBeEnabled();
   });
 
-  test('an acceptance held for director review is still an acceptance', () => {
-    show(
-      record({
-        connected: true,
-        serverDelivery: 'sent',
-        serverDeliveryLedger: {
-          attemptCount: 1,
-          retryable: false,
-          outcome: 'accepted',
-          reviewRequired: true,
-        },
-      }),
-    );
-
-    expect(screen.getByText(/Result received/)).toBeInTheDocument();
-    expect(screen.getByText('Tournament control will review it.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
-    expect(primaryButtons()).toHaveLength(1);
-  });
-
-  test('a result already on record names that and still lets the room leave', () => {
-    show(
-      record({
-        connected: true,
-        serverDelivery: 'sent',
-        serverDeliveryLedger: {
-          attemptCount: 2,
-          retryable: false,
-          outcome: 'accepted',
-          acceptedAsDuplicate: true,
-        },
-      }),
-    );
-
-    expect(screen.getByText(/Result already on record/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
-    expect(primaryButtons()).toHaveLength(1);
-  });
-});
-
-describe('a submission that has not arrived yet', () => {
-  const pending = () =>
-    record({
-      connected: true,
-      serverDelivery: 'pending',
-      serverDeliveryLedger: { attemptCount: 2, retryable: true, outcome: 'pending' },
-    });
-
-  test('reads as still trying rather than as a failure, and offers the file as the fallback', () => {
-    show(pending(), { continueLabel: 'Back to Room 204' });
-
-    expect(screen.getByText('Sending result…')).toBeInTheDocument();
-    expect(screen.getByText('QBSheet is still trying automatically.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
-    expect(screen.queryByRole('button', { name: 'Back to Room 204' })).toBeNull();
-  });
-
-  test('acceptance while the room is still standing here updates in place and unlocks the way out', () => {
-    const { rerenderWith } = show(pending(), { continueLabel: 'Back to Room 204' });
+  test('a delivery while the room is still standing here updates in place and unlocks the way out', () => {
+    const { rerenderWith } = show(record());
 
     // The status is a polite live region, so a delivery that lands does not steal focus from
     // whatever the scorekeeper was reaching for.
     expect(document.querySelector('.completion-status')).toHaveAttribute('role', 'status');
 
-    rerenderWith(
-      record({
-        connected: true,
-        serverDelivery: 'sent',
-        serverDeliveryLedger: {
-          attemptCount: 3,
-          retryable: false,
-          outcome: 'accepted',
-          acceptedAt: '2026-08-12T12:31:00.000Z',
-        },
-      }),
-    );
+    rerenderWith(record({ serverDelivery: 'sent' }));
 
     expect(screen.getByText(/Result sent/)).toBeInTheDocument();
-    expect(screen.queryByText('Sending result…')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Download QBJ' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Back to Room 204' })).toBeEnabled();
-    expect(primaryButtons()).toHaveLength(1);
-  });
-});
-
-describe('a submission tournament control refused', () => {
-  test('keeps the reason control gave, verbatim, and makes the file the way out', () => {
-    show(
-      record({
-        connected: true,
-        serverDelivery: 'rejected',
-        serverDeliveryDetail: 'Round 7 has already been closed by tournament control.',
-      }),
-    );
-
-    expect(screen.getByText('Result was not accepted')).toBeInTheDocument();
-    // The specific reason, not a generic apology: this is the sentence a room reads to a director.
-    expect(screen.getByText('Round 7 has already been closed by tournament control.')).toBeInTheDocument();
-    expect(screen.getByText('Your game is still saved on this device.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.queryByRole('button', { name: 'Download game file' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
     expect(primaryButtons()).toHaveLength(1);
   });
 });
@@ -313,16 +194,16 @@ describe('a file game, whose QBJ is the result', () => {
 
     expect(screen.getByText('Result needs to be handed over')).toBeInTheDocument();
     expect(screen.getByText('Save the tournament result file before leaving.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
   });
 
   test('a mid-game backup stamp does not satisfy the final download gate', () => {
     // A lifeboat downloaded mid-game records a backup stamp, never the completion field:
-    // the finished result still has to leave this device through Download QBJ.
+    // the finished result still has to leave this device through Download game file.
     show(record({ qbjBackupDownloadedAt: '2026-08-12T12:15:00.000Z' }));
 
     expect(screen.getByText('Result needs to be handed over')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
     expect(primaryButtons()).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
@@ -331,7 +212,7 @@ describe('a file game, whose QBJ is the result', () => {
     const onUpdate = vi.fn();
     const { rerenderWith } = show(record(), { onUpdate });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download game file' }));
     expect(onUpdate).toHaveBeenCalledWith('handoff-result', { qbjDownloadedAt: expect.any(String) });
 
     rerenderWith(record({ qbjDownloadedAt: '2026-08-12T16:31:00.000Z' }));
@@ -346,7 +227,7 @@ describe('a file game, whose QBJ is the result', () => {
     vi.mocked(downloadFile).mockReturnValueOnce(false);
     show(record());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download game file' }));
 
     expect(screen.getByText(/would not save the file/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
@@ -356,7 +237,7 @@ describe('a file game, whose QBJ is the result', () => {
     const onUpdate = vi.fn().mockResolvedValue(false);
     show(record(), { onUpdate });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download game file' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Retry recording the download' }));
 
     expect(onUpdate).toHaveBeenCalledTimes(2);
@@ -380,7 +261,7 @@ describe('a tournament that asked for the file by name', () => {
 
     expect(screen.getByText(/Result sent/)).toBeInTheDocument();
     expect(screen.getByText('Upload the QBJ to the tournament drive.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download QBJ' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Download game file' })).toHaveClass('is-primary');
     expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
@@ -425,7 +306,7 @@ describe('a game nobody is waiting for', () => {
     expect(screen.getByText(/Saved on this device/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done' })).toHaveClass('is-primary');
     expect(screen.queryByText(/needs to be handed over/)).toBeNull();
-    expect(screen.queryByRole('button', { name: /Download QBJ/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Download game file/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'I handed off the result' })).toBeNull();
     expect(primaryButtons()).toHaveLength(1);
   });
@@ -447,8 +328,8 @@ describe('Game details, the one place everything optional lives', () => {
     expect(within(details).getByRole('button', { name: 'Copy stats' })).toBeInTheDocument();
 
     // Actions & files.
-    expect(within(details).getByRole('button', { name: 'Correct result' })).toBeInTheDocument();
-    expect(within(details).getByRole('button', { name: 'Download QBJ copy' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'Fix a mistake' })).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: 'Download a copy' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Download Excel scoresheet' })).toBeInTheDocument();
     expect(within(details).getByRole('button', { name: 'Start a rematch' })).toBeInTheDocument();
 
@@ -469,11 +350,11 @@ describe('Game details, the one place everything optional lives', () => {
     expect(within(openDetails()).queryByRole('button', { name: 'Start a rematch' })).toBeNull();
   });
 
-  test('Correct result reopens the saved game rather than starting anything new', () => {
+  test('Fix a mistake reopens the saved game rather than starting anything new', () => {
     const onBackToScorekeeper = vi.fn();
     show(record({ connected: true, serverDelivery: 'sent' }), { onBackToScorekeeper });
 
-    fireEvent.click(within(openDetails()).getByRole('button', { name: 'Correct result' }));
+    fireEvent.click(within(openDetails()).getByRole('button', { name: 'Fix a mistake' }));
 
     expect(onBackToScorekeeper).toHaveBeenCalledOnce();
   });
@@ -488,7 +369,7 @@ describe('Game details, the one place everything optional lives', () => {
     show(record());
 
     const details = openDetails();
-    expect(within(details).queryByRole('button', { name: /Download QBJ/ })).toBeNull();
+    expect(within(details).queryByRole('button', { name: /Download game file/ })).toBeNull();
     expect(document.querySelectorAll('.shell-button.is-primary')).toHaveLength(1);
     // Excel is never required, so it stays where the optional files are.
     expect(within(details).getByRole('button', { name: 'Download Excel scoresheet' })).toBeInTheDocument();
@@ -497,7 +378,7 @@ describe('Game details, the one place everything optional lives', () => {
   test('a QBJ already written is offered again, and says it is a repeat', () => {
     show(record({ connected: true, serverDelivery: 'sent', qbjDownloadedAt: AT }));
 
-    expect(within(openDetails()).getByRole('button', { name: 'Download QBJ again' })).toBeInTheDocument();
+    expect(within(openDetails()).getByRole('button', { name: 'Download again' })).toBeInTheDocument();
   });
 
   test('a rematch that could not be saved says so without losing the finished result', async () => {
@@ -524,7 +405,7 @@ describe('nothing optional appears twice', () => {
     show(candidate);
 
     expect(screen.queryByRole('button', { name: /Excel/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Download QBJ/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Download game file/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Copy stats/ })).toBeNull();
     expect(screen.queryByText(/Files & exports/)).toBeNull();
     expect(screen.queryByText('Final statistics')).toBeNull();
@@ -534,7 +415,7 @@ describe('nothing optional appears twice', () => {
     show(record({ connected: true, serverDelivery: 'sent' }));
 
     openDetails();
-    expect(screen.getAllByRole('button', { name: 'Download QBJ backup' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Download a backup' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Download Excel scoresheet' })).toHaveLength(1);
   });
 });

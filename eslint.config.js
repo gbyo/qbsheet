@@ -23,9 +23,6 @@ export default tseslint.config(
       '.stryker-tmp/**',
       // Wrangler's local dev bundle. Generated, and not ours to lint.
       '**/.wrangler/**',
-      // Bundled Live Web resources are generated from the production build and are not source
-      // modules for this repository's lint configuration.
-      'apps/director/src-tauri/assets/live-web/**',
     ],
   },
   js.configs.recommended,
@@ -65,6 +62,7 @@ export default tseslint.config(
       // `.mjs` as well as `.ts`: the scripts here are run by `node` directly rather than compiled,
       // and one that reports what it wrote needs `console` to exist.
       'scripts/**/*.{ts,mjs}',
+      'deploy/**/*.mjs',
       '**/scripts/**/*.{ts,mjs}',
       'packages/*/tests/**/*.ts',
       'packages/*/vitest.config.ts',
@@ -72,6 +70,11 @@ export default tseslint.config(
       'apps/*/test/**/*.ts',
     ],
     languageOptions: { globals: { ...globals.node } },
+  },
+  {
+    // Run by Node, with functions inside them that run in a page.
+    files: ['crates/*/browser-tests/**/*.mjs', 'apps/director-v2/e2e/**/*.mjs', 'apps/director-v2/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
     // Cloudflare Workers. Not Node and not a browser: `workerd` supplies the web platform globals

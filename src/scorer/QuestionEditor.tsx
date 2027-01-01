@@ -66,6 +66,7 @@
  * number of attempts a cycle may hold is the engine's, checked by `validateEditableQuestion`. There
  * is no +15, no −5, no 0/10/20/30, no three parts and no notion of which rule set this is.
  */
+import { signedPoints } from '../scoring/signedPoints';
 import { ReactNode, useMemo, useState } from 'react';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IDerivedGame } from '../scoring/deriveGame';
@@ -98,7 +99,7 @@ const unchosenValue = '';
 function rulingLabel(format: IScorekeeperFormat, index: number): string {
   const answerType = format.answerTypes[index];
   if (!answerType) return 'Choose…';
-  const points = answerType.value > 0 ? `+${answerType.value}` : String(answerType.value);
+  const points = signedPoints(answerType.value);
   const hasExplicitLabel = answerType.label.trim() !== '' && answerType.label !== String(answerType.value);
   const name = hasExplicitLabel
     ? answerType.label
@@ -140,7 +141,7 @@ function orderedRulingTypes(format: IScorekeeperFormat) {
 }
 
 function pointsLabel(points: number): string {
-  return points > 0 ? `+${points}` : String(points);
+  return signedPoints(points);
 }
 
 function pointChangeLabel(before: number, after: number): string {

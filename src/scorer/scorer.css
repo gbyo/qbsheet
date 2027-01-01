@@ -25,7 +25,7 @@
   flex-direction: column;
   height: 100dvh;
   min-height: 100vh;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   line-height: 1.4;
 }
 
@@ -51,7 +51,7 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  padding-right: 12px;
+  padding: 0 12px 0 0;
   border-right: 1px solid var(--room-border);
   line-height: 0;
 }
@@ -68,7 +68,7 @@
 
 .scorer-tournament {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
@@ -93,7 +93,9 @@
 }
 
 .scorer-progress {
-  color: var(--room-muted);
+  color: var(--room-text);
+  font-size: 1.125rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -111,6 +113,7 @@
   padding: 0;
   font: inherit;
   white-space: nowrap;
+  color: var(--room-success);
   background: none;
   border: 0;
   cursor: pointer;
@@ -121,18 +124,6 @@
   height: 8px;
   border-radius: 50%;
   background: currentcolor;
-}
-
-.scorer-conn.is-ok {
-  color: var(--room-success);
-}
-
-.scorer-conn.is-degraded {
-  color: var(--room-warning);
-}
-
-.scorer-conn.is-offline {
-  color: var(--room-error);
 }
 
 /* #endregion */
@@ -213,98 +204,38 @@ div.scorer-banner .scorer-banner-message {
   flex: 1 1 100%;
 }
 
-.scorer-notice-issues {
-  position: absolute;
-  right: 16px;
-  bottom: 6px;
-  padding: 2px 0;
+.scorer-notice-region.is-compact {
+  min-height: 0;
+  padding-block: 0;
+}
+
+.scorer-notice-more {
+  display: block;
+  min-height: 32px;
+  margin-left: auto;
+  padding: 4px 0;
   font: inherit;
-  font-size: 0.75rem;
-  color: var(--room-muted);
+  font-size: 0.8125rem;
+  color: var(--room-accent);
   background: transparent;
   border: 0;
-  text-decoration: underline;
   cursor: pointer;
 }
 
-.scorer-notice-issues:hover {
-  color: var(--room-text);
-}
-
-.scorer-notice-issues:focus-visible {
+.scorer-notice-more:focus-visible {
   outline: 2px solid var(--room-accent);
   outline-offset: 2px;
 }
 
-.scorer-notice-issues-view {
-  position: absolute;
-  right: 16px;
-  bottom: 30px;
-  z-index: 8;
-  width: min(460px, calc(100% - 32px));
-  max-height: min(300px, 50vh);
-  overflow-y: auto;
-  padding: 8px;
-  background: var(--room-surface);
-  border: 1px solid var(--room-border-strong);
-  box-shadow: var(--room-shadow-lifted);
-}
-
-.scorer-notice-issues-view ul {
-  list-style: none;
+/* In place rather than over the scoresheet, so nothing being scored is hidden behind it. */
+.scorer-notice-list {
+  display: grid;
+  gap: 6px;
+  max-height: 40vh;
   margin: 0;
   padding: 0;
-}
-
-.scorer-notice-issues-view li {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--room-border);
-}
-
-.scorer-notice-issues-view li:last-child {
-  border-bottom: 0;
-}
-
-.scorer-notice-issues-view li.is-dismissed {
-  opacity: 0.72;
-}
-
-.scorer-notice-issue-mark {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  margin-top: 5px;
-  border-radius: 50%;
-  background: var(--room-info);
-}
-
-.scorer-notice-issue-mark.is-warning {
-  background: var(--room-warning);
-}
-
-.scorer-notice-issue-mark.is-error {
-  background: var(--room-error);
-}
-
-.scorer-notice-issue-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 0.75rem;
-}
-
-.scorer-notice-issue-copy span {
-  color: var(--room-muted);
-}
-
-.scorer-notice-issues-view .scorer-text-action {
-  flex: 0 0 auto;
-  font-size: 0.75rem;
+  overflow-y: auto;
+  list-style: none;
 }
 
 .scorer-banner-dismiss {
@@ -317,7 +248,7 @@ div.scorer-banner .scorer-banner-message {
   margin: -4px -8px -4px 0;
   padding: 0;
   font: inherit;
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   line-height: 1;
   color: inherit;
   background: transparent;
@@ -326,8 +257,10 @@ div.scorer-banner .scorer-banner-message {
   cursor: pointer;
 }
 
-.scorer-banner-dismiss:hover {
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .scorer-banner-dismiss:hover {
+    background: var(--room-surface-sunken);
+  }
 }
 
 .scorer-banner-dismiss:focus-visible {
@@ -345,7 +278,6 @@ div.scorer-banner .scorer-banner-message {
 
 .scorer-detail-rows {
   margin: 12px 0;
-  border-top: 1px solid var(--room-border);
 }
 
 .scorer-detail-row {
@@ -453,7 +385,7 @@ div.scorer-banner .scorer-banner-message {
   margin: 0;
   min-width: 0;
   overflow: hidden;
-  font-size: 0.9375rem;
+  font-size: 1.125rem;
   font-weight: 600;
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -465,7 +397,7 @@ div.scorer-banner .scorer-banner-message {
   min-width: 3ch;
   overflow: hidden;
   font-size: 2.125rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
@@ -524,13 +456,14 @@ div.scorer-banner .scorer-banner-message {
 }
 
 .scorer-player {
-  display: flex;
+  /* Seat, name, substitution, rulings. The name is as wide as it needs to be while there is room. */
+  display: grid;
+  grid-template-columns: auto minmax(5.5em, max-content) auto minmax(max-content, 1fr);
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
+  gap: 0 10px;
   padding: 7px 0;
   border-bottom: 1px solid var(--room-border);
-  min-width: max-content;
+  min-width: min-content;
 }
 
 /*
@@ -552,7 +485,7 @@ div.scorer-banner .scorer-banner-message {
   min-height: 44px;
   padding: 0 8px;
   font: inherit;
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   line-height: 1;
   color: var(--room-accent);
   background: transparent;
@@ -561,8 +494,10 @@ div.scorer-banner .scorer-banner-message {
   cursor: pointer;
 }
 
-.scorer-sub-action:hover:not(:disabled) {
-  background: var(--room-info-bg);
+@media (hover: hover) {
+  .scorer-sub-action:hover:not(:disabled) {
+    background: var(--room-info-bg);
+  }
 }
 
 /* Open is the one state that needs a shape, since there is no border to recolour. */
@@ -576,7 +511,11 @@ div.scorer-banner .scorer-banner-message {
 }
 
 .scorer-sub-picker {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
+  /* As wide as the row, and never the reason the row is wide. */
+  width: 0;
+  min-width: 100%;
+  margin-top: 7px;
   padding: 9px 10px;
   background: var(--room-surface-sunken);
   border: 1px solid var(--room-border);
@@ -602,7 +541,7 @@ div.scorer-banner .scorer-banner-message {
 
 .scorer-substitution-note {
   margin: 6px 0 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--room-muted);
 }
 
@@ -630,25 +569,12 @@ div.scorer-banner .scorer-banner-message {
 }
 
 /*
- * The name, with a floor under it.
- *
- * This used to be `flex: 1; min-width: 0`, which made it the only thing in the row that would give
- * ground: the ruling buttons held their 62px columns and the name shrank to two characters and an
- * ellipsis. A scorekeeper cannot use a row they cannot read, and the buttons already have the right
- * answer for a row that will not fit — `.scorer-answers` scrolls. So the name keeps enough width for
- * a first name, and the pressure goes where it was designed to go.
- *
- * It no longer grows, either. Stretching the name to fill the row put the whole of that empty space
- * between the name and the substitution control that belongs to it, which left the control parked
- * against the rulings instead. Taking the growth away closes that gap; `.scorer-answers` takes over
- * holding the ruling block on the right, so the columns still line up down the sheet.
+ * The name gives way before the rulings do: a long one takes a second line. A ruling button pushed off
+ * the edge of a phone is a neg nobody can give.
  */
 .scorer-player-name {
-  flex: 0 1 auto;
-  min-width: 5.5em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 /*
@@ -665,11 +591,68 @@ div.scorer-banner .scorer-banner-message {
    * of buttons keeps the same shape whether the format defines two values or six.
    */
   grid-template-columns: repeat(var(--scorer-answer-columns, 3), minmax(46px, 62px));
-  /* Held to the right edge now that the name no longer grows into the space ahead of it. */
-  margin-left: auto;
+  grid-column: 4;
   justify-content: end;
   gap: 4px;
   overflow: visible;
+}
+
+/* Six buttons still fit beside a name if none is wider than it has to be. */
+.answers-6 .scorer-answers {
+  grid-template-columns: repeat(var(--scorer-answer-columns), 46px);
+}
+
+/* More than that go under the name, so none is ever out of sight. */
+.answers-7 .scorer-answers {
+  grid-column: 1 / -1;
+  width: 0;
+  min-width: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 62px));
+  justify-content: start;
+}
+
+/*
+ * What fits beside a name depends on the team's column, whose width does not follow from the window's:
+ * two teams and the rail share it. So the column is measured. Phones have their own rules below.
+ */
+.scorer-roster {
+  container-type: inline-size;
+}
+
+@media (min-width: 561px) {
+  /* Four and five buttons give up their extra width first. */
+  @container (max-width: 29em) {
+    .answers-4 .scorer-answers {
+      grid-template-columns: repeat(var(--scorer-answer-columns), 46px);
+    }
+  }
+
+  @container (max-width: 33.5em) {
+    .answers-5 .scorer-answers {
+      grid-template-columns: repeat(var(--scorer-answer-columns), 46px);
+    }
+  }
+
+  /* Five and six then go under the name. */
+  @container (max-width: 28em) {
+    .answers-5 .scorer-answers {
+      grid-column: 1 / -1;
+      width: 0;
+      min-width: 100%;
+      grid-template-columns: repeat(var(--scorer-answer-columns), minmax(46px, 62px));
+      justify-content: start;
+    }
+  }
+
+  @container (max-width: 31.5em) {
+    .answers-6 .scorer-answers {
+      grid-column: 1 / -1;
+      width: 0;
+      min-width: 100%;
+      grid-template-columns: repeat(var(--scorer-answer-columns), minmax(46px, 62px));
+      justify-content: start;
+    }
+  }
 }
 
 .scorer-empty-roster {
@@ -700,9 +683,11 @@ div.scorer-banner .scorer-banner-message {
   cursor: pointer;
 }
 
-.scorer-answer:hover:not(:disabled) {
-  border-color: var(--room-accent);
-  color: var(--room-accent);
+@media (hover: hover) {
+  .scorer-answer:hover:not(:disabled) {
+    border-color: var(--room-accent);
+    color: var(--room-accent);
+  }
 }
 
 .scorer-answer:active:not(:disabled) {
@@ -718,10 +703,12 @@ div.scorer-banner .scorer-banner-message {
   color: var(--room-error);
 }
 
-.scorer-answer-neg:hover:not(:disabled) {
-  border-color: var(--room-error);
-  color: var(--room-error);
-  background: var(--room-error-bg);
+@media (hover: hover) {
+  .scorer-answer-neg:hover:not(:disabled) {
+    border-color: var(--room-error);
+    color: var(--room-error);
+    background: var(--room-error-bg);
+  }
 }
 
 .scorer-answer:disabled {
@@ -731,6 +718,7 @@ div.scorer-banner .scorer-banner-message {
 }
 
 .scorer-nobuzz {
+  white-space: nowrap;
   padding: 9px 20px;
   font: inherit;
   color: var(--room-text);
@@ -740,8 +728,10 @@ div.scorer-banner .scorer-banner-message {
   cursor: pointer;
 }
 
-.scorer-nobuzz:hover {
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .scorer-nobuzz:hover {
+    background: var(--room-surface-sunken);
+  }
 }
 
 .scorer-nobuzz:disabled {
@@ -763,8 +753,10 @@ div.scorer-banner .scorer-banner-message {
   cursor: pointer;
 }
 
-.scorer-choice:hover:not(:disabled) {
-  background: var(--room-info-bg);
+@media (hover: hover) {
+  .scorer-choice:hover:not(:disabled) {
+    background: var(--room-info-bg);
+  }
 }
 
 .scorer-choice:disabled {
@@ -793,8 +785,10 @@ div.scorer-banner .scorer-banner-message {
   flex: 0 0 auto;
 }
 
-.scorer-action:hover:not(:disabled) {
-  background: var(--room-surface-sunken);
+@media (hover: hover) {
+  .scorer-action:hover:not(:disabled) {
+    background: var(--room-surface-sunken);
+  }
 }
 
 .scorer-action:disabled {
@@ -810,7 +804,6 @@ div.scorer-banner .scorer-banner-message {
 .scorer-menu-item:focus-visible,
 .scorer-text-action:focus-visible,
 .scorer-replacement-choice:focus-visible,
-.scorer-sync-action:focus-visible,
 .scorer-submit:focus-visible,
 .scorer-danger:focus-visible,
 .scorer-inline-form input:focus-visible,
@@ -873,7 +866,7 @@ div.scorer-banner .scorer-banner-message {
 
 .scorer-hint {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   color: var(--room-muted);
 }
 
@@ -882,7 +875,7 @@ div.scorer-banner .scorer-banner-message {
   align-items: baseline;
   gap: 8px;
   margin: 0 0 10px;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   color: var(--room-muted);
 }
 
@@ -892,7 +885,8 @@ div.scorer-banner .scorer-banner-message {
 }
 
 .scorer-prompt-context {
-  color: var(--room-faint);
+  margin-left: 4px;
+  color: var(--room-muted);
 }
 
 .scorer-choices {
@@ -953,7 +947,7 @@ div.scorer-banner .scorer-banner-message {
 }
 
 .scorer-completion .scorer-complete-title {
-  font-size: 1.25rem;
+  font-size: 1.625rem;
 }
 
 .scorer-completion .scorer-complete-score {
@@ -1093,7 +1087,7 @@ div.scorer-banner .scorer-banner-message {
 
 .scorer-rail-ot {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   color: var(--room-warning);
 }
 
@@ -1145,9 +1139,21 @@ div.scorer-banner .scorer-banner-message {
  * to hit is worse than one that needs a scroll.
  */
 
+/* Two teams side by side on a phone held sideways: every ruling fits before the name takes its share. */
+@media (min-width: 821px) and (max-width: 960px) {
+  .scorer-answers {
+    grid-template-columns: repeat(var(--scorer-answer-columns, 3), 46px);
+  }
+}
+
 @media (max-width: 1100px) {
   .scorer-body {
     flex-direction: column;
+  }
+
+  /* Tall teams scroll with the page. Shrinking here would draw them over the Recent line. */
+  .scorer-main {
+    flex: 1 0 auto;
   }
 
   .scorer-rail {
@@ -1191,8 +1197,10 @@ div.scorer-banner .scorer-banner-message {
     cursor: pointer;
   }
 
-  .scorer-rail-compact-open:hover {
-    background: var(--room-surface-sunken);
+  @media (hover: hover) {
+    .scorer-rail-compact-open:hover {
+      background: var(--room-surface-sunken);
+    }
   }
 
   .scorer-rail-compact-open:focus-visible {
@@ -1267,47 +1275,94 @@ div.scorer-banner .scorer-banner-message {
     min-height: 62px;
   }
 
-  .scorer-notice-issues {
-    right: 8px;
-  }
-
-  .scorer-notice-issues-view {
-    right: 8px;
-    width: calc(100% - 16px);
-  }
-
+  /* The logo and the connection on one row, the game under them. Everything starts on the left edge or ends on the right one. */
   .scorer-header {
-    flex-wrap: wrap;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
   }
 
-  .scorer-header-side {
-    width: 100%;
-    align-items: stretch;
-  }
-
-  .scorer-header-status {
-    justify-content: space-between;
-    gap: 8px;
-  }
-
+  .scorer-header-side,
+  .scorer-header-status,
   .scorer-header-brand {
-    width: 100%;
+    display: contents;
+  }
+
+  .scorer-brand {
+    justify-self: start;
+    grid-area: 1 / 1;
+    padding: 0;
+    border: 0;
   }
 
   .scorer-brand-logo {
-    width: 92px;
+    width: 84px;
   }
 
-  /*
-   * Not pinned at phone width, for two reasons. The control bar leaves the flow here, and its height
-   * is not a constant to offset against — 41px on its own, 65px once a warning wraps onto a second
-   * row — so a pinned row would either float above it or slide under it depending on the state of the
-   * game. And 121px of contextual row on top of 65px of control bar is a quarter of a phone screen
-   * spent on two bars, which is a worse trade than a scroll.
-   */
-  .scorer-stage.is-pinned {
-    position: static;
+  .scorer-conn {
+    grid-area: 1 / 2;
+    justify-self: end;
+    min-height: 28px;
+  }
+
+  .scorer-header-main {
+    grid-area: 2 / 1;
+    align-self: start;
+    margin-top: 4px;
+  }
+
+  .scorer-tournament {
+    overflow-wrap: anywhere;
+  }
+
+  .scorer-progress {
+    grid-area: 2 / 2;
+    align-self: start;
+    justify-self: end;
+    margin-top: 4px;
+  }
+
+  .scorer-header-status > :not(.scorer-conn, .scorer-progress) {
+    grid-area: 3 / 2;
+    justify-self: end;
+  }
+
+  .scorer-operator {
+    grid-area: 3 / 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Four rulings beside a readable name, inside a phone's width. */
+  .scorer-player {
+    grid-template-columns: auto minmax(4em, max-content) auto minmax(max-content, 1fr);
+    gap: 0 4px;
+  }
+
+  .scorer-player-seat {
+    width: 10px;
+  }
+
+  .scorer-sub-action {
+    min-width: 36px;
+  }
+
+  .scorer-answers {
+    grid-template-columns: repeat(var(--scorer-answer-columns, 3), 44px);
+  }
+
+  .scorer-answer {
+    min-width: 44px;
+  }
+
+  .answers-6 .scorer-answers {
+    grid-column: 1 / -1;
+    /* As wide as the row, and never the reason the row is wide. */
+    width: 0;
+    min-width: 100%;
+    grid-template-columns: repeat(var(--scorer-answer-columns), minmax(44px, 62px));
+    justify-content: start;
   }
 
   .scorer-footer {
@@ -1336,7 +1391,7 @@ div.scorer-banner .scorer-banner-message {
   .scorer-footer .scorer-action {
     gap: 4px;
     padding: 6px 3px;
-    font-size: 0.6875rem;
+    font-size: 0.8125rem;
   }
 
   .scorer-footer .scorer-control-icon {
@@ -1355,3 +1410,24 @@ div.scorer-banner .scorer-banner-message {
 }
 
 /* #endregion */
+
+/*
+ * A phone on its side is about 390px tall. The header, the footer and a pinned question used to take
+ * all of it, and the players could not be reached. Here everything is tighter. The layout can still be changed from the Game menu.
+ */
+@media (max-height: 480px) and (min-width: 561px) {
+  .scorer-header {
+    padding-block: 4px;
+  }
+  .scorer-context,
+  .scorer-operator,
+  .scorer .scorer-layout-bar {
+    display: none;
+  }
+  .scorer-footer {
+    padding-block: 4px;
+  }
+  .scorer-stage {
+    padding-block: 8px;
+  }
+}

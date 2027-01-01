@@ -3,9 +3,10 @@
 A Cloudflare Worker and SQLite Durable Object that serves [QBLive v1](../../docs/QBLIVE.md) for one
 tournament.
 
-**This runs in the tournament director's own Cloudflare account.** QBSheet does not operate it, has
-no credentials for it, and does not pay for its traffic. Spectator load belongs to the tournament
-that created it.
+Nobody has to deploy this. QBSheet runs a copy for everyone, from the same code: see
+[`deploy/live`](../../deploy/live/README.md). This page is for a director who wants one in their own Cloudflare
+account. QBSheet has no access to that copy and does not pay for it, and it does not get updates by itself.
+Director says when it is out of date.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/gbyo/qbsheet/tree/main/apps/qblive-backend-cloudflare)
 
@@ -13,30 +14,26 @@ that created it.
 
 ## What it costs
 
-A Workers Paid plan. One tournament is one Durable Object holding a few hundred kilobytes; the
-WebSockets hibernate between updates, so a room full of idle phones accrues no duration charge. A
-one-day tournament with a few hundred spectators is well inside the paid plan's included usage.
+Nothing for most tournaments: it runs on Cloudflare's free plan. One tournament is one SQLite Durable Object,
+which the free plan includes, and the WebSockets hibernate between updates, so idle phones cost nothing.
 
-The free plan does not include Durable Objects, so this template needs Workers Paid. A director who
-does not want a Cloudflare account can use Director's [local-only mode](../../docs/QBLIVE.md#14-local-only-mode)
-or any other QBLive-compatible host.
+The free plan allows 100,000 requests a day for the **whole account**. A page with thousands of visitors can
+use that up, and then it stops until midnight UTC. Your tournament is not affected: Director never waits for
+this page, and rooms do not use it. For a very large audience, use Workers Paid. A director who does not
+want a Cloudflare account can use Director's [local-only mode](../../docs/QBLIVE.md#14-local-only-mode) or
+any other QBLive-compatible host.
 
 ## Deploying
 
 1. Click **Deploy to Cloudflare** above. Cloudflare clones the repository, reads `wrangler.jsonc`,
    provisions the Durable Object, and deploys.
-2. Set the one-time setup token as a secret:
-
-   ```bash
-   wrangler secret put QBLIVE_SETUP_TOKEN
-   ```
-
-   Paste any long random string. Director asks for it once and then never needs it again.
+2. Cloudflare asks for `QBLIVE_SETUP_TOKEN`. Director V2 makes one for you under **Setup → Rooms → QBSheet
+   Live → Change → Use my own**. Otherwise paste any long random string, and keep it.
 3. Copy the deployed Worker URL (`https://qblive-backend.<subdomain>.workers.dev`).
-4. In Director: **QBSheet Live → Set up with Cloudflare**, paste the URL and the setup token.
+4. Paste the URL and the setup token into Director.
 
-Director exchanges the setup token for a durable management credential, stores that credential in
-the operating system keychain, and the setup token becomes worthless. It cannot be exchanged twice.
+Director exchanges the setup token for a credential for that one tournament. The exchange cannot be repeated
+for the same tournament. The same copy and token also work for your next one.
 
 ## Deploying by hand
 

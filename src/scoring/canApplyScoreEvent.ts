@@ -27,6 +27,7 @@ import { LeftOrRight } from './types';
 import { IScorekeeperFormat } from './ScorekeeperFormat';
 import {
   IRoomProcedure,
+  breakPosition,
   lineupChangeAllowedAtPhase,
   protestBlocksCheckpoint,
   protestBlocksSuddenDeathTossup,
@@ -51,6 +52,8 @@ import deriveGame, {
   lineupChangeEffectiveQuestion,
 } from './deriveGame';
 import { ProcedureAuthority, ScoreEvent, usesTossupOpportunity } from './ScoreEvents';
+import { turnProblem } from './GamePlan';
+import { effectiveQuestionEvents } from './validateScoresheet';
 
 /**
  * A configured rule the room may have got wrong, named so the refusal can offer a way out.
@@ -182,6 +185,7 @@ export default function canApplyScoreEvent(
           'regulation-length',
         );
       }
+      if (phase.kind === 'turn') return refuse('Score this part before the next tossup.');
       if (phase.kind !== 'tossup') return refuse('Wait for the next tossup checkpoint.');
       if (candidate.questionNumber !== phase.questionNumber) {
         return refuse(`That answer belongs to Tossup ${phase.questionNumber}.`);
@@ -206,9 +210,11 @@ export default function canApplyScoreEvent(
       if (answered.has(candidate.team)) {
         return refuse(`${game[candidate.team].name} has already answered this tossup.`);
       }
+      // Only since it was last replaced. That the thrown-out question went dead says nothing about the
+      // new one.
       if (
-        events.some(
-          (event) => event.type === 'tossup-dead' && event.questionNumber === candidate.questionNumber,
+        effectiveQuestionEvents(events, candidate.questionNumber).some(
+          (event) => event.type === 'tossup-dead',
         )
       ) {
         return refuse('This tossup has already gone dead.');
@@ -249,8 +255,8 @@ export default function canApplyScoreEvent(
         return refuse(`That belongs to Tossup ${phase.questionNumber}.`);
       }
       if (
-        events.some(
-          (event) => event.type === 'tossup-dead' && event.questionNumber === candidate.questionNumber,
+        effectiveQuestionEvents(events, candidate.questionNumber).some(
+          (event) => event.type === 'tossup-dead',
         )
       ) {
         return refuse('This tossup has already gone dead.');
@@ -367,7 +373,14 @@ export default function canApplyScoreEvent(
       if (extraBreakAvailable(events)) return allowed;
       if (!roomTakesBreaks(procedure)) return refuse('This room does not take breaks.', 'break-schedule');
       const skipped = breaksSkipped(events);
-      if (!roomMayBreakNow(procedure, game.halfBreaks, lastPlayedQuestion(game), skipped)) {
+      if (
+        !roomMayBreakNow(
+          procedure,
+          game.halfBreaks,
+          breakPosition(lastPlayedQuestion(game), game.turnPartsDone),
+          skipped,
+        )
+      ) {
         const upcoming = roomBreakUpcoming(procedure, game.halfBreaks, skipped);
         return refuse(
           upcoming === undefined
@@ -405,16 +418,14 @@ export default function canApplyScoreEvent(
       const permitted = (procedure?.timeoutsPerTeam ?? 0) + extraTimeoutsGranted(events, candidate.team);
       if (permitted <= 0) return refuse('This tournament does not track timeouts.', 'timeout-allowance');
       if (game.activeTimeout) return refuse('A timeout is already active.');
-      if (phase.kind !== 'tossup')
+      if (phase.kind !== 'tossup' && phase.kind !== 'turn')
         return refuse('A timeout is available only before the current tossup begins.');
       if (candidate.questionNumber !== phase.questionNumber) {
         return refuse(`That timeout belongs to Tossup ${phase.questionNumber}.`);
       }
       if (
-        events.some(
-          (event) =>
-            event.questionNumber === phase.questionNumber &&
-            (event.type === 'tossup-dead' || usesTossupOpportunity(event)),
+        effectiveQuestionEvents(events, phase.questionNumber).some(
+          (event) => event.type === 'tossup-dead' || usesTossupOpportunity(event),
         )
       ) {
         return refuse('A timeout is only available before the current tossup begins.');
@@ -526,6 +537,18 @@ export default function canApplyScoreEvent(
       if (!format.lightning.enabled) return refuse('This tournament does not play lightning rounds.');
       if (!Number.isFinite(candidate.points)) return refuse('Enter a lightning total.');
       return allowed;
+    }
+
+    case 'part-turn': {
+      if (phase.kind !== 'turn') return refuse('The game is not at that part right now.');
+      if (candidate.part !== phase.part || candidate.turn !== phase.turn)
+        return refuse('That turn has already been scored.');
+      if (phase.team !== undefined && candidate.team !== phase.team)
+        return refuse(`It is ${game[phase.team].name}’s turn.`);
+      const part = format.plan?.parts[candidate.part];
+      if (part?.kind !== 'turns') return refuse('The game has no such part.');
+      const wrong = turnProblem(part, candidate.right, candidate.rebound);
+      return wrong ? refuse(wrong) : allowed;
     }
 
     case 'adjustment': {

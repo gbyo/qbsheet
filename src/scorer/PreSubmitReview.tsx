@@ -11,10 +11,12 @@
  * forensic information remain available without competing with the one decision the room is making:
  * is this the result we mean to send?
  */
+import { showPoints } from '../scoring/signedPoints';
 import { useState } from 'react';
 import { LeftOrRight } from '../scoring/types';
 import { IScorekeeperFormat } from '../scoring/ScorekeeperFormat';
 import { IDerivedGame } from '../scoring/deriveGame';
+import ControlIcon from './ControlIcon';
 import { protestStatusLabels, protestSubjectLabels } from './ProcedureDialogs';
 import SpreadsheetCopyPanel from './SpreadsheetCopyPanel';
 import { DisplaySideMapping, identityDisplaySideMapping, mapSides } from './DisplaySideMapping';
@@ -73,8 +75,8 @@ export function HalftimeCheck(props: {
 export interface IPreSubmitReviewProps {
   format: IScorekeeperFormat;
   game: IDerivedGame;
-  /** Roster additions this device made that tournament control has not taken yet. */
-  unsyncedRosterAdditions: { team: LeftOrRight; playerName: string }[];
+  /** Players added to a roster during this game. */
+  rosterAdditions: { team: LeftOrRight; playerName: string }[];
   /** Things worth saying that do not stop a submission. */
   warnings: string[];
   submitting: boolean;
@@ -84,8 +86,8 @@ export interface IPreSubmitReviewProps {
   onDownload: () => void;
   /** Opens the auditable question/event editor. */
   onReview: () => void;
-  /** Reopens a game whose explicit terminal event can safely be undone. */
-  onResume?: () => void;
+  /** Takes back the early finish or forfeit that ended the game. */
+  onResume: () => void;
   /** Canonical spreadsheet copy, when the host has a durable game package to export. */
   spreadsheetTsv?: string;
   spreadsheetGameLabel?: string;
@@ -114,7 +116,7 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
   const {
     format,
     game,
-    unsyncedRosterAdditions,
+    rosterAdditions,
     warnings,
     submitting,
     blockers,
@@ -137,94 +139,46 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
 
   const openProtests = game.protests.filter((protest) => protest.status === 'open');
   const totalTuh = game.tossupsRead;
-  const displayedScore = mapSides({ left: game.left.points, right: game.right.points }, displaySides);
   const hasAttention =
-    blockers.length > 0 ||
-    warnings.length > 0 ||
-    openProtests.length > 0 ||
-    unsyncedRosterAdditions.length > 0;
+    blockers.length > 0 || warnings.length > 0 || openProtests.length > 0 || rosterAdditions.length > 0;
   const reversibleFinish =
     game.phase.kind === 'complete' && (game.phase.reason === 'forfeit' || game.phase.reason === 'short');
-  const finalScoreLabel =
-    game.phase.kind === 'complete' && game.phase.reason === 'forfeit'
-      ? 'Final score — forfeit'
-      : game.phase.kind === 'complete' && game.phase.reason === 'short'
-        ? 'Final score — game ended early'
-        : 'Final score';
-
   return (
     <div className="scorer-presubmit scorer-review-submit">
-      <header className="scorer-review-submit-head">
-        <div>
-          <p className="scorer-review-submit-eyebrow">Review &amp; submit</p>
-          <h2 className="scorer-review-submit-title">Confirm the result</h2>
-          <p className="scorer-review-submit-state">
-            You can still edit this game here. Submit sends the score shown below; if you opened a result that
-            was already sent, submit again only after making a correction.
-          </p>
-        </div>
-        <p className="scorer-complete-title scorer-review-submit-phase">{finalScoreLabel}</p>
+      <header>
+        <h2 className="scorer-review-submit-title">Check the final score</h2>
+        <p className="scorer-review-submit-state">
+          Read it to both teams. If something is wrong, edit the game first.
+        </p>
       </header>
 
       <section className="scorer-review-score" aria-label="Final score">
-        <div className="scorer-review-score-team">
-          <span className="scorer-review-score-name">{game[displaySides.left].name}</span>
-          <strong className="scorer-review-score-number">{displayedScore.left}</strong>
-        </div>
-        <span className="scorer-review-score-separator" aria-hidden="true">
-          —
-        </span>
-        <div className="scorer-review-score-team is-right">
-          <strong className="scorer-review-score-number">{displayedScore.right}</strong>
-          <span className="scorer-review-score-name">{game[displaySides.right].name}</span>
-        </div>
-      </section>
-
-      <p className="scorer-review-score-detail">
-        {totalTuh} tossup{totalTuh === 1 ? '' : 's'} heard
-        {game.overtimeTossupsRead > 0 && <>, {game.overtimeTossupsRead} in overtime</>}
-        {game.endedEarly && <> · ended early: {game.endedEarly.reason}</>}
-      </p>
-
-      <div className="scorer-review-edit-actions">
-        <button
-          type="button"
-          className="scorer-action scorer-review-edit"
-          onClick={onReview}
-          disabled={submitting}
-        >
-          Edit game
-        </button>
-        {reversibleFinish && (
-          <button
-            type="button"
-            className="scorer-action"
-            onClick={onResume ?? onReview}
-            disabled={submitting}
-            aria-describedby={onResume ? undefined : 'scorer-review-resume-note'}
+        {([displaySides.left, displaySides.right] as const).map((side) => (
+          <div
+            key={side}
+            className={`scorer-review-score-team${game[side].points > Math.min(game.left.points, game.right.points) ? ' is-ahead' : ''}`}
           >
-            {onResume ? 'Resume scoring' : 'Resume scoring…'}
-          </button>
-        )}
-        <span className="scorer-review-edit-note">
-          Corrections recalculate the score and player statistics automatically.
-          {reversibleFinish && !onResume && (
-            <>
-              {' '}
-              <span id="scorer-review-resume-note">
-                To continue play, open the review and remove the game-ending event.
-              </span>
-            </>
-          )}
-        </span>
-      </div>
+            <span className="scorer-review-score-name">{game[side].name}</span>
+            <strong className="scorer-review-score-number">{showPoints(game[side].points)}</strong>
+          </div>
+        ))}
+        <p className="scorer-review-score-detail">
+          {totalTuh} tossup{totalTuh === 1 ? '' : 's'} heard
+          {game.overtimeTossupsRead > 0 && <>, {game.overtimeTossupsRead} in overtime</>}
+          {game.endedEarly && <> · Ended early: {game.endedEarly.reason}</>}
+          {game.phase.kind === 'complete' && game.phase.reason === 'forfeit' && <> · Forfeit</>}
+        </p>
+      </section>
 
       {hasAttention && (
         <section className="scorer-review-attention" aria-labelledby="scorer-review-attention-title">
           <div className="scorer-review-attention-head">
-            <h3 id="scorer-review-attention-title">Needs attention</h3>
+            <h3 id="scorer-review-attention-title">
+              <ControlIcon name="issue" />
+              Needs attention
+            </h3>
             <button type="button" className="scorer-text-action" onClick={onReview} disabled={submitting}>
-              Fix in scoresheet
+              Fix it
             </button>
           </div>
 
@@ -271,11 +225,11 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
             </div>
           )}
 
-          {unsyncedRosterAdditions.length > 0 && (
+          {rosterAdditions.length > 0 && (
             <div className="scorer-review-attention-group">
               <p className="scorer-review-attention-label">Players added in this room</p>
               <ul>
-                {unsyncedRosterAdditions.map((addition) => (
+                {rosterAdditions.map((addition) => (
                   <li key={`${addition.team}-${addition.playerName}`}>
                     {addition.playerName} ({game[addition.team].name}) is not on the tournament roster yet.
                   </li>
@@ -286,11 +240,53 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
         </section>
       )}
 
+      <section className="scorer-review-submit-final" aria-label="Submit result">
+        <label
+          className="scorer-checkbox scorer-confirm scorer-review-confirm"
+          htmlFor="scorer-final-confirm"
+        >
+          <input
+            id="scorer-final-confirm"
+            type="checkbox"
+            checked={confirmed}
+            onChange={(e) => setConfirmedGame(e.target.checked ? game : null)}
+          />
+          Final score confirmed with both teams
+        </label>
+        <div className="scorer-review-submit-buttons">
+          <button type="button" className="scorer-action" onClick={onReview} disabled={submitting}>
+            <ControlIcon name="pencil" />
+            Edit game
+          </button>
+          <button
+            type="button"
+            className="scorer-submit"
+            onClick={onSubmit}
+            disabled={submitting || !confirmed || blockers.length > 0}
+          >
+            <ControlIcon name="upload" />
+            {submitting ? 'Sending…' : 'Submit result'}
+          </button>
+        </div>
+        {blockers.length > 0 && (
+          <p className="scorer-review-submit-blocked">Fix what is listed above first.</p>
+        )}
+      </section>
+
+      {reversibleFinish && (
+        <div className="scorer-review-edit-actions">
+          <button type="button" className="scorer-text-action" onClick={onResume} disabled={submitting}>
+            <ControlIcon name="undo" />
+            Keep playing
+          </button>
+        </div>
+      )}
+
       <details className="scorer-review-section" open={statsExpanded}>
-        <summary>Player stats</summary>
-        <p className="scorer-review-section-note">
-          Use these lines to check tossups heard and individual scoring.
-        </p>
+        <summary>
+          <ControlIcon name="players" />
+          Player stats
+        </summary>
         <div className="scorer-check-teams">
           <TeamStatLines format={format} team={game[displaySides.left]} />
           <TeamStatLines format={format} team={game[displaySides.right]} />
@@ -309,13 +305,15 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
       </details>
 
       <details className="scorer-review-section scorer-review-export">
-        <summary>Backup &amp; export</summary>
-        <p className="scorer-review-section-note">
-          These are recovery and spreadsheet tools. They do not submit the result to tournament control.
-        </p>
+        <summary>
+          <ControlIcon name="download" />
+          Backup &amp; export
+        </summary>
+        <p className="scorer-review-section-note">Copies for you to keep. They do not submit the result.</p>
         <div className="scorer-review-export-actions">
           <button type="button" className="scorer-action" onClick={onDownload}>
-            Download QBJ backup
+            <ControlIcon name="download" />
+            Download a backup
           </button>
         </div>
         {spreadsheetTsv !== undefined && spreadsheetGameLabel && (
@@ -327,39 +325,6 @@ export default function PreSubmitReview(props: IPreSubmitReviewProps) {
           />
         )}
       </details>
-
-      <section className="scorer-review-submit-final" aria-label="Submit result">
-        <label
-          className="scorer-checkbox scorer-confirm scorer-review-confirm"
-          htmlFor="scorer-final-confirm"
-        >
-          <input
-            id="scorer-final-confirm"
-            type="checkbox"
-            checked={confirmed}
-            onChange={(e) => setConfirmedGame(e.target.checked ? game : null)}
-          />
-          Final score confirmed with both teams
-        </label>
-        <div className="scorer-review-submit-buttons">
-          <button type="button" className="scorer-action" onClick={onReview} disabled={submitting}>
-            Edit game
-          </button>
-          <button
-            type="button"
-            className="scorer-submit"
-            onClick={onSubmit}
-            disabled={submitting || !confirmed || blockers.length > 0}
-          >
-            {submitting ? 'Sending…' : 'Submit result'}
-          </button>
-        </div>
-        {blockers.length > 0 && (
-          <p className="scorer-review-submit-blocked">
-            Fix the blocking scoresheet problem above before submitting.
-          </p>
-        )}
-      </section>
     </div>
   );
 }

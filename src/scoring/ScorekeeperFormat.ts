@@ -34,6 +34,8 @@
  * moderator that time expired.
  */
 
+import { hasTurns, isGamePlan, type IGamePlan } from './GamePlan';
+
 /** Bumped when the descriptor's shape changes. An unrecognized version is treated as unusable. */
 export const scorekeeperFormatVersion = 1;
 
@@ -167,6 +169,8 @@ export interface IScorekeeperFormat {
   overtime: IScorekeeperOvertime;
   lightning: IScorekeeperLightning;
   players: IScorekeeperPlayers;
+  /** Set when the game is played in parts, or can end in some way the fields above cannot say. */
+  plan?: IGamePlan;
   /**
    * The largest integer that always evenly divides a team's score, derived by `ScoringRules` from
    * the answer types together with the bonus and lightning divisors. Useful for flagging a total
@@ -366,6 +370,17 @@ export function scorekeeperFormatProblems(format: IScorekeeperFormat): string[] 
   }
   if (overtime?.includesBonuses && !bonus?.enabled) {
     problems.push('Overtime cannot include bonuses when bonuses are disabled.');
+  }
+
+  const plan = format.plan;
+  if (plan !== undefined) {
+    if (!isGamePlan(plan)) problems.push('The parts of a game are not usable.');
+    else {
+      const tossups = plan.parts.reduce((n, p) => n + (p.kind === 'tossups' ? p.count : 0), 0);
+      if (plan.parts.length > 0 && tossups !== regulation?.tossupCount)
+        problems.push('The parts of a game do not add up to its tossups.');
+      if (hasTurns(plan) && regulation?.timed) problems.push('A game played in parts cannot run on a clock.');
+    }
   }
 
   const lightning = format.lightning;

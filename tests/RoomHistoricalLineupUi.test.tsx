@@ -23,8 +23,6 @@ import { IScorekeeperFormat } from '../src/scoring/ScorekeeperFormat';
 import scoringRulesToScorekeeperFormat from './rules';
 import { CommonRuleSets, ScoringRules } from './rules';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { rememberScoringLayoutChoice } from '../src/scorer/scoringLayoutPrompt';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 import { loadGame } from '../src/scorer/GameSession';
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
 
@@ -46,7 +44,6 @@ function formatFor(maximumActive: number): IScorekeeperFormat {
 function renderScorer(maximumActive = 2) {
   gameCounter += 1;
   gameKey = `historical-lineup-${gameCounter}`;
-  rememberScoringLayoutChoice(gameKey);
   render(
     <ScorerHost
       gameKey={gameKey}
@@ -55,7 +52,6 @@ function renderScorer(maximumActive = 2) {
       rightTeam={rightTeam}
       tournamentName="Ninety Six Invitational"
       roundName="Round 4"
-      connection={RoomConnectionState.Connected}
       onDownload={() => undefined}
       onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
     />,
@@ -101,7 +97,7 @@ function addLatePlayer(name: string) {
 
 function openReview() {
   fireEvent.click(screen.getByRole('button', { name: 'Game' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Full scoresheet review' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Review every question' }));
 }
 
 /** Open the inline editor on the historical event whose description contains `text`. */
@@ -110,7 +106,9 @@ function editEvent(text: string): HTMLElement {
     candidate.textContent?.includes(text),
   );
   if (!row) throw new Error(`No scoresheet entry reading "${text}"`);
-  fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Edit' }));
+  fireEvent.click(
+    within(row as HTMLElement).getByRole('button', { name: /^Edit (lineup|adjustment|lightning|note)$/ }),
+  );
   return (row as HTMLElement).querySelector('.scorer-event-edit') as HTMLElement;
 }
 
@@ -168,7 +166,7 @@ describe('the historical lineup editor', () => {
     renderScorer();
     chooseStarters(['Sarah Jones', 'James Robinson']);
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
 
     expect(editor.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
     expect(within(editor).queryByText('Active players')).toBeNull();
@@ -180,7 +178,7 @@ describe('the historical lineup editor', () => {
     renderScorer();
     chooseStarters(['Sarah Jones', 'James Robinson']);
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
 
     // A substitution may become effective at tossup eight, so nothing here claims to be a start.
     expect(within(editor).getByRole('button', { name: 'Bench Sarah Jones' })).toBeTruthy();
@@ -192,7 +190,7 @@ describe('the historical lineup editor', () => {
     renderScorer();
     chooseStarters(['Sarah Jones', 'James Robinson']);
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
 
     // A seat is a fact about a device in a room, not about scoring history.
     expect(editor.querySelectorAll('.scorer-lineup-seat')).toHaveLength(0);
@@ -204,7 +202,7 @@ describe('the historical lineup editor', () => {
     renderScorer();
     chooseStarters(['Sarah Jones', 'James Robinson']);
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
 
     const boundary = within(editor).getByLabelText('Effective tossup');
     expect((boundary as HTMLInputElement).value).toBe('1');
@@ -223,7 +221,7 @@ describe('the historical lineup editor', () => {
     addLatePlayer('Priya Raman');
 
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
 
     expect(groupNames(editor, 'Bench')).toEqual(['Olivia Hart']);
     expect(within(editor).queryByRole('button', { name: 'Put Priya Raman in' })).toBeNull();
@@ -237,7 +235,7 @@ describe('the historical lineup editor', () => {
     addLatePlayer('Priya Raman');
 
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
     fireEvent.change(within(editor).getByLabelText('Effective tossup'), { target: { value: '2' } });
 
     expect(groupNames(editor, 'Bench')).toEqual(['Olivia Hart', 'Priya Raman']);
@@ -248,7 +246,7 @@ describe('the historical lineup editor', () => {
     renderScorer();
     chooseStarters(['Sarah Jones', 'James Robinson']);
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
 
     // Out and back in is not a reorder: the event must still read in the order it already did.
     fireEvent.click(within(editor).getByRole('button', { name: 'Bench Sarah Jones' }));
@@ -265,7 +263,7 @@ describe('the historical lineup editor', () => {
     renderScorer();
     chooseStarters(['Sarah Jones', 'James Robinson']);
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
 
     fireEvent.click(within(editor).getByRole('button', { name: 'Bench James Robinson' }));
     fireEvent.click(within(editor).getByRole('button', { name: 'Put Olivia Hart in' }));
@@ -281,7 +279,7 @@ describe('the historical lineup editor', () => {
     renderScorer();
     chooseStarters(['Sarah Jones', 'James Robinson']);
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
 
     expect(within(editor).getByRole('button', { name: 'Put Olivia Hart in' }).hasAttribute('disabled')).toBe(
       true,
@@ -296,7 +294,7 @@ describe('the historical lineup editor', () => {
     renderScorer();
     chooseStarters(['Sarah Jones', 'James Robinson']);
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
 
     fireEvent.click(within(editor).getByRole('button', { name: 'Bench James Robinson' }));
 
@@ -317,7 +315,7 @@ describe('the historical lineup editor', () => {
     fireEvent.click(screen.getByText('20'));
 
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
     fireEvent.click(within(editor).getByRole('button', { name: 'Bench Sarah Jones' }));
     fireEvent.click(within(editor).getByRole('button', { name: 'Put Olivia Hart in' }));
     fireEvent.click(within(editor).getByRole('button', { name: 'Save correction' }));
@@ -339,7 +337,7 @@ describe('the historical lineup editor', () => {
     addLatePlayer('Priya Raman');
 
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
     fireEvent.change(within(editor).getByLabelText('Effective tossup'), { target: { value: '2' } });
     fireEvent.click(within(editor).getByRole('button', { name: 'Bench James Robinson' }));
     fireEvent.click(within(editor).getByRole('button', { name: 'Put Priya Raman in' }));
@@ -368,7 +366,7 @@ describe('the historical lineup editor', () => {
     addLatePlayer('Priya Raman');
 
     openReview();
-    const editor = editEvent('Before Tossup 1, lineup changed');
+    const editor = editEvent('starters:');
     fireEvent.change(within(editor).getByLabelText('Effective tossup'), { target: { value: '2' } });
     fireEvent.click(within(editor).getByRole('button', { name: 'Bench James Robinson' }));
     fireEvent.click(within(editor).getByRole('button', { name: 'Put Priya Raman in' }));
@@ -391,13 +389,13 @@ describe('the historical lineup editor', () => {
 
     // Put Priya into the tossup-two lineup, then move that lineup back before she was rostered.
     openReview();
-    let editor = editEvent('Before Tossup 1, lineup changed');
+    let editor = editEvent('starters:');
     fireEvent.change(within(editor).getByLabelText('Effective tossup'), { target: { value: '2' } });
     fireEvent.click(within(editor).getByRole('button', { name: 'Bench James Robinson' }));
     fireEvent.click(within(editor).getByRole('button', { name: 'Put Priya Raman in' }));
     fireEvent.click(within(editor).getByRole('button', { name: 'Save correction' }));
 
-    editor = editEvent('Before Tossup 2, lineup changed');
+    editor = editEvent('lineup from Tossup 2');
     fireEvent.change(within(editor).getByLabelText('Effective tossup'), { target: { value: '1' } });
 
     // Still on screen, still under Playing, and now saying why it cannot be right.

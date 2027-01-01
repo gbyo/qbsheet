@@ -28,7 +28,6 @@ import scoringRulesToScorekeeperFormat, { CommonRuleSets, ScoringRules } from '.
 import AnswerType from './AnswerType';
 import TableView from '../src/scorer/TableView';
 import ScorerHost from '../src/scorer/ScorerHost';
-import { RoomConnectionState } from '../src/app/ConnectionState';
 import { loadGame } from '../src/scorer/GameSession';
 import { ScoreEvent } from '../src/scoring/ScoreEvents';
 import { loadSeating } from '../src/scorer/PlayerSeating';
@@ -38,7 +37,6 @@ import {
   saveTableOrientation,
   TableOrientation,
 } from '../src/scorer/scoringViewPreference';
-import { rememberScoringLayoutChoice, resetScoringLayoutPrompts } from '../src/scorer/scoringLayoutPrompt';
 import { resetKeyboardPreference, saveKeyboardEnabled } from '../src/scorer/keyboardPreference';
 
 function installLocalStorage(): void {
@@ -82,7 +80,6 @@ beforeEach(() => {
   saveScoringView('scoresheet');
   saveTableOrientation('across');
   resetScoringView();
-  resetScoringLayoutPrompts();
 });
 
 afterEach(() => {
@@ -143,6 +140,7 @@ function derivedTeam(name: string, players: string[], points = 0): IDerivedTeam 
     bonusPoints: 0,
     bonusBouncebackPoints: 0,
     lightningPoints: 0,
+    parts: [],
     adjustmentPoints: 0,
     bonusesHeard: 0,
     players: players.map((playerName) => ({
@@ -453,7 +451,6 @@ function renderScorer(
    * that — and nothing below is about it. A device that has already been asked is what the rest of
    * this file needs, and it keeps a modal from standing in front of the table.
    */
-  rememberScoringLayoutChoice(gameKey);
   if (options.keyboard) {
     saveKeyboardEnabled(true);
     resetKeyboardPreference();
@@ -466,7 +463,6 @@ function renderScorer(
       rightTeam={rightTeam}
       tournamentName="Ninety Six Invitational"
       roundName="Round 4"
-      connection={RoomConnectionState.Connected}
       onDownload={options.onDownload ?? (() => undefined)}
       onCorrectGame={options.onCorrectGame}
       onSubmit={vi.fn().mockResolvedValue({ ok: true, message: 'Sent' })}
@@ -622,7 +618,7 @@ describe('a ruling recorded from the table', () => {
 
     expect(chair('Ninety Six', 'Maycie').hasAttribute('disabled')).toBe(true);
     expect(chair('Greenwood', 'Emma').hasAttribute('disabled')).toBe(false);
-    expect(screen.getByLabelText('Ninety Six score').textContent).toBe('-5');
+    expect(screen.getByLabelText('Ninety Six score').textContent).toBe('−5');
   });
 
   test('the team answering second is offered no neg, because it heard the whole question', () => {
@@ -1135,8 +1131,8 @@ describe('what the table must never put in a result', () => {
     ruling('Jeremy', '10');
 
     openGameMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Export / backup…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Download QBJ backup' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Save a copy…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download a backup' }));
 
     expect(downloaded).toHaveLength(1);
     const text = JSON.stringify(downloaded[0]);

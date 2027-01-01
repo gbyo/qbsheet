@@ -358,7 +358,9 @@ export default function GameDetailsDialog(props: IGameDetailsDialogProps) {
           {game[side].players.map((player) => (
             <li key={player.name}>
               <span>{player.name}</span>
-              <span className="scorer-lineup-tuh">{player.tossupsHeard} TUH</span>
+              <span className="scorer-lineup-tuh">
+                {player.tossupsHeard} {player.tossupsHeard === 1 ? 'tossup' : 'tossups'}
+              </span>
               {onCorrectPlayerName && (
                 <button
                   type="button"

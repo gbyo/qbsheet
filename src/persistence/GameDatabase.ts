@@ -65,8 +65,23 @@ export class MemoryRecordStore<T extends { id: string }> implements IRecordStore
   }
 }
 
+/** Some browsers now and then never answer an open request. Waiting forever would be a blank page. */
+const openTimeoutMs = 5000;
+
 function openDatabaseNamed(name: string): Promise<IDBDatabase | null> {
-  return new Promise((resolve) => {
+  return new Promise((settle) => {
+    let answered = false;
+    const resolve = (database: IDBDatabase | null) => {
+      if (answered) {
+        // Too late to be used. An open connection nobody holds would block other tabs.
+        database?.close();
+        return;
+      }
+      answered = true;
+      clearTimeout(timer);
+      settle(database);
+    };
+    const timer = setTimeout(() => resolve(null), openTimeoutMs);
     if (typeof indexedDB === 'undefined') {
       resolve(null);
       return;
