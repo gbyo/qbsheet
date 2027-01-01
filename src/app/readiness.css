@@ -1,5 +1,4 @@
-.shell-header-row,
-.readiness-header {
+.shell-header-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -38,18 +37,30 @@
   padding: 0 7px;
 }
 
-.readiness-shell {
-  max-width: 720px;
+.readiness-shell .shell-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 0.8125rem;
 }
 
-.readiness-header {
-  align-items: flex-end;
+.readiness-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
 .shell-back {
-  display: inline-block;
-  margin: 0 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
   padding: 0;
+  min-height: 32px;
   font: inherit;
   font-size: 0.8125rem;
   color: var(--room-muted);
@@ -67,37 +78,56 @@
 
 .readiness-summary {
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: flex-start;
+  gap: 12px;
   margin-bottom: 8px;
-  padding: 10px 12px;
+  padding: 12px;
   border-left: 3px solid var(--room-border-strong);
   background: var(--room-surface-sunken);
   font-size: 0.8125rem;
 }
 
+.readiness-summary .scorer-control-icon {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+}
+
 .readiness-summary strong {
-  font-size: 0.9375rem;
+  display: block;
+  font-size: 1.0625rem;
+  line-height: 1.3;
 }
 
 .readiness-summary span {
   color: var(--room-muted);
-  text-align: right;
 }
 
-.readiness-summary.is-ready {
+.readiness-summary.is-pass {
   border-left-color: var(--room-success);
   background: var(--room-success-bg);
 }
 
-.readiness-summary.is-pending {
+.readiness-summary.is-pass .scorer-control-icon {
+  color: var(--room-success);
+}
+
+.readiness-summary.is-warn {
   border-left-color: var(--room-warning-border);
   background: var(--room-warning-bg);
 }
 
-.readiness-summary.is-failed {
+.readiness-summary.is-warn .scorer-control-icon {
+  color: var(--room-warning);
+}
+
+.readiness-summary.is-fail {
   border-left-color: var(--room-error-border);
   background: var(--room-error-bg);
+}
+
+.readiness-summary.is-fail .scorer-control-icon {
+  color: var(--room-error);
 }
 
 .readiness-list {
@@ -108,9 +138,9 @@
 
 .readiness-row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 8px;
-  padding: 11px 0;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 10px 0;
   border-top: 1px solid var(--room-border);
 }
 
@@ -118,32 +148,29 @@
   border-top: 0;
 }
 
+/* As tall as one line of the title, so the icon stays centred on it at every text size. */
 .readiness-mark {
+  display: flex;
+  align-items: center;
+  height: 1.36rem;
+  color: var(--room-muted);
+}
+
+.readiness-mark .scorer-control-icon {
   width: 20px;
   height: 20px;
-  margin-top: 1px;
-  border: 1px solid var(--room-border-strong);
-  border-radius: 50%;
-  color: var(--room-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 18px;
-  text-align: center;
 }
 
 .readiness-row.is-pass .readiness-mark {
   color: var(--room-success);
-  border-color: var(--room-success);
 }
 
 .readiness-row.is-warn .readiness-mark {
   color: var(--room-warning);
-  border-color: var(--room-warning-border);
 }
 
 .readiness-row.is-fail .readiness-mark {
   color: var(--room-error);
-  border-color: var(--room-error-border);
 }
 
 .readiness-name {
@@ -159,8 +186,6 @@
 
 .readiness-inline-action {
   margin-top: 8px;
-  padding: 6px 10px;
-  font-size: 0.8125rem;
 }
 
 .readiness-confirm {
@@ -172,14 +197,18 @@
   font-size: 0.8125rem;
 }
 
-.readiness-confirm .shell-button {
-  padding: 5px 10px;
-}
-
 .readiness-test-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin: 12px 0 0;
   padding: 8px 10px;
   font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.readiness-test-result .scorer-control-icon {
+  flex: 0 0 auto;
 }
 
 .readiness-test-result.is-pass {
@@ -193,15 +222,9 @@
 }
 
 @media (max-width: 560px) {
-  .shell-header-row,
-  .readiness-header,
-  .readiness-summary {
+  .shell-header-row {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .readiness-summary span {
-    text-align: left;
   }
 }
 
@@ -212,7 +235,7 @@
  * another device's, and a proportional font makes `0` and `O` the same problem twice.
  */
 .readiness-build {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.8125rem;
   color: var(--room-muted);

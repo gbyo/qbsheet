@@ -323,14 +323,14 @@ export default function App() {
                 ? 'protected'
                 : 'unavailable',
             message: checkpoints.storageDegraded
-              ? 'Rolling checkpoints are temporarily unavailable; the instant journal remains authoritative.'
+              ? 'Checkpoints are temporarily unavailable. Games are still saved on this device.'
               : checkpoints.durable
-                ? 'Rolling checkpoints are protected in the separate recovery store.'
-                : 'This browser is using a tab-only recovery store; keep the raw journal elsewhere.',
+                ? 'Checkpoints are saved on this device.'
+                : 'Checkpoints only last while this tab is open. Download a backup to keep one.',
           }
         : {
             state: 'unknown',
-            message: 'QBSheet is checking the separate recovery store.',
+            message: 'Checking…',
           },
       onSetupExternalBackup: async () => {
         if (!recoveryController) return { ok: false, message: 'Recovery settings are still loading.' };

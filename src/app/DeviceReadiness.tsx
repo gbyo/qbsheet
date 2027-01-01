@@ -3,6 +3,7 @@ import { buildLabel } from '../pwa/BuildVersion';
 import { IWorkerBuild, serviceWorkerBuild } from '../pwa/AppUpdate';
 import { useAppUpdate } from '../pwa/useAppUpdate';
 import { IUnreadableRecord } from '../game/GameRecordUpgrade';
+import ControlIcon, { ControlIconName } from '../scorer/ControlIcon';
 import { DiagnosticsOutcome, downloadDiagnostics } from './Diagnostics';
 
 type CheckState = 'pass' | 'warn' | 'fail' | 'info';
@@ -172,7 +173,6 @@ interface IReadinessSnapshot {
   localStorage: boolean;
   localCheckpoints: ILocalCheckpointStatus;
   externalBackup: IExternalBackupStatus;
-  externalBackupSupported: boolean;
   serviceWorker: ServiceWorkerState;
   installed: boolean;
   secureContext: boolean;
@@ -190,6 +190,8 @@ interface IReadinessCheck {
   detail: string;
   state: CheckState;
   kind: CheckKind;
+  /** A passing check is one line unless its detail says something the title does not. */
+  showWhenPassing?: boolean;
 }
 
 function localStorageWorks(): boolean {
@@ -224,24 +226,20 @@ async function serviceWorkerState(): Promise<ServiceWorkerState> {
   }
 }
 
-function formatBytes(value: number): string {
-  if (value < 1024) return `${value} B`;
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  let amount = value / 1024;
-  let unit = units[0];
-  for (let index = 1; index < units.length && amount >= 1024; index += 1) {
-    amount /= 1024;
-    unit = units[index];
-  }
-  return `${amount >= 100 ? amount.toFixed(0) : amount.toFixed(1)} ${unit}`;
-}
+const stateIcons: Record<CheckState, ControlIconName> = {
+  pass: 'check',
+  warn: 'issue',
+  fail: 'failed',
+  info: 'details',
+};
 
-function statusMark(state: CheckState): string {
-  if (state === 'pass') return '✓';
-  if (state === 'fail') return '×';
-  if (state === 'warn') return '!';
-  return '○';
-}
+/** Said aloud in place of the icon, which is the only thing on screen that marks a passing check. */
+const stateNames: Record<CheckState, string> = {
+  pass: 'Passed',
+  warn: 'Warning',
+  fail: 'Failed',
+  info: 'Note',
+};
 
 interface IOptionalPersistenceStorage {
   persist?: () => Promise<boolean>;
@@ -281,8 +279,7 @@ export default function DeviceReadiness(props: {
     () =>
       recovery?.localCheckpoints ?? {
         state: 'unknown' as const,
-        message:
-          'Rolling checkpoint status is not currently reported. The instant journal and durable game storage checks above remain authoritative.',
+        message: 'Checkpoint status is not available. Games are still saved on this device.',
       },
     [recovery?.localCheckpoints],
   );
@@ -343,7 +340,6 @@ export default function DeviceReadiness(props: {
         localStorage: localStorageWorks(),
         localCheckpoints: localCheckpointStatus,
         externalBackup: externalBackupStatus,
-        externalBackupSupported,
         serviceWorker: worker,
         installed: installedAsApp(),
         secureContext: window.isSecureContext,
@@ -361,7 +357,7 @@ export default function DeviceReadiness(props: {
       // least helpful thing it could possibly do.
       setChecking(false);
     }
-  }, [externalBackupStatus, externalBackupSupported, localCheckpointStatus]);
+  }, [externalBackupStatus, localCheckpointStatus]);
 
   // Started by the effect, not performed in it. The probes are asynchronous and report as they
   // finish; the spinner they raise belongs to that work rather than to this commit.
@@ -430,69 +426,34 @@ export default function DeviceReadiness(props: {
 
   const checks = useMemo<IReadinessCheck[]>(() => {
     if (!snapshot) return [];
-    const storageDetail =
-      snapshot.storageUsage !== undefined && snapshot.storageQuota !== undefined
-        ? `${formatBytes(snapshot.storageUsage)} used of ${formatBytes(snapshot.storageQuota)} available to this origin.`
-        : 'The browser did not report storage usage.';
 
-    const workerCheck: IReadinessCheck = (() => {
-      if (snapshot.serviceWorker === 'controlled') {
-        return {
-          id: 'offline',
-          title: 'Offline app',
-          detail: 'The QBSheet service worker is controlling this page.',
-          state: 'pass',
-          kind: 'recommended',
-        };
-      }
-      if (snapshot.serviceWorker === 'registered') {
-        return {
-          id: 'offline',
-          title: 'Offline app',
-          detail:
-            'The offline worker is installed but is not controlling this tab yet. Reload once before the tournament.',
-          state: 'warn',
-          kind: 'recommended',
-        };
-      }
-      return {
-        id: 'offline',
-        title: 'Offline app',
-        detail:
-          snapshot.serviceWorker === 'unsupported'
-            ? 'This browser does not support service workers, so QBSheet cannot cold-start offline.'
-            : 'No QBSheet service worker is registered yet. Stay online and reload before the tournament.',
-        state: 'warn',
-        kind: 'recommended',
-      };
-    })();
+    const workerCheck: IReadinessCheck = {
+      id: 'offline',
+      title: 'Offline use',
+      detail:
+        snapshot.serviceWorker === 'controlled'
+          ? 'QBSheet opens without a connection.'
+          : snapshot.serviceWorker === 'registered'
+            ? 'Reload this page once to finish offline setup.'
+            : snapshot.serviceWorker === 'unsupported'
+              ? 'This browser can’t open QBSheet offline.'
+              : 'Not set up yet. Reload this page while online.',
+      state: snapshot.serviceWorker === 'controlled' ? 'pass' : 'warn',
+      kind: 'recommended',
+    };
 
-    const downloadCheck: IReadinessCheck =
-      downloadState === 'passed'
-        ? {
-            id: 'downloads',
-            title: 'Backup downloads',
-            detail: 'A test file downloaded successfully.',
-            state: 'pass',
-            kind: 'required',
-          }
-        : downloadState === 'failed'
-          ? {
-              id: 'downloads',
-              title: 'Backup downloads',
-              detail:
-                'The test file did not download. Fix browser download restrictions before relying on QBJ backup.',
-              state: 'fail',
-              kind: 'required',
-            }
-          : {
-              id: 'downloads',
-              title: 'Backup downloads',
-              detail:
-                'Not tested yet. QBSheet cannot verify a completed browser download without asking you.',
-              state: 'info',
-              kind: 'required',
-            };
+    const downloadCheck: IReadinessCheck = {
+      id: 'downloads',
+      title: 'Backup downloads',
+      detail:
+        downloadState === 'passed'
+          ? 'The test file downloaded.'
+          : downloadState === 'failed'
+            ? 'The test file didn’t download. Allow downloads for this site in your browser.'
+            : 'Not tested yet.',
+      state: downloadState === 'passed' ? 'pass' : downloadState === 'failed' ? 'fail' : 'info',
+      kind: 'required',
+    };
 
     const probeFailureCheck: IReadinessCheck[] =
       snapshot.probeFailures.length > 0
@@ -500,12 +461,31 @@ export default function DeviceReadiness(props: {
             {
               id: 'readiness-probes',
               title: 'Device check details',
-              detail: `QBSheet could not check ${snapshot.probeFailures.join(' or ')}. The other results are still shown; retry this check before the tournament.`,
+              detail: `QBSheet could not check ${snapshot.probeFailures.join(' or ')}. Select Check again.`,
               state: 'warn',
               kind: 'recommended',
             },
           ]
         : [];
+
+    const external = snapshot.externalBackup;
+    const externalDetail =
+      external.state === 'ready'
+        ? [
+            safeRecoveryFolderName(external.folderName),
+            recoverySavedAtLabel(external.lastSavedAt),
+            external.message,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : (external.message ??
+          {
+            unsupported: 'Not available in this browser. Games are still saved on this device.',
+            'not-configured': 'Optional. Copies your games to a folder you choose.',
+            'needs-permission': 'The backup folder needs permission again.',
+            'folder-unavailable': 'The backup folder can’t be found. Your files have not been deleted.',
+            failed: 'The last backup failed. Games are still saved on this device.',
+          }[external.state]);
 
     return [
       ...probeFailureCheck,
@@ -513,122 +493,97 @@ export default function DeviceReadiness(props: {
         id: 'game-storage',
         title: 'Game storage',
         detail: durable
-          ? 'IndexedDB is writable, so saved games survive a tab or browser restart.'
-          : 'IndexedDB is not durable on this device. A closed tab can lose the game.',
+          ? 'Saved games stay after the browser closes.'
+          : 'This browser can’t save games. Closing the tab can lose a game.',
         state: durable ? 'pass' : 'fail',
         kind: 'required',
       },
       {
         id: 'journal',
-        title: 'Instant game journal',
+        title: 'Crash recovery',
         detail: snapshot.localStorage
-          ? 'localStorage can write and read the in-progress event journal.'
-          : 'localStorage is blocked or unavailable. The synchronous recovery journal cannot be trusted.',
+          ? 'The game in progress is recorded as you score.'
+          : 'This browser is blocking local storage, so a game in progress may not be recoverable.',
         state: snapshot.localStorage ? 'pass' : 'fail',
         kind: 'required',
       },
+      downloadCheck,
       {
         id: 'local-checkpoints',
-        title: 'Automatic local checkpoints',
+        title: 'Automatic checkpoints',
         detail:
           snapshot.localCheckpoints.message ??
-          (snapshot.localCheckpoints.state === 'protected'
-            ? 'Rolling exact recovery checkpoints are being kept on this device.'
-            : snapshot.localCheckpoints.state === 'degraded'
-              ? 'QBSheet is still scoring, but checkpoint protection needs attention.'
-              : snapshot.localCheckpoints.state === 'unavailable'
-                ? 'Rolling checkpoints are unavailable. The instant journal and durable game storage remain separate recovery layers.'
-                : 'The recovery core did not report checkpoint status. The instant journal and durable game storage checks remain authoritative.'),
+          {
+            protected: 'Checkpoints are saved on this device.',
+            degraded: 'Checkpoints need attention. Games are still saved on this device.',
+            unavailable: 'Checkpoints are not available. Games are still saved on this device.',
+            unknown: 'Checkpoint status is not available. Games are still saved on this device.',
+          }[snapshot.localCheckpoints.state],
         state:
           snapshot.localCheckpoints.state === 'protected'
             ? 'pass'
-            : snapshot.localCheckpoints.state === 'degraded' ||
-                snapshot.localCheckpoints.state === 'unavailable'
-              ? 'warn'
-              : 'info',
+            : snapshot.localCheckpoints.state === 'unknown'
+              ? 'info'
+              : 'warn',
         kind: 'recommended',
       },
-      downloadCheck,
       {
         id: 'installed',
         title: 'Installed app',
         detail: snapshot.installed
-          ? 'QBSheet is running in standalone app mode.'
-          : 'QBSheet is running in a browser tab. That works, but installing the PWA is recommended for tournament devices.',
+          ? 'QBSheet is installed.'
+          : 'Running in a browser tab. Install QBSheet on tournament devices.',
         state: snapshot.installed ? 'pass' : 'warn',
         kind: 'recommended',
       },
       workerCheck,
       {
         id: 'persistent-storage',
-        title: 'Persistent browser storage',
+        title: 'Protected storage',
         detail:
           snapshot.persistentStorage === true
-            ? `The browser marked QBSheet storage persistent. ${storageDetail}`
+            ? 'The browser will keep saved games when space runs low.'
             : snapshot.persistentStorage === false
-              ? `Storage is currently evictable if the browser needs space. ${storageDetail}`
-              : `This browser does not expose persistent-storage status. ${storageDetail}`,
+              ? 'The browser may delete saved games if space runs low.'
+              : 'This browser doesn’t say whether saved games are protected.',
         state: snapshot.persistentStorage === true ? 'pass' : 'warn',
         kind: 'recommended',
       },
       {
         id: 'duplicate-tabs',
-        title: 'Duplicate-tab guard',
+        title: 'Two-tab warning',
         detail: snapshot.broadcastChannel
-          ? 'BroadcastChannel is available, so QBSheet can warn when the same game is open in another live tab.'
-          : 'BroadcastChannel is unavailable. Scoring still works, but QBSheet cannot detect the same game in another tab.',
+          ? 'QBSheet warns you if a game is open in two tabs.'
+          : 'This browser can’t warn you if a game is open in two tabs.',
         state: snapshot.broadcastChannel ? 'pass' : 'warn',
         kind: 'recommended',
       },
       {
         id: 'secure-context',
-        title: 'Secure browser context',
+        title: 'Secure connection',
         detail: snapshot.secureContext
-          ? 'Browser security APIs are available to QBSheet.'
-          : 'This page is not in a secure context. Offline features may be restricted.',
+          ? 'This page is loaded securely.'
+          : 'This page isn’t loaded securely. Offline use may not work.',
         state: snapshot.secureContext ? 'pass' : 'warn',
         kind: 'recommended',
       },
       {
-        id: 'external-backup-support',
-        title: 'External backup support',
-        detail: snapshot.externalBackupSupported
-          ? 'This browser supports the optional external .qbsheet backup folder.'
-          : 'This browser does not support optional external backup folders. QBSheet’s local protection continues to work.',
-        state: snapshot.externalBackupSupported ? 'pass' : 'info',
-        kind: 'recommended',
-      },
-      {
-        id: 'external-backup-status',
-        title: 'External backup status',
-        detail:
-          snapshot.externalBackup.state === 'ready'
-            ? `${safeRecoveryFolderName(snapshot.externalBackup.folderName)} · ${recoverySavedAtLabel(snapshot.externalBackup.lastSavedAt)}${snapshot.externalBackup.message ? ` · ${snapshot.externalBackup.message}` : ''}`
-            : (snapshot.externalBackup.message ??
-              (snapshot.externalBackup.state === 'unsupported'
-                ? `${externalBackupStateLabel(snapshot.externalBackup.state)}. This is an optional layer, not a failure of local QBSheet recovery.`
-                : snapshot.externalBackup.state === 'not-configured'
-                  ? `${externalBackupStateLabel(snapshot.externalBackup.state)}. This optional layer can be set up from Settings.`
-                  : snapshot.externalBackup.state === 'needs-permission'
-                    ? `${externalBackupStateLabel(snapshot.externalBackup.state)}. The remembered folder needs permission again.`
-                    : snapshot.externalBackup.state === 'folder-unavailable'
-                      ? `${externalBackupStateLabel(snapshot.externalBackup.state)}. Reconnect it from Settings; existing files are not deleted.`
-                      : `${externalBackupStateLabel(snapshot.externalBackup.state)}. The last external write failed; scoring and local protection continue.`)),
+        id: 'external-backup',
+        title: 'External backup',
+        detail: externalDetail,
         state:
-          snapshot.externalBackup.state === 'ready'
+          external.state === 'ready'
             ? 'pass'
-            : snapshot.externalBackup.state === 'unsupported' ||
-                snapshot.externalBackup.state === 'not-configured'
+            : external.state === 'unsupported' || external.state === 'not-configured'
               ? 'info'
               : 'warn',
         kind: 'recommended',
+        showWhenPassing: true,
       },
       {
         id: 'network',
-        title: 'Current network',
-        detail: snapshot.online
-          ? 'The browser currently reports a network connection.'
-          : 'The browser reports that it is offline. File scoring can still work if the app is cached.',
+        title: 'Network connection',
+        detail: snapshot.online ? 'Online.' : 'Offline. Scoring still works if offline use is set up.',
         state: snapshot.online ? 'pass' : 'info',
         kind: 'recommended',
       },
@@ -673,51 +628,137 @@ export default function DeviceReadiness(props: {
     (check) => check.kind === 'recommended' && check.state === 'warn',
   ).length;
   const requiredUntested = checks.some((check) => check.kind === 'required' && check.state === 'info');
+  const summaryState: CheckState = requiredFailures > 0 ? 'fail' : requiredUntested ? 'warn' : 'pass';
   const summaryHeadline =
-    requiredFailures > 0
-      ? 'Fix before scoring'
-      : requiredUntested
-        ? 'One check still needs you'
-        : 'This device is ready';
+    requiredFailures > 0 ? 'Fix before scoring' : requiredUntested ? 'One check left' : 'Ready to score';
   const summaryDetail =
     requiredFailures > 0
-      ? `${requiredFailures} required ${requiredFailures === 1 ? 'check needs' : 'checks need'} attention.`
+      ? `${requiredFailures} required ${requiredFailures === 1 ? 'check' : 'checks'} failed.`
       : requiredUntested
-        ? 'Run the backup download test below.'
+        ? 'Run the download test.'
         : recommendations > 0
-          ? `${recommendations} ${recommendations === 1 ? 'recommendation' : 'recommendations'} remain.`
-          : 'All device checks passed.';
+          ? `${recommendations} ${recommendations === 1 ? 'recommendation' : 'recommendations'}.`
+          : 'All checks passed.';
 
   const sections: Array<{ kind: CheckKind; title: string }> = [
-    { kind: 'required', title: 'Required for a safe game' },
-    { kind: 'recommended', title: 'Recommended before the tournament' },
+    { kind: 'required', title: 'Required' },
+    { kind: 'recommended', title: 'Recommended' },
   ];
+
+  const externalBackupAction = (): RecoveryAction | undefined => {
+    switch (snapshot?.externalBackup.state) {
+      case 'not-configured':
+        return recovery?.onSetupExternalBackup;
+      case 'ready':
+        return recovery?.onManageExternalBackup;
+      case 'needs-permission':
+      case 'folder-unavailable':
+        return recovery?.onReconnectExternalBackup;
+      case 'failed':
+        return recovery?.onReconnectExternalBackup ?? recovery?.onSetupExternalBackup;
+      default:
+        return undefined;
+    }
+  };
+
+  /** The button or question a check carries, if it is one the scorekeeper can do something about. */
+  const checkControl = (id: string) => {
+    if (!snapshot) return null;
+
+    if (
+      id === 'persistent-storage' &&
+      snapshot.persistentStorage === false &&
+      typeof persistenceStorage()?.persist === 'function'
+    ) {
+      return (
+        <button
+          type="button"
+          className="shell-button readiness-inline-action"
+          disabled={requestingPersistence}
+          onClick={() => void requestPersistence()}
+        >
+          <ControlIcon name="shield" />
+          {requestingPersistence ? 'Requesting…' : 'Protect storage'}
+        </button>
+      );
+    }
+
+    if (id === 'downloads' && downloadState === 'untested') {
+      return (
+        <button type="button" className="shell-button readiness-inline-action" onClick={startDownloadTest}>
+          <ControlIcon name="download" />
+          Test download
+        </button>
+      );
+    }
+
+    if (id === 'downloads' && downloadState === 'waiting') {
+      return (
+        <div className="readiness-confirm">
+          <span>Did qbsheet-download-test.txt download?</span>
+          <button type="button" className="shell-button" onClick={() => setDownloadState('passed')}>
+            Yes
+          </button>
+          <button type="button" className="shell-button" onClick={() => setDownloadState('failed')}>
+            No
+          </button>
+        </div>
+      );
+    }
+
+    if (id === 'external-backup') {
+      const state = snapshot.externalBackup.state;
+      const action = externalBackupAction();
+      const label = externalBackupActionLabel(state);
+      if (!action || !label) return null;
+      return (
+        <button
+          type="button"
+          className="shell-button readiness-inline-action"
+          disabled={recoveryAction !== null}
+          onClick={() =>
+            void runRecoveryAction(
+              'external-backup',
+              action,
+              state === 'ready' ? 'External backup settings opened.' : 'External backup updated.',
+            )
+          }
+        >
+          <ControlIcon name="folder" />
+          {recoveryAction === 'external-backup' ? 'Working…' : label}
+        </button>
+      );
+    }
+
+    return null;
+  };
 
   return (
     <main className="shell readiness-shell">
-      <header className="shell-header readiness-header">
-        <div>
+      <header className="shell-header">
+        <div className="readiness-toolbar">
           <button type="button" className="shell-back" onClick={onBack}>
-            ← QBSheet
+            <ControlIcon name="back" />
+            QBSheet
           </button>
-          <h1 className="shell-title">Device readiness</h1>
-          <p className="shell-subtitle">Check this browser before it is needed in a room.</p>
-          {/* Small, and directly under the title, because it is the one fact on this screen that a
-              director will be asked to read out over a radio. */}
-          <p className="readiness-build">Build {buildLabel()}</p>
+          <button type="button" className="shell-button" disabled={checking} onClick={() => void runChecks()}>
+            <ControlIcon name="reload" />
+            {checking ? 'Checking…' : 'Check again'}
+          </button>
         </div>
-        <button type="button" className="shell-button" disabled={checking} onClick={() => void runChecks()}>
-          {checking ? 'Checking…' : 'Check again'}
-        </button>
+        <h1 className="shell-title">Device readiness</h1>
+        {/* Small, and directly under the title, because it is the one fact on this screen that a
+            director will be asked to read out over a radio. */}
+        <p className="readiness-build">Build {buildLabel()}</p>
       </header>
 
       {snapshot && (
-        <section
-          className={`readiness-summary ${requiredFailures > 0 ? 'is-failed' : requiredUntested ? 'is-pending' : 'is-ready'}`}
-          aria-live="polite"
-        >
-          <strong>{summaryHeadline}</strong>
-          <span>{summaryDetail}</span>
+        <section className={`readiness-summary is-${summaryState}`} aria-live="polite">
+          <ControlIcon name={stateIcons[summaryState]} />
+          <div>
+            <strong>{summaryHeadline}</strong>
+            <span>{summaryDetail}</span>
+          </div>
         </section>
       )}
 
@@ -730,131 +771,70 @@ export default function DeviceReadiness(props: {
             <ul className="readiness-list">
               {checks
                 .filter((check) => check.kind === section.kind)
-                .map((check) => (
-                  <li className={`readiness-row is-${check.state}`} key={check.id}>
-                    <span className="readiness-mark" aria-hidden="true">
-                      {statusMark(check.state)}
-                    </span>
-                    <div>
-                      <p className="readiness-name">{check.title}</p>
-                      <p className="readiness-detail">{check.detail}</p>
-                      {check.id === 'persistent-storage' &&
-                        snapshot.persistentStorage === false &&
-                        typeof persistenceStorage()?.persist === 'function' && (
-                          <button
-                            type="button"
-                            className="shell-button readiness-inline-action"
-                            disabled={requestingPersistence}
-                            onClick={() => void requestPersistence()}
+                .map((check) => {
+                  // The question replaces "Not tested yet" once the test file is on its way.
+                  const showDetail =
+                    (check.state !== 'pass' || check.showWhenPassing) &&
+                    !(check.id === 'downloads' && downloadState === 'waiting');
+                  return (
+                    <li className={`readiness-row is-${check.state}`} key={check.id}>
+                      <span className="readiness-mark">
+                        <ControlIcon name={stateIcons[check.state]} />
+                        <span className="visually-hidden">{stateNames[check.state]}:</span>
+                      </span>
+                      <div>
+                        <p className="readiness-name">{check.title}</p>
+                        {showDetail && <p className="readiness-detail">{check.detail}</p>}
+                        {checkControl(check.id)}
+                        {check.id === 'external-backup' && recoveryActionMessage && (
+                          <p
+                            className={`readiness-test-result is-${recoveryActionMessage.kind}`}
+                            role={recoveryActionMessage.kind === 'fail' ? 'alert' : 'status'}
                           >
-                            {requestingPersistence ? 'Requesting…' : 'Protect storage'}
-                          </button>
+                            <ControlIcon name={stateIcons[recoveryActionMessage.kind]} />
+                            <span>{recoveryActionMessage.text}</span>
+                          </p>
                         )}
-                      {check.id === 'downloads' && downloadState === 'untested' && (
-                        <button
-                          type="button"
-                          className="shell-button readiness-inline-action"
-                          onClick={startDownloadTest}
-                        >
-                          Test download
-                        </button>
-                      )}
-                      {check.id === 'downloads' && downloadState === 'waiting' && (
-                        <div className="readiness-confirm">
-                          <span>Did qbsheet-download-test.txt download?</span>
-                          <button
-                            type="button"
-                            className="shell-button"
-                            onClick={() => setDownloadState('passed')}
-                          >
-                            Yes
-                          </button>
-                          <button
-                            type="button"
-                            className="shell-button"
-                            onClick={() => setDownloadState('failed')}
-                          >
-                            No
-                          </button>
-                        </div>
-                      )}
-                      {check.id === 'external-backup-status' &&
-                        externalBackupActionLabel(snapshot.externalBackup.state) &&
-                        ((snapshot.externalBackup.state === 'not-configured' &&
-                          recovery?.onSetupExternalBackup) ||
-                          (snapshot.externalBackup.state === 'ready' && recovery?.onManageExternalBackup) ||
-                          ((snapshot.externalBackup.state === 'needs-permission' ||
-                            snapshot.externalBackup.state === 'folder-unavailable') &&
-                            recovery?.onReconnectExternalBackup) ||
-                          (snapshot.externalBackup.state === 'failed' &&
-                            (recovery?.onReconnectExternalBackup || recovery?.onSetupExternalBackup))) && (
-                          <button
-                            type="button"
-                            className="shell-button readiness-inline-action"
-                            disabled={recoveryAction !== null}
-                            onClick={() => {
-                              const state = snapshot.externalBackup.state;
-                              const action =
-                                state === 'not-configured'
-                                  ? recovery?.onSetupExternalBackup
-                                  : state === 'ready'
-                                    ? recovery?.onManageExternalBackup
-                                    : (recovery?.onReconnectExternalBackup ??
-                                      recovery?.onSetupExternalBackup);
-                              void runRecoveryAction(
-                                'external-backup',
-                                action,
-                                state === 'ready'
-                                  ? 'External backup settings opened.'
-                                  : 'External backup action completed.',
-                              );
-                            }}
-                          >
-                            {recoveryAction === 'external-backup'
-                              ? 'Working…'
-                              : externalBackupActionLabel(snapshot.externalBackup.state)}
-                          </button>
-                        )}
-                    </div>
-                  </li>
-                ))}
+                      </div>
+                    </li>
+                  );
+                })}
             </ul>
           </section>
         ))
       )}
 
-      {recoveryActionMessage && (
-        <p
-          className={`readiness-test-result is-${recoveryActionMessage.kind}`}
-          role={recoveryActionMessage.kind === 'fail' ? 'alert' : 'status'}
-        >
-          {recoveryActionMessage.kind === 'fail' ? '×' : '✓'} {recoveryActionMessage.text}
-        </p>
-      )}
-
       <section className="shell-section">
         <h2 className="shell-heading">Diagnostics</h2>
         <p className="readiness-detail">
-          Saves one file describing this device: the build it is running, the browser and screen, every check
-          above, storage health and any recent errors. It contains nothing typed into a message box.
+          Saves a file with this device’s details, check results and recent errors, for troubleshooting. It
+          contains nothing typed into a message box.
         </p>
         <button type="button" className="shell-button readiness-inline-action" onClick={saveDiagnostics}>
+          <ControlIcon name="download" />
           Download diagnostics
         </button>
         {diagnostics?.ok === true && (
-          <p className="readiness-test-result is-pass">✓ Saved {diagnostics.fileName}.</p>
+          <p className="readiness-test-result is-pass" role="status">
+            <ControlIcon name="check" />
+            <span>Saved {diagnostics.fileName}.</span>
+          </p>
         )}
         {diagnostics?.ok === false && diagnostics.reason === 'no-download' && (
-          <p className="readiness-test-result is-fail">
-            × This browser would not write the file. Check the download test above.
+          <p className="readiness-test-result is-fail" role="alert">
+            <ControlIcon name="failed" />
+            <span>This browser would not save the file. Run the download test.</span>
           </p>
         )}
         {diagnostics?.ok === false && diagnostics.reason === 'unsafe' && (
           /* Should be unreachable. It is loud rather than silent because the alternative to refusing
              here is a file with a live credential in it. */
           <p className="readiness-test-result is-fail" role="alert">
-            × QBSheet stopped the download because the file would have contained something private. Please
-            report this: {diagnostics.leaks.join('; ')}
+            <ControlIcon name="failed" />
+            <span>
+              QBSheet stopped the download because the file would have contained something private. Please
+              report this: {diagnostics.leaks.join('; ')}
+            </span>
           </p>
         )}
       </section>

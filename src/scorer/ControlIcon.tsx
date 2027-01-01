@@ -38,7 +38,10 @@ export type ControlIconName =
   | 'message'
   | 'reload'
   | 'file'
-  | 'display';
+  | 'display'
+  | 'back'
+  | 'failed'
+  | 'shield';
 
 const paths: Record<ControlIconName, React.ReactNode> = {
   link: (
@@ -47,6 +50,14 @@ const paths: Record<ControlIconName, React.ReactNode> = {
   check: <path d="m4.5 12.5 5 5 10-11" />,
   pencil: <path d="m4 20 1-4.5L16 4.5 19.5 8l-11 11zM13.5 7l3.5 3.5" />,
   next: <path d="M4.5 12h15M13.5 6l6 6-6 6" />,
+  back: <path d="M19.5 12h-15M10.5 6l-6 6 6 6" />,
+  failed: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m9 9 6 6M15 9l-6 6" />
+    </>
+  ),
+  shield: <path d="M12 3.5 19 6v5.5c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6z" />,
   mail: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="1.5" />
