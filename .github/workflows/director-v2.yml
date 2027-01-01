@@ -133,6 +133,8 @@ jobs:
           bundle="apps/director-v2/src-tauri/target/$MODE/bundle"
           case "$RUNNER_OS" in
             macOS)
+              # A downloaded copy with a signature that misses its files is called "damaged" and cannot be opened.
+              codesign --verify --deep --strict "$bundle/macos/QBSheet Director 2.app"
               node apps/director-v2/e2e/app.mjs "$bundle/macos/QBSheet Director 2.app/Contents/MacOS/qbsheet-director-app"
               ;;
             Windows)
