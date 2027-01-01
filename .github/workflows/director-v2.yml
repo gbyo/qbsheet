@@ -125,6 +125,34 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-app-
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
+      # Release builds of the Mac app are signed with the Developer ID certificate and notarized by Apple. Pull
+      # requests, and a copy of this repository without the secrets, get the ad hoc signature in tauri.conf.json.
+      - name: Get the Apple certificate ready
+        if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch'
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          KEY: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          if [ -z "$CERTIFICATE$CERTIFICATE_PASSWORD$KEY_ID$ISSUER$KEY" ]; then
+            echo '::warning::No Apple secrets, so this Mac app is not signed with a Developer ID or notarized.'
+            exit 0
+          fi
+          for name in CERTIFICATE CERTIFICATE_PASSWORD KEY_ID ISSUER KEY; do
+            [ -n "${!name}" ] || { echo "::error::The Apple secret for $name is missing."; exit 1; }
+          done
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/apple-api-key.p8"
+          {
+            # One line, because a value with line breaks cannot be written this way.
+            echo "APPLE_CERTIFICATE=$(printf '%s' "$CERTIFICATE" | tr -d '\r\n')"
+            echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"
+            echo 'APPLE_SIGNING_IDENTITY=Developer ID Application'
+            echo "APPLE_API_KEY=$KEY_ID"
+            echo "APPLE_API_ISSUER=$ISSUER"
+            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple-api-key.p8"
+          } >> "$GITHUB_ENV"
       - name: Build the installer
         working-directory: apps/director-v2
         run: npx tauri build --bundles ${{ matrix.bundles }} ${{ env.MODE == 'debug' && '--debug' || '' }}
@@ -133,6 +161,13 @@ jobs:
           bundle="apps/director-v2/src-tauri/target/$MODE/bundle"
           case "$RUNNER_OS" in
             macOS)
+              # A downloaded copy with a signature that misses its files is called "damaged" and cannot be opened.
+              codesign --verify --deep --strict "$bundle/macos/QBSheet Director 2.app"
+              if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
+                # Notarized, with Apple's ticket attached so that it opens with no internet.
+                xcrun stapler validate "$bundle/macos/QBSheet Director 2.app"
+                spctl --assess --type execute --verbose "$bundle/macos/QBSheet Director 2.app"
+              fi
               node apps/director-v2/e2e/app.mjs "$bundle/macos/QBSheet Director 2.app/Contents/MacOS/qbsheet-director-app"
               ;;
             Windows)
