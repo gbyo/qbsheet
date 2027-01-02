@@ -162,7 +162,7 @@ describe('the emergency setup', () => {
     await openApp();
 
     expect(screen.getByRole('heading', { name: 'Start a new game' })).toBeInTheDocument();
-    expect(screen.getByText(/when nothing else works/)).toBeInTheDocument();
+    expect(screen.getByText(/For practice or scrimmages/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New game' })).toBeInTheDocument();
   });
 

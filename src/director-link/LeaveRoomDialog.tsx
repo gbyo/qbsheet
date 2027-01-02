@@ -1,5 +1,6 @@
 /** Leaving is always possible. When something would be left behind, this says what first. */
 import NativeDialog from '../app/NativeDialog';
+import useNoScanReason from '../app/useNoScanReason';
 import ControlIcon from '../scorer/ControlIcon';
 
 export default function LeaveRoomDialog(props: {
@@ -10,10 +11,12 @@ export default function LeaveRoomDialog(props: {
   alone: boolean;
   unfinished: number;
   onScan: () => void;
+  onTypeCode: () => void;
   onLeave: () => void;
   onClose: () => void;
 }) {
-  const { roomName, unsent, alone, unfinished, onScan, onLeave, onClose } = props;
+  const { roomName, unsent, alone, unfinished, onScan, onTypeCode, onLeave, onClose } = props;
+  const noScan = useNoScanReason() !== null;
   return (
     <NativeDialog title={`Leave ${roomName ?? 'this room'}?`} onClose={onClose} className="room-dialog">
       {unsent && (
@@ -34,16 +37,16 @@ export default function LeaveRoomDialog(props: {
       <p>
         {alone
           ? 'To come back, open the room’s link again.'
-          : 'This device will stop getting this room’s games. To come back, scan the room’s code again.'}
+          : `This device will stop getting this room’s games. To come back, ${noScan ? 'enter' : 'scan'} the room’s code again.`}
       </p>
       <div className="room-buttons">
         <button type="button" className="shell-button room-button" data-dialog-autofocus onClick={onClose}>
           <ControlIcon name="undo" />
           Stay in this room
         </button>
-        <button type="button" className="shell-button room-button" onClick={onScan}>
-          <ControlIcon name="qr" />
-          Scan another room’s code
+        <button type="button" className="shell-button room-button" onClick={noScan ? onTypeCode : onScan}>
+          <ControlIcon name={noScan ? 'keyboard' : 'qr'} />
+          {noScan ? 'Enter' : 'Scan'} another room’s code
         </button>
         <button type="button" className="shell-button room-button is-destructive" onClick={onLeave}>
           <ControlIcon name="leave" />

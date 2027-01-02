@@ -69,7 +69,7 @@ export default function StaffPage(props: {
           <h1>{staff?.tournament ?? 'Joining the tournament'}</h1>
           <p>{me ? me.name : 'Staff'}</p>
         </div>
-        <RoomStatus room={room} onScan={() => setScanning(true)} />
+        <RoomStatus room={room} onScan={() => setScanning(true)} onTypeCode={onTypeCode} />
       </header>
       {state.problem && (
         <p className="room-notice room-problem" role="alert">

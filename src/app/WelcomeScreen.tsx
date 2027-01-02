@@ -25,6 +25,8 @@ import { IQbsheetBackup } from '../scorer/QBSheetBackup';
 import RecentGames from './RecentGames';
 import NativeDialog from './NativeDialog';
 import QrScannerDialog from './QrScannerDialog';
+import HelpTooltip from './HelpTooltip';
+import useNoScanReason from './useNoScanReason';
 import { IManualGameInput } from '../game/ManualGame';
 import PortableGameReview, { PortableGameActions } from './PortableGameReview';
 import { readScannedQbsheetCode } from './ScannedQbsheetCode';
@@ -139,6 +141,9 @@ export default function WelcomeScreen(
   } | null>(null);
   const [settingsView, setSettingsView] = useState<'settings' | 'scorekeeper' | null>(null);
   const [scanning, setScanning] = useState(false);
+  const noScanReason = useNoScanReason();
+  /** Set when typing the code is the only way in, so it takes the scan button's place. */
+  const typeOnly = onTypeCode ? noScanReason : null;
   const [deleting, setDeleting] = useState<IStoredGameRecord | null>(null);
   const [portableInput, setPortableInput] = useState<IManualGameInput | null>(null);
   const unfinished = records.filter(isActive);
@@ -274,13 +279,28 @@ export default function WelcomeScreen(
           <Choice
             title="Join your tournament"
             icon="qr"
+            help={
+              typeOnly && (
+                <HelpTooltip label="Why can’t I scan a QR code?" glyph="i">
+                  {typeOnly}
+                </HelpTooltip>
+              )
+            }
             action={
-              <button type="button" className="shell-button is-primary" onClick={() => setScanning(true)}>
-                <ControlIcon name="qr" />
-                Scan code
-              </button>
+              typeOnly ? (
+                <button type="button" className="shell-button is-primary" onClick={onTypeCode}>
+                  <ControlIcon name="keyboard" />
+                  Enter code
+                </button>
+              ) : (
+                <button type="button" className="shell-button is-primary" onClick={() => setScanning(true)}>
+                  <ControlIcon name="qr" />
+                  Scan code
+                </button>
+              )
             }
             more={
+              !typeOnly &&
               onTypeCode && (
                 <button type="button" className="welcome-type" onClick={onTypeCode}>
                   <ControlIcon name="keyboard" />
@@ -289,7 +309,7 @@ export default function WelcomeScreen(
               )
             }
           >
-            Scan the code for your room. It gets the room’s games and sends the scores back.
+            {typeOnly ? 'Enter' : 'Scan'} the code for your room.
           </Choice>
           <Choice
             title="Start a new game"
@@ -300,14 +320,14 @@ export default function WelcomeScreen(
               </button>
             }
           >
-            For a practice, a scrimmage, or when nothing else works. You type in the teams.
+            For practice or scrimmages. You type in the teams.
           </Choice>
           <Choice
             title="Open a game file"
             icon="folder"
             action={<GameFileOpen onOpen={openPackage} onOpenBackup={onOpenBackup} />}
           >
-            If the tournament gave you a file, or you saved one from another device.
+            From the tournament or another device.
           </Choice>
           <Choice
             icon="play"
@@ -318,9 +338,7 @@ export default function WelcomeScreen(
               </button>
             }
           >
-            {practiceInProgress
-              ? 'Carry on where you left off.'
-              : 'A short guided game on the real scoresheet.'}
+            {practiceInProgress ? 'Carry on where you left off.' : 'A short guided game.'}
           </Choice>
         </ul>
       </section>
@@ -444,6 +462,8 @@ function Choice(props: {
   children: ReactNode;
   action: ReactNode;
   more?: ReactNode;
+  /** Beside the title, where it cannot push the button out of line with the others. */
+  help?: ReactNode;
 }) {
   return (
     <li className="welcome-choice">
@@ -451,7 +471,10 @@ function Choice(props: {
         <ControlIcon name={props.icon} />
       </span>
       <div className="welcome-choice-text">
-        <h3>{props.title}</h3>
+        <div className="welcome-choice-title">
+          <h3>{props.title}</h3>
+          {props.help}
+        </div>
         <p>{props.children}</p>
       </div>
       <div className="welcome-choice-action">{props.action}</div>

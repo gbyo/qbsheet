@@ -195,7 +195,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
           </h1>
           <p>{state.room?.tournament}</p>
         </div>
-        <RoomStatus room={room} onScan={() => setScanning(true)} />
+        <RoomStatus room={room} onScan={() => setScanning(true)} onTypeCode={onTypeCode} />
       </header>
       {notice && (
         <p className="room-notice" role="status">
@@ -330,6 +330,7 @@ export default function DirectorRoom(props: DirectorRoomProps) {
             setLeaving(false);
             setScanning(true);
           }}
+          onTypeCode={onTypeCode}
           onLeave={onLeave}
           onClose={() => setLeaving(false)}
         />
