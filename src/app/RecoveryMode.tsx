@@ -59,28 +59,27 @@ function defaultResume(record: IStoredGameRecord): void {
   void record;
 }
 
+/** "Saved just now · through tossup 14", or what is wrong with the copy. */
 function sourceSummary(source: IRecoveryGameStatus['sources'][number], at: Date): string {
+  const age = formatRecoveryAge(source.updatedAt, at);
   const details = [
-    recoveryStatusLabel(source.status),
-    formatRecoveryAge(source.updatedAt, at),
-    source.eventCount === undefined
-      ? undefined
-      : `${source.eventCount} event${source.eventCount === 1 ? '' : 's'}`,
-    source.latestQuestion === undefined ? undefined : `through TU ${source.latestQuestion}`,
-  ].filter((value): value is string => value !== undefined && value !== '');
-  return details.join(' · ');
+    source.status === 'valid' ? '' : recoveryStatusLabel(source.status),
+    age === '' ? '' : age.charAt(0).toUpperCase() + age.slice(1),
+    source.latestQuestion === undefined ? '' : `through tossup ${source.latestQuestion}`,
+  ].filter((value) => value !== '');
+  return details.join(' · ') || 'Readable';
 }
 
 function restoreLabel(result: Extract<RestoreBackupResult, { ok: true }>): string {
   if (result.restoringAlongsideActive) {
-    return 'This backup was restored as a separate local attempt. An existing unfinished copy was left untouched; confirm which copy is current before scoring.';
+    return 'Restored as a separate attempt. The unfinished copy was not changed, so check which one is current before scoring.';
   }
   if (result.skippedOccupiedSlot) {
-    return 'This backup was restored as a separate local attempt. Another unreadable local record was left untouched.';
+    return 'Restored as a separate attempt. An unreadable record was left as it was.';
   }
   return result.journalSaved
-    ? 'This backup was restored as a separate local attempt on this device.'
-    : 'This backup was restored, but its fast recovery journal could not be saved.';
+    ? 'Restored as a separate attempt.'
+    : 'Restored, but its recovery journal could not be saved.';
 }
 
 function GameSources(props: {
@@ -95,59 +94,61 @@ function GameSources(props: {
     game.record !== undefined &&
     isActive(game.record) &&
     (game.resumeSource === 'journal' || game.resumeSource === 'durable');
-  const hasRestorableBackup = game.sources.some(
+  const restorable = game.sources.filter(
     (source) =>
       source.status === 'valid' &&
       source.backup !== undefined &&
       (source.kind === 'checkpoint' || source.kind === 'external'),
   );
+  // The copy Resume would open, or failing that the first one that can be read.
+  const best =
+    game.sources.find((source) => source.kind === game.resumeSource && source.status === 'valid') ??
+    game.sources.find((source) => source.status === 'valid');
+  const copies = game.sources.filter((source) => source.status !== 'missing');
   return (
     <article className="recovery-game" aria-labelledby={`recovery-game-${index}`}>
       <div className="recovery-game-heading">
         <div>
           <h3 id={`recovery-game-${index}`}>{game.matchup}</h3>
           <p>{game.label}</p>
+          {best && <p>{sourceSummary(best, inspectedAt)}</p>}
         </div>
         {resumable && (
           <button type="button" className="shell-button is-primary" onClick={() => onResume(game.record!)}>
-            Resume safest copy
+            Resume
           </button>
         )}
       </div>
-      <dl className="recovery-sources">
-        {game.sources.map((source) => (
-          <div key={source.id ?? source.kind}>
-            <dt>{source.label}</dt>
-            <dd>
-              <span className={`recovery-status is-${source.status}`}>
-                {sourceSummary(source, inspectedAt)}
-              </span>
-              {source.status === 'valid' &&
-                source.kind === 'journal' &&
-                game.sources.some((other) => other.kind === 'durable' && other.status === 'valid') && (
-                  <small>Readable local copies found.</small>
-                )}
-              {source.status === 'valid' &&
-                source.backup &&
-                (source.kind === 'checkpoint' || source.kind === 'external') && (
+      {!resumable && game.record === undefined && restorable.length === 0 && (
+        <p className="recovery-hint">
+          This game cannot be opened here. Save the raw recovery file and give it to the director.
+        </p>
+      )}
+      {/* Open from the start where restoring one of these copies is the only way forward. */}
+      <details className="recovery-copies" open={game.record === undefined && restorable.length > 0}>
+        <summary>{copies.length === 1 ? '1 saved copy' : `${copies.length} saved copies`}</summary>
+        <dl className="recovery-sources">
+          {copies.map((source) => (
+            <div key={source.id ?? source.kind}>
+              <dt>{source.label}</dt>
+              <dd>
+                <span className={`recovery-status is-${source.status}`}>
+                  {sourceSummary(source, inspectedAt)}
+                </span>
+                {restorable.includes(source) && (
                   <button
                     type="button"
                     className="recovery-source-action"
                     onClick={() => onSelectBackup(source.backup!, source.label)}
                   >
-                    Restore this version as a separate attempt
+                    Restore this copy
                   </button>
                 )}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {!resumable && game.record === undefined && !hasRestorableBackup && (
-        <p className="recovery-hint">
-          This journal has no readable game definition attached to it. Save the raw journal below for a
-          director or another QBSheet build.
-        </p>
-      )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </details>
     </article>
   );
 }
@@ -177,9 +178,7 @@ export default function RecoveryMode(props: IRecoveryModeProps = {}) {
       )();
       setSnapshot(loaded);
     } catch {
-      setLoadError(
-        'QBSheet could not inspect local recovery sources. The raw journal export may still be available.',
-      );
+      setLoadError('QBSheet could not read the saved games. Reload the page to try again.');
       setSnapshot(null);
     } finally {
       setLoading(false);
@@ -245,7 +244,7 @@ export default function RecoveryMode(props: IRecoveryModeProps = {}) {
         setRestoreNotice(result.message);
       }
     } catch {
-      setRestoreNotice('QBSheet could not complete that restore. No existing local record was changed.');
+      setRestoreNotice('That copy could not be restored. Nothing on this device was changed.');
     } finally {
       setRestoreBusy(false);
     }
@@ -300,15 +299,12 @@ export default function RecoveryMode(props: IRecoveryModeProps = {}) {
         <h1 id="recovery-title" className="shell-title recovery-title">
           Recovery Mode
         </h1>
-        <p className="shell-subtitle recovery-intro">
-          This is a quiet view of the copies QBSheet can find. Inspection does not open the scorer, contact
-          tournament control, request folder access on startup, or clear anything.
-        </p>
+        <p className="shell-subtitle recovery-intro">Nothing is changed or deleted unless you choose to.</p>
       </header>
 
       {loading && (
         <p className="recovery-panel" role="status">
-          Inspecting local recovery sources…
+          Looking for saved games…
         </p>
       )}
       {loadError !== '' && (
@@ -320,27 +316,19 @@ export default function RecoveryMode(props: IRecoveryModeProps = {}) {
       {snapshot && (
         <>
           <section className="shell-section recovery-section" aria-labelledby="recovery-status-title">
-            <div className="recovery-section-heading">
-              <div>
-                <h2 id="recovery-status-title" className="shell-heading">
-                  Local recovery status
-                </h2>
-                <p>Nothing in this inspection changes a journal or a durable game record.</p>
-              </div>
-              <button type="button" className="shell-button" onClick={() => void load()} disabled={loading}>
-                {loading ? 'Refreshing…' : 'Refresh'}
-              </button>
-            </div>
+            <h2 id="recovery-status-title" className="shell-heading">
+              Saved games
+            </h2>
 
             {snapshot.journalUnavailable && (
               <p className="recovery-inline-warning" role="alert">
-                The instant scoring journal could not be inspected. Its raw contents were not changed.
+                The scoring journal could not be read. It was not changed.
               </p>
             )}
             {!snapshot.durable && (
               <p className="recovery-inline-warning" role="alert">
-                The durable device copy is unavailable in this browser. The instant journal remains a separate
-                source; do not close a game until it is saved elsewhere.
+                This browser cannot open its saved games. Do not close a game until it is saved somewhere
+                else.
               </p>
             )}
             {snapshot.storageDegraded && snapshot.storageError && (
@@ -350,9 +338,83 @@ export default function RecoveryMode(props: IRecoveryModeProps = {}) {
             )}
             {snapshot.unreadableCount > 0 && (
               <p className="recovery-inline-warning" role="alert">
-                {snapshot.unreadableCount === 1 ? 'One' : snapshot.unreadableCount} local record
-                {snapshot.unreadableCount === 1 ? ' is' : 's are'} in a format this build cannot read. Nothing
-                was overwritten.
+                {snapshot.unreadableCount === 1
+                  ? 'One saved game is'
+                  : `${snapshot.unreadableCount} saved games are`}{' '}
+                in a format this version cannot read. Nothing was overwritten.
+              </p>
+            )}
+
+            {snapshot.games.length === 0 ? (
+              <p className="recovery-empty">No saved games were found.</p>
+            ) : (
+              <div className="recovery-game-list">
+                {snapshot.games.map((game, index) => (
+                  <GameSources
+                    key={game.key}
+                    game={game}
+                    index={index}
+                    inspectedAt={inspectedAt}
+                    onResume={resume}
+                    onSelectBackup={selectSourceBackup}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="shell-section recovery-section" aria-label="Files and backups">
+            <div className="recovery-actions">
+              <button type="button" className="shell-button" onClick={saveRawJournal}>
+                Save raw recovery file
+              </button>
+              <button type="button" className="shell-button" onClick={() => fileInput.current?.click()}>
+                Open QBSheet backup…
+              </button>
+              <input
+                ref={fileInput}
+                className="recovery-file-input"
+                type="file"
+                accept=".qbsheet,application/json"
+                aria-label="Open QBSheet backup file"
+                onChange={(event) => void readBackupFile(event)}
+              />
+            </div>
+
+            {rawFile !== 'idle' && (
+              <p className="recovery-note" role="status">
+                {rawFile === 'saved' && 'The raw recovery file was sent to your downloads.'}
+                {rawFile === 'empty' && 'There is nothing to save.'}
+                {rawFile === 'failed' && 'This browser refused the download.'}
+              </p>
+            )}
+
+            {fileError !== '' && (
+              <p className="recovery-inline-warning" role="alert">
+                {fileError}
+              </p>
+            )}
+            {pendingBackup && (
+              <div className="recovery-backup-preview" role="status">
+                <h3>Ready to restore</h3>
+                <p>
+                  {pendingBackupName || 'QBSheet backup'} · {pendingBackup.package.left.name} vs{' '}
+                  {pendingBackup.package.right.name} · {pendingBackup.events.length} event
+                  {pendingBackup.events.length === 1 ? '' : 's'}
+                </p>
+                <button
+                  type="button"
+                  className="shell-button is-primary"
+                  onClick={() => void restoreBackup()}
+                  disabled={restoreBusy}
+                >
+                  {restoreBusy ? 'Restoring…' : 'Restore as a separate attempt'}
+                </button>
+              </div>
+            )}
+            {restoreNotice !== '' && (
+              <p className="recovery-note" role="status">
+                {restoreNotice}
               </p>
             )}
 
@@ -398,83 +460,6 @@ export default function RecoveryMode(props: IRecoveryModeProps = {}) {
                 )}
               </div>
             )}
-
-            {snapshot.games.length === 0 ? (
-              <p className="recovery-empty">No readable local game copy was found.</p>
-            ) : (
-              <div className="recovery-game-list">
-                {snapshot.games.map((game, index) => (
-                  <GameSources
-                    key={game.key}
-                    game={game}
-                    index={index}
-                    inspectedAt={inspectedAt}
-                    onResume={resume}
-                    onSelectBackup={selectSourceBackup}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="shell-section recovery-section" aria-labelledby="recovery-actions-title">
-            <h2 id="recovery-actions-title" className="shell-heading">
-              Recovery actions
-            </h2>
-            <p>Choose an action deliberately. Existing local copies are preserved.</p>
-            <div className="recovery-actions">
-              <button type="button" className="shell-button" onClick={saveRawJournal}>
-                Save raw recovery file
-              </button>
-              <button type="button" className="shell-button" onClick={() => fileInput.current?.click()}>
-                Open QBSheet backup…
-              </button>
-              <input
-                ref={fileInput}
-                className="recovery-file-input"
-                type="file"
-                accept=".qbsheet,application/json"
-                aria-label="Open QBSheet backup file"
-                onChange={(event) => void readBackupFile(event)}
-              />
-            </div>
-
-            {rawFile !== 'idle' && (
-              <p className="recovery-note" role="status">
-                {rawFile === 'saved' && 'The raw journal file was offered to this browser’s downloads.'}
-                {rawFile === 'empty' && 'No raw journal entries were available to export.'}
-                {rawFile === 'failed' && 'This browser refused the raw journal download.'}
-              </p>
-            )}
-
-            {fileError !== '' && (
-              <p className="recovery-inline-warning" role="alert">
-                {fileError}
-              </p>
-            )}
-            {pendingBackup && (
-              <div className="recovery-backup-preview" role="status">
-                <h3>Backup ready to inspect</h3>
-                <p>
-                  {pendingBackupName || 'QBSheet backup'} · {pendingBackup.package.left.name} vs{' '}
-                  {pendingBackup.package.right.name} · {pendingBackup.events.length} event
-                  {pendingBackup.events.length === 1 ? '' : 's'}
-                </p>
-                <button
-                  type="button"
-                  className="shell-button is-primary"
-                  onClick={() => void restoreBackup()}
-                  disabled={restoreBusy}
-                >
-                  {restoreBusy ? 'Restoring…' : 'Restore as separate local attempt'}
-                </button>
-              </div>
-            )}
-            {restoreNotice !== '' && (
-              <p className="recovery-note" role="status">
-                {restoreNotice}
-              </p>
-            )}
           </section>
         </>
       )}
@@ -483,7 +468,6 @@ export default function RecoveryMode(props: IRecoveryModeProps = {}) {
         <button type="button" className="shell-button" onClick={leave}>
           Return to QBSheet
         </button>
-        <p>When you are ready, returning to QBSheet removes Recovery Mode from the startup path.</p>
       </footer>
     </main>
   );
