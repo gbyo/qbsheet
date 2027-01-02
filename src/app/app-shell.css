@@ -502,6 +502,12 @@ body:has(.welcome-shell .update-notice-hero) {
   margin: 0;
 }
 
+.welcome-choice-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .welcome-choice-action .file-open {
   margin: 0;
 }

@@ -196,7 +196,8 @@ try {
   const fresh = await open('Someone else', { width: 390, height: 844 }, roomBrowser);
   await fresh.goto(link.slice(0, 300));
   await fresh.getByText('Part of that room link is missing').waitFor();
-  await fresh.getByRole('button', { name: 'Scan code' }).waitFor();
+  // A test runner has no camera, so this offers the code box instead.
+  await fresh.getByRole('button', { name: /^(Scan|Enter) code$/ }).waitFor();
   await shot(fresh, 'links-cut');
   say('a newer link replaced the games; an old one, a cut one and one for another room did not');
 

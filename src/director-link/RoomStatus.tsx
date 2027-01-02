@@ -1,5 +1,7 @@
 /** The connection: a quiet corner of the header, or a box when someone has to do something about it. */
 import type { LinkStatus } from '@qbsheet/link-client';
+import HelpTooltip from '../app/HelpTooltip';
+import useNoScanReason from '../app/useNoScanReason';
 import ControlIcon, { type ControlIconName } from '../scorer/ControlIcon';
 import MailboxWarning from './MailboxWarning';
 import type { Room } from './useRoomLink';
@@ -63,8 +65,9 @@ const STAFF: Partial<Record<LinkStatus, Said>> = {
   elsewhere: { text: 'This page is open in another tab.', action: 'here' },
 };
 
-export default function RoomStatus(props: { room: Room; onScan: () => void }) {
-  const { room, onScan } = props;
+export default function RoomStatus(props: { room: Room; onScan: () => void; onTypeCode: () => void }) {
+  const { room, onScan, onTypeCode } = props;
+  const noScanReason = useNoScanReason();
   const { state, link, failed } = room;
   let said =
     (state.staffed && state.staff && STAFF[state.status]) ||
@@ -93,15 +96,26 @@ export default function RoomStatus(props: { room: Room; onScan: () => void }) {
       <div className={`director-room-status ${tone}${quiet ? ' is-quiet' : ''}`}>
         <ControlIcon name={said.icon ?? (quiet || said.ask ? 'clock' : 'issue')} />
         <p role="status">
-          {said.text}
+          {noScanReason ? said.text.replace(/\bScan (the|your)\b/, 'Enter $1') : said.text}
           {quiet && more && <small>{more}</small>}
         </p>
-        {said.action === 'scan' && (
-          <button type="button" className="shell-button" onClick={onScan}>
-            <ControlIcon name="qr" />
-            Scan code
-          </button>
-        )}
+        {said.action === 'scan' &&
+          (noScanReason ? (
+            <>
+              <HelpTooltip label="Why can’t I scan a QR code?" glyph="i">
+                {noScanReason}
+              </HelpTooltip>
+              <button type="button" className="shell-button" onClick={onTypeCode}>
+                <ControlIcon name="keyboard" />
+                Enter code
+              </button>
+            </>
+          ) : (
+            <button type="button" className="shell-button" onClick={onScan}>
+              <ControlIcon name="qr" />
+              Scan code
+            </button>
+          ))}
         {said.action === 'reload' && (
           <button type="button" className="shell-button" onClick={() => window.location.reload()}>
             <ControlIcon name="reload" />

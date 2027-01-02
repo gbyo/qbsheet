@@ -6,8 +6,8 @@ import { useEffect, useId, useRef, useState } from 'react';
  * It opens on hover, on keyboard focus, and on a press. The press has to be handled here: Safari does
  * not focus a button that is tapped, so on an iPad nothing would happen.
  */
-export default function HelpTooltip(props: { label: string; children: string }) {
-  const { label, children } = props;
+export default function HelpTooltip(props: { label: string; children: string; glyph?: '?' | 'i' }) {
+  const { label, children, glyph = '?' } = props;
   const tooltipId = useId();
   const box = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
@@ -47,7 +47,7 @@ export default function HelpTooltip(props: { label: string; children: string }) 
           setDismissed(true);
         }}
       >
-        <span aria-hidden="true">?</span>
+        <span aria-hidden="true">{glyph}</span>
       </button>
       <span id={tooltipId} className="help-tooltip-popover" role="tooltip">
         {children}

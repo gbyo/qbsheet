@@ -74,10 +74,11 @@ describe('standalone Recovery Mode', () => {
     expect(recoveryMain).toHaveClass('shell', 'recovery-screen');
     expect(recoveryMain.querySelector('.shell-brand-logo')).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'Recovery Mode' })).toHaveClass('shell-title');
-    expect(screen.getAllByText(/Valid · saved just now · 1 event · through TU 14/)).toHaveLength(2);
-    expect(screen.getByText(/does not open the scorer/i)).toBeInTheDocument();
+    // Once beside the game, and once for each of the two copies behind the disclosure.
+    expect(screen.getAllByText('Saved just now · through tossup 14')).toHaveLength(3);
+    expect(screen.getByText('2 saved copies').closest('details')).not.toHaveAttribute('open');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Resume safest copy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(onResume).toHaveBeenCalledWith(savedRecord());
   });
 
@@ -91,7 +92,7 @@ describe('standalone Recovery Mode', () => {
     const [contents, fileName] = write.mock.calls[0];
     expect(fileName).toMatch(/^qbsheet-recovery-.*\.json$/);
     expect(JSON.parse(contents as string).games['session-a']).toContain('session-a');
-    expect(screen.getByText(/raw journal file was offered/i)).toBeInTheDocument();
+    expect(screen.getByText(/raw recovery file was sent/i)).toBeInTheDocument();
   });
 
   test('uses the existing QBSheet parser and restores only after an explicit action', async () => {
@@ -122,10 +123,10 @@ describe('standalone Recovery Mode', () => {
 
     expect(await screen.findByText(/recovery\.qbsheet/)).toBeInTheDocument();
     expect(restore).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Restore as separate local attempt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore as a separate attempt' }));
 
     await waitFor(() => expect(restore).toHaveBeenCalledOnce());
     expect(restore.mock.calls[0][0]).toMatchObject({ kind: 'qbsheet-backup', events: [] });
-    expect(screen.getByText(/restored as a separate local attempt/i)).toBeInTheDocument();
+    expect(screen.getByText('Restored as a separate attempt.')).toBeInTheDocument();
   });
 });

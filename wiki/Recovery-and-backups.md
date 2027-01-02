@@ -65,7 +65,7 @@ contact tournament control, request folder access automatically, or clear eviden
 
 From Recovery Mode you can:
 
-- compare readable and malformed local copies without overwriting them;
+- resume an unfinished game, or open **saved copies** under it to compare them;
 - restore an older valid checkpoint or readable external backup as a separate local attempt;
 - deliberately reconnect or change the remembered external folder when its status requires repair;
 - save the raw journal exactly as stored for a tournament director;

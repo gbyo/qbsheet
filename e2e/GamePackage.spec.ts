@@ -4,6 +4,8 @@ import { portableInput } from '../tests/portableSetupFixtures';
 
 async function camera(page: Page, text: string) {
   await page.addInitScript((payload) => {
+    // A test runner has no camera, and the home screen only offers scanning where there is one.
+    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' } as MediaDeviceInfo];
     navigator.mediaDevices.getUserMedia = async () => {
       const canvas = document.createElement('canvas');
       canvas.width = 320;
