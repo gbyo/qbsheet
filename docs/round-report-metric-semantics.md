@@ -1,6 +1,6 @@
 # Round report metric semantics
 
-The printable Round Report is derived from accepted game facts in `@qbsheet/tournament-domain`.
+The printable Round Report is derived from accepted game facts by `packages/tournament-formats/src/roundStats.ts`.
 The HTML renderer only formats the already-derived values.
 
 ## Included results

@@ -87,11 +87,6 @@ GET /qblive/v1/tournaments/{publicationId}/games/{gameId}
 (vowel-free, no lookalikes), generated from a CSPRNG. It is public routing information and a
 capability to _read_, never to write.
 
-`npm run qblive:demo` serves these routes locally from a demo tournament that plays itself,
-which is how a client is exercised without deploying a backend or running a tournament. It is a
-development affordance and not a reference implementation — see
-[`QBLIVE_IOS.md#12-simulating-a-tournament`](QBLIVE_IOS.md#12-simulating-a-tournament).
-
 ### 4.1 Manifest
 
 Small and cacheable. A client fetches it first to learn the revision and the capabilities.
@@ -253,10 +248,10 @@ That distinction is the design. A filter fails **open** — a new internal field
 published because nobody remembered to deny it. A constructor fails **closed** — a new internal
 field is simply not mentioned and cannot appear.
 
-[`packages/qblive-projection/tests/privacy.test.ts`](../packages/qblive-projection/tests/privacy.test.ts)
-enforces this: a Director document is seeded with a sentinel string in every private field, and the
-test asserts the sentinel does not occur in the serialized snapshot for **every one of the 8 192
-combinations** of publication settings.
+Director's publisher is [`crates/qb-hub/src/live.rs`](../crates/qb-hub/src/live.rs), and
+[`privacy.rs`](../crates/qb-hub/src/live/privacy.rs) beside it enforces this: every private place in a
+tournament is filled with a marker, and the test asserts that the marker is in nothing that is sent,
+whatever the director has chosen to show.
 
 ### 9.1 Never published
 

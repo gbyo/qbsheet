@@ -19,6 +19,8 @@ use tokio::sync::watch;
 
 use crate::web::{ask, host};
 
+#[cfg(test)]
+mod privacy;
 mod tables;
 
 /// The copy QBSheet runs for everyone. See `deploy/live`.
@@ -1162,7 +1164,7 @@ mod tests {
     }
 
     /// A copy that answers each request in turn, and says what it was asked.
-    fn copy_that_answers(answers: &'static [&'static str]) -> (Saved, std::sync::mpsc::Receiver<String>) {
+    pub(super) fn copy_that_answers(answers: &'static [&'static str]) -> (Saved, std::sync::mpsc::Receiver<String>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
@@ -1241,7 +1243,7 @@ mod tests {
 
     /// Varsity and JV each play in two pools, and then in brackets. JV is larger, so its brackets start later:
     /// they have been chosen here, and Varsity is playing its own.
-    fn two_divisions() -> Tournament {
+    pub(super) fn two_divisions() -> Tournament {
         use qb_engine::view::{run, NextStep};
         let mut h = History::default();
         let go = |h: &mut History, command: Command| {

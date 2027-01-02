@@ -22,12 +22,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest --run tests",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "fixtures": "node scripts/generate-fixtures.mjs"
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@qbsheet/qblive-projection": "0.1.0",
-    "@qbsheet/tournament-domain": "0.1.0",
     "ajv": "^8.20.0"
   }
 }

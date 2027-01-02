@@ -110,12 +110,6 @@ describe('a scorer change keeps the whole scorer safety net', () => {
     // A file under `tests/` is run by the scorer job. It cannot change what a browser does.
     expect(affected(['tests/RoomGameProperty.test.ts'])).toEqual(['quality', 'scorer']);
   });
-
-  it('stops a QBSheet Live demo-backend change short of the browser suite', () => {
-    // The demo backend is a development affordance: nothing imports it, nothing builds it, and its
-    // own tests are in the root Node project. The unmapped-script catch-all would run Playwright.
-    expect(affected(['scripts/qblive-demo/server.mjs'])).toEqual(['quality', 'scorer']);
-  });
 });
 
 describe('a QBLive-only change relies on the dedicated QBLive workflow', () => {
@@ -138,9 +132,8 @@ describe('a QBLive-only change relies on the dedicated QBLive workflow', () => {
     expect(result.domains['rust-hub']).toBe(false);
   });
 
-  it('runs no product job for a protocol or projection change, which qblive.yml covers', () => {
+  it('runs no product job for a protocol change, which qblive.yml covers', () => {
     expect(affected(['packages/qblive-protocol/src/snapshot.ts'])).toEqual(['quality']);
-    expect(affected(['packages/qblive-projection/src/project.ts'])).toEqual(['quality']);
   });
 
   it('runs nothing for the QBLive documentation', () => {
@@ -150,7 +143,7 @@ describe('a QBLive-only change relies on the dedicated QBLive workflow', () => {
 
 describe('the tournament packages route by their real consumers', () => {
   it('runs the package suite and not the scorer', () => {
-    for (const name of ['tournament-domain', 'tournament-formats', 'ui']) {
+    for (const name of ['tournament-formats', 'ui']) {
       expect(affected([`packages/${name}/src/index.ts`]), name).toEqual(['quality', 'tournament-js']);
     }
   });

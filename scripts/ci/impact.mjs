@@ -109,7 +109,6 @@ export const RULES = [
     why: 'the container is tested by live-service.yml; tests/LiveService.test.ts compares its settings',
   },
   { glob: 'apps/qblive-push/**', domains: [], why: 'the push gateway runs in workerd, in qblive.yml' },
-  { glob: 'apps/qblive-push-prototype/**', domains: [], why: 'a prototype, exercised by qblive.yml' },
   {
     glob: 'apps/live-web/**',
     domains: [],
@@ -119,11 +118,6 @@ export const RULES = [
     glob: 'packages/qblive-protocol/**',
     domains: [],
     why: 'the QBLive protocol suite is in qblive.yml',
-  },
-  {
-    glob: 'packages/qblive-projection/**',
-    domains: [],
-    why: 'the privacy sweep is in qblive.yml',
   },
   {
     glob: 'packages/qblive-activity/**',
@@ -137,8 +131,7 @@ export const RULES = [
   },
 
   // ---------------------------------------------------------------------------------------------
-  // Packages the scorer does not import. `tournament-domain` is also a QBLive dependency, and
-  // qblive.yml lists it in its filter.
+  // Packages the scorer does not import.
   // ---------------------------------------------------------------------------------------------
   {
     glob: 'packages/ui/**',
@@ -149,11 +142,6 @@ export const RULES = [
     glob: 'packages/tournament-formats/**',
     domains: ['tournament-js'],
     why: 'file formats and reports, used by Director',
-  },
-  {
-    glob: 'packages/tournament-domain/**',
-    domains: ['tournament-js'],
-    why: 'the QBLive side is covered by qblive.yml',
   },
   {
     glob: 'packages/link-client/**',
@@ -228,11 +216,6 @@ export const RULES = [
     glob: 'scripts/generate-wiki-pages.mjs',
     domains: SCORER,
     why: 'writes the about/wiki build entries',
-  },
-  {
-    glob: 'scripts/qblive-demo/**',
-    domains: ['scorer'],
-    why: 'the QBSheet Live demo backend; its tests are in the root Node project and nothing is built',
   },
   { glob: 'scripts/**', domains: SCORER, why: 'an unmapped build script; assume it reaches the build' },
 
@@ -557,10 +540,8 @@ export const LOCKFILE_PROJECT_DOMAINS = {
   '': ALL_JS,
   'packages/ui': ['tournament-js'],
   'apps/live-web': ['qblive-js'],
-  'packages/tournament-domain': ['tournament-js'],
   'packages/tournament-formats': ['tournament-js'],
   'packages/qblive-protocol': ['qblive-js'],
-  'packages/qblive-projection': ['qblive-js'],
   'packages/qblive-activity': ['qblive-js'],
   'packages/qblive-conformance': ['qblive-js'],
 };

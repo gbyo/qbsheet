@@ -2,8 +2,8 @@
  * QBLive v1 wire types.
  *
  * These are the *public* shapes. Nothing here is derived by removing fields from an internal
- * object: every field is declared because a spectator needs it, which is what makes the projection
- * in `@qbsheet/qblive-projection` a boundary rather than a filter. See `docs/QBLIVE.md`.
+ * object: every field is declared because a spectator needs it, which is what makes publishing a
+ * boundary rather than a filter. See `docs/QBLIVE.md`.
  *
  * The same shapes exist as JSON Schema in `../schemas` and as Swift `Codable` types in
  * `ios/QBSheetLiveKit`. `tests/schema.test.ts` and the Swift test target both read the fixtures in

@@ -226,10 +226,9 @@ qblive-conformance --origin <url> --publication <id> \
 
 ## 6. Cross-language fixtures
 
-`packages/qblive-protocol/fixtures` (emitted by
-`@qbsheet/qblive-projection` from the real privacy fixture) is the shared
-input TypeScript, Swift, the Cloudflare backend and the conformance suite
-all read. Identical fixtures MUST produce equivalent
+`packages/qblive-protocol/fixtures` (checked-in JSON) is the shared input
+TypeScript, Swift, the Cloudflare backend and the conformance suite all
+read. Identical fixtures MUST produce equivalent
 observable responses from every backend: claim, full snapshot, partial
 sections, announcement, replay, window-exceeded resync, stream hello,
 finalization, unpublish/gone, invalid ids, malformed/oversized payloads, bad

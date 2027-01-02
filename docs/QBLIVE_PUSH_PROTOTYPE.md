@@ -8,7 +8,12 @@ building the production push service on Cloudflare, can a Cloudflare Worker actu
 complete. Details and evidence below. **No part of QBSheet Live's architecture changes either way** —
 see [§5](#5-the-fallback-if-the-remaining-measurement-fails).
 
-Prototype: [`apps/qblive-push-prototype`](../apps/qblive-push-prototype).
+The prototype was removed once the gateway was built. The paths below refer to it, and this brings it
+back:
+
+```bash
+git checkout 2b1c555f -- apps/qblive-push-prototype
+```
 
 ---
 
@@ -94,22 +99,9 @@ local `workerd`, and pretending otherwise with a mock would test nothing. The pr
 | Deployed Workers speak HTTP/2 to origins | Documented, corroborated by working third-party implementations; not measured here |
 | Deployed Workers honour a **non-standard port** to a non-Cloudflare host | Documented (`allow_custom_ports`, default since 2024-09-02, "any port" for non-Cloudflare hosts); **not measured** |
 
-The last row is the one that needs a Cloudflare account, which this work did not have. Completing it
-is one command and one HTTP request:
-
-```bash
-cd apps/qblive-push-prototype
-npx wrangler deploy
-curl -s "https://qblive-push-prototype.<subdomain>.workers.dev/reachability?environment=production"
-```
-
-Read `results[].transportError`. `null` on both, with any HTTP status, settles it. A non-null
-`transportError` on `manage-host` only — with `send-host` clean — is the specific failure that
-triggers §5.
-
-With real Apple credentials, `POST /probe` runs the full lifecycle — mint token, create channel,
-read, list, send a broadcast, delete channel — and reports each step's status, Apple request id, and
-elapsed time.
+The last row is the one that needs a Cloudflare account, which this work did not have, and no result
+for it is recorded here. The first channel the deployed gateway creates settles it. A transport error
+from the management host, with sends still working, is the failure that triggers §5.
 
 ## 5. The fallback, if the remaining measurement fails
 
@@ -129,7 +121,7 @@ App Clip, and the Live Activity.
 
 - **Provider tokens can be minted inside `workerd`.** ES256 over P-256 with WebCrypto
   (`crypto.subtle.importKey('pkcs8', …)` and `sign`), no Node crypto and no JWT library. See
-  `createProviderToken` in [`src/apns.ts`](../apps/qblive-push-prototype/src/apns.ts).
+  `mintProviderToken` in [`apns.ts`](../apps/qblive-push/src/apns.ts).
 - **Message storage policy is fixed at channel creation and cannot be changed.** QBSheet Live uses
   `MostRecentMessageStored` (`1`): a phone in a pocket during a round should show the current score
   when it comes out, not a blank Activity. Apple stores the most recent message for up to 8 hours.

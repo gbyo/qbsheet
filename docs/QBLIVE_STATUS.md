@@ -71,7 +71,7 @@ deciding whether to ship needs to see which is which.
 |  35 | Multiple users share one shard channel                        | ⛔  | Same. Modelled and unit-tested; not observed.                                                                                                                                                                                                                                                                |
 |  38 | An ordinary APNs announcement works                           | ⛔  | Same. Registration, audience routing, dead-token reaping and the interruption-level policy are tested with an injected `fetch`.                                                                                                                                                                              |
 |  39 | An App Clip notification reopens the correct tournament       | ⛔  | Same. The mechanism that makes it work — a saved bootstrap, because a notification tap carries no invocation URL — is implemented and documented.                                                                                                                                                            |
-|   — | Deployed-edge reachability of APNs port 2196                  | ⛔  | The one remaining architectural unknown. One `wrangler deploy` and one `curl` settles it; if it fails, the fix is `EXTERNAL_CHANNEL_MANAGER_URL` and nothing else changes.                                                                                                                                   |
+|   — | Deployed-edge reachability of APNs port 2196                  | ⛔  | The one remaining architectural unknown. Creating one channel there settles it;           if it fails, the fix is `EXTERNAL_CHANNEL_MANAGER_URL` and nothing else changes.                                                                                                                                   |
 
 ---
 
@@ -86,8 +86,8 @@ deciding whether to ship needs to see which is which.
 3. **An Apple Developer account.** Replace `TEAMID`, register the App Clip and its Advanced
    Experience, create the APNs key with Broadcast Push enabled, and work through
    [`QBLIVE_IOS.md#13-app-store-connect-checklist`](QBLIVE_IOS.md#13-app-store-connect-checklist).
-4. **Run the probe once.** `apps/qblive-push-prototype`, deployed, `GET /reachability`. That is the
-   last architectural question outstanding, and it is one request.
+4. **Create one channel from the deployed gateway.** That APNs port 2196 is reachable from there is
+   the last architectural question outstanding.
 
 ## Known limitations that are not gaps
 

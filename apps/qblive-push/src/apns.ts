@@ -1,8 +1,8 @@
 /**
  * The APNs client.
  *
- * Grown from the prototype in `apps/qblive-push-prototype`, whose measurements are recorded in
- * `docs/QBLIVE_PUSH_PROTOTYPE.md`. The two facts that shape it:
+ * Grown from a prototype whose measurements are recorded in `docs/QBLIVE_PUSH_PROTOTYPE.md`. The two
+ * facts that shape it:
  *
  * 1. **Sending is on port 443.** `api.push.apple.com/4/broadcasts/apps/{bundleId}` is ordinary
  *    HTTPS, so the high-volume path has no transport risk.
