@@ -138,7 +138,7 @@ that can reach the scoresheet does.
 | `quality` | formatting, lint, typecheck | any `.ts`, `.tsx`, `.js`, `.mjs`, `.cjs`, or `.css` file, and their configs |
 | `scorer` | the root Vitest suite, and the project-path build | `src/`, `tests/`, `index.html`, `about/`, `public/`, `wiki/` |
 | `browser` | `npm run test:browser` | anything that changes scorer runtime behaviour or its browser environment, plus `e2e/` and `playwright.config.ts` |
-| `tournament-js` | the UI primitive, tournament-formats and tournament-domain suites | `packages/tournament-*/` and `packages/ui/` |
+| `tournament-js` | the UI primitive and tournament-formats suites | `packages/tournament-*/` and `packages/ui/` |
 | `qblive-js` | the QBLive package suites and Live Web | only a *shared* change, because `qblive.yml` owns the QBLive paths |
 | `rust-hub` | `cargo test` for the Director V2 crates | `crates/Cargo.*` and `crates/qb-*/` |
 

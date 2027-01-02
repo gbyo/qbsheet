@@ -7,16 +7,17 @@ name: QBSheet Live
 # runtime, a Swift toolchain and an Xcode build, and putting those in the same workflow would make
 # a scorer typo wait on `workerd` downloading.
 #
-# What each job protects is named in its own comment. The privacy job is the one to look at first
-# if any of this is ever reorganised. Live Web has its own path-filtered workflow so its test, build,
-# bundle budget, and deployment-specific validation run exactly once.
+# What each job protects is named in its own comment. Live Web has its own path-filtered workflow so
+# its test, build, bundle budget, and deployment-specific validation run exactly once.
+#
+# What Director publishes is kept private by tests beside it, in `crates/qb-hub/src/live/privacy.rs`.
+# `ci.yml` runs those with the rest of the Rust tests.
 
 on:
   push:
     branches: [main]
     paths:
       - 'packages/qblive-*/**'
-      - 'packages/tournament-domain/**'
       - 'packages/qblive-activity/**'
       - 'apps/qblive-*/**'
       - 'ios/**'
@@ -25,7 +26,6 @@ on:
   pull_request:
     paths:
       - 'packages/qblive-*/**'
-      - 'packages/tournament-domain/**'
       - 'packages/qblive-activity/**'
       - 'apps/qblive-*/**'
       - 'ios/**'
@@ -41,25 +41,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The load-bearing job. A failure here means private tournament data would have been published to
-  # the internet, so it runs first, alone, and on its own.
-  privacy:
-    name: Public projection privacy
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci
-      - name: Exhaustive privacy sweep over every combination of publication settings
-        run: npm run test --workspace=@qbsheet/qblive-projection
-
   protocol:
     name: QBLive protocol
     runs-on: ubuntu-latest
@@ -85,13 +66,6 @@ jobs:
         run: npm run test --workspace=@qbsheet/qblive-activity
       - name: Conformance suite, against deliberately broken servers
         run: npm run test --workspace=@qbsheet/qblive-conformance
-      - name: The fixtures are current
-        # The fixtures are generated from the real projection. A change to the projection that is
-        # not reflected in them would leave the Swift and Worker suites testing yesterday's shapes.
-        run: |
-          npm run fixtures --workspace=@qbsheet/qblive-protocol
-          git diff --exit-code packages/qblive-protocol/fixtures \
-            || { echo '::error::QBLive fixtures are out of date. Run: npm run fixtures --workspace=@qbsheet/qblive-protocol'; exit 1; }
 
   cloudflare:
     name: Cloudflare backend and push gateway

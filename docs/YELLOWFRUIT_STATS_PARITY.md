@@ -1,5 +1,9 @@
 # YellowFruit Statistics Parity Contract
 
+This audit was made of the first Director's statistics. The code and tests it names under
+`packages/tournament-domain`, `qblive-projection` and the first Director's interface have been
+removed; they are in git history at `2b1c555f`.
+
 Reference: upstream `ANadig/YellowFruit`, audited at commit
 `3f9113096839d4e3c944adee33366e8ebde77b75` (relevant report/stat
 implementation; commit title "save lightning_points to file in snake case

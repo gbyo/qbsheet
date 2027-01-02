@@ -226,17 +226,14 @@ jobs:
       - name: Test tournament-formats
         run: npm run director:formats:test
 
-      - name: Test the canonical tournament domain
-        run: npm run director:domain:test
-
   # -----------------------------------------------------------------------------------------------
   # The QBSheet Live TypeScript packages, as a *backstop* only.
   #
   # `qblive.yml` owns these suites and filters on the QBLive paths, so a change inside them does not
-  # reach this job — running it would be a straight duplicate of the privacy sweep and the protocol
-  # suite. What `qblive.yml` does not see is a shared change: the root lockfile and the root
-  # TypeScript config are not in its path filter, and npm hoists, so the `vitest` and `typescript`
-  # the QBLive packages run on are the root's. Those changes land here.
+  # reach this job — running it would be a straight duplicate of the protocol suite. What
+  # `qblive.yml` does not see is a shared change: the root lockfile and the root TypeScript config are
+  # not in its path filter, and npm hoists, so the `vitest` and `typescript` the QBLive packages run
+  # on are the root's. Those changes land here.
   # -----------------------------------------------------------------------------------------------
   qblive-js:
     name: QBSheet Live packages

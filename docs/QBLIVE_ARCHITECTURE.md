@@ -65,12 +65,10 @@ unreachable, and Director retries until the newest arrive.
 | ------------------ | -------------------------------- | ------------------------------------------------------------------ |
 | Publisher          | `crates/qb-hub/src/live.rs`      | Claims a backend, publishes snapshots, takes old pages down        |
 | QBLive protocol    | `packages/qblive-protocol`       | Types, bounded validators, bootstrap URL, client, schema, fixtures |
-| Public projection  | `packages/qblive-projection`     | Builds the shared fixtures, plus section diffing                   |
 | Activity shards    | `packages/qblive-activity`       | The compact broadcast encoding and its size measurements           |
 | Conformance suite  | `packages/qblive-conformance`    | Hosting-neutral contract; full, local and basic profiles           |
 | Cloudflare backend | `apps/qblive-backend-cloudflare` | Worker + SQLite Durable Object, "Deploy to Cloudflare" ready       |
 | Push gateway       | `apps/qblive-push`               | The APNs boundary and nothing else                                 |
-| APNs prototype     | `apps/qblive-push-prototype`     | The transport probe; results in `QBLIVE_PUSH_PROTOTYPE.md`         |
 | Live Web           | `apps/live-web`                  | The spectator page                                                 |
 | iOS app + App Clip | `ios/`                           | SwiftUI, one shared dependency-free package                        |
 
